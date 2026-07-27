@@ -1,0 +1,1029 @@
+:root {
+  --bg: #0e0e12;
+  --panel: #16161d;
+  --panel-2: #1e1e28;
+  --line: #2a2a36;
+  --text: #e8e6ef;
+  --muted: #8a8898;
+  --accent: #8b5cf6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.app {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- Barra superior ---- */
+.topbar {
+  height: 48px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.brand {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.tag {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* Botones de historial (deshacer/rehacer) a la derecha */
+.history {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+.icon-btn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 16px;
+  cursor: pointer;
+  transition: border-color 0.15s, opacity 0.15s;
+}
+.icon-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.icon-btn.small {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+
+/* ---- Cuerpo: panel + lienzo ---- */
+.body {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.panel {
+  width: 260px;
+  flex: 0 0 auto;
+  padding: 18px;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  overflow-y: auto;
+}
+.panel-right {
+  border-right: none;
+  border-left: 1px solid var(--line);
+  width: 300px;
+}
+.panel h2 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+
+.panel-subject {
+  color: var(--accent);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* --- Pila de capas --- */
+.layer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+.layer-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.layer-card:hover {
+  border-color: #3a3a48;
+}
+.layer-card.selected {
+  border-color: var(--accent);
+  background: #221c33;
+}
+.layer-card.hidden-layer .layer-name {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+.layer-card.dragging {
+  opacity: 0.4;
+}
+.layer-card.drop-before {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+.layer-card.drop-after {
+  box-shadow: 0 2px 0 var(--accent);
+}
+/* Soltar DENTRO de un grupo: se marca la caja entera, no un borde */
+.layer-card.drop-inside {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.layer-card.is-group {
+  background: #1a1a24;
+}
+.layer-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.chev-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+  line-height: 1;
+}
+.chev-btn:hover {
+  color: var(--text);
+}
+.layer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.layer-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Marcar la capa como máscara de la de abajo */
+.mask-btn {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.mask-btn:hover {
+  color: var(--text);
+}
+.mask-btn.active {
+  color: #f0b866;
+}
+/* La máscara se marca en ámbar: no se dibuja, hace de molde */
+.layer-card.is-mask {
+  border-style: dashed;
+}
+.layer-card.is-mask .layer-name {
+  color: #f0b866;
+}
+.mask-note {
+  margin-bottom: 10px;
+}
+
+/* Copiar la cadena de efectos de la capa */
+.copy-fx {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.copy-fx:hover:not(:disabled) {
+  color: var(--text);
+}
+.copy-fx.copied {
+  color: var(--accent);
+}
+.copy-fx:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+.warn-hint {
+  margin-bottom: 10px;
+  color: #f0b866;
+}
+.clipboard-hint {
+  margin-top: 10px;
+  color: var(--accent);
+}
+
+/* Cuántos efectos lleva la capa, para verlo sin seleccionarla */
+.layer-fx {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.layer-body {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.layer-body .export-fps {
+  margin-bottom: 0;
+}
+
+/* --- Presets y dado --- */
+.presets {
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.presets-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.preset-name {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.preset-name input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+}
+.preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+.preset-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.preset-apply {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.preset-apply:hover {
+  border-color: var(--accent);
+  background: #221c33;
+}
+.preset-count {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Cadena de efectos --- */
+.add-effects {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.category-label {
+  margin-bottom: 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.add-effect-btn {
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.add-effect-btn:hover {
+  border-color: var(--accent);
+  background: var(--panel-2);
+}
+
+.effect-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.effect-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  padding: 10px 12px;
+}
+.effect-card.disabled {
+  opacity: 0.5;
+}
+/* Arrastrar para reordenar */
+.effect-card.dragging {
+  opacity: 0.4;
+}
+.effect-card.drop-before {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+.effect-card.drop-after {
+  box-shadow: 0 2px 0 var(--accent);
+}
+.grip {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: grab;
+  user-select: none;
+  padding: 2px 0;
+}
+.grip:active {
+  cursor: grabbing;
+}
+.effect-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* Interruptor de aplicar/no aplicar el efecto. El punto es pequeño, así que
+   lleva anillo y hover para que se lea como pulsable. */
+.toggle {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.toggle.on {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18);
+}
+.toggle.off {
+  border: 1px solid var(--muted);
+  background: transparent;
+  box-shadow: none;
+}
+.toggle:hover {
+  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.3);
+}
+.effect-name {
+  font-size: 14px;
+  font-weight: 500;
+  flex: 1 1 auto;
+}
+.effect-actions {
+  display: flex;
+  gap: 4px;
+}
+.effect-param {
+  margin-bottom: 8px;
+}
+.effect-param:last-child {
+  margin-bottom: 0;
+}
+.audio-label {
+  color: var(--accent);
+}
+
+/* Medidor de la señal que entra al efecto */
+.meter {
+  height: 3px;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.meter-fill {
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+/* Osciloscopio de la respuesta */
+.scope {
+  position: relative;
+  margin-bottom: 10px;
+}
+.scope-canvas {
+  display: block;
+  width: 100%;
+  height: 72px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.scope-legend {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  display: flex;
+  gap: 8px;
+  font-size: 10px;
+  pointer-events: none;
+}
+.scope-raw {
+  color: rgba(255, 255, 255, 0.4);
+}
+.scope-shaped {
+  color: var(--accent);
+}
+
+/* Sigue / Golpe */
+.mode-selector {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.mode-btn {
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.mode-btn:hover {
+  border-color: #3a3a48;
+}
+.mode-btn.active {
+  border-color: var(--accent);
+  background: #221c33;
+}
+
+/* Bloque plegable de respuesta (ataque/caída/curva/umbral) */
+.shape-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.shape-toggle:hover {
+  color: var(--text);
+}
+.shape-controls {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.audio-slider {
+  accent-color: var(--accent);
+}
+
+.group {
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.group:last-of-type {
+  border-bottom: none;
+}
+
+/* Botones de carga y reproducción */
+.load-btn,
+.play-btn {
+  width: 100%;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.load-btn:hover {
+  border-color: #3a3a48;
+}
+.play-btn {
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+  margin-top: 4px;
+}
+.play-btn:disabled {
+  background: var(--panel-2);
+  border-color: var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.filename {
+  margin: -4px 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 10px;
+}
+.file-row .filename {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Etiqueta de campo */
+.field-label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+/* Analizador de espectro (ecualizador) */
+.spectrum-canvas {
+  display: block;
+  width: 100%;
+  height: 130px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 12px;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+/* Deslizador de sensibilidad */
+.slider-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.slider-val {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.format-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.format-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+.format-btn:hover {
+  border-color: #3a3a48;
+}
+.format-btn.active {
+  border-color: var(--accent);
+  background: #221c33;
+}
+.format-label {
+  font-size: 14px;
+  font-weight: 500;
+}
+.format-dims {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---- Panel de export ---- */
+.export-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.export-value {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.export-fps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0 10px;
+}
+.export-fps select {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.container-selector {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.container-selector.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+.container-btn {
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.container-btn:hover:not(:disabled) {
+  border-color: #3a3a48;
+}
+.container-btn.active {
+  border-color: var(--accent);
+  background: #221c33;
+}
+.container-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+.check-row input {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.export-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.export-bar-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s linear;
+}
+.export-error {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #ff8080;
+}
+.hint.no-margin {
+  margin-top: 0;
+}
+.reset-btn {
+  margin-top: 10px;
+  margin-bottom: 0;
+}
+
+.hint {
+  margin-top: 20px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* ---- Zona del lienzo ---- */
+.stage-area {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  /* Fondo claro para que la mesa de trabajo (el lienzo) se distinga del fondo. */
+  background: #ffffff;
+}
+.pixi-host {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.pixi-host canvas {
+  border-radius: 8px;
+  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.25);
+}
+
+/* Tamaño de mesa a mano */
+.size-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.size-field {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.size-field input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.size-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.size-x {
+  padding-bottom: 7px;
+  color: var(--muted);
+}
+.size-note {
+  margin-top: 8px;
+}
+
+/* Selector de color de mesa */
+.color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.color-row input[type='color'] {
+  width: 40px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+/* Cabecera plegable del efecto */
+.effect-name-btn {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+.chev {
+  color: var(--muted);
+  font-size: 11px;
+  width: 10px;
+}
+.effect-body {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 10px;
+}
+
+/* ---- Barra de transporte (play + línea de tiempo) ---- */
+.transport {
+  flex: 0 0 auto;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 18px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.transport-play {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 15px;
+  cursor: pointer;
+}
+.transport-play:disabled {
+  background: var(--panel-2);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.time {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 36px;
+  text-align: center;
+}
+/* Botón de bucle */
+.loop-btn {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 16px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.loop-btn:hover:not(:disabled) {
+  border-color: #3a3a48;
+}
+.loop-btn.active {
+  border-color: var(--accent);
+  background: #221c33;
+  color: var(--accent);
+}
+.loop-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Línea de tiempo con corchetes de bucle */
+.track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 30px;
+  cursor: pointer;
+  touch-action: none;
+}
+.track.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.track-rail,
+.track-progress {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+}
+.track-rail {
+  width: 100%;
+  background: var(--line);
+}
+.track-progress {
+  background: var(--accent);
+  pointer-events: none;
+}
+/* Región entre corchetes: tenue si el bucle está apagado */
+.track-loop {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  background: rgba(232, 226, 208, 0.06);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.track-loop.on {
+  background: rgba(139, 92, 246, 0.18);
+}
+.track-playhead {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  border-radius: 1px;
+  pointer-events: none;
+}
+.bracket {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: ew-resize;
+  user-select: none;
+}
+.bracket.on {
+  color: #e8e2d0;
+}
+.bracket span {
+  /* El glifo se dibuja pegado al borde de la región, no centrado sobre él. */
+  display: block;
+  transform: translateX(var(--nudge, 0));
+  pointer-events: none;
+}
+.bracket.in span {
+  --nudge: 2px;
+}
+.bracket.out span {
+  --nudge: -2px;
+}
+.loop-info {
+  font-size: 11px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

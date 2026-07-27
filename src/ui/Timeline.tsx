@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState } from 'react'
+import { audioEngine } from '../engine/audio'
+import { useStore } from '../store/useStore'
+
+const HANDLE_HIT = 10 // margen de agarre de los corchetes (px)
+const MIN_LOOP = 0.15 // duración mínima de la región (s)
+
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
+
+function fmtTime(t: number): string {
+  if (!isFinite(t) || t < 0) return '0:00'
+  const m = Math.floor(t / 60)
+  const s = Math.floor(t % 60)
+  return `${m}:${s.toString().padStart(2, '0')}`
+}
+
+type DragMode = 'in' | 'out' | 'scrub' | null
+
+/**
+ * Barra de transporte: play/pausa + línea de tiempo con corchetes de bucle.
+ *
+ * Los corchetes delimitan la región que suena: al llegar al corchete de salida
+ * la reproducción vuelve al de entrada. Arrastrar un corchete activa el bucle;
+ * el botón ⟲ lo desactiva sin perder la selección.
+ */
+export function Timeline() {
+  const audioName = useStore((s) => s.audioName)
+  const isPlaying = useStore((s) => s.isPlaying)
+  const setPlaying = useStore((s) => s.setPlaying)
+  const loopEnabled = useStore((s) => s.loopEnabled)
+  const setLoopEnabled = useStore((s) => s.setLoopEnabled)
+  const loopStart = useStore((s) => s.loopStart)
+  const loopEnd = useStore((s) => s.loopEnd)
+  const setLoopRange = useStore((s) => s.setLoopRange)
+
+  const duration = useStore((s) => s.duration)
+  const setDuration = useStore((s) => s.setDuration)
+  const isExporting = useStore((s) => s.isExporting)
+
+  const [time, setTime] = useState(0)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const drag = useRef<DragMode>(null)
+
+  // `loopEnd: null` significa "hasta el final"; se resuelve al saber la duración.
+  const inT = loopStart
+  const outT = loopEnd ?? duration
+
+  // Bucle de refresco de la posición mientras suena.
+  useEffect(() => {
+    let raf = 0
+    const loop = () => {
+      if (drag.current !== 'scrub') setTime(audioEngine.currentTime)
+      // La duración solo cambia al cargar un audio; publicarla si es nueva.
+      const d = audioEngine.duration
+      if (d !== useStore.getState().duration) setDuration(d)
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [setDuration])
+
+  // Traslada la región al motor de audio (que es quien hace saltar el bucle).
+  useEffect(() => {
+    audioEngine.setLoop(
+      loopEnabled && duration > 0
+        ? { start: loopStart, end: loopEnd ?? duration }
+        : null,
+    )
+  }, [loopEnabled, loopStart, loopEnd, duration])
+
+  async function togglePlay() {
+    if (isPlaying) {
+      audioEngine.pause()
+      setPlaying(false)
+    } else {
+      await audioEngine.play()
+      setPlaying(true)
+    }
+  }
+
+  // Durante el export manda el exportador: la barra queda en solo lectura.
+  const disabled = !audioName || duration === 0 || isExporting
+  const pct = (t: number) => (duration > 0 ? clamp(t / duration, 0, 1) * 100 : 0)
+
+  function timeAt(clientX: number) {
+    const rect = trackRef.current!.getBoundingClientRect()
+    return clamp((clientX - rect.left) / rect.width, 0, 1) * duration
+  }
+
+  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (disabled) return
+    const rect = trackRef.current!.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const xIn = (inT / duration) * rect.width
+    const xOut = (outT / duration) * rect.width
+
+    // Primero los corchetes: son objetivos pequeños y tienen prioridad sobre
+    // el arrastre de la cabeza de reproducción.
+    let mode: DragMode = 'scrub'
+    if (Math.abs(x - xIn) <= HANDLE_HIT) mode = 'in'
+    else if (Math.abs(x - xOut) <= HANDLE_HIT) mode = 'out'
+
+    drag.current = mode
+    trackRef.current!.setPointerCapture(e.pointerId)
+    applyDrag(e.clientX)
+  }
+
+  function applyDrag(clientX: number) {
+    const t = timeAt(clientX)
+    if (drag.current === 'in') {
+      setLoopRange(clamp(t, 0, outT - MIN_LOOP), loopEnd)
+      setLoopEnabled(true)
+    } else if (drag.current === 'out') {
+      setLoopRange(loopStart, clamp(t, inT + MIN_LOOP, duration))
+      setLoopEnabled(true)
+    } else if (drag.current === 'scrub') {
+      setTime(t)
+      audioEngine.seek(t)
+    }
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (drag.current) applyDrag(e.clientX)
+  }
+
+  function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    drag.current = null
+    trackRef.current!.releasePointerCapture(e.pointerId)
+  }
+
+  return (
+    <footer className="transport">
+      <button
+        className="transport-play"
+        onClick={togglePlay}
+        disabled={disabled}
+        aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
+      >
+        {isPlaying ? '⏸' : '▶'}
+      </button>
+
+      <button
+        className={`loop-btn ${loopEnabled ? 'active' : ''}`}
+        onClick={() => setLoopEnabled(!loopEnabled)}
+        disabled={disabled}
+        title={
+          loopEnabled
+            ? 'Bucle activo · reproduce solo la región marcada'
+            : 'Reproducir en bucle la región marcada'
+        }
+      >
+        ⟲
+      </button>
+
+      <span className="time">{fmtTime(time)}</span>
+
+      <div
+        className={`track ${disabled ? 'disabled' : ''}`}
+        ref={trackRef}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+      >
+        <div className="track-rail" />
+
+        {/* Región de bucle entre los corchetes */}
+        <div
+          className={`track-loop ${loopEnabled ? 'on' : ''}`}
+          style={{ left: `${pct(inT)}%`, width: `${pct(outT) - pct(inT)}%` }}
+        />
+
+        {/* Parte ya reproducida */}
+        <div className="track-progress" style={{ width: `${pct(time)}%` }} />
+
+        {/* Cabeza de reproducción */}
+        <div className="track-playhead" style={{ left: `${pct(time)}%` }} />
+
+        {/* Corchetes de entrada y salida */}
+        <div
+          className={`bracket in ${loopEnabled ? 'on' : ''}`}
+          style={{ left: `${pct(inT)}%` }}
+          title={`Entrada del bucle · ${fmtTime(inT)}`}
+        >
+          <span>[</span>
+        </div>
+        <div
+          className={`bracket out ${loopEnabled ? 'on' : ''}`}
+          style={{ left: `${pct(outT)}%` }}
+          title={`Salida del bucle · ${fmtTime(outT)}`}
+        >
+          <span>]</span>
+        </div>
+      </div>
+
+      <span className="time">{fmtTime(duration)}</span>
+
+      {loopEnabled && (
+        <span className="loop-info">
+          {fmtTime(inT)} – {fmtTime(outT)}
+        </span>
+      )}
+    </footer>
+  )
+}

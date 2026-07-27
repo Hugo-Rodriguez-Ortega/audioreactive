@@ -1,0 +1,234 @@
+import { useRef, useState } from 'react'
+import { useStore } from '../store/useStore'
+import {
+  exportFrame,
+  exportVideo,
+  exportVideoOffline,
+  saveFile,
+  supportsMp4,
+  supportsOffline,
+  suggestedBitrate,
+  IS_VIDEO,
+  type ExportFormat,
+} from '../engine/exporter'
+
+const FPS_OPTIONS = [24, 30, 60]
+
+const FORMAT_LABELS: { id: ExportFormat; label: string; hint: string }[] = [
+  { id: 'mp4', label: 'MP4', hint: 'Vídeo H.264 + AAC' },
+  { id: 'png', label: 'PNG', hint: 'Fotograma actual, sin pérdida' },
+  { id: 'jpeg', label: 'JPEG', hint: 'Fotograma actual, más ligero' },
+]
+
+// Se calculan una vez: no cambian durante la sesión.
+const MP4_OK = supportsMp4()
+const OFFLINE_OK = supportsOffline()
+
+function fmtSecs(s: number) {
+  if (!isFinite(s) || s <= 0) return '0:00'
+  const m = Math.floor(s / 60)
+  const r = Math.round(s % 60)
+  return `${m}:${r.toString().padStart(2, '0')}`
+}
+
+/**
+ * Export del lienzo: vídeo MP4 del fragmento marcado con los corchetes (o del
+ * audio entero si el bucle está apagado) o el fotograma actual como PNG/JPEG.
+ * Siempre a la resolución real del formato de mesa.
+ */
+export function ExportPanel() {
+  const audioName = useStore((s) => s.audioName)
+  const duration = useStore((s) => s.duration)
+  const format = useStore((s) => s.format)
+  const loopEnabled = useStore((s) => s.loopEnabled)
+  const loopStart = useStore((s) => s.loopStart)
+  const loopEnd = useStore((s) => s.loopEnd)
+  const isExporting = useStore((s) => s.isExporting)
+  const progress = useStore((s) => s.exportProgress)
+  const setExporting = useStore((s) => s.setExporting)
+  const setExportProgress = useStore((s) => s.setExportProgress)
+  const setPlaying = useStore((s) => s.setPlaying)
+
+  const [fps, setFps] = useState(30)
+  const [target, setTarget] = useState<ExportFormat>(MP4_OK ? 'mp4' : 'png')
+  const [withAudio, setWithAudio] = useState(true)
+  const [offline, setOffline] = useState(OFFLINE_OK)
+  // Supermuestreo: dibujar al doble y reducir es lo que iguala el vídeo con lo
+  // que ves en pantalla, porque tu monitor ya hace eso mismo.
+  const [scale, setScale] = useState(2)
+  const [stage, setStage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const cancelled = useRef(false)
+
+  const isVideo = IS_VIDEO[target]
+  const range = loopEnabled
+    ? { start: loopStart, end: loopEnd ?? duration }
+    : { start: 0, end: duration }
+  const secs = Math.max(0, range.end - range.start)
+  const baseName = `audioreactive-${format.width}x${format.height}`
+  // La imagen no necesita audio: se puede exportar el fotograma sin cargar nada.
+  const canExport = isVideo ? !!audioName && secs > 0 && MP4_OK : true
+
+  async function onExport() {
+    setError(null)
+    cancelled.current = false
+
+    // Comprobación explícita (y no `!isVideo`) para que TypeScript acote el tipo.
+    if (target !== 'mp4') {
+      try {
+        saveFile(await exportFrame(target, scale), baseName)
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e))
+      }
+      return
+    }
+
+    cancelled.current = false
+    setExporting(true)
+    setExportProgress(0)
+    setPlaying(!offline)
+    try {
+      const common = {
+        range,
+        fps,
+        withAudio,
+        onProgress: setExportProgress,
+        isCancelled: () => cancelled.current,
+      }
+      const blob = offline
+        ? await exportVideoOffline({
+            ...common,
+            onStage: setStage,
+            scale,
+            bitrate: suggestedBitrate(format.width, format.height, fps),
+          })
+        : await exportVideo(common)
+      if (blob) saveFile(blob, `${baseName}-${fps}fps`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setExporting(false)
+      setExportProgress(0)
+      setStage(null)
+      setPlaying(false)
+    }
+  }
+
+  return (
+    <section className="group">
+      <h2>Exportar</h2>
+
+      <div className="container-selector three">
+        {FORMAT_LABELS.map((f) => (
+          <button
+            key={f.id}
+            className={`container-btn ${target === f.id ? 'active' : ''}`}
+            onClick={() => setTarget(f.id)}
+            disabled={isExporting || (f.id === 'mp4' && !MP4_OK)}
+            title={f.id === 'mp4' && !MP4_OK ? 'Tu navegador no admite grabar MP4' : f.hint}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="export-summary">
+        <span>{isVideo ? 'Fragmento' : 'Captura'}</span>
+        <span className="export-value">
+          {isVideo
+            ? `${loopEnabled ? `${fmtSecs(range.start)} – ${fmtSecs(range.end)}` : 'Audio completo'} · ${fmtSecs(secs)}`
+            : 'Fotograma actual'}
+        </span>
+      </div>
+      <div className="export-summary">
+        <span>Resolución</span>
+        <span className="export-value">
+          {format.width} × {format.height}
+        </span>
+      </div>
+
+      <label className="field-label export-fps quality-row">
+        <span>Calidad</span>
+        <select
+          value={scale}
+          onChange={(e) => setScale(Number(e.target.value))}
+          disabled={isExporting || (isVideo && !offline)}
+          title="Dibuja a más resolución y reduce al guardar: bordes más finos"
+        >
+          <option value={1}>Normal</option>
+          <option value={2}>Alta (×2)</option>
+          <option value={3}>Máxima (×3)</option>
+        </select>
+      </label>
+
+      {isVideo && (
+        <>
+          <label className="field-label export-fps">
+            <span>Fotogramas por segundo</span>
+            <select
+              value={fps}
+              onChange={(e) => setFps(Number(e.target.value))}
+              disabled={isExporting}
+            >
+              {FPS_OPTIONS.map((f) => (
+                <option key={f} value={f}>
+                  {f} fps
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={withAudio}
+              onChange={(e) => setWithAudio(e.target.checked)}
+              disabled={isExporting}
+            />
+            <span>Incluir audio</span>
+          </label>
+
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={offline}
+              onChange={(e) => setOffline(e.target.checked)}
+              disabled={isExporting || !OFFLINE_OK}
+            />
+            <span>Procesar antes de exportar</span>
+          </label>
+        </>
+      )}
+
+      {isExporting ? (
+        <>
+          <div className="export-bar">
+            <div className="export-bar-fill" style={{ width: `${progress * 100}%` }} />
+          </div>
+          <button className="load-btn" onClick={() => (cancelled.current = true)}>
+            Cancelar · {stage ? `${stage} ` : ''}
+            {Math.round(progress * 100)}%
+          </button>
+        </>
+      ) : (
+        <button className="play-btn" onClick={onExport} disabled={!canExport}>
+          {isVideo ? '⏺ Exportar vídeo' : '⤓ Guardar fotograma'}
+        </button>
+      )}
+
+      {error && <p className="export-error">{error}</p>}
+
+      {isVideo && !audioName && (
+        <p className="hint">Carga un MP3 para poder exportar vídeo.</p>
+      )}
+
+      <p className="hint">
+        {!isVideo
+          ? 'Guarda el fotograma que se ve ahora mismo en la mesa. Pon la reproducción en el instante que quieras (o pausa) y púlsalo.'
+          : offline
+            ? `Analiza el audio entero y dibuja fotograma a fotograma, con tiempos exactos. A calidad ×${scale} dibuja a ${format.width * scale}×${format.height * scale} y reduce al guardar, que es lo que iguala el vídeo con la previsualización. ${(suggestedBitrate(format.width, format.height, fps) / 1e6).toFixed(0)} Mbps.`
+            : `Graba en directo lo que se ve, así que tarda lo que dure el fragmento (${fmtSecs(secs)}) y cualquier tirón queda grabado. Mantén la pestaña visible.`}
+      </p>
+    </section>
+  )
+}

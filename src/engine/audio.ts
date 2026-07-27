@@ -1,0 +1,209 @@
+/** Límites del espectro audible que dibujamos y sobre los que se selecciona. */
+export const FREQ_MIN = 20
+export const FREQ_MAX = 20000
+
+/**
+ * Motor de audio (Web Audio API).
+ *
+ * Carga un MP3, lo reproduce/pausa y expone en tiempo real tanto el volumen
+ * global como el análisis por bandas de frecuencia (graves/medios/agudos),
+ * normalizado 0..1, para que el motor visual lo lea cada fotograma.
+ *
+ * Estas bandas son la base del futuro ecualizador de modulación.
+ */
+/** Región de reproducción en bucle (segundos). */
+export interface LoopRange {
+  start: number
+  end: number
+}
+
+class AudioEngine {
+  private ctx: AudioContext
+  private analyser: AnalyserNode
+  private el: HTMLAudioElement
+  private freq: Uint8Array<ArrayBuffer>
+  private source: MediaElementAudioSourceNode | null = null
+  private endedCb: (() => void) | null = null
+  private loop: LoopRange | null = null
+  private loopRaf = 0
+  private recDest: MediaStreamAudioDestinationNode | null = null
+  // Espectro impuesto desde fuera (render offline): mientras esté puesto, la
+  // energía sale de aquí y no de lo que suene por los altavoces.
+  private frozenSpectrum: Uint8Array | null = null
+  private decoded: AudioBuffer | null = null
+  private decodedFor: string | null = null
+
+  constructor() {
+    this.ctx = new AudioContext()
+    this.analyser = this.ctx.createAnalyser()
+    this.analyser.fftSize = 1024
+    this.analyser.smoothingTimeConstant = 0.8
+    this.freq = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount))
+    this.el = new Audio()
+    this.el.crossOrigin = 'anonymous'
+  }
+
+  /**
+   * Muestras decodificadas del audio cargado, para analizarlo sin reproducirlo.
+   * Se cachea por fuente: decodificar un MP3 largo cuesta segundos.
+   */
+  async decode(): Promise<AudioBuffer> {
+    const src = this.el.src
+    if (!src) throw new Error('No hay audio cargado')
+    if (this.decoded && this.decodedFor === src) return this.decoded
+    const bytes = await (await fetch(src)).arrayBuffer()
+    this.decoded = await this.ctx.decodeAudioData(bytes)
+    this.decodedFor = src
+    return this.decoded
+  }
+
+  /** Fija (o quita) el espectro que devolverá `getEnergy`. */
+  setFrozenSpectrum(spectrum: Uint8Array | null) {
+    this.frozenSpectrum = spectrum
+  }
+
+  /** Carga un audio (MP3, etc.): el File del usuario o el Blob restaurado. */
+  loadFile(file: File | Blob) {
+    const url = URL.createObjectURL(file)
+    this.el.src = url
+    this.el.onended = () => this.endedCb?.()
+    // El grafo de audio se cablea una sola vez.
+    if (!this.source) {
+      this.source = this.ctx.createMediaElementSource(this.el)
+      this.source.connect(this.analyser)
+      this.analyser.connect(this.ctx.destination)
+    }
+  }
+
+  /** Mover la reproducción a un instante (segundos). */
+  seek(time: number) {
+    this.el.currentTime = time
+  }
+
+  /**
+   * Fija (o quita, con `null`) la región que se reproduce en bucle.
+   *
+   * El salto se vigila con rAF y no con el evento `timeupdate`, que solo dispara
+   * ~4 veces por segundo: con él el bucle se pasaría de largo hasta 250 ms, que
+   * se oyen. Fuera del bucle NO forzamos la posición, para poder arrastrar la
+   * cabeza libremente; el confinamiento se aplica al pulsar play.
+   */
+  setLoop(loop: LoopRange | null) {
+    this.loop = loop && loop.end > loop.start ? loop : null
+    if (this.loop && !this.loopRaf) {
+      this.loopRaf = requestAnimationFrame(this.watchLoop)
+    } else if (!this.loop && this.loopRaf) {
+      cancelAnimationFrame(this.loopRaf)
+      this.loopRaf = 0
+    }
+  }
+
+  /** Región de bucle vigente (la lee el exportador para restaurarla). */
+  get loopRange(): LoopRange | null {
+    return this.loop
+  }
+
+  /**
+   * Pista de audio para grabar el export. Se cablea a la salida del analizador
+   * la primera vez que se pide y se queda: el nodo es permanente, así que sus
+   * pistas NO deben detenerse al acabar una grabación.
+   */
+  recordingStream(): MediaStream {
+    if (!this.recDest) {
+      this.recDest = this.ctx.createMediaStreamDestination()
+      this.analyser.connect(this.recDest)
+    }
+    return this.recDest.stream
+  }
+
+  private watchLoop = () => {
+    const loop = this.loop
+    if (!loop) {
+      this.loopRaf = 0
+      return
+    }
+    if (!this.el.paused && this.el.currentTime >= loop.end - 0.01) {
+      this.el.currentTime = loop.start
+    }
+    this.loopRaf = requestAnimationFrame(this.watchLoop)
+  }
+
+  /** Registrar un callback para cuando el audio termina. */
+  onEnded(cb: () => void) {
+    this.endedCb = cb
+  }
+
+  async play() {
+    await this.ctx.resume()
+    // Con bucle activo, arrancar siempre DENTRO de la región seleccionada.
+    const loop = this.loop
+    if (loop && (this.el.currentTime < loop.start || this.el.currentTime >= loop.end - 0.01)) {
+      this.el.currentTime = loop.start
+    }
+    await this.el.play()
+  }
+
+  pause() {
+    this.el.pause()
+  }
+
+  get duration() {
+    return this.el.duration || 0
+  }
+
+  get currentTime() {
+    return this.el.currentTime
+  }
+
+  /** Número de bins del espectro (mitad de fftSize). */
+  get binCount(): number {
+    return this.analyser.frequencyBinCount
+  }
+
+  get sampleRate(): number {
+    return this.ctx.sampleRate
+  }
+
+  /** Copia el espectro actual (magnitudes 0..255 por bin) en `out`, para dibujarlo. */
+  readSpectrum(out: Uint8Array<ArrayBuffer>) {
+    this.analyser.getByteFrequencyData(out)
+  }
+
+  /**
+   * Energía media (0..1) de un rango de frecuencias arbitrario [loHz, hiHz].
+   * Es la señal de modulación: el usuario elige el rango arrastrando el espectro.
+   */
+  getEnergy(loHz: number, hiHz: number): number {
+    const freq = this.frozenSpectrum
+    if (freq) return energyOf(freq, this.ctx.sampleRate, loHz, hiHz)
+    this.analyser.getByteFrequencyData(this.freq)
+    const bins = this.freq.length
+    const hzPerBin = this.ctx.sampleRate / 2 / bins
+    const lo = Math.max(0, Math.floor(loHz / hzPerBin))
+    const hi = Math.min(bins - 1, Math.ceil(hiHz / hzPerBin))
+    let sum = 0
+    let n = 0
+    for (let i = lo; i <= hi; i++) {
+      sum += this.freq[i]
+      n++
+    }
+    return n ? sum / n / 255 : 0
+  }
+}
+
+/** Energía media (0..1) de un rango dentro de un espectro ya calculado. */
+function energyOf(freq: Uint8Array, sampleRate: number, loHz: number, hiHz: number): number {
+  const hzPerBin = sampleRate / 2 / freq.length
+  const lo = Math.max(0, Math.floor(loHz / hzPerBin))
+  const hi = Math.min(freq.length - 1, Math.ceil(hiHz / hzPerBin))
+  let sum = 0
+  let n = 0
+  for (let i = lo; i <= hi; i++) {
+    sum += freq[i]
+    n++
+  }
+  return n ? sum / n / 255 : 0
+}
+
+/** Instancia única compartida por toda la app. */
+export const audioEngine = new AudioEngine()

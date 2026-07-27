@@ -1,0 +1,274 @@
+import { audioEngine } from './audio'
+import { useStore } from '../store/useStore'
+import { downscale, engineRef } from './VisualEngine'
+import { buildSpectrogram } from './fft'
+
+/**
+ * Export de vídeo.
+ *
+ * La grabación es EN TIEMPO REAL (canvas.captureStream + MediaRecorder): dura
+ * lo mismo que el fragmento. Es a propósito — toda la reacción visual se cocina
+ * con el análisis FFT en vivo, así que renderizar más rápido que el reloj
+ * exigiría rehacer el análisis en un OfflineAudioContext y desacoplar el motor
+ * del ticker. Mientras el export sea de segundos, no compensa.
+ */
+
+/** Qué se produce: un vídeo o el fotograma actual como imagen. */
+export type ExportFormat = 'mp4' | 'png' | 'jpeg'
+
+export const IS_VIDEO: Record<ExportFormat, boolean> = {
+  mp4: true,
+  png: false,
+  jpeg: false,
+}
+
+/**
+ * Candidatos de MP4 según lleve audio o no. Sin audio hay que pedir un mime
+ * SOLO de vídeo: si se pide `avc1,mp4a` y no se adjunta pista de audio,
+ * MediaRecorder falla al arrancar.
+ */
+const MP4_CANDIDATES = {
+  withAudio: [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=avc1,mp4a.40.2',
+    'video/mp4',
+  ],
+  videoOnly: ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4'],
+}
+
+/** Mejor mime de MP4 disponible, o `null` si el navegador no puede grabarlo. */
+export function pickMimeType(withAudio: boolean): string | null {
+  if (typeof MediaRecorder === 'undefined') return null
+  const list = MP4_CANDIDATES[withAudio ? 'withAudio' : 'videoOnly']
+  return list.find((m) => MediaRecorder.isTypeSupported(m)) ?? null
+}
+
+/** ¿Puede este navegador grabar vídeo MP4? (para pintar la UI) */
+export function supportsMp4(): boolean {
+  return pickMimeType(true) !== null || pickMimeType(false) !== null
+}
+
+export interface ExportOptions {
+  range: { start: number; end: number }
+  fps: number
+  withAudio: boolean
+  onProgress: (progress: number) => void
+  isCancelled: () => boolean
+}
+
+/** Graba el fragmento indicado. Devuelve `null` si el usuario lo cancela. */
+export async function exportVideo(opts: ExportOptions): Promise<Blob | null> {
+  const engine = engineRef.current
+  if (!engine) throw new Error('El motor visual todavía no está listo')
+
+  const mimeType = pickMimeType(opts.withAudio)
+  if (!mimeType) {
+    throw new Error('Este navegador no puede grabar MP4. Prueba con Chrome actualizado.')
+  }
+
+  const { start, end } = opts.range
+  if (!(end > start)) throw new Error('El fragmento a exportar está vacío')
+
+  const stream = engine.beginExport(opts.fps)
+  if (opts.withAudio) {
+    for (const track of audioEngine.recordingStream().getAudioTracks()) {
+      stream.addTrack(track)
+    }
+  }
+
+  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 12_000_000 })
+  const chunks: BlobPart[] = []
+  recorder.ondataavailable = (e) => {
+    if (e.data.size > 0) chunks.push(e.data)
+  }
+  const stopped = new Promise<void>((resolve) => {
+    recorder.onstop = () => resolve()
+  })
+
+  // Durante la grabación no hay bucle: la pasada es de un solo tiro.
+  const previousLoop = audioEngine.loopRange
+  audioEngine.setLoop(null)
+
+  try {
+    audioEngine.seek(start)
+    await audioEngine.play()
+    recorder.start(200)
+
+    const cancelled = await playUntil(end, start, opts)
+
+    recorder.stop()
+    audioEngine.pause()
+    await stopped
+
+    return cancelled ? null : new Blob(chunks, { type: mimeType })
+  } finally {
+    // Solo la pista de vídeo: la de audio cuelga de un nodo permanente y
+    // detenerla dejaría mudos los exports siguientes.
+    for (const track of stream.getVideoTracks()) track.stop()
+    audioEngine.setLoop(previousLoop)
+    engine.endExport()
+  }
+}
+
+/** Espera a que la reproducción alcance `end`. Devuelve `true` si se canceló. */
+function playUntil(
+  end: number,
+  start: number,
+  opts: ExportOptions,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    const tick = () => {
+      if (opts.isCancelled()) return resolve(true)
+      const t = audioEngine.currentTime
+      opts.onProgress(Math.max(0, Math.min((t - start) / (end - start), 1)))
+      if (t >= end - 0.01) return resolve(false)
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+}
+
+/** ¿Puede este navegador codificar sin grabar en tiempo real? */
+export function supportsOffline(): boolean {
+  return typeof VideoEncoder !== 'undefined'
+}
+
+export interface OfflineOptions extends ExportOptions {
+  onStage: (stage: 'analizando' | 'renderizando' | 'cerrando') => void
+  /** Supermuestreo: se dibuja a este factor y se reduce al codificar. */
+  scale: number
+  /** Bits por segundo del vídeo. */
+  bitrate: number
+}
+
+/**
+ * Bitrate recomendado para un tamaño y unos fotogramas por segundo.
+ *
+ * Se calcula por BITS POR PÍXEL, no con un número fijo: lo que come bitrate es
+ * la cantidad de píxeles nuevos por segundo. 0.12 bpp es sobrado para imagen
+ * limpia; esto genera grano, trazados y glitch, que es justo lo que peor
+ * comprime, así que se va bastante por encima.
+ */
+export function suggestedBitrate(width: number, height: number, fps: number): number {
+  return Math.round(width * height * fps * 0.22)
+}
+
+/**
+ * Export OFFLINE: analiza el audio entero, luego dibuja y codifica fotograma a
+ * fotograma con marcas de tiempo exactas.
+ *
+ * La diferencia con la grabación en tiempo real es de fondo: MediaRecorder va
+ * contra el reloj de pared, así que un fotograma lento queda cocido en el
+ * vídeo como un tirón. Aquí cada fotograma vale exactamente 1/fps pase lo que
+ * pase, tarde lo que tarde en dibujarse.
+ */
+export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | null> {
+  const engine = engineRef.current
+  if (!engine) throw new Error('El motor visual todavía no está listo')
+
+  const { start, end } = opts.range
+  if (!(end > start)) throw new Error('El fragmento a exportar está vacío')
+
+  const { Output, Mp4OutputFormat, BufferTarget, CanvasSource, AudioBufferSource, QUALITY_HIGH } =
+    await import('mediabunny')
+
+  opts.onStage('analizando')
+  const buffer = await audioEngine.decode()
+  const spectrogram = buildSpectrogram(buffer, start, end, opts.fps)
+
+  // Se para la reproducción: en offline no suena nada, se lee de las muestras.
+  audioEngine.pause()
+
+  const { format } = useStore.getState()
+  const canvas = engine.beginOffline(opts.scale)
+  // El codificador recibe SIEMPRE el tamaño final: si se supermuestrea, se
+  // dibuja grande y se reduce aquí, que es de donde sale la nitidez.
+  const salida = opts.scale > 1 ? downscale(canvas, format) : canvas
+  const contexto = opts.scale > 1 ? salida.getContext('2d')! : null
+
+  const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() })
+  const video = new CanvasSource(salida, { codec: 'avc', bitrate: opts.bitrate })
+  output.addVideoTrack(video, { frameRate: opts.fps })
+
+  const audio = opts.withAudio
+    ? new AudioBufferSource({ codec: 'aac', bitrate: QUALITY_HIGH })
+    : null
+  if (audio) output.addAudioTrack(audio)
+
+  try {
+    await output.start()
+
+    if (audio) await audio.add(sliceBuffer(buffer, start, end))
+
+    opts.onStage('renderizando')
+    // Los shaders se compilan en el primer uso: si eso cae dentro del vídeo,
+    // se ve como un parón. Se hace antes de empezar a contar fotogramas.
+    audioEngine.setFrozenSpectrum(spectrogram[0])
+    engine.warmUp()
+
+    const dt = 1 / opts.fps
+    for (let i = 0; i < spectrogram.length; i++) {
+      if (opts.isCancelled()) return null
+      audioEngine.setFrozenSpectrum(spectrogram[i])
+      // Las capas de vídeo no se reproducen aquí: hay que llevarlas al
+      // fotograma exacto y esperar a que estén, o se codificaría el anterior.
+      await engine.seekVideos(start + i * dt)
+      engine.renderFrame(dt)
+      if (contexto) contexto.drawImage(canvas, 0, 0, format.width, format.height)
+      await video.add(i * dt, dt)
+      opts.onProgress((i + 1) / spectrogram.length)
+    }
+
+    opts.onStage('cerrando')
+    await output.finalize()
+    const bytes = output.target.buffer
+    return bytes ? new Blob([bytes], { type: 'video/mp4' }) : null
+  } finally {
+    audioEngine.setFrozenSpectrum(null)
+    engine.endOffline()
+    if (output.state === 'started') await output.cancel()
+  }
+}
+
+/** Recorta el trozo de audio del fragmento exportado. */
+function sliceBuffer(buffer: AudioBuffer, start: number, end: number): AudioBuffer {
+  const rate = buffer.sampleRate
+  const from = Math.max(0, Math.floor(start * rate))
+  const length = Math.max(1, Math.floor((end - start) * rate))
+  const out = new AudioBuffer({
+    length,
+    sampleRate: rate,
+    numberOfChannels: buffer.numberOfChannels,
+  })
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const src = buffer.getChannelData(c).subarray(from, from + length)
+    out.copyToChannel(src, c)
+  }
+  return out
+}
+
+/** Captura el fotograma actual como imagen. */
+export async function exportFrame(format: 'png' | 'jpeg', scale = 1): Promise<Blob> {
+  const engine = engineRef.current
+  if (!engine) throw new Error('El motor visual todavía no está listo')
+  // El JPEG no tiene transparencia; la calidad 0.92 es la del propio navegador.
+  return engine.snapshot(format === 'png' ? 'image/png' : 'image/jpeg', 0.92, scale)
+}
+
+/** Descarga el fichero con la extensión que corresponda a su tipo. */
+export function saveFile(blob: Blob, baseName: string) {
+  const ext = blob.type.includes('mp4')
+    ? 'mp4'
+    : blob.type.includes('png')
+      ? 'png'
+      : blob.type.includes('jpeg')
+        ? 'jpg'
+        : 'bin'
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${baseName}.${ext}`
+  a.click()
+  // Dar tiempo al navegador a arrancar la descarga antes de soltar el blob.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}

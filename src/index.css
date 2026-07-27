@@ -1,0 +1,10 @@
+/* Reset mínimo. Los estilos de la app viven en App.css */
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
