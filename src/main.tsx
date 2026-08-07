@@ -6,7 +6,7 @@ import { ErrorBoundary } from './ui/ErrorBoundary'
 import { useStore } from './store/useStore'
 import { useProjects } from './store/useProjects'
 import { audioEngine } from './engine/audio'
-import { engineRef } from './engine/VisualEngine'
+import { engineRef, notifyEngineChanged } from './engine/VisualEngine'
 import { BINS, FFT_SIZE, spectrogramOfMono, toMono } from './engine/fft'
 import { spectrogramClient } from './engine/spectrogramClient'
 
@@ -23,6 +23,9 @@ if (import.meta.env.DEV) {
   // número de bins.
   w.__fft = { FFT_SIZE, BINS, spectrogramOfMono, toMono }
   w.__spectrogram = spectrogramClient
+  // Para poder comprobar que la interfaz REACCIONA a que el motor cambie, y no
+  // solo que hoy enseña el número correcto por casualidad.
+  w.__engineChanged = notifyEngineChanged
   // El motor no existe hasta que `PixiCanvas` lo monta: se expone por getter
   // para que quien lo pida más tarde reciba el de verdad y no un `null` viejo.
   Object.defineProperty(w, '__engine', { get: () => engineRef.current })

@@ -293,6 +293,13 @@ interface AppState extends Doc {
   // --- Export de vídeo (no forma parte del historial) ---
   isExporting: boolean
   exportProgress: number
+  /**
+   * La tarjeta gráfica ha perdido el contexto de WebGL.
+   *
+   * No se persiste: describe el estado de ESTA pestaña, no el proyecto. Recargar
+   * es justamente lo que lo arregla.
+   */
+  glLost: boolean
 
   // Último efecto añadido (para abrirlo en el acordeón; fuera del historial).
   lastAddedId: string | null
@@ -433,6 +440,7 @@ interface AppState extends Doc {
 
   // --- Export ---
   setExporting: (exporting: boolean) => void
+  setGlLost: (lost: boolean) => void
   setExportProgress: (progress: number) => void
 
   // --- Deshacer / rehacer ---
@@ -610,6 +618,7 @@ export const useStore = create<AppState>((set, get) => {
     duration: 0,
     isExporting: false,
     exportProgress: 0,
+    glLost: false,
     lastAddedId: null,
     previewQuality: loadPreviewQuality(),
     clipboard: null,
@@ -1090,6 +1099,7 @@ export const useStore = create<AppState>((set, get) => {
     },
 
     setExporting: (isExporting) => set({ isExporting }),
+    setGlLost: (glLost) => set({ glLost }),
     setExportProgress: (exportProgress) => set({ exportProgress }),
 
     undo: () => {

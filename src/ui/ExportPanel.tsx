@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore'
+import { useMaxTextureSize } from './useMaxTextureSize'
 import {
   exportFrame,
   exportVideo,
@@ -62,9 +63,26 @@ export function ExportPanel() {
   // Supermuestreo: dibujar al doble y reducir es lo que iguala el vídeo con lo
   // que ves en pantalla, porque tu monitor ya hace eso mismo.
   const [scale, setScale] = useState(2)
+  const glLost = useStore((s) => s.glLost)
   const [stage, setStage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const cancelled = useRef(false)
+
+  // Tope de la tarjeta gráfica. Al supermuestrear se dibuja a `lado x escala`,
+  // así que el limite se comprueba sobre ESE tamaño y no sobre el del formato.
+  const maxLado = useMaxTextureSize()
+  const ladoMayor = Math.max(format.width, format.height) * scale
+  const sePasaDeGpu = ladoMayor > maxLado
+
+  /**
+   * Si la tarjeta gráfica pierde el contexto a mitad de un render, el bucle
+   * seguiría pidiendo fotogramas a un motor muerto y la barra de progreso se
+   * quedaría subiendo sobre imágenes vacías. Se corta como si el usuario
+   * hubiera cancelado: no se escribe nada y el aviso lo da la propia pantalla.
+   */
+  useEffect(() => {
+    if (glLost) cancelled.current = true
+  }, [glLost])
 
   const isVideo = IS_VIDEO[target]
   const range = loopEnabled
@@ -78,6 +96,22 @@ export function ExportPanel() {
   async function onExport() {
     setError(null)
     cancelled.current = false
+
+    /**
+     * Pasarse del tope de textura NO da un error claro: salen fotogramas negros
+     * o se cae el contexto de WebGL, y en un render largo eso se descubre al
+     * abrir el fichero. Un formato de 2000x2000 a x3 son 6000 px, que ya no
+     * entran en una tarjeta de 4096 — y esa combinación es de las que se eligen
+     * sin pensar, porque cada ajuste por separado parece razonable.
+     */
+    if (sePasaDeGpu) {
+      setError(
+        `A calidad x${scale} se dibujaria a ${format.width * scale}x${format.height * scale}, ` +
+          `y esta tarjeta grafica no pasa de ${maxLado} px por lado. ` +
+          `Baja la calidad o el tamano del formato.`,
+      )
+      return
+    }
 
     // El destino se pide AQUÍ, lo primero, aprovechando el gesto del clic: si se
     // pidiera al acabar el render, la activación habría caducado y el navegador
@@ -197,6 +231,14 @@ export function ExportPanel() {
           <option value={3}>Máxima (×3)</option>
         </select>
       </label>
+
+      {sePasaDeGpu && (
+        <p className="export-error no-margin">
+          A esta calidad se dibujaría a {format.width * scale}×{format.height * scale}, por encima
+          de los {maxLado} px por lado de esta tarjeta gráfica. Baja la calidad o el tamaño del
+          formato.
+        </p>
+      )}
 
       {isVideo && (
         <>

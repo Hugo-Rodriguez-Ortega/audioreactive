@@ -1403,3 +1403,13 @@ input[type='range'] {
 .clip-legend .clip-len {
   color: #c4b5fd;
 }
+
+/* Aviso de contexto de WebGL perdido: ocupa el ancho y corta el trabajo, porque
+   a partir de ahí la previsualización ya no es de fiar. */
+.gl-lost {
+  padding: 10px 16px;
+  background: #7a2020;
+  color: #ffe9e9;
+  font-size: 13px;
+  line-height: 1.45;
+}

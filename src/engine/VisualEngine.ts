@@ -80,6 +80,30 @@ interface TimeMapState {
  */
 export const engineRef: { current: VisualEngine | null } = { current: null }
 
+const engineSubs = new Set<() => void>()
+
+/**
+ * Suscribirse a "el motor ya existe" (o dejó de existir).
+ *
+ * El motor se crea de forma asíncrona, bastante después del primer render, y
+ * `engineRef` es un objeto suelto: React no tiene forma de enterarse de que se
+ * ha rellenado. Cualquier dato que salga del motor y se pinte en la interfaz
+ * —el tope de textura de la tarjeta gráfica, por ejemplo— se quedaba con el
+ * valor de reserva del primer render para siempre, enseñando un número
+ * inventado con toda la confianza del mundo.
+ */
+export function subscribeEngine(cb: () => void): () => void {
+  engineSubs.add(cb)
+  return () => {
+    engineSubs.delete(cb)
+  }
+}
+
+/** Lo llama `PixiCanvas` al publicar o retirar el motor. */
+export function notifyEngineChanged() {
+  for (const cb of engineSubs) cb()
+}
+
 /**
  * Área de filtro de cualquier nodo con efectos: un rectángulo enorme que PixiJS
  * recorta él solo al lienzo (`clipToViewport`).

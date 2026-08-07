@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { VisualEngine, engineRef } from './VisualEngine'
+import { VisualEngine, engineRef, notifyEngineChanged } from './VisualEngine'
 import { useStore } from '../store/useStore'
 
 export function PixiCanvas() {
@@ -26,6 +26,27 @@ export function PixiCanvas() {
       engine.setPreviewQuality(useStore.getState().previewQuality)
       // Restaurar la pila de capas ya presente antes de montar.
       engine.syncLayers(useStore.getState().layers)
+      notifyEngineChanged()
+
+      /**
+       * Pérdida del contexto de WebGL.
+       *
+       * Pasa de verdad: un export a ×3 con texturas grandes, el sistema
+       * recuperando la GPU, o el portátil cambiando de tarjeta. Sin escucharlo,
+       * la aplicación se queda muerta enseñando el último fotograma — sin error,
+       * sin aviso, y con el usuario esperando a que termine un render que ya no
+       * avanza.
+       *
+       * `preventDefault()` es obligatorio: sin él el navegador ni siquiera
+       * intenta restaurar el contexto. Aun así, rehacer texturas, shaders y
+       * estelas es un trabajo que aquí no se hace, así que lo honesto es
+       * decirlo y pedir que se recargue en vez de fingir que se sigue.
+       */
+      const lienzo = engine.app.canvas as HTMLCanvasElement
+      lienzo.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault()
+        useStore.getState().setGlLost(true)
+      })
     })
 
     const onResize = () => localEngine.current?.resize()
@@ -50,6 +71,7 @@ export function PixiCanvas() {
       localEngine.current?.destroy()
       localEngine.current = null
       engineRef.current = null
+      notifyEngineChanged()
     }
   }, [])
 

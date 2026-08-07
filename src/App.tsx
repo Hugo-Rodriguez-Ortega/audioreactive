@@ -6,7 +6,6 @@ import { ExportPanel } from './ui/ExportPanel'
 import { LayersPanel } from './ui/LayersPanel'
 import { audioEngine } from './engine/audio'
 import { useStore, FORMATS, MAX_CANVAS, MIN_CANVAS } from './store/useStore'
-import { engineRef } from './engine/VisualEngine'
 import {
   useSession,
   rememberAudio,
@@ -16,6 +15,7 @@ import {
 import { ProjectsPanel } from './ui/ProjectsPanel'
 import { TempoPanel } from './ui/TempoPanel'
 import { PreviewQuality } from './ui/PreviewQuality'
+import { useMaxTextureSize } from './ui/useMaxTextureSize'
 import './App.css'
 
 export default function App() {
@@ -37,11 +37,14 @@ export default function App() {
   const removeSelectedEffects = useStore((s) => s.removeSelectedEffects)
   const selectEffects = useStore((s) => s.selectEffects)
 
+  const glLost = useStore((s) => s.glLost)
   const setFormatSize = useStore((s) => s.setFormatSize)
   const audioInput = useRef<HTMLInputElement>(null)
 
   // Tope real de la GPU: pasarse no da un error claro, salen texturas negras.
-  const maxLado = Math.min(MAX_CANVAS, engineRef.current?.maxTextureSize ?? MAX_CANVAS)
+  // Por el hook y no leyendo `engineRef` aquí: el motor no existe en el primer
+  // render, y sin suscripción el aviso se quedaba con el valor de reserva.
+  const maxLado = Math.min(MAX_CANVAS, useMaxTextureSize())
   const megapixeles = (format.width * format.height) / 1e6
 
   // Restaura la sesión anterior y la mantiene guardada.
@@ -123,6 +126,21 @@ export default function App() {
 
   return (
     <div className="app">
+      {/*
+        La tarjeta gráfica ha perdido el contexto de WebGL. Sin este aviso la
+        aplicación se queda enseñando el último fotograma, sin error y sin nada
+        que se mueva: parece colgada. Rehacer texturas, shaders y estelas es un
+        trabajo que hoy no se hace, así que lo honesto es decirlo y pedir que se
+        recargue — el proyecto está guardado, no se pierde nada.
+      */}
+      {glLost && (
+        <div className="gl-lost" role="alert">
+          La tarjeta gráfica ha reiniciado el contexto de vídeo y la
+          previsualización se ha detenido. Recarga la página para seguir: tu
+          proyecto está guardado. Si pasa al exportar, prueba con menos calidad
+          o un formato más pequeño.
+        </div>
+      )}
       <header className="topbar">
         <span className="brand">audioreactive</span>
         <span className="tag">boceto · efectos</span>
