@@ -1,4 +1,5 @@
 import { FFT_SIZE } from './fft'
+import { energyOf } from './bands'
 
 /** Límites del espectro audible que dibujamos y sobre los que se selecciona. */
 export const FREQ_MIN = 20
@@ -253,25 +254,13 @@ class AudioEngine {
 }
 
 /**
- * Energía media (0..1) de un rango dentro de un espectro ya calculado.
- *
- * Se exporta para el mapa de tiempo del motor, que recorre un espectrograma
- * offline con la MISMA cuenta que hace el analizador en vivo: si las dos
- * difirieran, la velocidad del vídeo en la preview y en el export tampoco
- * coincidirían.
+ * La cuenta vive en `bands.ts`, que no depende de Web Audio y por eso se puede
+ * comprobar sin navegador. Se reexporta desde aquí porque el mapa de tiempo del
+ * motor la usa sobre el espectrograma offline: es la MISMA cuenta que hace el
+ * analizador en vivo, y si las dos difirieran la velocidad del vídeo en la
+ * preview y en el export tampoco coincidirían.
  */
-export function energyOf(freq: Uint8Array, sampleRate: number, loHz: number, hiHz: number): number {
-  const hzPerBin = sampleRate / 2 / freq.length
-  const lo = Math.max(0, Math.floor(loHz / hzPerBin))
-  const hi = Math.min(freq.length - 1, Math.ceil(hiHz / hzPerBin))
-  let sum = 0
-  let n = 0
-  for (let i = lo; i <= hi; i++) {
-    sum += freq[i]
-    n++
-  }
-  return n ? sum / n / 255 : 0
-}
+export { energyOf }
 
 /** Instancia única compartida por toda la app. */
 export const audioEngine = new AudioEngine()
