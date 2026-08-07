@@ -18,3 +18,4 @@
 ## Cómo trabajar
 
 - [El dev server lo arranca Hugo](feedback_audioreactive_dev_server.md) — no levantarlo ni rearrancarlo por iniciativa propia.
+- [Versionado por tags](feedback_audioreactive_versionado_tags.md) — tag anotado antes de cada cambio grande; `v0.01` es la primera versión piloto. Remoto privado en GitHub.
