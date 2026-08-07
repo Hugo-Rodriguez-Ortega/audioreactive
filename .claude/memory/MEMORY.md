@@ -13,6 +13,7 @@
 - [Suite de tests Playwright](project_audioreactive_tests_playwright.md) — 6 scripts en `~/Claude/playwright-lab/`, correrlos tras tocar motor/store.
 - [Prioridades y calendario](project_audioreactive_prioridades.md) — calidad y local ahora; open source, a meses vista.
 - [Roadmap y por dónde seguir](project_audioreactive_roadmap.md) — el plan vive en `ROADMAP.md`; se entra por la Fase 0-mínima.
+- [Encargos pendientes de Hugo](project_audioreactive_encargos_pendientes.md) — mapa de degradado, Bolas con carácter, editor visual de LFO, LFO suavizado y el «Blop» sin aclarar. Cada uno con su bloqueo.
 - [Posicionamiento y decisiones de producto](project_audioreactive_posicionamiento.md) — para quién es, editor antes que directo, copyleft, +80 h/mes.
 
 ## Cómo trabajar

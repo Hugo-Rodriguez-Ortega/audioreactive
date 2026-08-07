@@ -578,6 +578,30 @@ export function allLayers(nodes: LayerNode[]): Layer[] {
 }
 
 /** Todos los nodos del árbol, sin jerarquía (para barridos rápidos). */
+/**
+ * Siguiente nombre libre de la serie: «Capa 1», «Capa 2»…
+ *
+ * Va por el MÁXIMO ya usado y no por la cantidad de nodos: contando, borrar la
+ * «Capa 2» de tres y añadir otra daría una segunda «Capa 3», y dos capas con el
+ * mismo nombre en el panel es justo lo que un nombre sirve para evitar.
+ *
+ * Un nombre puesto a mano deja de contar, así que su número vuelve a quedar
+ * libre: renombrar la «Capa 3» y añadir otra da otra vez «Capa 3». No es un
+ * descuido — lo que un nombre tiene que garantizar es que no haya DOS iguales en
+ * el panel, y eso se cumple. Un contador que no reutilizara nunca exigiría
+ * guardarlo en el documento, con su campo y su migración, para evitar algo que
+ * no molesta a nadie.
+ */
+export function siguienteNombre(nodes: LayerNode[], prefijo: string): string {
+  const patron = new RegExp(`^${prefijo} (\\d+)$`)
+  let alto = 0
+  for (const node of allNodes(nodes)) {
+    const m = patron.exec(node.name)
+    if (m) alto = Math.max(alto, Number(m[1]))
+  }
+  return `${prefijo} ${alto + 1}`
+}
+
 export function allNodes(nodes: LayerNode[]): LayerNode[] {
   return nodes.flatMap((node) => (isGroup(node) ? [node, ...allNodes(node.children)] : [node]))
 }

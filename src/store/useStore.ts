@@ -33,6 +33,7 @@ import {
   type Tempo,
   type VideoClip,
 } from './tree'
+import { siguienteNombre } from './tree'
 import { normalizeLfos, normalizeNodes, normalizeTempo } from './migrations'
 
 // El modelo de datos del documento (nodos y efectos) vive entero en `tree.ts`,
@@ -665,6 +666,10 @@ export const useStore = create<AppState>((set, get) => {
 
     // --- Capas y grupos ---
     addLayer: (imageUrl, imageName, mediaType = 'image') => {
+      // Nombre por defecto correlativo, no el del fichero. El del fichero suele
+      // ser ruido ("IMG_4471", "export_final_v3") y no dice nada del montaje;
+      // además una capa dibujada o un grupo no tienen fichero del que sacarlo.
+      // El nombre original se conserva en `imageName`, así que no se pierde.
       const layer: Layer = {
         kind: 'layer',
         mediaType,
@@ -672,7 +677,7 @@ export const useStore = create<AppState>((set, get) => {
         // siempre. Se recorta cuando el usuario lo pida.
         clip: null,
         id: nextLayerId(),
-        name: imageName.replace(/\.[^.]+$/, ''),
+        name: siguienteNombre(get().layers, 'Capa'),
         imageUrl,
         imageName,
         visible: true,
@@ -695,7 +700,7 @@ export const useStore = create<AppState>((set, get) => {
       const group: Group = {
         kind: 'group',
         id: nextLayerId(),
-        name: 'Grupo',
+        name: siguienteNombre(get().layers, 'Grupo'),
         visible: true,
         blend: 'normal',
         transform: DEFAULT_TRANSFORM(),

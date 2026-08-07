@@ -662,7 +662,7 @@ pulso); traducirlos pide cuidado, no una sustitución automática.
 | 2.6 | Export: validación de límites de GPU (#7, #8) y `webglcontextlost` (#10) ✅ · **secuencia PNG**, WebM con alfa y más códecs ⬜ | 🟡 |
 | 2.7 | Benchmark de coste por efecto (ms/frame) para poder avisar en la UI de las cadenas caras | ⬜ |
 | **2.8** | **Higiene de rendimiento de la interfaz** — hueco detectado al planificar la fase | ⬜ |
-| **2.9** | **Encargos rápidos**: renombrar capas con doble clic · efecto Sombra paralela | ⬜ |
+| **2.9** | **Encargos rápidos**: renombrar capas con doble clic · efecto Sombra paralela | ✅ 2026-08-07 |
 | **2.10** | **Parámetros que no son números** — desbloquea el mapa de degradado y las Bolas con carácter | ⬜ |
 
 ### El motor de audio ✅ *(2026-08-07)*
@@ -808,7 +808,7 @@ cambia por completo entre una y otra:
 
 **Hace falta una referencia visual antes de estimarlo.**
 
-#### 3 · Renombrar capas con doble clic ⬜ — *lo más barato de las seis*
+#### 3 · Renombrar capas con doble clic ✅ *(hecho el 2026-08-07)*
 
 **El store ya lo sabe hacer:** `renameLayer` existe (`useStore.ts:823`), con su entrada de
 historial y su coalescencia por nodo. **No lo llama nadie.** Falta solo el doble clic y el
@@ -818,9 +818,17 @@ Lo otro que se pide —nombres «Capa 1, Capa 2»— es un cambio de una línea:
 del fichero (`imageName.replace(...)`), que para una imagen está bien pero deja a los grupos y
 a las formas sin nombre razonable.
 
-Coste: media sesión. Entra en la **2.9**.
+**Hecho.** Doble clic abre un campo en su sitio (no un diálogo: renombrar se hace en rachas),
+Enter confirma, Esc descarta y un nombre vacío se rechaza. Los nombres por defecto pasan a ser
+«Capa 1», «Capa 2»… y «Grupo 1», «Grupo 2»…; el del fichero se conserva en `imageName`.
 
-#### 4 · Sombra paralela ⬜ — *casi gratis*
+**Regla de la numeración:** es el MÁXIMO usado + 1, no un contador que solo sube. Renombrar la
+«Capa 3» libera su número y la siguiente vuelve a llamarse así. Lo que un nombre tiene que
+garantizar es que no haya dos iguales en el panel, y eso se cumple; un contador que no
+reutilizara nunca exigiría guardarlo en el documento, con su campo y su migración, para evitar
+algo que no molesta a nadie.
+
+#### 4 · Sombra paralela ✅ *(hecho el 2026-08-07)*
 
 `DropShadowFilter` **ya está instalado** en `pixi-filters` y sin usar, con exactamente los
 mandos pedidos (distancia, ángulo, desenfoque, color, alfa). Desde la Fase 1 un efecto es un
@@ -830,7 +838,14 @@ objeto de ~20 líneas, y el mando de color ya tiene su control (`control: 'color
 no hay nada que proyectar. Se resuelve poniéndola encima de un «Quitar blancos/negros», que es
 la misma lógica que ya documenta el efecto Relleno.
 
-Coste: media sesión. Entra en la **2.9**.
+**Hecho** (`defs/style.ts`). Distancia, ángulo, tamaño, opacidad y color, todos modulables como
+cualquier mando. Va en **ángulo y distancia** en vez de desplazamiento en X e Y: mover una
+sombra se piensa como «de dónde viene la luz», y con dos ejes hay que resolver a mano una
+trigonometría cada vez que se quiere girar sin cambiar la distancia.
+
+**Sigue siendo verdad el matiz de la silueta:** sobre un vídeo opaco no hay nada que proyectar,
+porque el rectángulo entero es la figura. Se resuelve poniendo un «Quitar blancos/negros» por
+debajo, igual que con el efecto Relleno.
 
 #### 5 · Bolas con un carácter en vez de la esfera ⬜ — *depende de la 2.10*
 

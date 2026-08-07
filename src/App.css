@@ -1413,3 +1413,16 @@ input[type='range'] {
   font-size: 13px;
   line-height: 1.45;
 }
+
+/* Renombrar una capa en su sitio: el campo ocupa exactamente el hueco del
+   nombre, para que la fila no dé un salto al entrar y salir de edición. */
+.layer-name-input {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 4px;
+  border: 1px solid #6b6bff;
+  border-radius: 3px;
+  background: #14141c;
+  color: #e8e2d0;
+  font: inherit;
+}

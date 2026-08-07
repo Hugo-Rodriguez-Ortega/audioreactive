@@ -1,5 +1,5 @@
 import { NoiseFilter } from 'pixi.js'
-import { PixelateFilter, DotFilter } from 'pixi-filters'
+import { PixelateFilter, DotFilter, DropShadowFilter } from 'pixi-filters'
 import { makeShader, type ShaderFilter } from '../../engine/shader'
 import { colorParam, param, unpackRgb, type EffectDef } from '../types'
 
@@ -319,6 +319,45 @@ void main(void) {
       s.set('uSr', sombra.r)
       s.set('uSg', sombra.g)
       s.set('uSb', sombra.b)
+    },
+  },
+
+  {
+    type: 'dropShadow',
+    label: 'Sombra paralela',
+    category: 'Estilo',
+    kind: 'filter',
+    /**
+     * Sombra proyectada sobre la SILUETA de la capa.
+     *
+     * Como toda sombra, necesita saber dónde acaba la figura, y eso lo dice el
+     * canal alfa. Sobre un vídeo opaco no hay silueta que proyectar: el
+     * rectángulo entero es la figura y la sombra queda escondida detrás. Para
+     * eso se pone un «Quitar blancos» o «Quitar negros» POR DEBAJO (que es lo
+     * que se aplica antes), igual que hace el efecto Relleno.
+     *
+     * La distancia va en píxeles y el ángulo en grados en vez de un desplazamiento
+     * en X e Y: mover una sombra se piensa como «de dónde viene la luz», y con
+     * dos ejes hay que resolver a mano una trigonometría cada vez que se quiere
+     * girar sin cambiar la distancia.
+     */
+    params: [
+      param('distance', 'Distancia', { min: 0, max: 200, step: 1, default: 12 }),
+      param('angle', 'Ángulo', { min: 0, max: 360, step: 1, default: 315 }),
+      param('size', 'Tamaño', { min: 0, max: 60, step: 0.5, default: 6 }),
+      param('opacity', 'Opacidad', { min: 0, max: 100, step: 1, default: 70 }),
+      colorParam('color', 'Color', 0x000000),
+    ],
+    create: () => new DropShadowFilter(),
+    apply: (f, v) => {
+      const s = f as DropShadowFilter
+      // El ángulo se lee como una brújula (0° a la derecha, 90° arriba), así que
+      // la Y va negada: en pantalla crece hacia abajo.
+      const rad = (v.angle * Math.PI) / 180
+      s.offset = { x: Math.cos(rad) * v.distance, y: -Math.sin(rad) * v.distance }
+      s.blur = v.size
+      s.alpha = v.opacity / 100
+      s.color = v.color
     },
   },
 ]

@@ -224,6 +224,7 @@ function LayerRow({
   onDragEnd: () => void
 }) {
   const removeNode = useStore((s) => s.removeNode)
+  const renameLayer = useStore((s) => s.renameLayer)
   const toggleLayerVisible = useStore((s) => s.toggleLayerVisible)
   const toggleGroupCollapsed = useStore((s) => s.toggleGroupCollapsed)
   const setLayerBlend = useStore((s) => s.setLayerBlend)
@@ -237,6 +238,8 @@ function LayerRow({
   // Igual que en los efectos: solo arrastrable mientras se pulsa el asa, para
   // no secuestrar el arrastre del deslizador de opacidad.
   const [armed, setArmed] = useState(false)
+  // Renombrando: el nombre pasa a ser un campo de texto en su sitio.
+  const [editando, setEditando] = useState(false)
   const group = isGroup(node)
 
   const esMascara = node.maskMode !== null
@@ -315,10 +318,53 @@ function LayerRow({
             {node.collapsed ? '▸' : '▾'}
           </button>
         )}
-        <span className="layer-name">
-          {esMascara ? '◒ ' : group ? '📁 ' : node.mediaType === 'video' ? '🎬 ' : ''}
-          {node.name}
-        </span>
+        {editando ? (
+          /*
+            El nombre se edita EN SU SITIO, no en un diálogo: renombrar capas es
+            algo que se hace en rachas de cinco o seis seguidas mientras ordenas
+            el montaje, y un diálogo por cada una lo vuelve insufrible.
+          */
+          <input
+            className="layer-name-input"
+            defaultValue={node.name}
+            autoFocus
+            // El clic dentro del campo no debe seleccionar ni arrastrar la fila.
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onFocus={(e) => e.currentTarget.select()}
+            onBlur={(e) => {
+              const nuevo = e.currentTarget.value.trim()
+              // Un nombre vacío dejaría una fila sin nada donde pinchar: se
+              // descarta el cambio y se queda el que había.
+              if (nuevo && nuevo !== node.name) renameLayer(node.id, nuevo)
+              setEditando(false)
+            }}
+            onKeyDown={(e) => {
+              // Enter confirma (por el blur) y Esc descarta. Sin Esc, empezar a
+              // renombrar sin querer no tendría marcha atrás salvo deshacer.
+              if (e.key === 'Enter') e.currentTarget.blur()
+              if (e.key === 'Escape') {
+                e.currentTarget.value = node.name
+                e.currentTarget.blur()
+              }
+              // Las teclas del panel (Supr borra la capa, ⌘C copia) no pueden
+              // dispararse mientras se escribe un nombre.
+              e.stopPropagation()
+            }}
+          />
+        ) : (
+          <span
+            className="layer-name"
+            onDoubleClick={(e) => {
+              e.stopPropagation()
+              setEditando(true)
+            }}
+            title="Doble clic para renombrar"
+          >
+            {esMascara ? '◒ ' : group ? '📁 ' : node.mediaType === 'video' ? '🎬 ' : ''}
+            {node.name}
+          </span>
+        )}
         <span className="layer-fx">{node.effects.length || ''}</span>
         <button
           className={`mask-btn ${esMascara ? 'active' : ''}`}
