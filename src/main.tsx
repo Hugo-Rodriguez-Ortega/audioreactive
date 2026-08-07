@@ -7,7 +7,8 @@ import { useStore } from './store/useStore'
 import { useProjects } from './store/useProjects'
 import { audioEngine } from './engine/audio'
 import { engineRef } from './engine/VisualEngine'
-import { BINS, FFT_SIZE } from './engine/fft'
+import { BINS, FFT_SIZE, spectrogramOfMono, toMono } from './engine/fft'
+import { spectrogramClient } from './engine/spectrogramClient'
 
 // Solo en desarrollo: los stores, el motor y el audio a mano en la consola (y
 // para los tests de Playwright). No entra en el build de producción.
@@ -20,7 +21,8 @@ if (import.meta.env.DEV) {
   // analizador en vivo se quedó en la MISMA (el navegador ajusta `fftSize` en
   // silencio si el valor no le vale) y para que ninguno tenga que cablear el
   // número de bins.
-  w.__fft = { FFT_SIZE, BINS }
+  w.__fft = { FFT_SIZE, BINS, spectrogramOfMono, toMono }
+  w.__spectrogram = spectrogramClient
   // El motor no existe hasta que `PixiCanvas` lo monta: se expone por getter
   // para que quien lo pida más tarde reciba el de verdad y no un `null` viejo.
   Object.defineProperty(w, '__engine', { get: () => engineRef.current })

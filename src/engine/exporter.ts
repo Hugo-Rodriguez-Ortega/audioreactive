@@ -1,7 +1,7 @@
 import { audioEngine } from './audio'
 import { useStore } from '../store/useStore'
 import { downscale, engineRef } from './VisualEngine'
-import { buildSpectrogram } from './fft'
+import { spectrogramClient } from './spectrogramClient'
 
 /**
  * Export de vídeo.
@@ -174,7 +174,7 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
 
   opts.onStage('analizando')
   const buffer = await audioEngine.decode()
-  const spectrogram = buildSpectrogram(buffer, start, end, opts.fps)
+  const spectrogram = await spectrogramClient.rows(start, end, opts.fps)
 
   // Se para la reproducción: en offline no suena nada, se lee de las muestras.
   audioEngine.pause()

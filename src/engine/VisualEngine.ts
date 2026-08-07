@@ -37,7 +37,7 @@ import {
   type RenderContext,
 } from '../effects/types'
 import { TRANSFORM_PARAMS } from '../store/transform'
-import { buildSpectrogram, spectrogramOfMono, toMono } from './fft'
+import { spectrogramClient } from './spectrogramClient'
 import { MatteFilter } from './customFilters'
 import { effectLevels, effectRaw, signalKey } from './levels'
 import {
@@ -970,12 +970,14 @@ export class VisualEngine {
     }
     this.previewBusy = true
     try {
-      // La primera vez decodifica el MP3 entero (segundos); luego está cacheado.
-      const buffer = await audioEngine.decode()
       const dt = 1 / 60
       const from = Math.max(0, time - 1.5)
+      // En el worker: son 90 FFT por cada arrastre de la cabeza, y antes se
+      // pagaban en el hilo principal justo mientras el usuario arrastraba, que
+      // es el peor momento posible. La primera llamada decodifica el MP3 entero
+      // (segundos); después las muestras ya viven en el worker.
       // `+ dt` para que el último espectro caiga exactamente en `time`.
-      const spectra = buildSpectrogram(buffer, from, time + dt, 60)
+      const spectra = await spectrogramClient.rows(from, time + dt, 60)
       const { layers, isPlaying } = useStore.getState()
       // Si mientras decodificaba le han dado al play, manda el análisis vivo.
       if (!isPlaying && !this.offline) {
@@ -1619,13 +1621,18 @@ export class VisualEngine {
   }
 
   /**
-   * Espectrograma offline para los mapas de tiempo, troceado y cacheado.
+   * Espectrograma offline para los mapas de tiempo, cacheado.
    *
-   * Troceado porque de una tirada son segundos de hilo principal congelado
-   * justo después de soltar un deslizador. Cada trozo entra con medio segundo
-   * de PRE-ROLL que se descarta: el suavizado temporal del analizador no viaja
-   * entre llamadas, y sin el calentamiento la costura entre trozos se vería
-   * como un bache de energía que no está en la música.
+   * Antes esto venía troceado en tandas de 15 s con medio segundo de PRE-ROLL
+   * descartado por trozo. Aquello no era un capricho: de una tirada eran
+   * segundos de hilo principal congelado justo después de soltar un deslizador,
+   * y como el suavizado temporal no viajaba entre llamadas, sin el calentamiento
+   * la costura entre trozos aparecía como un bache de energía que no estaba en
+   * la música.
+   *
+   * En el worker no hace falta nada de eso: se pide el rango entero de una vez,
+   * el suavizado es continuo de verdad —no una aproximación con pre-roll— y el
+   * hilo principal no se entera. El troceo desaparece, y con él sus costuras.
    */
   private spectrogramFor(
     url: string,
@@ -1636,21 +1643,12 @@ export class VisualEngine {
     if (this.specCache?.key === key) return this.specCache.promise
 
     const promise = (async () => {
+      // `decode()` está cacheado; hace falta el buffer solo por su frecuencia de
+      // muestreo, que es la que convierte bins en hercios. Tiene que ser la del
+      // fichero (la misma con la que analizó el worker) y no la del
+      // AudioContext, que puede no coincidir.
       const buffer = await audioEngine.decode()
-      const mono = toMono(buffer)
-      const rows: Uint8Array[] = []
-      const TROZO = 15 // segundos por tanda
-      const PREROLL = 0.5
-
-      for (let desde = 0; desde < seconds; desde += TROZO) {
-        const hasta = Math.min(seconds, desde + TROZO)
-        const conCalentamiento = Math.max(0, desde - PREROLL)
-        const parte = spectrogramOfMono(mono, buffer.sampleRate, conCalentamiento, hasta, rate)
-        const saltar = Math.round((desde - conCalentamiento) * rate)
-        for (let i = saltar; i < parte.length; i++) rows.push(parte[i])
-        // Ceder el hilo entre tandas: es lo que evita congelar la interfaz.
-        await new Promise((r) => setTimeout(r, 0))
-      }
+      const rows = await spectrogramClient.rows(0, seconds, rate)
       return { rows, sampleRate: buffer.sampleRate }
     })()
 
