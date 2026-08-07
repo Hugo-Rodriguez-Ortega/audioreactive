@@ -716,9 +716,21 @@ Resultado medido: dos grabaciones separadas 11,1 dB reciben −5,4 y +5,7 dB y a
 **Aproximación declarada:** se mide sobre la mezcla a mono, no canal a canal. El sesgo es el
 mismo en todas las pistas y se va al compararlas; no sirve para certificar contra R128.
 
-**Pendiente de este bloque:** el número no se enseña por ninguna parte. Hoy es magia
-invisible — funciona, pero el usuario no puede saber cuánto se le está corrigiendo ni
-desactivarlo.
+**A la vista y apagable** *(2026-08-07)*. Al principio la corrección se aplicaba sin que se
+viera por ninguna parte: cambiaba la reacción de todos los efectos y no había forma de saber
+cuánto ni de quitarla — indistinguible de un fallo. El panel de audio enseña ahora la
+sonoridad medida y los dB que se están corrigiendo, con su interruptor.
+
+El ajuste vive en el **documento** (migración v8 → v9), no en las preferencias de la
+aplicación: cambia el resultado del render, así que si dependiera de la máquina el mismo
+`.arproj` exportaría vídeos distintos en dos ordenadores. Los proyectos anteriores llegan con
+él ACTIVADO — excepción consciente a la regla de que abrir un proyecto no cambia cómo se ve,
+porque la corrección ya venía aplicándose a todo y apagarla ahora no restauraría el aspecto
+original, solo crearía un tercer comportamiento.
+
+**Gotcha:** la corrección entra en la clave de las cachés del espectrograma y del mapa de
+tiempo. Sin eso, apagar el interruptor no surtía efecto en la velocidad del vídeo hasta
+cambiar de pista.
 
 ### Robustez del export ✅ *(2026-08-07)*
 

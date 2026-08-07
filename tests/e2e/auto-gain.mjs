@@ -147,6 +147,52 @@ try {
     `queda ${restante.toFixed(4)} frente a ${brecha.toFixed(4)} sin corregir`,
   )
 
+  // --- El ajuste se ve y se puede apagar ---------------------------------
+  // Un ajuste que cambia el resultado y no se puede ni ver ni desactivar es
+  // indistinguible de un fallo: el usuario nota que los efectos reaccionan
+  // distinto y no tiene forma de saber por qué.
+  const enPantalla = await pagina.evaluate(() => {
+    const p = [...document.querySelectorAll('p')].find((el) => el.textContent?.includes('LUFS'))
+    return p?.textContent ?? null
+  })
+  check(
+    'la sonoridad medida y la corrección se enseñan',
+    !!enPantalla && /LUFS/.test(enPantalla) && /dB/.test(enPantalla),
+    enPantalla ? `dice: ${enPantalla}` : 'no aparece por ninguna parte',
+  )
+
+  const apagado = await pagina.evaluate(async () => {
+    window.__store.getState().setAutoGain(false)
+    await new Promise((r) => setTimeout(r, 300))
+    return {
+      correccion: window.__audio.autoGainDb,
+      texto:
+        [...document.querySelectorAll('p')].find((el) => el.textContent?.includes('LUFS'))
+          ?.textContent ?? '',
+    }
+  })
+  check('apagarlo deja de corregir', apagado.correccion === 0, `sigue en ${apagado.correccion}`)
+  check(
+    'y la interfaz lo dice',
+    apagado.texto.includes('sin corregir'),
+    `dice: ${apagado.texto}`,
+  )
+
+  const encendido = await pagina.evaluate(async () => {
+    window.__store.getState().setAutoGain(true)
+    await new Promise((r) => setTimeout(r, 300))
+    return window.__audio.autoGainDb
+  })
+  check('volver a encenderlo restaura la corrección', encendido !== 0, `quedó en ${encendido}`)
+
+  // El ajuste viaja en el DOCUMENTO, no en las preferencias de la máquina: si
+  // dependiera del ordenador, el mismo proyecto exportaría vídeos distintos en
+  // dos sitios.
+  check(
+    'el ajuste forma parte del documento',
+    await pagina.evaluate(() => typeof window.__store.getState().autoGain === 'boolean'),
+  )
+
   await pagina.evaluate(() => window.__audio.clear())
 
   check(

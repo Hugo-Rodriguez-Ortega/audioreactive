@@ -5,6 +5,7 @@ import { EffectsPanel } from './ui/EffectsPanel'
 import { ExportPanel } from './ui/ExportPanel'
 import { LayersPanel } from './ui/LayersPanel'
 import { audioEngine } from './engine/audio'
+import { autoGainDb } from './engine/loudness'
 import { useStore, FORMATS, MAX_CANVAS, MIN_CANVAS } from './store/useStore'
 import {
   useSession,
@@ -38,6 +39,12 @@ export default function App() {
   const selectEffects = useStore((s) => s.selectEffects)
 
   const glLost = useStore((s) => s.glLost)
+  const autoGain = useStore((s) => s.autoGain)
+  const setAutoGain = useStore((s) => s.setAutoGain)
+  const trackLufs = useStore((s) => s.trackLufs)
+  // Cuántos dB se están corrigiendo AHORA MISMO: 0 si está apagado o si la
+  // pista todavía no se ha medido.
+  const correccionDb = autoGain && trackLufs !== null ? autoGainDb(trackLufs) : 0
   const setFormatSize = useStore((s) => s.setFormatSize)
   const audioInput = useRef<HTMLInputElement>(null)
 
@@ -49,6 +56,17 @@ export default function App() {
 
   // Restaura la sesión anterior y la mantiene guardada.
   useSession()
+
+  /**
+   * ÚNICO sitio que decide cuánto se corrige.
+   *
+   * La medida la hace el worker y el ajuste vive en el documento; juntarlos aquí
+   * evita que dos sitios manden sobre el mismo número. Vuelve a correr al
+   * apagar el interruptor, y entonces deja la corrección en 0.
+   */
+  useEffect(() => {
+    audioEngine.setAutoGainDb(correccionDb)
+  }, [correccionDb])
 
   // Reset del play cuando el audio termina.
   useEffect(() => {
@@ -174,6 +192,34 @@ export default function App() {
               🎵 {audioName ? 'Cambiar audio' : 'Cargar MP3'}
             </button>
             {audioName && <p className="filename">{audioName}</p>}
+
+            {/*
+              El auto-gain estaba funcionando sin que se viera por ninguna parte:
+              corregía la reacción de todos los efectos y no había forma de saber
+              cuánto ni de apagarlo. Un ajuste que cambia el resultado y no se
+              puede ni ver ni desactivar es indistinguible de un fallo.
+            */}
+            <label className="check-row" title="Iguala cuánto reaccionan los efectos entre temas de volumen distinto. No cambia el volumen al que suena la música.">
+              <input
+                type="checkbox"
+                checked={autoGain}
+                onChange={(e) => setAutoGain(e.target.checked)}
+              />
+              <span>Igualar volumen entre temas</span>
+            </label>
+            {/* Basta con que haya pista o medida: colgarlo del nombre del
+                fichero dejaba el dato escondido cuando el audio se carga por
+                cualquier vía que no lo rellene. */}
+            {(audioName || trackLufs !== null) && (
+              <p className="hint no-margin">
+                {trackLufs === null
+                  ? 'Midiendo la sonoridad…'
+                  : autoGain
+                    ? `${trackLufs.toFixed(1)} LUFS · corrigiendo ${correccionDb >= 0 ? '+' : ''}${correccionDb.toFixed(1)} dB`
+                    : `${trackLufs.toFixed(1)} LUFS · sin corregir`}
+                {autoGain && Math.abs(correccionDb) >= 12 && ' (al tope)'}
+              </p>
+            )}
           </section>
 
           {/* Debajo del audio a propósito: el pulso es una propiedad de la

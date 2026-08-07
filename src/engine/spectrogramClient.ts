@@ -8,8 +8,8 @@
  */
 
 import { audioEngine } from './audio'
+import { useStore } from '../store/useStore'
 import { toMono } from './fft'
-import { autoGainDb } from './loudness'
 import type { PeticionWorker, RespuestaWorker } from './spectrogram.worker'
 
 /**
@@ -124,22 +124,24 @@ class SpectrogramClient {
   }
 
   /**
-   * Mide la sonoridad de la pista y deja la corrección puesta en el motor.
+   * Mide la sonoridad de la pista y la publica en el store.
    *
-   * Se llama sola al cambiar de pista. Falla en silencio a propósito: sin
-   * medida la corrección se queda en 0, que es exactamente cómo se comportaba
-   * la aplicación antes, así que un fallo aquí no puede dejar el proyecto
-   * inservible.
+   * Aquí solo se MIDE. Aplicar o no la corrección lo decide la interfaz, que es
+   * la que conoce el ajuste del documento — si esto la aplicara por su cuenta,
+   * habría dos sitios mandando sobre el mismo número.
+   *
+   * Falla en silencio a propósito: sin medida no se corrige, que es exactamente
+   * cómo se comportaba la aplicación antes.
    */
   async medirSonoridad(): Promise<number | null> {
     const key = await this.asegurarCargada()
     if (!key) return null
     const respuesta = await this.pedir({ type: 'lufs', key })
     if (respuesta.type !== 'lufs') return null
-    // La pista pudo cambiar mientras se medía: aplicar ahora el número de la
-    // anterior sería peor que no corregir.
+    // La pista pudo cambiar mientras se medía: publicar ahora el número de la
+    // anterior sería peor que no tener ninguno.
     if (audioEngine.sourceUrl !== key) return null
-    audioEngine.setAutoGainDb(autoGainDb(respuesta.lufs))
+    useStore.getState().setTrackLufs(Number.isFinite(respuesta.lufs) ? respuesta.lufs : null)
     return respuesta.lufs
   }
 }
@@ -155,5 +157,7 @@ export const spectrogramClient = new SpectrogramClient()
  * dejaría el auto-gain sin aplicar justo cuando más se nota.
  */
 audioEngine.onTrackChanged(() => {
+  // La medida vieja no vale para la pista nueva.
+  useStore.getState().setTrackLufs(null)
   void spectrogramClient.medirSonoridad().catch(() => {})
 })

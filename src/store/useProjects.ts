@@ -74,6 +74,7 @@ export function currentDoc(): SavedDoc {
     formatWidth: s.format.width,
     formatHeight: s.format.height,
     canvasColor: s.canvasColor,
+    autoGain: s.autoGain,
     layers: stripUrls(s.layers),
     selectedLayerId: s.selectedLayerId,
     audioName: s.audioName,
@@ -153,6 +154,8 @@ async function openRecord(record: ProjectRecord) {
   useStore.getState().hydrate({
     format: (doc && resolveFormat(FORMATS, doc)) ?? FORMATS[0],
     canvasColor: doc?.canvasColor ?? '#111118',
+    // Un proyecto anterior a la v9 no lo trae: activado, como los nuevos.
+    autoGain: doc?.autoGain !== false,
     layers,
     selectedLayerId: doc?.selectedLayerId ?? layers[0]?.id ?? null,
     // `hydrate` los sanea (y les pone valores de fábrica si el proyecto es

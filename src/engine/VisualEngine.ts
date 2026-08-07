@@ -1533,6 +1533,9 @@ export class VisualEngine {
           audioUrl,
           Math.round(duration * 100),
           TIME_MAP_RATE,
+          // Mismo motivo que en `spectrogramFor`: el mapa se construyó sobre
+          // unas filas con una corrección concreta.
+          audioEngine.autoGainDb.toFixed(2),
         ])
 
         const previo = this.timeMaps.get(node.id)
@@ -1677,7 +1680,11 @@ export class VisualEngine {
     seconds: number,
     rate: number,
   ): Promise<{ rows: Uint8Array[]; sampleRate: number }> {
-    const key = `${url}|${Math.round(seconds)}|${rate}`
+    // La corrección de sonoridad entra en la clave: las filas se calculan con la
+    // ventana de decibelios ya desplazada, así que al apagar el interruptor las
+    // guardadas dejan de valer. Sin esto, el ajuste no surtía efecto en la
+    // velocidad del vídeo hasta cambiar de pista.
+    const key = `${url}|${Math.round(seconds)}|${rate}|${audioEngine.autoGainDb.toFixed(2)}`
     if (this.specCache?.key === key) return this.specCache.promise
 
     const promise = (async () => {

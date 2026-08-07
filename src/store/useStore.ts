@@ -242,6 +242,14 @@ export const FORMATS: Format[] = [
 interface Doc {
   format: Format
   canvasColor: string
+  /**
+   * Igualar cuánto reaccionan los efectos entre temas de volumen distinto.
+   *
+   * Va en el DOCUMENTO y no en las preferencias de la aplicación a propósito:
+   * cambia el resultado del render, así que si dependiera de la máquina el mismo
+   * `.arproj` exportaría vídeos distintos en dos ordenadores.
+   */
+  autoGain: boolean
   layers: LayerNode[]
   /** Nodo ACTIVO: el que edita el panel derecho. Siempre está en la selección. */
   selectedLayerId: string | null
@@ -300,6 +308,7 @@ interface AppState extends Doc {
    * es justamente lo que lo arregla.
    */
   glLost: boolean
+  trackLufs: number | null
 
   // Último efecto añadido (para abrirlo en el acordeón; fuera del historial).
   lastAddedId: string | null
@@ -439,6 +448,14 @@ interface AppState extends Doc {
   setDuration: (duration: number) => void
 
   // --- Export ---
+  setAutoGain: (on: boolean) => void
+  /**
+   * Sonoridad medida de la pista (LUFS), o `null` si no hay medida.
+   *
+   * Transitorio: se recalcula al cargar el audio y no forma parte del documento
+   * — es una propiedad del fichero, no del montaje.
+   */
+  setTrackLufs: (lufs: number | null) => void
   setExporting: (exporting: boolean) => void
   setGlLost: (lost: boolean) => void
   setExportProgress: (progress: number) => void
@@ -489,11 +506,12 @@ export const selectedLayer = (s: AppState): LayerNode | null =>
 
 export const useStore = create<AppState>((set, get) => {
   const snapshot = (): Doc => {
-    const { format, canvasColor, layers, selectedLayerId, selectedLayerIds, tempo, lfos } = get()
+    const { format, canvasColor, autoGain, layers, selectedLayerId, selectedLayerIds, tempo, lfos } =
+      get()
     // El pulso y los LFOs entran en el historial como todo lo demás: cambiar la
     // división de un LFO mueve la pieza entera, y no poder deshacerlo sería la
     // única edición del documento sin marcha atrás.
-    return { format, canvasColor, layers, selectedLayerId, selectedLayerIds, tempo, lfos }
+    return { format, canvasColor, autoGain, layers, selectedLayerId, selectedLayerIds, tempo, lfos }
   }
 
   /**
@@ -598,6 +616,7 @@ export const useStore = create<AppState>((set, get) => {
   return {
     format: FORMATS[0],
     canvasColor: '#111118',
+    autoGain: true,
     layers: [],
     selectedLayerId: null,
     selectedLayerIds: [],
@@ -619,6 +638,7 @@ export const useStore = create<AppState>((set, get) => {
     isExporting: false,
     exportProgress: 0,
     glLost: false,
+    trackLufs: null,
     lastAddedId: null,
     previewQuality: loadPreviewQuality(),
     clipboard: null,
@@ -639,6 +659,7 @@ export const useStore = create<AppState>((set, get) => {
         'formatSize',
       )
     },
+    setAutoGain: (autoGain) => commit({ autoGain }, null),
     setCanvasColor: (canvasColor, coalesce = false) =>
       commit({ canvasColor }, coalesce ? 'canvasColor' : null),
 
@@ -1100,6 +1121,7 @@ export const useStore = create<AppState>((set, get) => {
 
     setExporting: (isExporting) => set({ isExporting }),
     setGlLost: (glLost) => set({ glLost }),
+    setTrackLufs: (trackLufs) => set({ trackLufs }),
     setExportProgress: (exportProgress) => set({ exportProgress }),
 
     undo: () => {

@@ -662,3 +662,38 @@ describe('migrateEffectChain', () => {
     expect(migrateEffectChain('nope')).toEqual([])
   })
 })
+
+describe('migración v8 → v9 · el auto-gain por sonoridad', () => {
+  /** Documento v8: `autoGain` no existía. */
+  const v8 = () => ({
+    version: 8,
+    formatId: '1:1',
+    canvasColor: '#000',
+    selectedLayerId: null,
+    audioName: null,
+    layers: [],
+  })
+
+  it('un proyecto viejo llega con el auto-gain ACTIVADO', () => {
+    // Es una excepción consciente a la regla de que abrir un proyecto guardado
+    // no cambia cómo se ve. La corrección ya venía aplicándose a todo desde que
+    // se añadió, así que dejarla apagada aquí no restauraría el aspecto
+    // original: crearía un tercer comportamiento distinto de los dos que ha
+    // habido. Se prefiere que todos los proyectos se comporten igual, con el
+    // ajuste a la vista para apagarlo.
+    const out = migrateDoc<{ autoGain: boolean }>(v8())
+    expect(out?.autoGain).toBe(true)
+  })
+
+  it('un proyecto que lo trae apagado lo conserva apagado', () => {
+    // Lo que NO puede pasar: que migrar pise una decisión ya tomada.
+    const out = migrateDoc<{ autoGain: boolean }>({ ...v8(), version: 9, autoGain: false })
+    expect(out?.autoGain).toBe(false)
+  })
+
+  it('migrar dos veces no lo vuelve a encender', () => {
+    const una = migrateDoc<Record<string, unknown>>({ ...v8(), version: 9, autoGain: false })!
+    const dos = migrateDoc<{ autoGain: boolean }>(una)
+    expect(dos?.autoGain).toBe(false)
+  })
+})

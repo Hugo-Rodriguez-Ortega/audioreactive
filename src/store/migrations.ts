@@ -31,7 +31,7 @@ import {
 } from './tree'
 
 /** Versión que escribe esta build. Subir SIEMPRE que cambie la forma del doc. */
-export const DOC_VERSION = 8
+export const DOC_VERSION = 9
 
 /** Documento a medio migrar: aún no cumple el contrato de `SavedDoc`. */
 type AnyDoc = Record<string, unknown>
@@ -327,6 +327,18 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
   // (el vídeo entero en bucle) y es lo que rellena `normalizeNodes`, así que los
   // proyectos guardados se ven igual.
   (doc) => doc,
+
+  // 8 → 9: el documento gana `autoGain`, que iguala cuánto reaccionan los
+  // efectos entre temas de volumen distinto.
+  //
+  // Entra ACTIVADO también en los proyectos viejos, y eso sí cambia cómo se ven:
+  // es una excepción consciente a la regla de que abrir un proyecto guardado no
+  // puede cambiar nada. El motivo es que la corrección ya venía aplicándose a
+  // todo desde que se añadió; dejarla apagada aquí no restauraría el aspecto
+  // original, solo crearía un tercer comportamiento distinto de los dos que ha
+  // habido. Se prefiere que todos los proyectos se comporten igual y que el
+  // ajuste esté a la vista para apagarlo.
+  (doc) => ({ ...doc, autoGain: true }),
 ]
 
 /**
@@ -570,6 +582,8 @@ export function migrateDoc<T>(raw: unknown): T | null {
     layers: normalizeNodes((doc.layers ?? []) as LayerNode[]),
     tempo: normalizeTempo(doc.tempo),
     lfos: normalizeLfos(doc.lfos),
+    // Un proyecto anterior a la v9 no lo trae: activado, como los nuevos.
+    autoGain: doc.autoGain !== false,
     version: Math.max(version, DOC_VERSION),
   } as T
 }

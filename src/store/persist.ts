@@ -57,6 +57,8 @@ export interface SavedDoc {
    */
   tempo?: Tempo
   lfos?: Lfo[]
+  /** Auto-gain por sonoridad (desde la v9). Opcional: los viejos no lo traen. */
+  autoGain?: boolean
 }
 
 export interface ProjectMeta {

@@ -187,7 +187,7 @@ try {
   // haber cambiado la forma del documento sin subir `DOC_VERSION`, que es el
   // fallo que deja a los proyectos guardados sin migrar. Hay que actualizarlo a
   // mano en cada salto de versión, y ese trámite es justo el punto de control.
-  check('se reguarda con el número de versión nuevo', guardado?.version === 8)
+  check('se reguarda con el número de versión nuevo', guardado?.version === 9)
   check(
     'se reguarda ya en el esquema multi-parámetro',
     !!guardado?.layers?.[0]?.effects?.[0]?.params?.offset,
@@ -196,6 +196,10 @@ try {
   // reguardado con los dos, o al reabrirlo no habría a qué enganchar un mando.
   check('se reguarda con el pulso de la canción', typeof guardado?.tempo?.bpm === 'number')
   check('se reguarda con al menos un oscilador', (guardado?.lfos?.length ?? 0) >= 1)
+  // La v9 añade el auto-gain por sonoridad. Un proyecto viejo tiene que salir
+  // reguardado CON el campo: si se perdiera, al reabrirlo volvería a rellenarse
+  // por defecto y apagarlo no se recordaría de una sesión a otra.
+  check('se reguarda con el ajuste de auto-gain', typeof guardado?.autoGain === 'boolean')
 
   // --- Limpieza -------------------------------------------------------------
   await pagina.evaluate(async () => {
