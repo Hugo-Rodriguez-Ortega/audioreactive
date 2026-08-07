@@ -579,6 +579,29 @@ export function allLayers(nodes: LayerNode[]): Layer[] {
 
 /** Todos los nodos del árbol, sin jerarquía (para barridos rápidos). */
 /**
+ * Huella de la ESTRUCTURA del árbol: todo menos los valores de los mandos.
+ *
+ * El motor solo necesita reconciliar —crear y destruir contenedores, cargar
+ * medios, rehacer cadenas de filtros, recolocar máscaras— cuando cambia la
+ * forma del montaje. Mover un deslizador no cambia la forma: cambia un número
+ * que `animate` ya lee del store en cada fotograma. Pero como arrastrar produce
+ * un `layers` nuevo ~60 veces por segundo, el reconciliado entero se disparaba
+ * a esa velocidad, recorriendo el árbol y alocando `Set`s por el camino.
+ *
+ * **Se construye QUITANDO, no listando.** Enumerar a mano los campos que miran
+ * el reconciliado sería correcto hoy y una trampa mañana: el día que un nodo
+ * ganara un campo nuevo y a nadie se le ocurriera añadirlo aquí, el motor
+ * dejaría de enterarse de ese cambio y el fallo sería invisible —la capa
+ * simplemente no se actualizaría— y dificilísimo de atribuir. Quitando
+ * `params` y `transform`, cualquier campo futuro entra solo. Como mucho se
+ * reconcilia de más, que es el lado bueno del que equivocarse.
+ */
+const SIN_ESTRUCTURA = new Set(['params', 'transform'])
+export function structuralKey(nodes: LayerNode[]): string {
+  return JSON.stringify(nodes, (clave, valor) => (SIN_ESTRUCTURA.has(clave) ? 0 : valor))
+}
+
+/**
  * Siguiente nombre libre de la serie: «Capa 1», «Capa 2»…
  *
  * Va por el MÁXIMO ya usado y no por la cantidad de nodos: contando, borrar la

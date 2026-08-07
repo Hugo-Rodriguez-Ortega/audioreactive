@@ -9,6 +9,7 @@ import { audioEngine } from './engine/audio'
 import { engineRef, notifyEngineChanged } from './engine/VisualEngine'
 import { BINS, FFT_SIZE, spectrogramOfMono, toMono } from './engine/fft'
 import { spectrogramClient } from './engine/spectrogramClient'
+import { tickCount } from './ui/clock'
 
 // Solo en desarrollo: los stores, el motor y el audio a mano en la consola (y
 // para los tests de Playwright). No entra en el build de producción.
@@ -26,6 +27,8 @@ if (import.meta.env.DEV) {
   // Para poder comprobar que la interfaz REACCIONA a que el motor cambie, y no
   // solo que hoy enseña el número correcto por casualidad.
   w.__engineChanged = notifyEngineChanged
+  // Cuántos medidores dibujan desde el reloj central (lo comprueba su test).
+  w.__tickCount = tickCount
   // El motor no existe hasta que `PixiCanvas` lo monta: se expone por getter
   // para que quien lo pida más tarde reciba el de verdad y no un `null` viejo.
   Object.defineProperty(w, '__engine', { get: () => engineRef.current })

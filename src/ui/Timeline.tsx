@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { audioEngine } from '../engine/audio'
 import { engineRef } from '../engine/VisualEngine'
 import { useStore } from '../store/useStore'
+import { useTick } from './clock'
 
 const HANDLE_HIT = 10 // margen de agarre de los corchetes (px)
 const MIN_LOOP = 0.15 // duración mínima de la región (s)
@@ -46,19 +47,13 @@ export function Timeline() {
   const inT = loopStart
   const outT = loopEnd ?? duration
 
-  // Bucle de refresco de la posición mientras suena.
-  useEffect(() => {
-    let raf = 0
-    const loop = () => {
-      if (drag.current !== 'scrub') setTime(audioEngine.currentTime)
-      // La duración solo cambia al cargar un audio; publicarla si es nueva.
-      const d = audioEngine.duration
-      if (d !== useStore.getState().duration) setDuration(d)
-      raf = requestAnimationFrame(loop)
-    }
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
-  }, [setDuration])
+  // Refresco de la posición mientras suena, por el reloj central.
+  useTick(() => {
+    if (drag.current !== 'scrub') setTime(audioEngine.currentTime)
+    // La duración solo cambia al cargar un audio; publicarla si es nueva.
+    const d = audioEngine.duration
+    if (d !== useStore.getState().duration) setDuration(d)
+  })
 
   // Traslada la región al motor de audio (que es quien hace saltar el bucle).
   useEffect(() => {

@@ -74,14 +74,13 @@ espectral (2.4).
   previsualización" (25/50/100 %). Es el mando que más falta y el más barato de añadir.
 - Cada filtro es un pase full-screen: cadena de 8 = 8 pases por capa por frame. Sin fusión,
   sin caché de capas estáticas.
-- `syncLayers` se dispara en **cada** cambio del store (`PixiCanvas.tsx:61`), incluido cada
-  tick de slider (~60/s), recorriendo el árbol y alocando `Set`s.
-- **Un `requestAnimationFrame` por componente**: `Meter`, `Spectrum` y `ResponseScope`, cada
-  uno el suyo. Con 10 tarjetas abiertas son ~30 bucles rAF, cada `Spectrum` redibujando
-  píxel a píxel.
-- El historial `past: Doc[]` **no tiene tope** (`useStore.ts:274`) y cada commit clona el
-  árbol entero. Sesión larga = memoria subiendo sin techo. (Arreglo real: structural
-  sharing, no solo capar la lista.)
+- ~~`syncLayers` se dispara en **cada** cambio del store, incluido cada tick de slider.~~
+  ✅ 2.8: el lienzo se suscribe a la huella de la estructura. 60 tics → 0 reconciliados.
+- ~~**Un `requestAnimationFrame` por componente.**~~ ✅ 2.8: reloj central. 28 medidores
+  comparten 1 bucle.
+- ~~El historial `past: Doc[]` no tiene tope y cada commit clona el árbol entero.~~
+  ❌ **La afirmación era falsa**: `MAX_HISTORY` existe desde la Fase 0 y `mapNode` ya comparte
+  estructura. Comprobado el 2026-08-07.
 
 ## 4. Defectos concretos ya presentes
 
@@ -661,7 +660,7 @@ pulso); traducirlos pide cuidado, no una sustitución automática.
 | 2.5 | Análisis offline a **Web Worker** | ✅ |
 | 2.6 | Export: validación de límites de GPU (#7, #8) y `webglcontextlost` (#10) ✅ · **secuencia PNG**, WebM con alfa y más códecs ⬜ | 🟡 |
 | 2.7 | Benchmark de coste por efecto (ms/frame) para poder avisar en la UI de las cadenas caras | ⬜ |
-| **2.8** | **Higiene de rendimiento de la interfaz** — hueco detectado al planificar la fase | ⬜ |
+| **2.8** | **Higiene de rendimiento de la interfaz** — hueco detectado al planificar la fase | ✅ 2026-08-07 |
 | **2.9** | **Encargos rápidos**: renombrar capas con doble clic · efecto Sombra paralela | ✅ 2026-08-07 |
 | **2.10** | **Parámetros que no son números** — desbloquea el mapa de degradado y las Bolas con carácter | ⬜ |
 
@@ -751,16 +750,34 @@ puede acertar por accidente.
 esa licencia, la mitad de esto habría exigido una migración que conservara el
 comportamiento viejo — cara y solo aproximada. El tag `v0.01` es la red que lo permitió.
 
-### 2.8 — Higiene de rendimiento de la interfaz ⬜ *(hueco detectado el 2026-08-07)*
+### 2.8 — Higiene de rendimiento de la interfaz ✅ *(2026-08-07)*
 
-La sección 3 lista cinco problemas de rendimiento y la Fase 2 solo recogía el primero. Los
-otros tres no tenían fase asignada, y son exactamente «lo que se rompe al añadir capas»:
+La sección 3 listaba cinco problemas y la fase solo recogía el primero. De los otros tres,
+**dos eran reales y el tercero ya no existía**:
 
-- `syncLayers` se dispara en CADA cambio del store, incluido cada tick de deslizador (~60/s).
-- Un `requestAnimationFrame` por componente: `Spectrum`, `ResponseScope`, `Timeline`,
-  `EffectsPanel`, `PreviewQuality`. Un reloj central los sustituye.
-- El historial clona el árbol entero en cada commit (hace falta *structural sharing*, no
-  solo el tope que ya tiene).
+**El reconciliado iba al ritmo de los deslizadores** ✅. `syncLayers` —crear y destruir
+contenedores, cargar medios, rehacer cadenas de filtros, recolocar máscaras— se disparaba en
+cada cambio del store, y arrastrar un mando produce un `layers` nuevo ~60 veces por segundo.
+Ahora el lienzo se suscribe a una HUELLA de la estructura (`structuralKey`) en vez de a
+`layers`: medido, 60 tics de deslizador pasan de **60 reconciliados a 0**. Y de paso el
+componente deja de renderizarse en cada tic.
+
+La huella se construye QUITANDO (`params` y `transform`) y no listando los campos que mira el
+reconciliado. Enumerarlos sería correcto hoy y una trampa mañana: el día que un nodo ganara un
+campo y nadie lo añadiera aquí, el motor dejaría de enterarse de ese cambio y el fallo sería
+invisible. Quitando, cualquier campo futuro entra solo, y como mucho se reconcilia de más.
+
+**Un `requestAnimationFrame` por componente** ✅. Ahora hay un reloj central (`ui/clock.ts`) al
+que se suscriben `Spectrum`, `ResponseScope`, `Timeline`, `EffectsPanel` y `PreviewQuality`.
+Medido con cuatro efectos y las tarjetas desplegadas: **28 medidores dibujando, 1 solo bucle**
+(antes: 58 bucles por fotograma). Arregla además un defecto sutil — con bucles sueltos, el
+espectro y el osciloscopio de la MISMA tarjeta podían enseñar dos instantes distintos de la
+misma señal. El bucle se para solo cuando no queda nadie mirando.
+
+**El historial NO clonaba el árbol** ❌ *(la afirmación estaba desactualizada)*. `snapshot()`
+guarda una REFERENCIA a `layers`, y las escrituras van por `mapNode`, que rehace solo el
+camino hasta el nodo tocado y reutiliza el resto: el *structural sharing* ya existía. El tope
+`MAX_HISTORY` también está desde la Fase 0. No había nada que arreglar.
 
 ### Encargos pedidos el 2026-08-07 · análisis de viabilidad
 

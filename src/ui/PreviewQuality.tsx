@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { useStore, PREVIEW_QUALITIES } from '../store/useStore'
+import { useTick } from './clock'
 
 /**
  * Contador de fotogramas por segundo.
@@ -11,31 +12,25 @@ import { useStore, PREVIEW_QUALITIES } from '../store/useStore'
  */
 function Fps() {
   const salida = useRef<HTMLSpanElement>(null)
+  const cuenta = useRef({ frames: 0, desde: 0 })
 
-  useEffect(() => {
-    let raf = 0
-    let frames = 0
-    let desde = performance.now()
-    const tick = () => {
-      frames++
-      const ahora = performance.now()
-      // Se promedia cada medio segundo: fotograma a fotograma el número baila
-      // tanto que no se puede leer.
-      if (ahora - desde >= 500) {
-        const fps = Math.round((frames * 1000) / (ahora - desde))
-        if (salida.current) {
-          salida.current.textContent = `${fps} fps`
-          // Por debajo de 30 el trabajo ya se nota incómodo.
-          salida.current.dataset.nivel = fps >= 50 ? 'bien' : fps >= 30 ? 'justo' : 'mal'
-        }
-        frames = 0
-        desde = ahora
+  useTick((ahora) => {
+    const c = cuenta.current
+    if (!c.desde) c.desde = ahora
+    c.frames++
+    // Se promedia cada medio segundo: fotograma a fotograma el número baila
+    // tanto que no se puede leer.
+    if (ahora - c.desde >= 500) {
+      const fps = Math.round((c.frames * 1000) / (ahora - c.desde))
+      if (salida.current) {
+        salida.current.textContent = `${fps} fps`
+        // Por debajo de 30 el trabajo ya se nota incómodo.
+        salida.current.dataset.nivel = fps >= 50 ? 'bien' : fps >= 30 ? 'justo' : 'mal'
       }
-      raf = requestAnimationFrame(tick)
+      c.frames = 0
+      c.desde = ahora
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [])
+  })
 
   return <span className="fps" ref={salida} data-nivel="bien" />
 }

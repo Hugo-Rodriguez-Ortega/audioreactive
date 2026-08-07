@@ -11,6 +11,7 @@ import {
   type Shape,
   type ShapeMode,
 } from '../store/useStore'
+import { useTick } from './clock'
 import { DIVISIONS, WAVE_LABELS } from './lfoLabels'
 import { TRANSFORM_PARAMS, isNeutralTransform } from '../store/transform'
 import {
@@ -50,19 +51,15 @@ const hexToPacked = (hex: string) => parseInt(hex.slice(1), 16) || 0
 function Meter({ id }: { id: string }) {
   const fill = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    let raf = 0
-    const tick = () => {
-      const level = effectLevels.get(id) ?? 0
-      // En valor absoluto: un LFO bipolar publica señales NEGATIVAS (el mando
-      // baja por debajo de su base), y sin esto la barra se quedaría clavada a
-      // cero media onda, como si el oscilador estuviera parado.
-      if (fill.current) fill.current.style.width = `${Math.min(Math.abs(level), 1) * 100}%`
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [id])
+  // Por el reloj central: con muchas tarjetas abiertas, un bucle propio por
+  // medidor eran decenas compitiendo (ver `ui/clock.ts`).
+  useTick(() => {
+    const level = effectLevels.get(id) ?? 0
+    // En valor absoluto: un LFO bipolar publica señales NEGATIVAS (el mando
+    // baja por debajo de su base), y sin esto la barra se quedaría clavada a
+    // cero media onda, como si el oscilador estuviera parado.
+    if (fill.current) fill.current.style.width = `${Math.min(Math.abs(level), 1) * 100}%`
+  })
 
   return (
     <div className="meter" title="Señal que está entrando ahora mismo">

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { effectLevels, effectRaw } from '../engine/levels'
 import type { Shape } from '../store/useStore'
+import { subscribeTick } from './clock'
 
 const HEIGHT = 72 // px CSS (debe coincidir con el CSS)
 const SECONDS = 3 // ventana de tiempo que se ve
@@ -29,7 +30,6 @@ export function ResponseScope({ id, shape }: { id: string; shape: Shape }) {
     const raw: number[] = []
     const shaped: number[] = []
     let cssW = 0
-    let raf = 0
 
     function resize() {
       const rect = canvas.getBoundingClientRect()
@@ -84,12 +84,11 @@ export function ResponseScope({ id, shape }: { id: string; shape: Shape }) {
       line(raw, 'rgba(255,255,255,0.28)', 1)
       line(shaped, '#8b5cf6', 1.75)
 
-      raf = requestAnimationFrame(draw)
     }
-    raf = requestAnimationFrame(draw)
 
+    const baja = subscribeTick(draw)
     return () => {
-      cancelAnimationFrame(raf)
+      baja()
       window.removeEventListener('resize', resize)
     }
   }, [id])

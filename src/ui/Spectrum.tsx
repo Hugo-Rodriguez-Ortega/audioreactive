@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { audioEngine, FREQ_MIN, FREQ_MAX } from '../engine/audio'
 import type { Band } from '../store/useStore'
+import { subscribeTick } from './clock'
 
 const HEIGHT = 130 // alto en px CSS (debe coincidir con el CSS)
 const HANDLE_HIT = 9 // margen de agarre de las asas (px)
@@ -55,7 +56,6 @@ export function Spectrum({ band, onChange }: SpectrumProps) {
     const ctx = canvas.getContext('2d')!
     const spectrum = new Uint8Array(new ArrayBuffer(audioEngine.binCount))
     let cssW = 0
-    let raf = 0
 
     function resize() {
       const rect = canvas.getBoundingClientRect()
@@ -146,9 +146,9 @@ export function Spectrum({ band, onChange }: SpectrumProps) {
       const hiLabel = `${fmtHz(band.high)}`
       ctx.fillText(hiLabel, xHigh - ctx.measureText(hiLabel).width - 4, 13)
 
-      raf = requestAnimationFrame(draw)
     }
-    raf = requestAnimationFrame(draw)
+
+    const bajaReloj = subscribeTick(draw)
 
     // --- Interacción ---
     function xToN(clientX: number) {
@@ -208,7 +208,7 @@ export function Spectrum({ band, onChange }: SpectrumProps) {
     canvas.addEventListener('pointerup', onUp)
 
     return () => {
-      cancelAnimationFrame(raf)
+      bajaReloj()
       window.removeEventListener('resize', resize)
       canvas.removeEventListener('pointerdown', onDown)
       canvas.removeEventListener('pointermove', onMove)
