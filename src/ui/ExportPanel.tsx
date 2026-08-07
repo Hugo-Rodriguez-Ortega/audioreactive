@@ -8,6 +8,9 @@ import {
   exportPngSequence,
   supportsMp4,
   supportsOffline,
+  supportedCodecs,
+  supportsAlphaVideo,
+  type CodecOption,
   suggestedBitrate,
   IS_VIDEO,
   IS_SEQUENCE,
@@ -77,6 +80,22 @@ export function ExportPanel() {
   // que ves en pantalla, porque tu monitor ya hace eso mismo.
   const [scale, setScale] = useState(2)
   const glLost = useStore((s) => s.glLost)
+  /**
+   * Los códecs que ESTA máquina puede codificar, preguntados al navegador.
+   *
+   * Vacío mientras se pregunta; si al final no hay ninguno, el selector no se
+   * enseña y se exporta con lo de siempre. Nunca se enseña una lista fija: lo
+   * que un contenedor sabe empaquetar no es lo que el navegador sabe codificar.
+   */
+  const [codecs, setCodecs] = useState<CodecOption[]>([])
+  const [codecId, setCodecId] = useState('avc')
+  const [alfaPosible, setAlfaPosible] = useState<boolean | null>(null)
+  useEffect(() => {
+    void supportedCodecs().then(setCodecs)
+    void supportsAlphaVideo().then(setAlfaPosible)
+  }, [])
+  const codec = codecs.find((c) => c.id === codecId)
+
   const [stage, setStage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const cancelled = useRef(false)
@@ -182,9 +201,11 @@ export function ExportPanel() {
         target === 'mp4'
           ? {
               baseName: `${baseName}-${fps}fps`,
-              extension: 'mp4',
-              mimeType: 'video/mp4',
-              description: 'Vídeo MP4',
+              // La extensión sigue al contenedor del códec elegido: un WebM con
+              // extensión .mp4 lo rechazan los reproductores y el sistema.
+              extension: codec?.container === 'webm' ? 'webm' : 'mp4',
+              mimeType: codec?.container === 'webm' ? 'video/webm' : 'video/mp4',
+              description: codec?.container === 'webm' ? 'Vídeo WebM' : 'Vídeo MP4',
               rememberAs: 'media',
             }
           : {
@@ -230,6 +251,7 @@ export function ExportPanel() {
             onStage: setStage,
             scale,
             bitrate: suggestedBitrate(format.width, format.height, fps),
+            codec,
           })
         : await exportVideo(common)
       // Sin blob = export cancelado a mitad: no se escribe nada, para no dejar
@@ -319,6 +341,24 @@ export function ExportPanel() {
         </p>
       )}
 
+      {isVideo && offline && codecs.length > 1 && (
+        <label className="field-label export-fps">
+          <span>Códec</span>
+          <select
+            value={codecId}
+            onChange={(e) => setCodecId(e.target.value)}
+            disabled={isExporting}
+            title={codec?.hint}
+          >
+            {codecs.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label} · {c.container === 'webm' ? 'WebM' : 'MP4'}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
       {(isVideo || esSecuencia) && (
         <label className="field-label export-fps">
           <span>Fotogramas por segundo</span>
@@ -384,6 +424,14 @@ export function ExportPanel() {
           {PICKER_OK
             ? 'Al pulsar, primero eliges dónde guardarlo y después empieza el proceso.'
             : 'Este navegador no deja elegir carpeta: el archivo irá a tus Descargas.'}
+        </p>
+      )}
+
+      {isVideo && alfaPosible === false && (
+        <p className="hint no-margin">
+          Este navegador no sabe codificar vídeo con transparencia (el alfa de WebM va en un
+          flujo VP9 aparte y su codificador no lo admite). Si necesitas fondo transparente, usa
+          la <b>secuencia PNG</b>: la lleva de serie y es lo que piden After Effects y Resolve.
         </p>
       )}
 

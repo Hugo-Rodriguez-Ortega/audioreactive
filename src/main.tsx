@@ -11,7 +11,12 @@ import { BINS, FFT_SIZE, spectrogramOfMono, toMono } from './engine/fft'
 import { spectrogramClient } from './engine/spectrogramClient'
 import { tickCount } from './ui/clock'
 import { effectLevels } from './engine/levels'
-import { exportPngSequence } from './engine/exporter'
+import {
+  exportPngSequence,
+  exportVideoOffline,
+  supportedCodecs,
+  supportsAlphaVideo,
+} from './engine/exporter'
 
 // Solo en desarrollo: los stores, el motor y el audio a mano en la consola (y
 // para los tests de Playwright). No entra en el build de producción.
@@ -36,7 +41,12 @@ if (import.meta.env.DEV) {
   w.__niveles = effectLevels
   // El exportador de secuencia, para poder comprobarlo contra una carpeta de
   // mentira sin abrir el diálogo del sistema (que un test no puede contestar).
-  w.__exportar = { secuencia: exportPngSequence }
+  w.__exportar = {
+    secuencia: exportPngSequence,
+    video: exportVideoOffline,
+    codecs: supportedCodecs,
+    alfa: supportsAlphaVideo,
+  }
   // El motor no existe hasta que `PixiCanvas` lo monta: se expone por getter
   // para que quien lo pida más tarde reciba el de verdad y no un `null` viejo.
   Object.defineProperty(w, '__engine', { get: () => engineRef.current })

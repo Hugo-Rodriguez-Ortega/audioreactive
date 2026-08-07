@@ -663,10 +663,10 @@ pulso); traducirlos pide cuidado, no una sustitución automática.
 | 2.1 | **Calidad de previsualización** (25/50/100 %) + HUD de fps | ✅ adelantado a la Fase 1 |
 | 2.2 | FFT 4096, bandas logarítmicas, **una sola lectura del analizador por fotograma** | ✅ ver «El motor de audio» abajo |
 | 2.3 | Auto-gain por LUFS + offset de calibración de latencia audio↔visual | ✅ las dos mitades |
-| 2.4 | Spectral flux para onsets + cuantización a beat · *la detección de BPM ya está hecha en la 1.4* | ⬜ |
+| 2.4 | Spectral flux para onsets ✅ · cuantización a beat ⬜ *(no se llegó a pedir; el flujo era lo que fallaba)* | 🟡 |
 | 2.5 | Análisis offline a **Web Worker** | ✅ |
-| 2.6 | Export: límites de GPU (#7, #8), `webglcontextlost` (#10) y **secuencia PNG** ✅ · WebM con alfa y más códecs ⬜ | 🟡 |
-| 2.7 | Benchmark de coste por efecto (ms/frame) para poder avisar en la UI de las cadenas caras | ⬜ |
+| 2.6 | Export: GPU (#7, #8), `webglcontextlost` (#10), **secuencia PNG** y **códecs sondeados** ✅ · alfa ❌ *(el navegador no puede)* | ✅ |
+| 2.7 | Benchmark de coste por efecto (ms/frame) | ✅ 2026-08-07 |
 | **2.8** | **Higiene de rendimiento de la interfaz** — hueco detectado al planificar la fase | ✅ 2026-08-07 |
 | **2.9** | **Encargos rápidos**: renombrar capas con doble clic · efecto Sombra paralela | ✅ 2026-08-07 |
 | **2.10** | **Parámetros que no son números** — desbloquea el mapa de degradado y las Bolas con carácter | ⬜ |
@@ -906,6 +906,38 @@ escrita en el documento sigue valiendo — los colores no se modulan; sí la mez
 posiciones de las paradas.
 
 Abre después tinte, duotono y reemplazo de color casi gratis.
+
+### Cierre de la Fase 2 ✅ *(2026-08-07)*
+
+**Golpes por flujo espectral (2.4).** El modo golpe miraba la energía contra su media, y eso
+confunde un ataque con un pasaje fuerte: un pad que entra y se sostiene disparaba igual que
+una caja, y dentro de un pasaje ya alto los golpes dejaban de destacar. Ahora mira cuánta
+energía APARECE respecto al instante anterior. El e2e prueba los tres casos que separan un
+criterio del otro, incluido el que el viejo perdía: un golpe dentro de un pasaje ya fuerte.
+
+La **cuantización a compás** queda pendiente y sin fecha: es un ajuste nuevo en el documento
+(con su migración y su control) y lo que estaba roto era la detección, no el encaje rítmico.
+
+**Coste por efecto (2.7).** Se mide APAGANDO, no cronometrando: la GPU es asíncrona, así que
+un `performance.now()` alrededor de cada filtro mediría lo que cuesta encolar el trabajo, no
+hacerlo. Se dibuja la cadena entera, se redibuja sin un efecto, y la diferencia es su coste;
+cada tanda acaba leyendo un píxel, que obliga a la GPU a terminar. Medido en 1080×1080:
+Difuminar 37 ms, Bolas 7,3, Granulado 3,9, Pixelar 3,2 — suman los ~51 ms que explican los
+17 fps del contador, y que las dos medidas cuadren es la señal de que el método mide lo que
+dice.
+
+**Códecs (2.6).** No hay lista fija: se le pregunta al navegador con `isConfigSupported` y se
+ofrece lo que conteste. En esta máquina salen **H.264 (MP4), VP9 y AV1 (WebM)**; HEVC no, y
+ProRes tampoco — que es exactamente por lo que no se podían prometer. El contenedor arrastra
+el códec de audio (AAC no va en WebM; ahí, Opus) y la extensión del fichero. Cada códec
+ofrecido se exporta de verdad en el test y se comprueba la firma del contenedor: una respuesta
+afirmativa del codificador no garantiza que el camino entero funcione.
+
+**Vídeo con alfa ❌ — y no por falta de trabajo.** El alfa en WebM va como un flujo VP9 aparte
+y el codificador de Chrome rechaza `alpha: 'keep'`. Se comprueba en tiempo de ejecución (para
+que el día que lo admita aparezca solo) y, mientras tanto, la interfaz remite a la **secuencia
+PNG**, que lleva transparencia de serie y es lo que piden After Effects y Resolve. O sea que la
+necesidad está cubierta; lo que no está es esa casilla concreta.
 
 ### 2.10 — Parámetros que no son números ⬜ *(el muro común)*
 

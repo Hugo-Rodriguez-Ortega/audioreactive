@@ -150,12 +150,134 @@ export function supportsOffline(): boolean {
   return typeof VideoEncoder !== 'undefined'
 }
 
+/**
+ * Códecs de vídeo que se pueden ofrecer, y con qué contenedor.
+ *
+ * **La lista de lo que `mediabunny` sabe empaquetar NO es la lista de lo que se
+ * puede exportar.** El contenedor solo pone el sobre; quien codifica es el
+ * navegador, y ahí la disponibilidad cambia por versión, por sistema y hasta por
+ * si hay aceleración por hardware. Prometer H.265 o ProRes porque aparezcan en
+ * una tabla de tipos es prometer lo que no se puede cumplir.
+ *
+ * Por eso esto no es una lista fija: se le PREGUNTA al navegador con
+ * `VideoEncoder.isConfigSupported` y se ofrece lo que conteste que sí. Cuando
+ * Chrome añada uno nuevo, aparecerá solo.
+ */
+export interface CodecOption {
+  id: string
+  label: string
+  hint: string
+  /** Cadena de códec que entiende WebCodecs, para preguntar y para configurar. */
+  codecString: string
+  /** Qué contenedor le corresponde. */
+  container: 'mp4' | 'webm'
+  /** Nombre del códec en el vocabulario de mediabunny. */
+  mediabunny: 'avc' | 'hevc' | 'vp9' | 'av1' | 'vp8'
+}
+
+const CANDIDATOS: CodecOption[] = [
+  {
+    id: 'avc',
+    label: 'H.264',
+    hint: 'El de siempre: lo abre todo',
+    codecString: 'avc1.640028',
+    container: 'mp4',
+    mediabunny: 'avc',
+  },
+  {
+    id: 'av1',
+    label: 'AV1',
+    hint: 'Mejor calidad por bit; más lento de codificar y de abrir',
+    codecString: 'av01.0.04M.08',
+    container: 'webm',
+    mediabunny: 'av1',
+  },
+  {
+    id: 'vp9',
+    label: 'VP9',
+    hint: 'WebM, buena calidad y muy compatible con la web',
+    codecString: 'vp09.00.10.08',
+    container: 'webm',
+    mediabunny: 'vp9',
+  },
+  {
+    id: 'hevc',
+    label: 'H.265',
+    hint: 'Rara vez disponible: Chrome no suele poder codificarlo',
+    codecString: 'hvc1.1.6.L93.B0',
+    container: 'mp4',
+    mediabunny: 'hevc',
+  },
+]
+
+/**
+ * Los códecs que ESTA máquina puede codificar de verdad.
+ *
+ * Se pregunta una sola vez y se cachea: la respuesta no cambia durante la
+ * sesión, y `isConfigSupported` puede tardar en el primer uso.
+ */
+let codecsCache: Promise<CodecOption[]> | null = null
+export function supportedCodecs(): Promise<CodecOption[]> {
+  if (!codecsCache) {
+    codecsCache = (async () => {
+      if (typeof VideoEncoder === 'undefined') return []
+      const salida: CodecOption[] = []
+      for (const c of CANDIDATOS) {
+        try {
+          const r = await VideoEncoder.isConfigSupported({
+            codec: c.codecString,
+            width: 1920,
+            height: 1080,
+            bitrate: 8e6,
+            framerate: 30,
+          })
+          if (r.supported) salida.push(c)
+        } catch {
+          // Una cadena de códec que el navegador ni reconoce lanza en vez de
+          // contestar que no. Es un "no" igualmente.
+        }
+      }
+      return salida
+    })()
+  }
+  return codecsCache
+}
+
+/**
+ * ¿Puede este navegador exportar vídeo CON TRANSPARENCIA?
+ *
+ * Hoy, en Chrome, la respuesta es que no: el alfa en WebM va como un flujo VP9
+ * aparte y el codificador no acepta `alpha: 'keep'`. Se pregunta en vez de
+ * darlo por hecho, para que el día que lo admita aparezca solo.
+ *
+ * Mientras tanto, quien necesite transparencia tiene la SECUENCIA PNG, que la
+ * lleva de serie y es además lo que piden After Effects y Resolve.
+ */
+export async function supportsAlphaVideo(): Promise<boolean> {
+  if (typeof VideoEncoder === 'undefined') return false
+  try {
+    const r = await VideoEncoder.isConfigSupported({
+      codec: 'vp09.00.10.08',
+      width: 640,
+      height: 480,
+      bitrate: 2e6,
+      framerate: 30,
+      alpha: 'keep',
+    } as VideoEncoderConfig)
+    return !!r.supported
+  } catch {
+    return false
+  }
+}
+
 export interface OfflineOptions extends ExportOptions {
   onStage: (stage: 'analizando' | 'renderizando' | 'cerrando') => void
   /** Supermuestreo: se dibuja a este factor y se reduce al codificar. */
   scale: number
   /** Bits por segundo del vídeo. */
   bitrate: number
+  /** Códec elegido. Sin él, H.264 en MP4, que es lo de siempre. */
+  codec?: CodecOption
 }
 
 /**
@@ -186,8 +308,15 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
   const { start, end } = opts.range
   if (!(end > start)) throw new Error('El fragmento a exportar está vacío')
 
-  const { Output, Mp4OutputFormat, BufferTarget, CanvasSource, AudioBufferSource, QUALITY_HIGH } =
-    await import('mediabunny')
+  const {
+    Output,
+    Mp4OutputFormat,
+    WebMOutputFormat,
+    BufferTarget,
+    CanvasSource,
+    AudioBufferSource,
+    QUALITY_HIGH,
+  } = await import('mediabunny')
 
   opts.onStage('analizando')
   const buffer = await audioEngine.decode()
@@ -203,12 +332,22 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
   const salida = opts.scale > 1 ? downscale(canvas, format) : canvas
   const contexto = opts.scale > 1 ? salida.getContext('2d')! : null
 
-  const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() })
-  const video = new CanvasSource(salida, { codec: 'avc', bitrate: opts.bitrate })
+  const codec = opts.codec
+  const webm = codec?.container === 'webm'
+  const output = new Output({
+    format: webm ? new WebMOutputFormat() : new Mp4OutputFormat(),
+    target: new BufferTarget(),
+  })
+  const video = new CanvasSource(salida, {
+    codec: codec?.mediabunny ?? 'avc',
+    bitrate: opts.bitrate,
+  })
   output.addVideoTrack(video, { frameRate: opts.fps })
 
+  // El contenedor manda sobre el códec de audio: AAC no va en WebM, y Opus es
+  // lo que ese contenedor espera.
   const audio = opts.withAudio
-    ? new AudioBufferSource({ codec: 'aac', bitrate: QUALITY_HIGH })
+    ? new AudioBufferSource({ codec: webm ? 'opus' : 'aac', bitrate: QUALITY_HIGH })
     : null
   if (audio) output.addAudioTrack(audio)
 
@@ -249,7 +388,7 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
     opts.onStage('cerrando')
     await output.finalize()
     const bytes = output.target.buffer
-    return bytes ? new Blob([bytes], { type: 'video/mp4' }) : null
+    return bytes ? new Blob([bytes], { type: webm ? 'video/webm' : 'video/mp4' }) : null
   } finally {
     audioEngine.setFrozenSpectrum(null)
     engine.endOffline()
