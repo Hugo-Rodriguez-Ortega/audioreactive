@@ -31,6 +31,10 @@ interface SpectrumProps {
  * que el usuario ajusta: asas en los bordes para estrechar/ampliar y arrastre
  * central para mover. La energía dentro de esa región es la señal que modula
  * el efecto. La banda y su callback llegan por props (uno por efecto).
+ *
+ * El eje logarítmico no es decorativo: es el MISMO reparto con el que `energyOf`
+ * pesa los bins al medir la banda. Lo que se ve y lo que se mide tienen que ser
+ * la misma cosa, o la banda se ajusta contra una curva que miente.
  */
 export function Spectrum({ band, onChange }: SpectrumProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -86,12 +90,32 @@ export function Spectrum({ band, onChange }: SpectrumProps) {
       }
 
       // Curva del espectro (área rellena).
+      //
+      // Cada columna de píxel promedia TODOS los bins que le tocan, no el que
+      // cae en su centro. En un eje logarítmico la parte alta comprime decenas
+      // de bins en un píxel: quedarse con uno solo no dibuja el espectro, lo
+      // muestrea al azar, y los agudos salían parpadeando y perdiendo picos
+      // según qué bin tocara ese fotograma. Con la ventana de 4096 hay cuatro
+      // veces más bins por columna, así que el efecto es cuatro veces peor.
+      //
+      // Y sobre todo: `energyOf` promedia esos mismos bins para medir la banda.
+      // Si el dibujo enseñara uno suelto, el usuario estaría ajustando la banda
+      // contra una curva que no es la que se mide.
       ctx.beginPath()
       ctx.moveTo(0, HEIGHT)
+      const ultimoBin = spectrum.length - 1
       for (let x = 0; x <= cssW; x++) {
-        const freq = freqFromNorm(x / cssW)
-        const bin = Math.min(spectrum.length - 1, Math.round(freq / hzPerBin))
-        const y = HEIGHT - (spectrum[bin] / 255) * HEIGHT
+        const desde = freqFromNorm(x / cssW)
+        const hasta = freqFromNorm((x + 1) / cssW)
+        const primero = Math.min(ultimoBin, Math.round(desde / hzPerBin))
+        const ultimo = Math.min(ultimoBin, Math.round(hasta / hzPerBin))
+        let v = spectrum[primero]
+        if (ultimo > primero) {
+          let suma = 0
+          for (let i = primero; i <= ultimo; i++) suma += spectrum[i]
+          v = suma / (ultimo - primero + 1)
+        }
+        const y = HEIGHT - (v / 255) * HEIGHT
         ctx.lineTo(x, y)
       }
       ctx.lineTo(cssW, HEIGHT)
