@@ -180,9 +180,14 @@ try {
     if (!engine) return null
 
     // Espectro fijo: una rampa descendente, como un tema con cuerpo en graves.
-    const espectro = new Uint8Array(512)
+    // La rampa va por la POSICIÓN dentro del espectro y no por el índice del
+    // bin, así que dibuja la misma curva en hercios sea cual sea la resolución
+    // de la ventana. Con `220 - i * 0.4` bastaba con subir la FFT para que la
+    // rampa se apagara en el primer cuarto del espectro y el fotograma cambiara
+    // por un motivo que no tiene nada que ver con lo que este test vigila.
+    const espectro = new Uint8Array(window.__audio.binCount)
     for (let i = 0; i < espectro.length; i++) {
-      espectro[i] = Math.max(0, 220 - i * 0.4)
+      espectro[i] = Math.max(0, 220 - (i / espectro.length) * 205)
     }
     window.__audio.setFrozenSpectrum(espectro)
 

@@ -8,8 +8,24 @@
  * vista previa.
  */
 
-const FFT_SIZE = 1024 // igual que analyser.fftSize
-const BINS = FFT_SIZE / 2
+/**
+ * Tamaño de la ventana. **Tiene que ser el mismo que `analyser.fftSize`** en
+ * `audio.ts`: si los dos se separan, la vista previa y el vídeo exportado
+ * reaccionan distinto y nada avisa. Lo vigila `binCount === BINS` en
+ * `tests/e2e/fft-lockstep.mjs`.
+ *
+ * A 4096 cada bin cubre ~10,8 Hz a 44,1 kHz. Con los 1024 de antes eran ~43 Hz
+ * por bin y un bombo (60 Hz) caía en el mismo bin que un bajo (80 Hz): eran
+ * inseparables por construcción, moviera el usuario la banda como la moviera.
+ *
+ * Ojo: el detector de tempo (`tempo.ts`) mantiene A PROPÓSITO su propia ventana
+ * de 1024. Comparte la `fft()` de aquí, no el tamaño — un onset se localiza en
+ * el TIEMPO, y alargar la ventana emborrona justo eso. Son dos análisis con
+ * objetivos opuestos: aquí se quiere resolución en frecuencia, allí en tiempo.
+ */
+export const FFT_SIZE = 4096
+/** Bins útiles del espectro: la mitad de la ventana. */
+export const BINS = FFT_SIZE / 2
 const MIN_DB = -100 // valores por defecto del AnalyserNode
 const MAX_DB = -30
 const SMOOTHING = 0.8 // analyser.smoothingTimeConstant

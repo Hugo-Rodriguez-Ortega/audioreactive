@@ -102,7 +102,7 @@ try {
   const colorEn = (songTime) =>
     pagina.evaluate(async (songTime) => {
       const engine = window.__engine
-      window.__audio.setFrozenSpectrum(new Uint8Array(512))
+      window.__audio.setFrozenSpectrum(new Uint8Array(window.__audio.binCount))
       engine.beginOffline(1, songTime)
       try {
         // Reintentos: los saltos del test son grandes y el plazo de seguridad

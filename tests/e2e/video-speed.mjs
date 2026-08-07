@@ -136,7 +136,7 @@ try {
   const colorEn = (songTime) =>
     pagina.evaluate(async (songTime) => {
       const engine = window.__engine
-      window.__audio.setFrozenSpectrum(new Uint8Array(512))
+      window.__audio.setFrozenSpectrum(new Uint8Array(window.__audio.binCount))
       engine.beginOffline(1, songTime)
       try {
         // Los saltos de este test son GRANDES y al azar (el export real avanza
@@ -233,7 +233,7 @@ try {
   // Y una pasada secuencial tipo export termina donde la consulta directa.
   const secuencial = await pagina.evaluate(async () => {
     const engine = window.__engine
-    window.__audio.setFrozenSpectrum(new Uint8Array(512))
+    window.__audio.setFrozenSpectrum(new Uint8Array(window.__audio.binCount))
     engine.beginOffline(1, 5)
     try {
       const dt = 1 / 30

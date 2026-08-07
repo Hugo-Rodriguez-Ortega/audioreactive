@@ -285,9 +285,9 @@ try {
     if (!engine) return null
 
     // Espectro fijo: una rampa descendente, como un tema con cuerpo en graves.
-    const espectro = new Uint8Array(512)
+    const espectro = new Uint8Array(window.__audio.binCount)
     for (let i = 0; i < espectro.length; i++) {
-      espectro[i] = Math.max(0, 220 - i * 0.4)
+      espectro[i] = Math.max(0, 220 - (i / espectro.length) * 205)
     }
     window.__audio.setFrozenSpectrum(espectro)
 

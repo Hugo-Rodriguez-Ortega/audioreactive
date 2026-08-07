@@ -1,5 +1,5 @@
 {
-  "hash": "80aceb28413a570c5c539f73f5befa15c70c6b683a387ecd7faf98acd2c1baff",
+  "hash": "f4ebd1a75a5d73144e1db111601247cda160d0ab393993df3a7fa368719cdc73",
   "escena": {
     "formato": {
       "width": 320,
@@ -7,61 +7,17 @@
     },
     "efectos": [
       {
-        "id": "fxA",
-        "type": "pixelate",
+        "id": "fxD",
+        "type": "noise",
         "params": {
-          "size": {
-            "base": 8,
+          "amount": {
+            "base": 0.12,
             "mod": {
               "kind": "audio",
-              "amount": 30,
+              "amount": 15,
               "band": {
                 "low": 20,
                 "high": 20000
-              },
-              "shape": {
-                "mode": "follow",
-                "gain": 1,
-                "attack": 20,
-                "release": 180,
-                "curve": 1.6,
-                "threshold": 0
-              }
-            }
-          }
-        }
-      },
-      {
-        "id": "fxB",
-        "type": "twist",
-        "params": {
-          "angle": {
-            "base": 3,
-            "mod": {
-              "kind": "audio",
-              "amount": 40,
-              "band": {
-                "low": 20,
-                "high": 160
-              },
-              "shape": {
-                "mode": "follow",
-                "gain": 1,
-                "attack": 20,
-                "release": 180,
-                "curve": 1.6,
-                "threshold": 0
-              }
-            }
-          },
-          "radius": {
-            "base": 900,
-            "mod": {
-              "kind": "audio",
-              "amount": 25,
-              "band": {
-                "low": 4000,
-                "high": 12000
               },
               "shape": {
                 "mode": "follow",
@@ -120,14 +76,58 @@
         }
       },
       {
-        "id": "fxD",
-        "type": "noise",
+        "id": "fxB",
+        "type": "twist",
         "params": {
-          "amount": {
-            "base": 0.12,
+          "angle": {
+            "base": 3,
             "mod": {
               "kind": "audio",
-              "amount": 15,
+              "amount": 40,
+              "band": {
+                "low": 20,
+                "high": 160
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "radius": {
+            "base": 900,
+            "mod": {
+              "kind": "audio",
+              "amount": 25,
+              "band": {
+                "low": 4000,
+                "high": 12000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "fxA",
+        "type": "pixelate",
+        "params": {
+          "size": {
+            "base": 8,
+            "mod": {
+              "kind": "audio",
+              "amount": 30,
               "band": {
                 "low": 20,
                 "high": 20000

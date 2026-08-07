@@ -86,8 +86,9 @@ async function render(effects, nombreArchivo) {
     })
     await new Promise((r) => setTimeout(r, 500))
 
-    const espectro = new Uint8Array(512)
-    for (let i = 0; i < espectro.length; i++) espectro[i] = Math.max(0, 200 - i * 0.35)
+    const espectro = new Uint8Array(window.__audio.binCount)
+    for (let i = 0; i < espectro.length; i++)
+      espectro[i] = Math.max(0, 200 - (i / espectro.length) * 179)
     window.__audio.setFrozenSpectrum(espectro)
 
     engine.beginOffline(1)

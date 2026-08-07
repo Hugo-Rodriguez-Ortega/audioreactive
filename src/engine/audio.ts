@@ -1,3 +1,5 @@
+import { FFT_SIZE } from './fft'
+
 /** Límites del espectro audible que dibujamos y sobre los que se selecciona. */
 export const FREQ_MIN = 20
 export const FREQ_MAX = 20000
@@ -40,7 +42,11 @@ class AudioEngine {
   constructor() {
     this.ctx = new AudioContext()
     this.analyser = this.ctx.createAnalyser()
-    this.analyser.fftSize = 1024
+    // El MISMO tamaño que la FFT offline (`fft.ts`), y por eso se importa de
+    // allí en vez de escribir el número dos veces: si los dos caminos se
+    // separan, la preview y el vídeo exportado reaccionan distinto sin que
+    // salte ningún error.
+    this.analyser.fftSize = FFT_SIZE
     this.analyser.smoothingTimeConstant = 0.8
     this.freq = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount))
     this.el = new Audio()
