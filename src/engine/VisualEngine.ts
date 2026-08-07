@@ -801,6 +801,10 @@ export class VisualEngine {
    */
   private step(dt: number) {
     this.t += dt
+    // Fotograma nuevo: el espectro cacheado deja de valer. A partir de aquí, el
+    // primer mando que pida energía le pregunta al analizador y los demás
+    // reaprovechan esa lectura.
+    audioEngine.beginFrame()
     const { format, layers, isPlaying, tempo, lfos } = useStore.getState()
     this.tempo = tempo
     this.lfos = lfos

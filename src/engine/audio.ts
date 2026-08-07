@@ -32,6 +32,8 @@ class AudioEngine {
   private frozenSpectrum: Uint8Array | null = null
   private decoded: AudioBuffer | null = null
   private decodedFor: string | null = null
+  // ¿El espectro de `this.freq` es ya el de ESTE fotograma? Ver `beginFrame`.
+  private freqFresh = false
   // Url `blob:` de la pista cargada, para poder soltarla al cambiar de audio.
   private currentUrl: string | null = null
 
@@ -62,6 +64,23 @@ class AudioEngine {
   /** Fija (o quita) el espectro que devolverá `getEnergy`. */
   setFrozenSpectrum(spectrum: Uint8Array | null) {
     this.frozenSpectrum = spectrum
+  }
+
+  /**
+   * Abre un fotograma nuevo: invalida el espectro cacheado.
+   *
+   * El analizador devuelve UN espectro por instante, así que pedírselo una vez
+   * por mando era pedir N veces lo mismo. Con 20 efectos de dos mandos eran 40
+   * llamadas a `getByteFrequencyData` por fotograma, y cada una copia los bins
+   * enteros: el coste crecía justo con lo que se quiere escalar.
+   *
+   * Lo llama `VisualEngine.step`, que es por donde pasan TANTO la vista previa
+   * como el render offline. Si algún día se llamara a `getEnergy` fuera de un
+   * fotograma, devolvería el espectro del último — que es lo correcto: fuera de
+   * un fotograma no hay ningún instante nuevo que medir.
+   */
+  beginFrame() {
+    this.freqFresh = false
   }
 
   /** Carga un audio (MP3, etc.): el File del usuario o el Blob restaurado. */
@@ -207,22 +226,23 @@ class AudioEngine {
   /**
    * Energía media (0..1) de un rango de frecuencias arbitrario [loHz, hiHz].
    * Es la señal de modulación: el usuario elige el rango arrastrando el espectro.
+   *
+   * El espectro se lee del analizador UNA vez por fotograma (ver `beginFrame`)
+   * y se reparte entre todos los mandos.
+   *
+   * Los dos caminos —el vivo y el espectro impuesto del render offline— pasan
+   * por `energyOf`, la misma función. Tenerla duplicada aquí era la forma de que
+   * la preview y el vídeo exportado se separasen el día que alguien tocara una
+   * de las dos cuentas y no la otra.
    */
   getEnergy(loHz: number, hiHz: number): number {
-    const freq = this.frozenSpectrum
-    if (freq) return energyOf(freq, this.ctx.sampleRate, loHz, hiHz)
-    this.analyser.getByteFrequencyData(this.freq)
-    const bins = this.freq.length
-    const hzPerBin = this.ctx.sampleRate / 2 / bins
-    const lo = Math.max(0, Math.floor(loHz / hzPerBin))
-    const hi = Math.min(bins - 1, Math.ceil(hiHz / hzPerBin))
-    let sum = 0
-    let n = 0
-    for (let i = lo; i <= hi; i++) {
-      sum += this.freq[i]
-      n++
+    const frozen = this.frozenSpectrum
+    if (frozen) return energyOf(frozen, this.ctx.sampleRate, loHz, hiHz)
+    if (!this.freqFresh) {
+      this.analyser.getByteFrequencyData(this.freq)
+      this.freqFresh = true
     }
-    return n ? sum / n / 255 : 0
+    return energyOf(this.freq, this.ctx.sampleRate, loHz, hiHz)
   }
 }
 

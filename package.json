@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:visual": "node tests/visual/golden-frame.mjs && node tests/visual/golden-shaders.mjs",
-    "test:e2e": "node tests/e2e/migrate-v1.mjs && node tests/e2e/save-target.mjs && node tests/e2e/trail-order.mjs && node tests/e2e/number-input.mjs && node tests/e2e/storage.mjs && node tests/e2e/lfo.mjs && node tests/e2e/video-clip.mjs && node tests/e2e/video-speed.mjs",
+    "test:e2e": "node tests/e2e/migrate-v1.mjs && node tests/e2e/save-target.mjs && node tests/e2e/trail-order.mjs && node tests/e2e/number-input.mjs && node tests/e2e/storage.mjs && node tests/e2e/lfo.mjs && node tests/e2e/video-clip.mjs && node tests/e2e/video-speed.mjs && node tests/e2e/analyser-reads.mjs",
     "check": "tsc -b && oxlint && vitest run"
   },
   "dependencies": {
