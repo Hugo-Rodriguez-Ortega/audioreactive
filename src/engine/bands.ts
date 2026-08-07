@@ -10,6 +10,7 @@
  * verifica con Vitest, que es donde se detectan los errores de este tipo.
  */
 
+
 /**
  * Energía media (0..1) de un rango [loHz, hiHz] dentro de un espectro ya
  * calculado (magnitudes 0..255 por bin, como `getByteFrequencyData`).

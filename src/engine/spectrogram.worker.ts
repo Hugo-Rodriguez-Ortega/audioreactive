@@ -19,6 +19,7 @@
  */
 
 import { spectrogramOfMono } from './fft'
+import { integratedLufs } from './loudness'
 
 interface Cargadas {
   key: string
@@ -30,7 +31,16 @@ let cargadas: Cargadas | null = null
 
 export type PeticionWorker =
   | { type: 'load'; id: number; key: string; mono: Float32Array; rate: number }
-  | { type: 'rows'; id: number; key: string; start: number; end: number; fps: number }
+  | {
+      type: 'rows'
+      id: number
+      key: string
+      start: number
+      end: number
+      fps: number
+      offsetDb: number
+    }
+  | { type: 'lufs'; id: number; key: string }
 
 export type RespuestaWorker =
   | { type: 'loaded'; id: number }
@@ -39,6 +49,7 @@ export type RespuestaWorker =
   // transferirlas una a una cuesta más que el análisis.
   | { type: 'rows'; id: number; data: Uint8Array; frames: number; bins: number }
   | { type: 'rows'; id: number; missing: true }
+  | { type: 'lufs'; id: number; lufs: number }
 
 const responder = (msg: RespuestaWorker, transfer: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(msg, transfer)
@@ -60,7 +71,22 @@ self.onmessage = (e: MessageEvent<PeticionWorker>) => {
     return
   }
 
-  const filas = spectrogramOfMono(cargadas.mono, cargadas.rate, msg.start, msg.end, msg.fps)
+  if (msg.type === 'lufs') {
+    // Recorre la pista entera dos veces (los dos filtros de la ponderación) más
+    // una tercera para los bloques. En el hilo principal sería otro tirón justo
+    // al cargar el tema; aquí no se nota.
+    responder({ type: 'lufs', id: msg.id, lufs: integratedLufs(cargadas.mono, cargadas.rate) })
+    return
+  }
+
+  const filas = spectrogramOfMono(
+    cargadas.mono,
+    cargadas.rate,
+    msg.start,
+    msg.end,
+    msg.fps,
+    msg.offsetDb,
+  )
   const bins = filas.length ? filas[0].length : 0
   const data = new Uint8Array(filas.length * bins)
   for (let i = 0; i < filas.length; i++) data.set(filas[i], i * bins)

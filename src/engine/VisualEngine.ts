@@ -1598,7 +1598,9 @@ export class VisualEngine {
           const energia = (i: number) =>
             ultimo < 0
               ? 0
-              : energyOf(spec.rows[Math.min(i, ultimo)], spec.sampleRate, mod.band.low, mod.band.high)
+              : // La corrección de sonoridad ya viene aplicada en las filas: el
+                // worker las calculó con la ventana desplazada.
+                energyOf(spec.rows[Math.min(i, ultimo)], spec.sampleRate, mod.band.low, mod.band.high)
           señales.set(`${fx.id}:${p.key}`, shapedCurve(energia, mod.shape, steps, dt))
         } else {
           // Cuelga del sonido pero no hay audio cargado: señal 0, mando quieto.

@@ -86,8 +86,19 @@ try {
       async ([start, end, fps]) => {
         const buffer = await window.__audio.decode()
         // El hilo principal, a mano: la referencia contra la que se compara.
+        // Lleva la MISMA corrección de sonoridad que el cliente le pasa al
+        // worker; si el desplazamiento de la ventana no viajara igual por los
+        // dos caminos, esta comparación lo cazaría.
+        const offsetDb = window.__audio.autoGainDb
         const mono = window.__fft.toMono(buffer)
-        const esperado = window.__fft.spectrogramOfMono(mono, buffer.sampleRate, start, end, fps)
+        const esperado = window.__fft.spectrogramOfMono(
+          mono,
+          buffer.sampleRate,
+          start,
+          end,
+          fps,
+          offsetDb,
+        )
         const obtenido = await window.__spectrogram.rows(start, end, fps)
 
         if (esperado.length !== obtenido.length) {

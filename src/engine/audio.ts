@@ -1,4 +1,4 @@
-import { FFT_SIZE } from './fft'
+import { FFT_SIZE, MIN_DB, MAX_DB } from './fft'
 import { energyOf } from './bands'
 
 /** Límites del espectro audible que dibujamos y sobre los que se selecciona. */
@@ -32,6 +32,16 @@ class AudioEngine {
    * pone el fichero y tiene que quedar pegado a la línea de tiempo.
    */
   private outputDelay: DelayNode | null = null
+  /**
+   * Corrección de sonoridad de la pista, en dB (ver `loudness.ts`).
+   *
+   * Se aplica a la SEÑAL DE MODULACIÓN, nunca a lo que se oye: corregir el
+   * volumen de reproducción sería decidir por el usuario cómo escucha su música.
+   * Lo que se iguala es cuánto reaccionan los efectos, para que un preset
+   * ajustado con un tema funcione con el siguiente.
+   */
+  private autoGain = 0
+  private trackCbs: (() => void)[] = []
   private el: HTMLAudioElement
   private freq: Uint8Array<ArrayBuffer>
   private source: MediaElementAudioSourceNode | null = null
@@ -58,6 +68,8 @@ class AudioEngine {
     // salte ningún error.
     this.analyser.fftSize = FFT_SIZE
     this.analyser.smoothingTimeConstant = 0.8
+    this.analyser.minDecibels = MIN_DB
+    this.analyser.maxDecibels = MAX_DB
     this.freq = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount))
     this.el = new Audio()
     this.el.crossOrigin = 'anonymous'
@@ -120,6 +132,45 @@ class AudioEngine {
       this.analyser.connect(this.outputDelay)
       this.outputDelay.connect(this.ctx.destination)
     }
+    this.avisarCambioDePista()
+  }
+
+  /**
+   * Avisa de que la pista ha cambiado (o se ha quitado).
+   *
+   * Existe para que `spectrogramClient` pueda medir la sonoridad sin que
+   * `audio.ts` tenga que conocerlo: el cliente ya importa de aquí, y al revés
+   * sería una dependencia circular.
+   */
+  onTrackChanged(cb: () => void) {
+    this.trackCbs.push(cb)
+  }
+
+  private avisarCambioDePista() {
+    // La corrección vieja no vale para la pista nueva, y hasta que se mida la
+    // nueva es preferible no corregir a corregir con el número de otra canción.
+    // Por el setter, para que la ventana del analizador vuelva también a su
+    // sitio: dejarla desplazada mediría la pista nueva con la escala de la
+    // anterior.
+    this.setAutoGainDb(0)
+    for (const cb of this.trackCbs) cb()
+  }
+
+  /** Corrección de sonoridad a aplicar a la señal, en dB. */
+  get autoGainDb(): number {
+    return this.autoGain
+  }
+
+  setAutoGainDb(db: number) {
+    this.autoGain = Number.isFinite(db) ? db : 0
+    // La corrección se aplica MOVIENDO la ventana de decibelios del analizador,
+    // no retocando lo que devuelve. Los valores 0..255 están recortados por los
+    // dos extremos: en un tema fuerte los graves ya saturan, así que sumarles la
+    // corrección después no sube nada mientras que en el tema flojo sí — y las
+    // dos pistas acababan MÁS separadas que sin corregir. Bajando la ventana,
+    // una pista floja se mide en el tramo donde de verdad vive.
+    this.analyser.minDecibels = MIN_DB - this.autoGain
+    this.analyser.maxDecibels = MAX_DB - this.autoGain
   }
 
   /** Quita el audio cargado (al abrir un proyecto sin pista). */
@@ -131,6 +182,7 @@ class AudioEngine {
     this.decoded = null
     this.decodedFor = null
     this.setLoop(null)
+    this.avisarCambioDePista()
   }
 
   /** Suelta la url `blob:` de la pista cargada, si la hay. */

@@ -9,6 +9,7 @@
 
 import { audioEngine } from './audio'
 import { toMono } from './fft'
+import { autoGainDb } from './loudness'
 import type { PeticionWorker, RespuestaWorker } from './spectrogram.worker'
 
 /**
@@ -100,7 +101,11 @@ class SpectrogramClient {
     const key = await this.asegurarCargada()
     if (!key) return []
 
-    let listas = filasDe(await this.pedir({ type: 'rows', key, start, end, fps }))
+    // La corrección de sonoridad viaja con la petición: el worker desplaza la
+    // ventana de decibelios igual que el analizador en vivo, o el vídeo
+    // exportado reaccionaría distinto de la preview.
+    const offsetDb = audioEngine.autoGainDb
+    let listas = filasDe(await this.pedir({ type: 'rows', key, start, end, fps, offsetDb }))
 
     // La pista cambió entre la carga y la petición: se recarga y se reintenta
     // UNA vez. Sin el tope, dos cambios de pista seguidos dejarían esto girando.
@@ -108,7 +113,7 @@ class SpectrogramClient {
       this.cargada = null
       const otra = await this.asegurarCargada()
       if (!otra) return []
-      listas = filasDe(await this.pedir({ type: 'rows', key: otra, start, end, fps }))
+      listas = filasDe(await this.pedir({ type: 'rows', key: otra, start, end, fps, offsetDb }))
       if (!listas) return []
     }
 
@@ -117,6 +122,38 @@ class SpectrogramClient {
     for (let i = 0; i < frames; i++) filas[i] = data.subarray(i * bins, (i + 1) * bins)
     return filas
   }
+
+  /**
+   * Mide la sonoridad de la pista y deja la corrección puesta en el motor.
+   *
+   * Se llama sola al cambiar de pista. Falla en silencio a propósito: sin
+   * medida la corrección se queda en 0, que es exactamente cómo se comportaba
+   * la aplicación antes, así que un fallo aquí no puede dejar el proyecto
+   * inservible.
+   */
+  async medirSonoridad(): Promise<number | null> {
+    const key = await this.asegurarCargada()
+    if (!key) return null
+    const respuesta = await this.pedir({ type: 'lufs', key })
+    if (respuesta.type !== 'lufs') return null
+    // La pista pudo cambiar mientras se medía: aplicar ahora el número de la
+    // anterior sería peor que no corregir.
+    if (audioEngine.sourceUrl !== key) return null
+    audioEngine.setAutoGainDb(autoGainDb(respuesta.lufs))
+    return respuesta.lufs
+  }
 }
 
 export const spectrogramClient = new SpectrogramClient()
+
+/**
+ * Al cambiar de pista se vuelve a medir su sonoridad.
+ *
+ * Se cablea aquí y no en `audio.ts` porque la dependencia solo puede ir en este
+ * sentido. Y se hace al cargar, no la primera vez que alguien pida un análisis:
+ * durante la reproducción normal nadie pide espectrogramas, así que esperar
+ * dejaría el auto-gain sin aplicar justo cuando más se nota.
+ */
+audioEngine.onTrackChanged(() => {
+  void spectrogramClient.medirSonoridad().catch(() => {})
+})

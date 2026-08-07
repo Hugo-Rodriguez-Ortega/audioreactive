@@ -26,8 +26,22 @@
 export const FFT_SIZE = 4096
 /** Bins útiles del espectro: la mitad de la ventana. */
 export const BINS = FFT_SIZE / 2
-const MIN_DB = -100 // valores por defecto del AnalyserNode
-const MAX_DB = -30
+/**
+ * Ventana de decibelios que los valores 0..255 reparten linealmente.
+ *
+ * Son los `minDecibels`/`maxDecibels` por defecto del `AnalyserNode`, copiados
+ * aquí para que el análisis offline dé lo mismo que el vivo.
+ *
+ * La corrección de sonoridad DESPLAZA esta ventana en vez de retocar el
+ * resultado, y ahí está la diferencia entre que funcione y que no: los valores
+ * están recortados por los dos extremos, así que en un tema fuerte los bins
+ * graves ya saturan en 255. Sumarle la corrección a un número que ya topó no
+ * sube nada, y en cambio sí sube los del tema flojo — que era el resultado al
+ * revés del que se busca. Moviendo la ventana, cada pista se mide en el tramo de
+ * decibelios donde de verdad vive, y el recorte cae donde tiene que caer.
+ */
+export const MIN_DB = -100
+export const MAX_DB = -30
 const SMOOTHING = 0.8 // analyser.smoothingTimeConstant
 
 /**
@@ -101,8 +115,9 @@ export function buildSpectrogram(
   start: number,
   end: number,
   fps: number,
+  offsetDb = 0,
 ): Uint8Array[] {
-  return spectrogramOfMono(toMono(buffer), buffer.sampleRate, start, end, fps)
+  return spectrogramOfMono(toMono(buffer), buffer.sampleRate, start, end, fps, offsetDb)
 }
 
 /**
@@ -121,7 +136,11 @@ export function spectrogramOfMono(
   start: number,
   end: number,
   fps: number,
+  offsetDb = 0,
 ): Uint8Array[] {
+  // La corrección de sonoridad mueve la ventana, no el resultado (ver MIN_DB).
+  const minDb = MIN_DB - offsetDb
+  const maxDb = MAX_DB - offsetDb
   const frames = Math.max(1, Math.round((end - start) * fps))
 
   // Ventana de Hann, para que el espectro no se ensucie con los bordes.
@@ -167,7 +186,7 @@ export function spectrogramOfMono(
       const mag = Math.sqrt(re[k] * re[k] + im[k] * im[k]) / FFT_SIZE
       smoothed[k] = smoothing * smoothed[k] + (1 - smoothing) * mag
       const db = 20 * Math.log10(smoothed[k] || 1e-12)
-      const norm = (db - MIN_DB) / (MAX_DB - MIN_DB)
+      const norm = (db - minDb) / (maxDb - minDb)
       row[k] = Math.max(0, Math.min(255, Math.round(norm * 255)))
     }
     out.push(row)
