@@ -289,7 +289,12 @@ try {
     for (let i = 0; i < espectro.length; i++) {
       espectro[i] = Math.max(0, 220 - (i / espectro.length) * 205)
     }
-    window.__audio.setFrozenSpectrum(espectro)
+    // Con una frecuencia FIJA, no la del contexto. El `AudioContext` corre a la
+    // del dispositivo de salida, así que cambiar de auriculares lo movía de
+    // 44.100 a 48.000 y con ello el mapeo de bins a hercios: el fotograma de
+    // referencia salía distinto sin que cambiara una línea de código. Un test de
+    // regresión visual no puede depender de qué hay enchufado.
+    window.__audio.setFrozenSpectrum(espectro, 44100)
 
     // Modo offline: manda el exportador, no el reloj de pared.
     engine.beginOffline(1)

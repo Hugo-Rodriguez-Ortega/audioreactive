@@ -98,7 +98,7 @@ try {
       // decibelios), así que para tener la versión sin corregir hay que volver a
       // pedir el espectro con la corrección a cero, no retocar el resultado.
       const energiaDe = (filas) => {
-        window.__audio.setFrozenSpectrum(filas[0])
+        window.__audio.setFrozenSpectrum(filas[0], window.__audio.sampleRate)
         try {
           return window.__audio.getEnergy(60, 1000)
         } finally {

@@ -2,6 +2,7 @@ import { audioEngine } from './audio'
 import { useStore } from '../store/useStore'
 import { downscale, engineRef } from './VisualEngine'
 import { spectrogramClient } from './spectrogramClient'
+import type { SequenceTarget } from './saveTarget'
 
 /**
  * Export de vídeo.
@@ -13,11 +14,27 @@ import { spectrogramClient } from './spectrogramClient'
  * del ticker. Mientras el export sea de segundos, no compensa.
  */
 
-/** Qué se produce: un vídeo o el fotograma actual como imagen. */
-export type ExportFormat = 'mp4' | 'png' | 'jpeg'
+/** Qué se produce: un vídeo, una secuencia, o el fotograma actual como imagen. */
+export type ExportFormat = 'mp4' | 'seq' | 'png' | 'jpeg'
 
 export const IS_VIDEO: Record<ExportFormat, boolean> = {
   mp4: true,
+  seq: false,
+  png: false,
+  jpeg: false,
+}
+
+/**
+ * Formatos que recorren el fragmento entero en vez de capturar un instante.
+ *
+ * Va aparte de `IS_VIDEO` porque una secuencia comparte con el vídeo casi todo
+ * —el rango, los fotogramas por segundo, el bucle de render— pero no es un
+ * fichero ni lleva audio, y tratarla como vídeo la metería por el camino del
+ * codificador.
+ */
+export const IS_SEQUENCE: Record<ExportFormat, boolean> = {
+  mp4: false,
+  seq: true,
   png: false,
   jpeg: false,
 }
@@ -203,7 +220,7 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
     opts.onStage('renderizando')
     // Los shaders se compilan en el primer uso: si eso cae dentro del vídeo,
     // se ve como un parón. Se hace antes de empezar a contar fotogramas.
-    audioEngine.setFrozenSpectrum(spectrogram[0])
+    audioEngine.setFrozenSpectrum(spectrogram[0], buffer.sampleRate)
     // Y los mapas de tiempo de los vídeos con efecto de velocidad tienen que
     // estar terminados ANTES del primer fotograma: si no, los primeros
     // saldrían con la tabla vieja (o a velocidad natural) y el resto con la
@@ -214,7 +231,7 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
     const dt = 1 / opts.fps
     for (let i = 0; i < spectrogram.length; i++) {
       if (opts.isCancelled()) return null
-      audioEngine.setFrozenSpectrum(spectrogram[i])
+      audioEngine.setFrozenSpectrum(spectrogram[i], buffer.sampleRate)
       // Las capas de vídeo no se reproducen aquí: hay que llevarlas al
       // fotograma exacto y esperar a que estén, o se codificaría el anterior.
       await engine.seekVideos(start + i * dt)
@@ -268,3 +285,89 @@ export async function exportFrame(format: 'png' | 'jpeg', scale = 1): Promise<Bl
 // El guardado del fichero vive ahora en `saveTarget.ts`: hay que elegir el
 // destino ANTES de exportar (mientras el clic del usuario sigue vigente), así
 // que ya no puede ser una función suelta que se llama al final.
+
+/**
+ * Secuencia de imágenes: un PNG por fotograma, escritos según salen.
+ *
+ * Es lo primero que se pide para meter esto en After Effects o Resolve, y por
+ * dentro es el MISMO bucle determinista que el vídeo — mismo espectrograma
+ * pre-calculado, mismos instantes de canción, mismos mapas de tiempo. Solo
+ * cambia dónde acaba cada fotograma. Reutilizarlo no es pereza: dos bucles
+ * distintos acabarían dando dos resultados distintos, y descubrirlo costaría
+ * comparar un vídeo con una secuencia fotograma a fotograma.
+ *
+ * Los fotogramas se escriben UNO A UNO en la carpeta, no se acumulan: 3.600
+ * fotogramas de 4K en PNG son varios gigas y guardarlos para el final tumbaría
+ * la pestaña justo al terminar el render.
+ *
+ * No lleva audio: una secuencia de imágenes no tiene dónde meterlo, y quien la
+ * exporta ya trae su pista en el montaje de destino.
+ */
+export interface SequenceOptions extends Omit<ExportOptions, 'withAudio'> {
+  onStage: (stage: 'analizando' | 'renderizando' | 'cerrando') => void
+  scale: number
+  /** Nombre base de cada fichero: `<base>_0001.png`. */
+  baseName: string
+  target: SequenceTarget
+}
+
+/** Devuelve cuántos fotogramas se escribieron, o `null` si se canceló. */
+export async function exportPngSequence(opts: SequenceOptions): Promise<number | null> {
+  const engine = engineRef.current
+  if (!engine) throw new Error('El motor visual todavía no está listo')
+
+  const { start, end } = opts.range
+  if (!(end > start)) throw new Error('El fragmento a exportar está vacío')
+
+  opts.onStage('analizando')
+  // El buffer solo hace falta por su frecuencia de muestreo, que es la que usó
+  // el worker. Coincide con la del contexto (`decodeAudioData` remuestrea), pero
+  // se pasa explícita para no depender de que eso siga siendo cierto.
+  const buffer = await audioEngine.decode()
+  const spectrogram = await spectrogramClient.rows(start, end, opts.fps)
+  audioEngine.pause()
+
+  const { format } = useStore.getState()
+  const canvas = engine.beginOffline(opts.scale, start)
+  const salida = opts.scale > 1 ? downscale(canvas, format) : canvas
+  const contexto = opts.scale > 1 ? salida.getContext('2d')! : null
+
+  // Cuántos dígitos necesita el número de fotograma. Con menos, el orden
+  // alfabético del explorador pondría el 10 antes que el 2 y la secuencia
+  // entraría desordenada en el montaje.
+  const digitos = Math.max(4, String(spectrogram.length).length)
+
+  try {
+    opts.onStage('renderizando')
+    audioEngine.setFrozenSpectrum(spectrogram[0], buffer.sampleRate)
+    await engine.timeMapsReady()
+    engine.warmUp()
+
+    const dt = 1 / opts.fps
+    for (let i = 0; i < spectrogram.length; i++) {
+      if (opts.isCancelled()) return null
+      audioEngine.setFrozenSpectrum(spectrogram[i], buffer.sampleRate)
+      await engine.seekVideos(start + i * dt)
+      engine.renderFrame(dt, start + i * dt)
+      if (contexto) contexto.drawImage(canvas, 0, 0, format.width, format.height)
+
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        salida.toBlob(
+          (b) => (b ? resolve(b) : reject(new Error('No se pudo leer el lienzo'))),
+          'image/png',
+        )
+      })
+      await opts.target.writeFrame(
+        `${opts.baseName}_${String(i + 1).padStart(digitos, '0')}.png`,
+        blob,
+      )
+      opts.onProgress((i + 1) / spectrogram.length)
+    }
+
+    opts.onStage('cerrando')
+    return spectrogram.length
+  } finally {
+    audioEngine.setFrozenSpectrum(null)
+    engine.endOffline()
+  }
+}

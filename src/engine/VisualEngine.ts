@@ -1014,6 +1014,10 @@ export class VisualEngine {
       // (segundos); después las muestras ya viven en el worker.
       // `+ dt` para que el último espectro caiga exactamente en `time`.
       const spectra = await spectrogramClient.rows(from, time + dt, 60)
+      // La frecuencia con la que el worker calculó estos espectros. Coincide
+      // con la del contexto porque `decodeAudioData` remuestrea, pero se pasa
+      // explícita para no depender de ello (ver `setFrozenSpectrum`).
+      const rate = (await audioEngine.decode()).sampleRate
       const { layers, isPlaying } = useStore.getState()
       // Si mientras decodificaba le han dado al play, manda el análisis vivo.
       if (!isPlaying && !this.offline) {
@@ -1024,7 +1028,7 @@ export class VisualEngine {
         this.slowAverages.clear()
         this.lastOnsets.clear()
         for (const spectrum of spectra) {
-          audioEngine.setFrozenSpectrum(spectrum)
+          audioEngine.setFrozenSpectrum(spectrum, rate)
           this.warmSignals(layers, dt)
         }
       }

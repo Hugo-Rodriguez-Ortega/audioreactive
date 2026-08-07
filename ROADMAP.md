@@ -101,9 +101,16 @@ espectral (2.4).
 
 ## 5. Export — brechas para "calidad profesional"
 
-- **No hay secuencia PNG** ni **export con alfa** (WebM VP9 alpha). Para meter esto en After
-  Effects o Resolve, la secuencia de imágenes es lo primero que se pide.
-- Solo códec `avc`. Sin H.265/VP9/AV1/ProRes.
+- ~~**No hay secuencia PNG**~~ ✅ 2026-08-07 — un PNG por fotograma en la carpeta que elijas,
+  escritos según salen. Reutiliza el MISMO bucle que el vídeo, y hay un test que exige que
+  cada fotograma salga con el mismo píxel. Necesita `showDirectoryPicker` (Chrome): sin ella
+  la alternativa serían miles de descargas sueltas, así que la interfaz lo dice en vez de
+  ofrecer un botón que no puede cumplir. Falta el **export con alfa** (WebM VP9 alpha).
+- Solo códec `avc`. **Ojo con lo que se puede prometer aquí:** `mediabunny` declara `avc,
+  hevc, vp9, av1, vp8, prores`, pero eso es lo que el CONTENEDOR sabe empaquetar, no lo que el
+  navegador sabe codificar — Chrome no codifica ProRes y casi nunca HEVC. Lo que se puede
+  hacer es preguntar con `VideoEncoder.isConfigSupported` y ofrecer solo lo que la máquina
+  admita. ProRes de verdad llega con Tauri (Fase 3).
 - El camino MediaRecorder en tiempo real da peor resultado que el offline y hoy se presentan
   como dos opciones equivalentes; debería quedar como fallback explícito.
 
@@ -658,7 +665,7 @@ pulso); traducirlos pide cuidado, no una sustitución automática.
 | 2.3 | Auto-gain por LUFS + offset de calibración de latencia audio↔visual | ✅ las dos mitades |
 | 2.4 | Spectral flux para onsets + cuantización a beat · *la detección de BPM ya está hecha en la 1.4* | ⬜ |
 | 2.5 | Análisis offline a **Web Worker** | ✅ |
-| 2.6 | Export: validación de límites de GPU (#7, #8) y `webglcontextlost` (#10) ✅ · **secuencia PNG**, WebM con alfa y más códecs ⬜ | 🟡 |
+| 2.6 | Export: límites de GPU (#7, #8), `webglcontextlost` (#10) y **secuencia PNG** ✅ · WebM con alfa y más códecs ⬜ | 🟡 |
 | 2.7 | Benchmark de coste por efecto (ms/frame) para poder avisar en la UI de las cadenas caras | ⬜ |
 | **2.8** | **Higiene de rendimiento de la interfaz** — hueco detectado al planificar la fase | ✅ 2026-08-07 |
 | **2.9** | **Encargos rápidos**: renombrar capas con doble clic · efecto Sombra paralela | ✅ 2026-08-07 |

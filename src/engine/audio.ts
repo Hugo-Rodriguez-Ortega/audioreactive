@@ -52,6 +52,23 @@ class AudioEngine {
   // Espectro impuesto desde fuera (render offline): mientras esté puesto, la
   // energía sale de aquí y no de lo que suene por los altavoces.
   private frozenSpectrum: Uint8Array | null = null
+  /**
+   * Frecuencia de muestreo CON LA QUE SE CALCULÓ el espectro impuesto.
+   *
+   * En la aplicación real siempre coincide con la del contexto, y no por
+   * casualidad: `decodeAudioData` REMUESTREA lo que se le dé a la frecuencia del
+   * `AudioContext`, así que un MP3 a 44,1 kHz vuelve como un buffer a 48 kHz si
+   * ahí es donde corre la salida. El worker calcula el espectrograma sobre ese
+   * buffer ya remuestreado.
+   *
+   * Existe por los espectros SINTÉTICOS: los tests visuales fabrican una rampa
+   * de bins a mano, y sin poder fijar la frecuencia, el mapeo de bins a hercios
+   * lo decidía el dispositivo de sonido de la máquina. Cambiar de auriculares
+   * movía el contexto de 44.100 a 48.000 y el fotograma de referencia salía
+   * distinto sin que cambiara una línea de código — pasó de verdad, y costó una
+   * bisección entera descubrir que el culpable no estaba en el repositorio.
+   */
+  private frozenRate = 0
   private decoded: AudioBuffer | null = null
   private decodedFor: string | null = null
   // ¿El espectro de `this.freq` es ya el de ESTE fotograma? Ver `beginFrame`.
@@ -89,9 +106,16 @@ class AudioEngine {
     return this.decoded
   }
 
-  /** Fija (o quita) el espectro que devolverá `getEnergy`. */
-  setFrozenSpectrum(spectrum: Uint8Array | null) {
+  /**
+   * Fija (o quita, con `null`) el espectro que devolverá `getEnergy`.
+   *
+   * `sampleRate` es la frecuencia con la que se calculó ese espectro. Sin ella
+   * se usa la del contexto, que solo es correcta si el espectro salió del
+   * analizador en vivo.
+   */
+  setFrozenSpectrum(spectrum: Uint8Array | null, sampleRate?: number) {
     this.frozenSpectrum = spectrum
+    this.frozenRate = sampleRate && sampleRate > 0 ? sampleRate : this.ctx.sampleRate
   }
 
   /**
@@ -331,7 +355,7 @@ class AudioEngine {
    */
   getEnergy(loHz: number, hiHz: number): number {
     const frozen = this.frozenSpectrum
-    if (frozen) return energyOf(frozen, this.ctx.sampleRate, loHz, hiHz)
+    if (frozen) return energyOf(frozen, this.frozenRate, loHz, hiHz)
     if (!this.freqFresh) {
       this.analyser.getByteFrequencyData(this.freq)
       this.freqFresh = true

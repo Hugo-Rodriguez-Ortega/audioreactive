@@ -140,3 +140,87 @@ function downloadTarget(fileName: string): SaveTarget {
     },
   }
 }
+
+/**
+ * Carpeta de destino para una SECUENCIA de fotogramas.
+ *
+ * Un vídeo es un fichero; una secuencia son miles, y no caben en el mismo
+ * modelo: `showSaveFilePicker` pide un nombre, no un sitio donde ir dejando
+ * cosas. Aquí se pide la carpeta UNA vez —con la misma disciplina de hacerlo
+ * dentro del clic, antes del render— y luego se van escribiendo los fotogramas
+ * según salen, sin acumularlos en memoria.
+ *
+ * Escribir según salen no es un detalle de estilo: 3.600 fotogramas de 4K en
+ * PNG son varios gigas, y guardarlos para el final tumbaría la pestaña justo al
+ * terminar un render largo.
+ */
+export interface SequenceTarget {
+  /** Nombre de la carpeta elegida, para los mensajes de la interfaz. */
+  folderName: string
+  writeFrame(fileName: string, blob: Blob): Promise<void>
+}
+
+interface DirectoryPickerWindow {
+  showDirectoryPicker?: (options?: {
+    id?: string
+    mode?: 'read' | 'readwrite'
+    startIn?: string
+  }) => Promise<FileSystemDirectoryHandleLike>
+}
+
+interface FileSystemDirectoryHandleLike {
+  name: string
+  getFileHandle: (
+    name: string,
+    options?: { create?: boolean },
+  ) => Promise<FileSystemFileHandleLike>
+}
+
+/**
+ * ¿Puede este navegador dejar elegir una carpeta?
+ *
+ * Sin esta API no hay secuencia posible: la alternativa sería lanzar miles de
+ * descargas sueltas, que ningún navegador permite y ningún usuario querría. La
+ * interfaz lo dice en vez de ofrecer un botón que no puede cumplir.
+ */
+export function supportsDirectoryPicker(): boolean {
+  return typeof (window as DirectoryPickerWindow).showDirectoryPicker === 'function'
+}
+
+/**
+ * Pide la carpeta de destino. **Dentro del manejador del clic**, igual que
+ * `pickSaveTarget` y por el mismo motivo.
+ */
+export async function pickSequenceTarget(rememberAs: string): Promise<SequenceTarget> {
+  const picker = (window as DirectoryPickerWindow).showDirectoryPicker
+  if (!picker) throw new Error('Este navegador no puede elegir una carpeta de destino')
+
+  let handle: FileSystemDirectoryHandleLike
+  try {
+    handle = await picker({
+      id: `audioreactive-${rememberAs}`,
+      mode: 'readwrite',
+      startIn: 'downloads',
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new SaveCancelled()
+    }
+    throw error
+  }
+
+  return {
+    folderName: handle.name,
+    async writeFrame(fileName, blob) {
+      const fichero = await handle.getFileHandle(fileName, { create: true })
+      const writable = await fichero.createWritable()
+      try {
+        await writable.write(blob)
+      } catch (error) {
+        await writable.abort?.()
+        throw error
+      }
+      await writable.close()
+    },
+  }
+}

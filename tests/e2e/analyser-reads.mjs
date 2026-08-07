@@ -148,7 +148,7 @@ try {
     const engine = window.__engine
     const espectro = new Uint8Array(window.__audio.binCount)
     for (let i = 0; i < espectro.length; i++) espectro[i] = Math.max(0, 220 - i * 0.4)
-    window.__audio.setFrozenSpectrum(espectro)
+    window.__audio.setFrozenSpectrum(espectro, 44100)
     engine.beginOffline(1)
     try {
       window.__lecturas = 0

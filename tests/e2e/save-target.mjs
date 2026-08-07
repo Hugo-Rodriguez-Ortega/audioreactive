@@ -88,7 +88,9 @@ try {
     window.__saveLog = []
     window.__saveCancel = false
   })
-  await pagina.getByRole('button', { name: 'PNG' }).click()
+  // Coincidencia EXACTA: desde que existe «Secuencia PNG», un nombre parcial
+  // casa con dos botones y Playwright se planta.
+  await pagina.getByRole('button', { name: 'PNG', exact: true }).click()
   await pagina.getByRole('button', { name: /Guardar fotograma/ }).click()
   await pagina.waitForFunction(
     () => window.__saveLog.some((e) => e.evento === 'close'),
