@@ -90,6 +90,43 @@ describe('buildSpectrogram', () => {
     expect(fila[bin(100)]).toBeGreaterThan(valle)
   })
 
+  it('la ventana va centrada en el instante del fotograma', () => {
+    // El analizador en vivo mira las últimas FFT_SIZE muestras, así que su
+    // ventana TERMINA en el instante actual y su centro cae media ventana antes
+    // — 46 ms a 44,1 kHz. Copiando eso tal cual, el visual reaccionaba 46 ms
+    // tarde: un golpe que llega un pelo después del bombo, en la preview y en el
+    // vídeo exportado por igual.
+    //
+    // Se comprueba con un tono que ARRANCA en el segundo 1 exacto. Con la
+    // ventana centrada, el fotograma del segundo 1 ya tiene medio tono dentro y
+    // marca energía; con la ventana terminando ahí, ese fotograma vería solo el
+    // silencio anterior y saldría a cero.
+    //
+    // A 10 fotogramas por segundo el suavizado temporal queda en 0,8^6, lo
+    // bastante flojo para que la subida se vea en el fotograma en el que pasa y
+    // no repartida por los siguientes.
+    const rate = RATE
+    const muestras = new Float32Array(rate * 2)
+    const arranque = rate // segundo 1
+    for (let i = arranque; i < muestras.length; i++) {
+      muestras[i] = Math.sin((2 * Math.PI * 1000 * (i - arranque)) / rate)
+    }
+
+    const filas = buildSpectrogram(fakeBuffer(muestras), 0.5, 1.5, 10)
+    const energia = (t: number) => {
+      const fila = filas[Math.round((t - 0.5) * 10)]
+      return fila.reduce((m, v) => Math.max(m, v), 0)
+    }
+
+    // Antes del tono, silencio; bien entrado el tono, a tope.
+    expect(energia(0.8)).toBe(0)
+    expect(energia(1.3)).toBeGreaterThan(200)
+
+    // Y JUSTO en el arranque ya se nota: es lo que distingue una ventana
+    // centrada de una que termina ahí.
+    expect(energia(1.0)).toBeGreaterThan(100)
+  })
+
   it('el silencio sale plano a cero', () => {
     const mudo = new Float32Array(RATE * 2)
     const out = buildSpectrogram(fakeBuffer(mudo), 1, 1.2, 30)

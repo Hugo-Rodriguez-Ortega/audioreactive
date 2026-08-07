@@ -137,9 +137,22 @@ export function spectrogramOfMono(
   const out: Uint8Array[] = []
 
   for (let f = 0; f < frames; f++) {
-    // El analizador mira las ÚLTIMAS muestras, no las siguientes: la ventana
-    // termina en el instante del fotograma.
-    const endSample = Math.round((start + f / fps) * rate)
+    // La ventana va CENTRADA en el instante del fotograma.
+    //
+    // El `AnalyserNode` mira las últimas FFT_SIZE muestras, así que su ventana
+    // termina en el instante actual y su centro de masa cae media ventana antes
+    // — 46 ms con 4096 muestras a 44,1 kHz. Copiando eso tal cual, el visual
+    // reaccionaba 46 ms TARDE respecto de la música, en la preview y en el vídeo
+    // exportado por igual. Se veía como un golpe que llega un pelo después del
+    // bombo, y no había forma de corregirlo desde la interfaz.
+    //
+    // Centrando la ventana, el fotograma del instante `t` mide el sonido de
+    // `t`. En vivo no se puede hacer lo mismo —nadie puede analizar muestras que
+    // aún no han sonado—, así que allí se compensa por el otro lado: retrasando
+    // lo que sale por los altavoces (ver `visualLatency` en `audio.ts`). Las
+    // dos mitades tienen que moverse juntas o la preview y el export dejan de
+    // coincidir.
+    const endSample = Math.round((start + f / fps) * rate) + FFT_SIZE / 2
     const from = endSample - FFT_SIZE
 
     for (let i = 0; i < FFT_SIZE; i++) {

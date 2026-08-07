@@ -811,10 +811,22 @@ export class VisualEngine {
     // El tiempo de CANCIÓN, que es lo que leen los LFOs. En vivo lo dice el
     // reproductor (y por eso pausar los para, y un scrub los recoloca); en el
     // render offline no hay nada sonando y lo dicta el exportador.
-    this.songTime = this.offline ? this.offlineTime : audioEngine.currentTime
+    //
+    // En vivo se le resta la latencia del análisis: el instante que el usuario
+    // está OYENDO en este momento no es la posición del reproductor, sino esa
+    // menos el retardo de salida que iguala sonido e imagen (ver
+    // `visualLatency`). Con esto, el fotograma etiquetado como el instante `t`
+    // mide el sonido de `t` y se ve cuando suena `t` — la misma regla que sigue
+    // el render offline al centrar su ventana. Sin la resta, los LFOs de la
+    // preview irían 46 ms por delante de los del vídeo exportado.
+    this.songTime = this.offline
+      ? this.offlineTime
+      : Math.max(0, audioEngine.currentTime - audioEngine.visualLatency)
     // Offline manda el exportador: aquí no se toca ningún vídeo.
     if (!this.offline) {
-      this.syncVideos(audioEngine.currentTime, isPlaying)
+      // El vídeo también va al instante que se OYE, no a la posición del
+      // reproductor: si no, la imagen del vídeo se adelantaría a su sonido.
+      this.syncVideos(this.songTime, isPlaying)
     }
 
     /**

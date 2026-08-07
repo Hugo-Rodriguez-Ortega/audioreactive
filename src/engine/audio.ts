@@ -23,6 +23,15 @@ export interface LoopRange {
 class AudioEngine {
   private ctx: AudioContext
   private analyser: AnalyserNode
+  /**
+   * Retardo de SALIDA que iguala lo que se oye con lo que se ve.
+   *
+   * Va entre el analizador y los altavoces, no antes: el analizador tiene que
+   * seguir midiendo el audio sin retrasar, o se estaría compensando dos veces.
+   * La pista de grabación del export tampoco pasa por aquí — allí el sonido lo
+   * pone el fichero y tiene que quedar pegado a la línea de tiempo.
+   */
+  private outputDelay: DelayNode | null = null
   private el: HTMLAudioElement
   private freq: Uint8Array<ArrayBuffer>
   private source: MediaElementAudioSourceNode | null = null
@@ -104,7 +113,12 @@ class AudioEngine {
     if (!this.source) {
       this.source = this.ctx.createMediaElementSource(this.el)
       this.source.connect(this.analyser)
-      this.analyser.connect(this.ctx.destination)
+      // El retardo se calcula con la frecuencia REAL del contexto, que no tiene
+      // por qué ser 44,1 kHz: a 48 kHz media ventana son 42,7 ms, no 46.
+      this.outputDelay = this.ctx.createDelay(1)
+      this.outputDelay.delayTime.value = FFT_SIZE / 2 / this.ctx.sampleRate
+      this.analyser.connect(this.outputDelay)
+      this.outputDelay.connect(this.ctx.destination)
     }
   }
 
@@ -213,6 +227,27 @@ class AudioEngine {
 
   get sampleRate(): number {
     return this.ctx.sampleRate
+  }
+
+  /**
+   * Cuánto va por detrás el análisis en vivo, en segundos.
+   *
+   * El `AnalyserNode` mide las últimas `FFT_SIZE` muestras: su ventana termina
+   * AHORA, así que su centro de masa cae media ventana antes. Son 46 ms a
+   * 44,1 kHz — cuatro veces más que con la ventana de 1024 de antes, y ya
+   * audibles como un desfase entre el bombo y el golpe visual.
+   *
+   * No se arregla mirando hacia delante: las muestras que faltan todavía no han
+   * sonado. Lo que sí se puede es RETRASAR el sonido otro tanto, que es lo que
+   * hace `outputDelay`. El render offline hace la otra mitad centrando su
+   * ventana (ver `fft.ts`); las dos tienen que moverse juntas o la preview y el
+   * export dejan de coincidir.
+   *
+   * Sale de la frecuencia REAL del contexto y no de un 44100 escrito a mano: a
+   * 48 kHz media ventana son 42,7 ms, no 46.
+   */
+  get visualLatency(): number {
+    return FFT_SIZE / 2 / this.ctx.sampleRate
   }
 
   /**
