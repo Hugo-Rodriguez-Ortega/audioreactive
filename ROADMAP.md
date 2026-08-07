@@ -47,8 +47,9 @@ no es arquitectura, es escribirlos.
 ## 2. El techo de calidad audio-reactiva ✅ *(resuelto en la Fase 2 — ver «El motor de audio»)*
 
 ~~`fftSize = 1024` → 512 bins → **~43 Hz por bin**.~~ Ahora 4096 → 2048 bins → **~10,8 Hz por
-bin**: un bombo (60 Hz) y un bajo (80 Hz) ya se separan. Queda de este apartado el
-auto-gain por LUFS (2.3), que sigue pendiente.
+bin**: un bombo (60 Hz) y un bajo (80 Hz) ya se separan. Con el auto-gain por sonoridad y la
+compensación de latencia, de este apartado solo queda la detección de golpe por flujo
+espectral (2.4).
 
 - ~~`getEnergy()` promedia **linealmente sobre bins**: una banda ancha queda dominada por los
   agudos vacíos.~~ ✅ ahora pesa por octavas, en `bands.ts`.
