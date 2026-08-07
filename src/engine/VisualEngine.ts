@@ -11,6 +11,7 @@ import {
   type Ticker,
 } from 'pixi.js'
 import { audioEngine, energyOf } from './audio'
+import { fluxOf } from './bands'
 import {
   useStore,
   isGroup,
@@ -1119,7 +1120,16 @@ export class VisualEngine {
 
     const level =
       shape.mode === 'trigger'
-        ? this.triggerLevel(key, shape, raw, previous, dtSeconds)
+        ? // El modo golpe NO mira la energía sino el flujo espectral: cuánta
+          // energía APARECE respecto al instante anterior. La energía a secas
+          // confunde un golpe con un pasaje fuerte sostenido.
+          this.triggerLevel(
+            key,
+            shape,
+            audioEngine.getFlux(mod.band.low, mod.band.high),
+            previous,
+            dtSeconds,
+          )
         : envelopeStep(raw, previous, shape.attack, shape.release, dtSeconds)
     this.envelopes.set(key, level)
 
@@ -1138,15 +1148,15 @@ export class VisualEngine {
   private triggerLevel(
     key: string,
     shape: Shape,
-    raw: number,
+    flux: number,
     previous: number,
     dt: number,
   ): number {
-    const slow = this.slowAverages.get(key) ?? raw
-    this.slowAverages.set(key, slowAverageStep(slow, raw, dt))
+    const slow = this.slowAverages.get(key) ?? flux
+    this.slowAverages.set(key, slowAverageStep(slow, flux, dt))
 
     const sinceLast = this.t - (this.lastOnsets.get(key) ?? -1)
-    if (isOnset(raw, slow, shape.threshold, sinceLast)) {
+    if (isOnset(flux, slow, shape.threshold, sinceLast)) {
       this.lastOnsets.set(key, this.t)
       return 1
     }
@@ -1632,7 +1642,21 @@ export class VisualEngine {
               : // La corrección de sonoridad ya viene aplicada en las filas: el
                 // worker las calculó con la ventana desplazada.
                 energyOf(spec.rows[Math.min(i, ultimo)], spec.sampleRate, mod.band.low, mod.band.high)
-          señales.set(`${fx.id}:${p.key}`, shapedCurve(energia, mod.shape, steps, dt))
+          // Y el flujo, que es lo que dispara el modo golpe: la subida respecto
+          // a la fila anterior. Sin esto, un mando en modo golpe moviendo la
+          // velocidad de un vídeo no dispararía nunca en el export, mientras
+          // que en la preview sí — la divergencia que este proyecto no admite.
+          const flujo = (i: number) =>
+            ultimo < 1 || i < 1
+              ? 0
+              : fluxOf(
+                  spec.rows[Math.min(i, ultimo)],
+                  spec.rows[Math.min(i - 1, ultimo)],
+                  spec.sampleRate,
+                  mod.band.low,
+                  mod.band.high,
+                )
+          señales.set(`${fx.id}:${p.key}`, shapedCurve(energia, mod.shape, steps, dt, flujo))
         } else {
           // Cuelga del sonido pero no hay audio cargado: señal 0, mando quieto.
           señales.set(`${fx.id}:${p.key}`, null)

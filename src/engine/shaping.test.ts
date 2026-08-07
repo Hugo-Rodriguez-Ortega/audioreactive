@@ -111,9 +111,13 @@ describe('isOnset', () => {
   })
 
   it('no dispara en silencio, aunque la media sea aún menor', () => {
-    // Sin el suelo de energía, en silencio casi absoluto cualquier ruido
-    // parecería un salto gigante al dividir por una media casi cero.
-    expect(isOnset(0.01, 0.0001, 0, holgado)).toBe(false)
+    // Sin el suelo, en silencio casi absoluto cualquier ruido parecería un salto
+    // gigante al dividir por una media casi cero.
+    //
+    // Los números son de FLUJO, no de energía: el detector pasó a mirar cuánta
+    // energía SUBE, y esas cifras son un orden de magnitud más pequeñas que las
+    // de "cuánta energía hay". Por eso el suelo bajó de 0.04 a 0.004.
+    expect(isOnset(0.001, 0.00001, 0, holgado)).toBe(false)
   })
 
   it('respeta el tiempo muerto: un bombo no dispara veinte veces', () => {

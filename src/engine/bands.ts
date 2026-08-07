@@ -68,3 +68,55 @@ export function energyOf(freq: Uint8Array, sampleRate: number, loHz: number, hiH
   }
   return weight ? sum / weight / 255 : 0
 }
+
+/**
+ * FLUJO ESPECTRAL de una banda: cuánta energía SUBE respecto al instante
+ * anterior, sumando solo las subidas.
+ *
+ * Es lo que distingue un golpe de un pasaje fuerte. La heurística de antes
+ * —«la energía está muy por encima de su media reciente»— confunde las dos
+ * cosas: un sintetizador que entra y se sostiene dispara igual que una caja, y
+ * dentro de un pasaje ya fuerte la media sube y los golpes dejan de destacar.
+ * Un golpe, en cambio, es energía APARECIENDO de golpe en muchos bins a la vez,
+ * y eso es exactamente lo que mide esto.
+ *
+ * Solo cuentan las subidas: al apagarse una nota baja mucha energía de golpe, y
+ * sumar también las bajadas convertiría cada final de nota en un golpe.
+ *
+ * Los valores del analizador ya vienen en decibelios, así que la resta se hace
+ * directamente sobre ellos. El detector offline (`tempo.ts`) comprime con
+ * `log1p` porque allí trabaja con magnitudes lineales: es el mismo criterio
+ * expresado en la escala de cada sitio.
+ *
+ * La ponderación por octavas es la de `energyOf`, para que el flujo de una banda
+ * ancha no lo dominen los agudos.
+ */
+export function fluxOf(
+  freq: Uint8Array,
+  prev: Uint8Array,
+  sampleRate: number,
+  loHz: number,
+  hiHz: number,
+): number {
+  if (prev.length !== freq.length) return 0
+  const hzPerBin = sampleRate / 2 / freq.length
+  const desde = Math.max(loHz, hzPerBin)
+  const hasta = Math.min(hiHz, sampleRate / 2)
+  if (hasta <= desde) return 0
+
+  const primero = Math.max(1, Math.floor(desde / hzPerBin))
+  const ultimo = Math.min(freq.length - 1, Math.floor(hasta / hzPerBin))
+
+  let sum = 0
+  let weight = 0
+  for (let i = primero; i <= ultimo; i++) {
+    const bajo = Math.max(desde, i * hzPerBin)
+    const alto = Math.min(hasta, (i + 1) * hzPerBin)
+    if (alto <= bajo) continue
+    const w = Math.log(alto / bajo)
+    const subida = freq[i] - prev[i]
+    if (subida > 0) sum += subida * w
+    weight += w
+  }
+  return weight ? sum / weight / 255 : 0
+}

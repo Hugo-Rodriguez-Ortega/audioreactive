@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { energyOf } from './bands'
+import { energyOf, fluxOf } from './bands'
 
 /**
  * La energía de una banda es la señal que mueve la aplicación entera. Un error
@@ -131,5 +131,46 @@ describe('energyOf', () => {
 
   it('una banda por encima del espectro no revienta', () => {
     expect(energyOf(plano(128), RATE, 30000, 40000)).toBe(0)
+  })
+})
+
+describe('fluxOf', () => {
+  const plano = (v: number) => new Uint8Array(BINS).fill(v)
+
+  it('sin cambios no hay flujo', () => {
+    const a = plano(120)
+    expect(fluxOf(a, a, RATE, 20, 20000)).toBe(0)
+  })
+
+  it('una subida da flujo; la misma bajada, no', () => {
+    // La asimetría es el diseño, no un descuido: al apagarse una nota baja mucha
+    // energía de golpe, y contarlo convertiría cada final de nota en un golpe.
+    const flojo = plano(100)
+    const fuerte = plano(160)
+    expect(fluxOf(fuerte, flojo, RATE, 20, 20000)).toBeGreaterThan(0)
+    expect(fluxOf(flojo, fuerte, RATE, 20, 20000)).toBe(0)
+  })
+
+  it('distingue un golpe de un pasaje sostenido fuerte', () => {
+    // LA razón de cambiar de heurística. Los dos instantes tienen la MISMA
+    // energía; lo que los diferencia es de dónde vienen.
+    const golpe = fluxOf(plano(200), plano(90), RATE, 20, 20000)
+    const sostenido = fluxOf(plano(200), plano(198), RATE, 20, 20000)
+    expect(golpe).toBeGreaterThan(sostenido * 10)
+  })
+
+  it('solo mira la banda pedida', () => {
+    // Un golpe de bombo no puede disparar un mando enganchado a los agudos.
+    const antes = plano(80)
+    const despues = new Uint8Array(antes)
+    for (let i = 0; i < BINS; i++) {
+      if ((i + 0.5) * HZ_PER_BIN < 200) despues[i] = 220
+    }
+    expect(fluxOf(despues, antes, RATE, 20, 200)).toBeGreaterThan(0.1)
+    expect(fluxOf(despues, antes, RATE, 2000, 8000)).toBe(0)
+  })
+
+  it('con espectros de distinto tamaño no revienta', () => {
+    expect(fluxOf(plano(100), new Uint8Array(64), RATE, 20, 20000)).toBe(0)
   })
 })

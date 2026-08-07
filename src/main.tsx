@@ -10,6 +10,7 @@ import { engineRef, notifyEngineChanged } from './engine/VisualEngine'
 import { BINS, FFT_SIZE, spectrogramOfMono, toMono } from './engine/fft'
 import { spectrogramClient } from './engine/spectrogramClient'
 import { tickCount } from './ui/clock'
+import { effectLevels } from './engine/levels'
 import { exportPngSequence } from './engine/exporter'
 
 // Solo en desarrollo: los stores, el motor y el audio a mano en la consola (y
@@ -30,6 +31,9 @@ if (import.meta.env.DEV) {
   w.__engineChanged = notifyEngineChanged
   // Cuántos medidores dibujan desde el reloj central (lo comprueba su test).
   w.__tickCount = tickCount
+  // Los niveles ya moldeados de cada mando, para poder comprobar cuándo dispara
+  // el modo golpe sin tener que deducirlo de los píxeles.
+  w.__niveles = effectLevels
   // El exportador de secuencia, para poder comprobarlo contra una carpeta de
   // mentira sin abrir el diálogo del sistema (que un test no puede contestar).
   w.__exportar = { secuencia: exportPngSequence }

@@ -18,11 +18,18 @@ const DECAY_CONSTANTS = 4
 /** Constante de tiempo de la media lenta del detector de golpes (segundos). */
 export const SLOW_AVERAGE_TAU = 0.35
 
-/** Salto mínimo sobre la media para que se considere un golpe. */
-export const ONSET_BASE_RATIO = 1.15
+/**
+ * Flujo mínimo, en proporción a su propia media reciente, para que se considere
+ * un golpe.
+ *
+ * Va relativo a la media y no en absoluto porque el flujo depende muchísimo del
+ * material: un tema de batería seca da subidas enormes y uno de pads, mínimas.
+ * Con un número fijo, el mismo umbral serviría para uno y no para el otro.
+ */
+export const ONSET_BASE_RATIO = 1.6
 
-/** Energía por debajo de la cual no se dispara nada (silencio o ruido de fondo). */
-export const ONSET_FLOOR = 0.04
+/** Flujo por debajo del cual no se dispara nada (silencio o ruido de fondo). */
+export const ONSET_FLOOR = 0.004
 
 /** Tiempo muerto tras un golpe, para que un bombo no dispare veinte veces. */
 export const ONSET_DEAD_TIME = 0.12
@@ -70,16 +77,16 @@ export function slowAverageStep(slow: number, raw: number, dt: number): number {
  * salto exigido, y `sinceLast` evita repetir el mismo golpe.
  */
 export function isOnset(
-  raw: number,
+  flux: number,
   slow: number,
   threshold: number,
   sinceLast: number,
 ): boolean {
-  // El +0.02 evita que en silencio casi absoluto cualquier ruido parezca un
+  // El +0.002 evita que en silencio casi absoluto cualquier ruido parezca un
   // salto gigante al dividir por una media casi cero.
-  const jump = raw / (slow + 0.02)
+  const jump = flux / (slow + 0.002)
   const needed = ONSET_BASE_RATIO + threshold * 2
-  return raw > ONSET_FLOOR && jump > needed && sinceLast > ONSET_DEAD_TIME
+  return flux > ONSET_FLOOR && jump > needed && sinceLast > ONSET_DEAD_TIME
 }
 
 /**

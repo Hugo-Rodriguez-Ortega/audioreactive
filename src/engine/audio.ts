@@ -1,5 +1,5 @@
 import { FFT_SIZE, MIN_DB, MAX_DB } from './fft'
-import { energyOf } from './bands'
+import { energyOf, fluxOf } from './bands'
 
 /** Límites del espectro audible que dibujamos y sobre los que se selecciona. */
 export const FREQ_MIN = 20
@@ -73,6 +73,17 @@ class AudioEngine {
   private decodedFor: string | null = null
   // ¿El espectro de `this.freq` es ya el de ESTE fotograma? Ver `beginFrame`.
   private freqFresh = false
+  /**
+   * El espectro del fotograma ANTERIOR, para el flujo espectral.
+   *
+   * Un golpe no es "mucha energía", es energía que APARECE: hace falta el
+   * instante anterior para verlo. Se guarda aquí y no en el motor visual porque
+   * es una propiedad del análisis, no de ningún efecto — y así los dos caminos,
+   * el vivo y el espectro impuesto del render offline, comparten la misma
+   * historia y disparan en los mismos sitios.
+   */
+  private prevFreq: Uint8Array<ArrayBuffer>
+  private prevFrozen: Uint8Array | null = null
   // Url `blob:` de la pista cargada, para poder soltarla al cambiar de audio.
   private currentUrl: string | null = null
 
@@ -88,6 +99,7 @@ class AudioEngine {
     this.analyser.minDecibels = MIN_DB
     this.analyser.maxDecibels = MAX_DB
     this.freq = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount))
+    this.prevFreq = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount))
     this.el = new Audio()
     this.el.crossOrigin = 'anonymous'
   }
@@ -114,6 +126,10 @@ class AudioEngine {
    * analizador en vivo.
    */
   setFrozenSpectrum(spectrum: Uint8Array | null, sampleRate?: number) {
+    // El impuesto que había pasa a ser el anterior: en el render offline los
+    // fotogramas se imponen en orden, así que esto reconstruye la misma historia
+    // que el analizador tiene en vivo.
+    this.prevFrozen = this.frozenSpectrum
     this.frozenSpectrum = spectrum
     this.frozenRate = sampleRate && sampleRate > 0 ? sampleRate : this.ctx.sampleRate
   }
@@ -132,6 +148,11 @@ class AudioEngine {
    * un fotograma no hay ningún instante nuevo que medir.
    */
   beginFrame() {
+    // El espectro que se leyó en el fotograma que acaba pasa a ser el anterior.
+    // Solo si LLEGÓ a leerse: en un fotograma sin ningún mando enganchado al
+    // sonido, `this.freq` sigue teniendo el de hace dos y copiarlo daría un
+    // flujo inventado.
+    if (this.freqFresh) this.prevFreq.set(this.freq)
     this.freqFresh = false
   }
 
@@ -361,6 +382,23 @@ class AudioEngine {
       this.freqFresh = true
     }
     return energyOf(this.freq, this.ctx.sampleRate, loHz, hiHz)
+  }
+
+  /**
+   * Flujo espectral de una banda: cuánta energía SUBE respecto al fotograma
+   * anterior. Es la señal con la que se detectan los golpes.
+   */
+  getFlux(loHz: number, hiHz: number): number {
+    const frozen = this.frozenSpectrum
+    if (frozen) {
+      const prev = this.prevFrozen
+      return prev ? fluxOf(frozen, prev, this.frozenRate, loHz, hiHz) : 0
+    }
+    if (!this.freqFresh) {
+      this.analyser.getByteFrequencyData(this.freq)
+      this.freqFresh = true
+    }
+    return fluxOf(this.freq, this.prevFreq, this.ctx.sampleRate, loHz, hiHz)
   }
 }
 

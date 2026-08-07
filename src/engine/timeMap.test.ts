@@ -140,7 +140,17 @@ describe('shapedCurve', () => {
     // Silencio, un golpe seco, silencio: la señal tiene que ir a 1 en el golpe
     // y decaer, no seguir a la energía.
     const energia = (i: number) => (i >= 100 && i < 104 ? 1 : 0.02)
-    const out = shapedCurve(energia, shape({ mode: 'trigger', threshold: 0.1 }), 300, 1 / 50)
+    // El flujo es lo que dispara: sube solo EN el instante del golpe, no
+    // mientras la energía sigue alta. Es justamente la diferencia entre las dos
+    // señales, y la razón de que el modo golpe mire esta y no aquella.
+    const flujo = (i: number) => (i === 100 ? 0.4 : 0)
+    const out = shapedCurve(
+      energia,
+      shape({ mode: 'trigger', threshold: 0.1 }),
+      300,
+      1 / 50,
+      flujo,
+    )
     // El disparo es EN el golpe (paso 100), y desde ahí cae aunque la energía
     // siga alta: eso es lo que distingue un golpe de un seguimiento.
     expect(out[100]).toBe(1)
@@ -152,8 +162,9 @@ describe('shapedCurve', () => {
 
   it('es determinista: la misma entrada da la misma curva', () => {
     const energia = (i: number) => 0.5 + Math.sin(i / 7) * 0.4
-    const a = shapedCurve(energia, shape({ mode: 'trigger' }), 400, 1 / 50)
-    const b = shapedCurve(energia, shape({ mode: 'trigger' }), 400, 1 / 50)
+    const flujo = (i: number) => Math.max(0, Math.sin(i / 7) * 0.1)
+    const a = shapedCurve(energia, shape({ mode: 'trigger' }), 400, 1 / 50, flujo)
+    const b = shapedCurve(energia, shape({ mode: 'trigger' }), 400, 1 / 50, flujo)
     expect([...a]).toEqual([...b])
   })
 })

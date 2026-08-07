@@ -116,13 +116,22 @@ export function shapedCurve(
   shape: Shape,
   steps: number,
   dt: number,
+  /**
+   * Flujo espectral de cada paso: lo que dispara el modo golpe.
+   *
+   * Va aparte de la energía porque son dos señales distintas —cuánto suena y
+   * cuánto SUBE— y el modo golpe necesita la segunda. Es opcional para que
+   * quien no la tenga siga funcionando; sin ella no se dispara nada, que es
+   * preferible a disparar con el criterio equivocado.
+   */
+  fluxAt: (step: number) => number = () => 0,
 ): Float32Array {
   const out = new Float32Array(steps)
   let envelope = 0
   // El estado del modo golpe, igual que en el motor: media lenta arrancando en
   // la primera lectura, y "último disparo" en −1 s para que el tiempo muerto no
   // bloquee un golpe en el primer compás.
-  let slow = Math.min(1, energyAt(0) * shape.gain)
+  let slow = fluxAt(0)
   let lastOnset = -1
 
   for (let i = 0; i < steps; i++) {
@@ -131,9 +140,10 @@ export function shapedCurve(
 
     let level: number
     if (shape.mode === 'trigger') {
+      const flujo = fluxAt(i)
       const previa = slow
-      slow = slowAverageStep(slow, raw, dt)
-      if (isOnset(raw, previa, shape.threshold, t - lastOnset)) {
+      slow = slowAverageStep(slow, flujo, dt)
+      if (isOnset(flujo, previa, shape.threshold, t - lastOnset)) {
         lastOnset = t
         level = 1
       } else {
