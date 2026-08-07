@@ -32,6 +32,8 @@ class AudioEngine {
   private frozenSpectrum: Uint8Array | null = null
   private decoded: AudioBuffer | null = null
   private decodedFor: string | null = null
+  // Url `blob:` de la pista cargada, para poder soltarla al cambiar de audio.
+  private currentUrl: string | null = null
 
   constructor() {
     this.ctx = new AudioContext()
@@ -64,7 +66,12 @@ class AudioEngine {
 
   /** Carga un audio (MP3, etc.): el File del usuario o el Blob restaurado. */
   loadFile(file: File | Blob) {
+    // La url anterior se suelta SIEMPRE: mientras exista, el navegador retiene
+    // el MP3 entero aunque ya no suene. Cambiar de pista diez veces sin esto
+    // deja diez ficheros vivos en memoria hasta recargar la página.
+    this.releaseUrl()
     const url = URL.createObjectURL(file)
+    this.currentUrl = url
     this.el.src = url
     this.el.onended = () => this.endedCb?.()
     // El grafo de audio se cablea una sola vez.
@@ -73,6 +80,24 @@ class AudioEngine {
       this.source.connect(this.analyser)
       this.analyser.connect(this.ctx.destination)
     }
+  }
+
+  /** Quita el audio cargado (al abrir un proyecto sin pista). */
+  clear() {
+    this.el.pause()
+    this.el.removeAttribute('src')
+    this.el.load()
+    this.releaseUrl()
+    this.decoded = null
+    this.decodedFor = null
+    this.setLoop(null)
+  }
+
+  /** Suelta la url `blob:` de la pista cargada, si la hay. */
+  private releaseUrl() {
+    if (!this.currentUrl) return
+    URL.revokeObjectURL(this.currentUrl)
+    this.currentUrl = null
   }
 
   /** Mover la reproducción a un instante (segundos). */
@@ -164,6 +189,16 @@ class AudioEngine {
     return this.ctx.sampleRate
   }
 
+  /**
+   * Identidad de la pista cargada (su url `blob:`), o `null` sin audio.
+   *
+   * Sirve como clave de caché: dos análisis del mismo blob son el mismo
+   * análisis, y cambiar de pista tiene que invalidar todo lo derivado de ella.
+   */
+  get sourceUrl(): string | null {
+    return this.currentUrl
+  }
+
   /** Copia el espectro actual (magnitudes 0..255 por bin) en `out`, para dibujarlo. */
   readSpectrum(out: Uint8Array<ArrayBuffer>) {
     this.analyser.getByteFrequencyData(out)
@@ -191,8 +226,15 @@ class AudioEngine {
   }
 }
 
-/** Energía media (0..1) de un rango dentro de un espectro ya calculado. */
-function energyOf(freq: Uint8Array, sampleRate: number, loHz: number, hiHz: number): number {
+/**
+ * Energía media (0..1) de un rango dentro de un espectro ya calculado.
+ *
+ * Se exporta para el mapa de tiempo del motor, que recorre un espectrograma
+ * offline con la MISMA cuenta que hace el analizador en vivo: si las dos
+ * difirieran, la velocidad del vídeo en la preview y en el export tampoco
+ * coincidirían.
+ */
+export function energyOf(freq: Uint8Array, sampleRate: number, loHz: number, hiHz: number): number {
   const hzPerBin = sampleRate / 2 / freq.length
   const lo = Math.max(0, Math.floor(loHz / hzPerBin))
   const hi = Math.min(freq.length - 1, Math.ceil(hiHz / hzPerBin))

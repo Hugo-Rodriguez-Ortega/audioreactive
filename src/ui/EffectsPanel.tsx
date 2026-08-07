@@ -2,19 +2,43 @@ import { useEffect, useRef, useState } from 'react'
 import {
   useStore,
   selectedLayer,
+  type AudioModulation,
   type Band,
   type EffectInstance,
+  type LayerNode,
+  type ModSource,
+  type ParamState,
+  type Shape,
   type ShapeMode,
 } from '../store/useStore'
-import { EFFECTS, EFFECT_MAP, CATEGORIES } from '../effects/meta'
-import { effectLevels } from '../engine/levels'
+import { DIVISIONS, WAVE_LABELS } from './lfoLabels'
+import { TRANSFORM_PARAMS, isNeutralTransform } from '../store/transform'
+import {
+  EFFECTS,
+  EFFECT_MAP,
+  CATEGORIES,
+  type EffectDef,
+  type ParamDef,
+} from '../effects/registry'
+import { effectLevels, signalKey } from '../engine/levels'
 import { Spectrum } from './Spectrum'
 import { ResponseScope } from './ResponseScope'
 import { PresetsBar } from './PresetsBar'
+import { NumberValue } from './NumberValue'
+import { ClipSection } from './ClipSection'
 
 const fmtHz = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${Math.round(n)}`
 const fmtBand = (b: Band) => `${fmtHz(b.low)}–${fmtHz(b.high)} Hz`
+
+/**
+ * Un mando de color se guarda como número (`0xRRGGBB`) pero `<input
+ * type="color">` habla en `#rrggbb`. Aquí se traduce, y solo aquí: el resto de
+ * la aplicación no se entera de que ese número es un color.
+ */
+const packedToHex = (packed: number) =>
+  `#${Math.max(0, Math.min(0xffffff, Math.round(packed))).toString(16).padStart(6, '0')}`
+const hexToPacked = (hex: string) => parseInt(hex.slice(1), 16) || 0
 
 /**
  * Medidor en vivo de la señal ya moldeada del efecto.
@@ -30,7 +54,10 @@ function Meter({ id }: { id: string }) {
     let raf = 0
     const tick = () => {
       const level = effectLevels.get(id) ?? 0
-      if (fill.current) fill.current.style.width = `${Math.min(level, 1) * 100}%`
+      // En valor absoluto: un LFO bipolar publica señales NEGATIVAS (el mando
+      // baja por debajo de su base), y sin esto la barra se quedaría clavada a
+      // cero media onda, como si el oscilador estuviera parado.
+      if (fill.current) fill.current.style.width = `${Math.min(Math.abs(level), 1) * 100}%`
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -40,6 +67,45 @@ function Meter({ id }: { id: string }) {
   return (
     <div className="meter" title="Señal que está entrando ahora mismo">
       <div className="meter-fill" ref={fill} />
+    </div>
+  )
+}
+
+/**
+ * «Todos los mandos de esta tarjeta, a la misma fuente».
+ *
+ * Es un ATAJO, no otro sitio donde viva el dato: escribe la fuente en cada
+ * mando y desaparece. La granularidad de verdad sigue siendo el mando —que es
+ * lo que permite que el desplazamiento de un glitch siga al bombo mientras sus
+ * cortes van al compás—, pero enganchar una tarjeta entera de seis mandos
+ * uno a uno es un peaje que no aporta nada.
+ *
+ * Vuelve a «—» tras cada uso a propósito: no representa un estado (los mandos
+ * pueden tener fuentes distintas), sino una acción.
+ */
+function BulkSource({ onPick }: { onPick: (source: ModSource) => void }) {
+  const lfos = useStore((s) => s.lfos)
+  return (
+    <div className="slider-row bulk-source">
+      <span className="audio-label">Todos los mandos</span>
+      <select
+        className="source-select"
+        value=""
+        onChange={(e) => {
+          const v = e.target.value
+          if (!v) return
+          onPick(v === 'audio' ? { kind: 'audio' } : { kind: 'lfo', lfoId: v.slice(4) })
+          e.target.value = ''
+        }}
+      >
+        <option value="">—</option>
+        <option value="audio">Al sonido</option>
+        {lfos.map((l) => (
+          <option key={l.id} value={`lfo:${l.id}`}>
+            A {l.name}
+          </option>
+        ))}
+      </select>
     </div>
   )
 }
@@ -60,8 +126,14 @@ export function EffectsPanel() {
   const layer = useStore(selectedLayer)
   const effects = layer?.effects ?? []
   const addEffect = useStore((s) => s.addEffect)
-  const reorderEffect = useStore((s) => s.reorderEffect)
+  const moveEffects = useStore((s) => s.moveEffects)
+  const selectEffects = useStore((s) => s.selectEffects)
+  const rawSelected = useStore((s) => s.selectedEffectIds)
   const lastAddedId = useStore((s) => s.lastAddedId)
+
+  // La selección puede arrastrar ids de efectos ya borrados (deshacer, quitar):
+  // se poda contra la cadena actual en el momento de usarla.
+  const selectedIds = rawSelected.filter((id) => effects.some((e) => e.id === id))
 
   const [openIds, setOpenIds] = useState<Set<string>>(new Set())
   useEffect(() => {
@@ -75,8 +147,33 @@ export function EffectsPanel() {
       return next
     })
 
+  /** Clic en una tarjeta: normal la selecciona, ⇧ rango, ⌘ añade/quita. */
+  function onCardClick(e: React.MouseEvent, id: string) {
+    const ids = effects.map((x) => x.id)
+    if (e.shiftKey) {
+      const anchor = selectedIds.length ? selectedIds[selectedIds.length - 1] : id
+      const a = ids.indexOf(anchor)
+      const b = ids.indexOf(id)
+      selectEffects(ids.slice(Math.min(a, b), Math.max(a, b) + 1))
+    } else if (e.metaKey || e.ctrlKey) {
+      selectEffects(
+        selectedIds.includes(id)
+          ? selectedIds.filter((x) => x !== id)
+          : [...selectedIds, id],
+      )
+    } else {
+      selectEffects([id])
+    }
+  }
+
   const [dragId, setDragId] = useState<string | null>(null)
   const [drop, setDrop] = useState<DropTarget | null>(null)
+
+  // Arrastrar una tarjeta de la selección mueve el bloque entero.
+  const dragBlock =
+    dragId && selectedIds.includes(dragId) && selectedIds.length > 1
+      ? new Set(selectedIds)
+      : new Set(dragId ? [dragId] : [])
 
   function endDrag() {
     setDragId(null)
@@ -85,13 +182,7 @@ export function EffectsPanel() {
 
   function onDrop() {
     if (!dragId || !drop) return endDrag()
-    const from = effects.findIndex((e) => e.id === dragId)
-    let to = effects.findIndex((e) => e.id === drop.id)
-    if (from < 0 || to < 0) return endDrag()
-    if (!drop.before) to += 1
-    // Al sacar la tarjeta de su hueco, los índices posteriores se desplazan.
-    if (from < to) to -= 1
-    reorderEffect(from, to)
+    moveEffects([...dragBlock], drop.id, drop.before)
     endDrag()
   }
 
@@ -116,6 +207,11 @@ export function EffectsPanel() {
 
       <PresetsBar effects={effects} />
 
+      <TransformSection node={layer} />
+
+      {/* Solo aparece en capas de vídeo: dice qué trozo del material se usa. */}
+      {layer.kind === 'layer' && <ClipSection node={layer} />}
+
       {CATEGORIES.map((cat) => (
         <div key={cat}>
           <label className="field-label category-label">{cat}</label>
@@ -132,6 +228,16 @@ export function EffectsPanel() {
           </div>
         </div>
       ))}
+
+      {/* «Velocidad» cambia qué fotograma del VÍDEO se ve: sobre una imagen o
+          un grupo no hay tiempo que estirar, y parecería un efecto roto. */}
+      {effects.some((e) => EFFECT_MAP[e.type]?.kind === 'time') &&
+        (layer.kind !== 'layer' || layer.mediaType !== 'video') && (
+          <p className="hint no-margin warn-hint">
+            «Velocidad» actúa sobre el vídeo de la capa: en{' '}
+            {layer.kind === 'group' ? 'un grupo' : 'una imagen'} no hace nada.
+          </p>
+        )}
 
       {/* Zoom y giro transforman el rastro acumulado: sin rastro no hay nada
           que transformar, y el efecto parecería roto. */}
@@ -150,18 +256,40 @@ export function EffectsPanel() {
         </p>
       )}
 
+      {/* La dirección de la cascada no se adivina mirando la lista, y aquí es
+          donde se equivoca todo el mundo: hay que decirlo. */}
+      {effects.length > 1 && (
+        <p className="hint no-margin chain-note">
+          El de <strong>arriba se aplica el último</strong>, encima de todos los
+          demás — como las capas. Un difuminado sobre un pixelado difumina el
+          pixelado.
+        </p>
+      )}
+
+      {selectedIds.length > 1 && (
+        <p className="hint no-margin clipboard-hint">
+          {selectedIds.length} efectos seleccionados · arrastra para moverlos
+          juntos · ⌘C copia · ⌫ borra · Esc suelta.
+        </p>
+      )}
+
       <div className="effect-list">
         {effects.map((fx) => (
           <EffectCard
             key={fx.id}
             fx={fx}
             open={openIds.has(fx.id)}
+            selected={selectedIds.includes(fx.id)}
+            onSelect={(e) => onCardClick(e, fx.id)}
             onToggleOpen={() => toggleOpen(fx.id)}
-            dragging={dragId === fx.id}
+            dragging={dragBlock.has(fx.id)}
             dropSide={drop?.id === fx.id ? (drop.before ? 'before' : 'after') : null}
-            onDragStart={() => setDragId(fx.id)}
+            onDragStart={() => {
+              if (!selectedIds.includes(fx.id)) selectEffects([fx.id])
+              setDragId(fx.id)
+            }}
             onDragOverCard={(before) => {
-              if (dragId && dragId !== fx.id) setDrop({ id: fx.id, before })
+              if (dragId && !dragBlock.has(fx.id)) setDrop({ id: fx.id, before })
             }}
             onDrop={onDrop}
             onDragEnd={endDrag}
@@ -169,6 +297,76 @@ export function EffectsPanel() {
         ))}
       </div>
     </aside>
+  )
+}
+
+/**
+ * Colocación del nodo: escala, rotación y posición.
+ *
+ * Va FUERA de la cadena de efectos, y arriba, porque es una propiedad del nodo:
+ * está siempre, no hay que añadir nada para mover una capa, y su sitio no
+ * depende del orden. Antes eran cuatro efectos arrastrables, lo que sugería que
+ * colocarlos antes o después cambiaba algo — y no cambiaba nada, porque se
+ * acumulaban de forma conmutativa.
+ */
+function TransformSection({ node }: { node: LayerNode }) {
+  const setTransformBase = useStore((s) => s.setTransformBase)
+  const setTransformAmount = useStore((s) => s.setTransformAmount)
+  const setTransformBand = useStore((s) => s.setTransformBand)
+  const setTransformShape = useStore((s) => s.setTransformShape)
+  const setTransformSource = useStore((s) => s.setTransformSource)
+  const setNodeSource = useStore((s) => s.setNodeSource)
+  const resetTransform = useStore((s) => s.resetTransform)
+  const [open, setOpen] = useState(false)
+
+  const movido = !isNeutralTransform(node.transform)
+
+  return (
+    <div className={`node-transform ${movido ? '' : 'at-rest'}`}>
+      <div className="effect-head">
+        <button className="effect-name-btn" onClick={() => setOpen((v) => !v)}>
+          <span className="chev">{open ? '▾' : '▸'}</span>
+          Colocación
+          {movido && <span className="layer-fx">●</span>}
+        </button>
+        <div className="effect-actions">
+          <button
+            className="icon-btn small"
+            onClick={resetTransform}
+            disabled={!movido}
+            title="Devolver al centro, a tamaño natural y sin girar"
+          >
+            ⟲
+          </button>
+        </div>
+      </div>
+
+      {open && (
+        <div className="effect-body">
+          <p className="hint no-margin">
+            Dónde va este {node.kind === 'group' ? 'grupo' : 'capa'} en la mesa. No
+            forma parte de la cadena: da igual el orden, así que no se arrastra.
+          </p>
+          <BulkSource onPick={setNodeSource} />
+          {TRANSFORM_PARAMS.map(({ key, def }) => (
+            <ParamControls
+              key={key}
+              // El motor publica las señales de la colocación bajo `tr:<nodo>`,
+              // separadas de las de los efectos.
+              effectId={`tr:${node.id}`}
+              def={def}
+              state={node.transform[key]}
+              showName
+              onBase={(v) => setTransformBase(key, v)}
+              onAmount={(v) => setTransformAmount(key, v)}
+              onBand={(b, c) => setTransformBand(key, b, c)}
+              onShape={(p, c) => setTransformShape(key, p, c)}
+              onSource={(src) => setTransformSource(key, src)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -180,7 +378,7 @@ function ShapeSlider({
   max,
   step,
   value,
-  display,
+  scale,
   onChange,
 }: {
   label: string
@@ -189,17 +387,26 @@ function ShapeSlider({
   max: number
   step: number
   value: number
-  display?: (v: number) => number
+  /**
+   * Factor entre lo que se ve y lo que se guarda. El umbral se enseña en % pero
+   * por dentro va de 0 a 1.
+   */
+  scale?: number
   onChange: (value: number) => void
 }) {
   return (
     <div className="effect-param">
       <div className="slider-row">
         <span>{label}</span>
-        <span className="slider-val">
-          {display ? display(value) : value}
-          {unit}
-        </span>
+        <NumberValue
+          value={value}
+          min={min}
+          max={max}
+          step={step}
+          unit={unit}
+          scale={scale}
+          onChange={onChange}
+        />
       </div>
       <input
         type="range"
@@ -216,6 +423,8 @@ function ShapeSlider({
 function EffectCard({
   fx,
   open,
+  selected,
+  onSelect,
   onToggleOpen,
   dragging,
   dropSide,
@@ -226,6 +435,8 @@ function EffectCard({
 }: {
   fx: EffectInstance
   open: boolean
+  selected: boolean
+  onSelect: (e: React.MouseEvent) => void
   onToggleOpen: () => void
   dragging: boolean
   dropSide: 'before' | 'after' | null
@@ -234,27 +445,56 @@ function EffectCard({
   onDrop: () => void
   onDragEnd: () => void
 }) {
-  const meta = EFFECT_MAP[fx.type]
+  const meta: EffectDef | undefined = EFFECT_MAP[fx.type]
   const removeEffect = useStore((s) => s.removeEffect)
   const toggleEffect = useStore((s) => s.toggleEffect)
-  const setEffectBase = useStore((s) => s.setEffectBase)
-  const setEffectAmount = useStore((s) => s.setEffectAmount)
-  const setEffectBand = useStore((s) => s.setEffectBand)
-  const setEffectShape = useStore((s) => s.setEffectShape)
+  const setParamBase = useStore((s) => s.setParamBase)
+  const setParamAmount = useStore((s) => s.setParamAmount)
+  const setParamBand = useStore((s) => s.setParamBand)
+  const setParamShape = useStore((s) => s.setParamShape)
+  const setParamSource = useStore((s) => s.setParamSource)
+  const setEffectSource = useStore((s) => s.setEffectSource)
 
   // La tarjeta solo es arrastrable mientras se pulsa el asa: si no, cualquier
   // arrastre sobre un deslizador o sobre el espectro iniciaría un drag.
   const [armed, setArmed] = useState(false)
-  const [showShape, setShowShape] = useState(false)
 
   const cls = [
     'effect-card',
     fx.enabled ? '' : 'disabled',
+    selected ? 'fx-selected' : '',
     dragging ? 'dragging' : '',
     dropSide ? `drop-${dropSide}` : '',
   ]
     .filter(Boolean)
     .join(' ')
+
+  // Efecto que esta build no conoce: viene de un proyecto guardado con una
+  // versión más nueva, o de un tipo que se retiró. NO se borra solo (sería
+  // destruir el trabajo del usuario en silencio) ni se deja reventar el panel
+  // entero al leer sus metadatos: se muestra inerte y con la salida a mano.
+  if (!meta) {
+    return (
+      <div className="effect-card disabled">
+        <div className="effect-head">
+          <span className="layer-name">Efecto no reconocido · {fx.type}</span>
+          <div className="effect-actions">
+            <button
+              className="icon-btn small"
+              onClick={() => removeEffect(fx.id)}
+              title="Quitar este efecto del montaje"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+        <p className="hint no-margin">
+          Esta versión de la aplicación no sabe qué es «{fx.type}». Se queda
+          guardado y sin aplicar por si abres el proyecto en otra versión.
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div
@@ -279,10 +519,13 @@ function EffectCard({
         onDragEnd()
       }}
     >
-      <div className="effect-head">
+      {/* Clic en la cabecera: selecciona (⇧ rango, ⌘ suelto). Los botones de
+          dentro hacen además lo suyo; los deslizadores del cuerpo no
+          seleccionan. */}
+      <div className="effect-head" onClick={onSelect}>
         <span
           className="grip"
-          title="Arrastrar para reordenar"
+          title="Arrastrar para reordenar (con varios seleccionados, mueve el bloque)"
           onPointerDown={() => setArmed(true)}
           onPointerUp={() => setArmed(false)}
         >
@@ -311,126 +554,328 @@ function EffectCard({
 
       {open && (
         <div className="effect-body">
-          <div className="effect-param">
-            <div className="slider-row">
-              <span>{meta.param}</span>
-              <span className="slider-val">{fx.base}</span>
-            </div>
-            <input
-              type="range"
-              min={meta.min}
-              max={meta.max}
-              step={meta.step}
-              value={fx.base}
-              onChange={(e) => setEffectBase(fx.id, Number(e.target.value))}
-            />
-          </div>
-
-          <div className="effect-param">
-            <div className="slider-row">
-              <span className="audio-label">Sensibilidad al audio</span>
-              <span className="slider-val">{fx.amount}%</span>
-            </div>
-            <input
-              type="range"
-              className="audio-slider"
-              min={0}
-              max={meta.amountMax}
-              step={1}
-              value={fx.amount}
-              onChange={(e) => setEffectAmount(fx.id, Number(e.target.value))}
-            />
-            <Meter id={fx.id} />
-          </div>
-
-          <label className="field-label">Ecualizador · {fmtBand(fx.band)}</label>
-          <Spectrum band={fx.band} onChange={(b, c) => setEffectBand(fx.id, b, c)} />
-
-          <button className="shape-toggle" onClick={() => setShowShape((v) => !v)}>
-            <span className="chev">{showShape ? '▾' : '▸'}</span>
-            Respuesta al audio
-          </button>
-
-          {showShape && (
-            <div className="shape-controls">
-              {/* Sin ver la señal, estos cinco mandos son adivinar. */}
-              <ResponseScope id={fx.id} shape={fx.shape} />
-
-              <div className="mode-selector">
-                {(
-                  [
-                    ['follow', 'Sigue', 'El efecto sigue el volumen de su banda: ondula'],
-                    ['trigger', 'Golpe', 'Salta a tope en cada golpe y cae: pega'],
-                  ] as [ShapeMode, string, string][]
-                ).map(([id, label, help]) => (
-                  <button
-                    key={id}
-                    className={`mode-btn ${fx.shape.mode === id ? 'active' : ''}`}
-                    onClick={() => setEffectShape(fx.id, { mode: id })}
-                    title={help}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <ShapeSlider
-                label="Ganancia"
-                unit="×"
-                min={0.5}
-                max={20}
-                step={0.1}
-                value={fx.shape.gain}
-                onChange={(gain) => setEffectShape(fx.id, { gain }, true)}
-              />
-              {fx.shape.mode === 'follow' && (
-                <ShapeSlider
-                  label="Ataque"
-                  unit="ms"
-                  min={0}
-                  max={500}
-                  step={5}
-                  value={fx.shape.attack}
-                  onChange={(attack) => setEffectShape(fx.id, { attack }, true)}
-                />
-              )}
-              <ShapeSlider
-                label="Caída"
-                unit="ms"
-                min={20}
-                max={2000}
-                step={10}
-                value={fx.shape.release}
-                onChange={(release) => setEffectShape(fx.id, { release }, true)}
-              />
-              <ShapeSlider
-                label="Curva"
-                unit=""
-                min={0.25}
-                max={4}
-                step={0.05}
-                value={fx.shape.curve}
-                onChange={(curve) => setEffectShape(fx.id, { curve }, true)}
-              />
-              <ShapeSlider
-                label={fx.shape.mode === 'trigger' ? 'Golpe mínimo' : 'Umbral'}
-                unit="%"
-                min={0}
-                max={0.9}
-                step={0.01}
-                value={fx.shape.threshold}
-                display={(v) => Math.round(v * 100)}
-                onChange={(threshold) => setEffectShape(fx.id, { threshold }, true)}
-              />
-              <p className="hint no-margin">
-                {fx.shape.mode === 'trigger'
-                  ? 'Dispara cuando la energía SALTA por encima de su media reciente. "Golpe mínimo" es lo brusco que tiene que ser el salto; "Caída", cuánto tarda en bajar.'
-                  : 'Sube la ganancia hasta que la línea morada llegue arriba en los picos. Ataque corto y caída larga = golpe seco con estela. Curva por encima de 1 apaga lo flojo.'}
-              </p>
-            </div>
+          {meta.params.length > 1 && (
+            <BulkSource onPick={(src) => setEffectSource(fx.id, src)} />
           )}
+          {/* Un bloque por mando. Con un solo parámetro se ve igual que antes;
+              con varios, cada uno trae su propia banda y su propia respuesta. */}
+          {meta.params.map((def) => {
+            const state = fx.params[def.key]
+            if (!state) return null
+            return (
+              <ParamControls
+                key={def.key}
+                effectId={fx.id}
+                def={def}
+                state={state}
+                showName={meta.params.length > 1}
+                onBase={(v) => setParamBase(fx.id, def.key, v)}
+                onAmount={(v) => setParamAmount(fx.id, def.key, v)}
+                onBand={(b, c) => setParamBand(fx.id, def.key, b, c)}
+                onShape={(p, c) => setParamShape(fx.id, def.key, p, c)}
+                onSource={(src) => setParamSource(fx.id, def.key, src)}
+              />
+            )
+          })}
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * Los mandos de UN parámetro: valor estático, cuánto le afecta el audio, con
+ * qué banda del ecualizador y con qué respuesta.
+ *
+ * Antes esto era el cuerpo entero de la tarjeta, porque un efecto era un
+ * parámetro. Ahora se repite tantas veces como mandos tenga el efecto, y cada
+ * repetición es independiente de verdad: su propia envolvente, su propio
+ * medidor y su propio osciloscopio.
+ */
+function ParamControls({
+  effectId,
+  def,
+  state,
+  showName,
+  onBase,
+  onAmount,
+  onBand,
+  onShape,
+  onSource,
+}: {
+  /** Dueño de la señal: el id del efecto, o `tr:<nodo>` para la colocación. */
+  effectId: string
+  def: ParamDef
+  state: ParamState
+  showName: boolean
+  // Los manejadores llegan de fuera para que estos mismos controles sirvan
+  // igual a un mando de efecto que a un canal de colocación.
+  onBase: (value: number) => void
+  onAmount: (value: number) => void
+  onBand: (band: Band, coalesce: boolean) => void
+  onShape: (patch: Partial<Shape>, coalesce?: boolean) => void
+  onSource: (source: ModSource) => void
+}) {
+  const [showShape, setShowShape] = useState(false)
+  const lfos = useStore((s) => s.lfos)
+
+  const { mod } = state
+  // Cada mando publica su señal bajo la clave efecto+parámetro.
+  const key = signalKey(effectId, def.key)
+
+  // Un mando de color se pinta con un pozo de color y SIN el bloque de audio:
+  // el valor sigue siendo un número (0xRRGGBB), pero interpolar un color con la
+  // energía de una banda no está decidido (ver el mapa de degradado del
+  // roadmap) y hacerlo por inercia sería peor que no ofrecerlo.
+  if (def.control === 'color') {
+    return (
+      <div className={showName ? 'param-block' : undefined}>
+        <div className="effect-param">
+          <div className="slider-row">
+            <span>{def.label}</span>
+            <input
+              type="color"
+              className="color-well"
+              value={packedToHex(state.base)}
+              onChange={(e) => onBase(hexToPacked(e.target.value))}
+            />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    // `showName` solo separa visualmente un mando del siguiente: el nombre ya
+    // lo pone la fila del deslizador, y repetirlo arriba era ruido.
+    <div className={showName ? 'param-block' : undefined}>
+      <div className="effect-param">
+        <div className="slider-row">
+          <span>{def.label}</span>
+          <NumberValue
+            value={state.base}
+            min={def.min}
+            max={def.max}
+            step={def.step}
+            onChange={onBase}
+          />
+        </div>
+        <input
+          type="range"
+          min={def.min}
+          max={def.max}
+          step={def.step}
+          value={state.base}
+          onChange={(e) => onBase(Number(e.target.value))}
+        />
+      </div>
+
+      {/* Qué mueve este mando. Es un selector y no dos bloques a la vez a
+          propósito: el documento guarda SOLO la fuente activa, así que ofrecer
+          las dos configuradas mentiría sobre lo que se está guardando. */}
+      <div className="effect-param">
+        <div className="slider-row">
+          <span className="audio-label">Lo mueve</span>
+          <select
+            className="source-select"
+            value={mod.kind === 'lfo' ? `lfo:${mod.lfoId}` : 'audio'}
+            onChange={(e) => {
+              const v = e.target.value
+              onSource(v === 'audio' ? { kind: 'audio' } : { kind: 'lfo', lfoId: v.slice(4) })
+            }}
+          >
+            <option value="audio">Sonido</option>
+            {lfos.map((l) => (
+              <option key={l.id} value={`lfo:${l.id}`}>
+                {l.name}
+              </option>
+            ))}
+            {/* Enganchado a un LFO borrado: se muestra tal cual para poder
+                reasignarlo, en vez de saltar solo a "Sonido" y hacer creer que
+                el mando sigue configurado como estaba. */}
+            {mod.kind === 'lfo' && !lfos.some((l) => l.id === mod.lfoId) && (
+              <option value={`lfo:${mod.lfoId}`}>LFO borrado</option>
+            )}
+          </select>
+        </div>
+
+        <div className="slider-row">
+          <span className="audio-label">Sensibilidad</span>
+          <NumberValue
+            value={mod.amount}
+            min={0}
+            max={def.amountMax}
+            step={1}
+            unit="%"
+            onChange={onAmount}
+          />
+        </div>
+        <input
+          type="range"
+          className="audio-slider"
+          min={0}
+          max={def.amountMax}
+          step={1}
+          value={mod.amount}
+          onChange={(e) => onAmount(Number(e.target.value))}
+        />
+        <Meter id={key} />
+      </div>
+
+      {mod.kind === 'lfo' ? (
+        <LfoSummary lfoId={mod.lfoId} />
+      ) : (
+        <AudioControls
+          mod={mod}
+          signalKey={key}
+          showShape={showShape}
+          onToggleShape={() => setShowShape((v) => !v)}
+          onBand={onBand}
+          onShape={onShape}
+        />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Resumen del LFO al que está enganchado un mando.
+ *
+ * No se editan aquí sus ajustes a propósito: el LFO es COMPARTIDO, y tocar su
+ * velocidad desde la tarjeta de un efecto movería en silencio todo lo demás que
+ * cuelgue de él. Se dice a qué apunta y se manda al panel de Ritmo.
+ */
+function LfoSummary({ lfoId }: { lfoId: string }) {
+  const lfo = useStore((s) => s.lfos.find((l) => l.id === lfoId))
+  if (!lfo) {
+    return (
+      <p className="hint no-margin">
+        Este mando apunta a un LFO que ya no existe, así que ahora mismo está
+        quieto. Elige otro arriba.
+      </p>
+    )
+  }
+  const velocidad = lfo.sync
+    ? (DIVISIONS.find((d) => Math.abs(d.value - lfo.division) < 1e-6)?.label ??
+      `${lfo.division} compases`)
+    : `${lfo.hz} Hz (libre)`
+  return (
+    <p className="hint no-margin">
+      Va con <strong>{lfo.name}</strong>: {WAVE_LABELS[lfo.wave]} · {velocidad}
+      {lfo.bipolar ? ' · a los dos lados' : ''}. Se ajusta en «Ritmo», y afecta a
+      todo lo que cuelgue de él.
+    </p>
+  )
+}
+
+/** Banda del ecualizador y respuesta: solo tienen sentido con la fuente Sonido. */
+function AudioControls({
+  mod,
+  signalKey: key,
+  showShape,
+  onToggleShape,
+  onBand,
+  onShape,
+}: {
+  mod: AudioModulation
+  signalKey: string
+  showShape: boolean
+  onToggleShape: () => void
+  onBand: (band: Band, coalesce: boolean) => void
+  onShape: (patch: Partial<Shape>, coalesce?: boolean) => void
+}) {
+  const { shape } = mod
+  return (
+    <>
+      <label className="field-label">Ecualizador · {fmtBand(mod.band)}</label>
+      <Spectrum
+        band={mod.band}
+        onChange={(b, c) => onBand(b, c)}
+      />
+
+      <button className="shape-toggle" onClick={onToggleShape}>
+        <span className="chev">{showShape ? '▾' : '▸'}</span>
+        Respuesta al audio
+      </button>
+
+      {showShape && (
+        <div className="shape-controls">
+          {/* Sin ver la señal, estos cinco mandos son adivinar. */}
+          <ResponseScope id={key} shape={shape} />
+
+          <div className="mode-selector">
+            {(
+              [
+                ['follow', 'Sigue', 'El efecto sigue el volumen de su banda: ondula'],
+                ['trigger', 'Golpe', 'Salta a tope en cada golpe y cae: pega'],
+              ] as [ShapeMode, string, string][]
+            ).map(([id, label, help]) => (
+              <button
+                key={id}
+                className={`mode-btn ${shape.mode === id ? 'active' : ''}`}
+                onClick={() => onShape({ mode: id })}
+                title={help}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <ShapeSlider
+            label="Ganancia"
+            unit="×"
+            min={0.5}
+            max={20}
+            step={0.1}
+            value={shape.gain}
+            onChange={(gain) => onShape({ gain }, true)}
+          />
+          {shape.mode === 'follow' && (
+            <ShapeSlider
+              label="Ataque"
+              unit="ms"
+              min={0}
+              max={500}
+              step={5}
+              value={shape.attack}
+              onChange={(attack) => onShape({ attack }, true)}
+            />
+          )}
+          <ShapeSlider
+            label="Caída"
+            unit="ms"
+            min={20}
+            max={2000}
+            step={10}
+            value={shape.release}
+            onChange={(release) => onShape({ release }, true)}
+          />
+          <ShapeSlider
+            label="Curva"
+            unit=""
+            min={0.25}
+            max={4}
+            step={0.05}
+            value={shape.curve}
+            onChange={(curve) => onShape({ curve }, true)}
+          />
+          <ShapeSlider
+            label={shape.mode === 'trigger' ? 'Golpe mínimo' : 'Umbral'}
+            unit="%"
+            min={0}
+            max={0.9}
+            step={0.01}
+            value={shape.threshold}
+            scale={100}
+            onChange={(threshold) => onShape({ threshold }, true)}
+          />
+          <p className="hint no-margin">
+            {shape.mode === 'trigger'
+              ? 'Dispara cuando la energía SALTA por encima de su media reciente. "Golpe mínimo" es lo brusco que tiene que ser el salto; "Caída", cuánto tarda en bajar.'
+              : 'Sube la ganancia hasta que la línea morada llegue arriba en los picos. Ataque corto y caída larga = golpe seco con estela. Curva por encima de 1 apaga lo flojo.'}
+          </p>
+        </div>
+      )}
+    </>
   )
 }

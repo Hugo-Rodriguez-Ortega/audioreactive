@@ -1,12 +1,19 @@
 /**
- * Nivel ya moldeado (0..1) de cada efecto, publicado por el motor en cada
- * fotograma y leído por el medidor de su tarjeta.
+ * Nivel ya moldeado (0..1) de cada MANDO, publicado por el motor en cada
+ * fotograma y leído por el medidor y el osciloscopio de su tarjeta.
  *
  * Va por fuera del store a propósito: son 60 escrituras por segundo y por
- * efecto, y meterlas en el estado de React repintaría el panel entero sin parar.
- * El medidor lo lee con su propio rAF y toca el DOM directamente.
+ * mando, y meterlas en el estado de React repintaría el panel entero sin parar.
+ * La UI lo lee con su propio rAF y toca el DOM directamente.
+ *
+ * La clave es el par efecto+parámetro: desde que cada mando tiene su propia
+ * banda del ecualizador y su propia respuesta, cada uno tiene también su propia
+ * envolvente y su propio medidor.
  */
 export const effectLevels = new Map<string, number>()
 
 /** Señal CRUDA (tras ganancia, antes de moldear): el osciloscopio compara las dos. */
 export const effectRaw = new Map<string, number>()
+
+/** Clave con la que se indexan las señales de un mando concreto. */
+export const signalKey = (effectId: string, paramKey: string) => `${effectId}:${paramKey}`

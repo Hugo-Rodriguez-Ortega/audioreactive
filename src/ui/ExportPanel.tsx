@@ -4,13 +4,18 @@ import {
   exportFrame,
   exportVideo,
   exportVideoOffline,
-  saveFile,
   supportsMp4,
   supportsOffline,
   suggestedBitrate,
   IS_VIDEO,
   type ExportFormat,
 } from '../engine/exporter'
+import {
+  SaveCancelled,
+  pickSaveTarget,
+  supportsFilePicker,
+  type SaveTarget,
+} from '../engine/saveTarget'
 
 const FPS_OPTIONS = [24, 30, 60]
 
@@ -23,6 +28,7 @@ const FORMAT_LABELS: { id: ExportFormat; label: string; hint: string }[] = [
 // Se calculan una vez: no cambian durante la sesión.
 const MP4_OK = supportsMp4()
 const OFFLINE_OK = supportsOffline()
+const PICKER_OK = supportsFilePicker()
 
 function fmtSecs(s: number) {
   if (!isFinite(s) || s <= 0) return '0:00'
@@ -73,17 +79,46 @@ export function ExportPanel() {
     setError(null)
     cancelled.current = false
 
+    // El destino se pide AQUÍ, lo primero, aprovechando el gesto del clic: si se
+    // pidiera al acabar el render, la activación habría caducado y el navegador
+    // rechazaría el diálogo. Y si cancelas, no se renderiza para nada.
+    let destino: SaveTarget
+    try {
+      destino = await pickSaveTarget(
+        target === 'mp4'
+          ? {
+              baseName: `${baseName}-${fps}fps`,
+              extension: 'mp4',
+              mimeType: 'video/mp4',
+              description: 'Vídeo MP4',
+              rememberAs: 'media',
+            }
+          : {
+              baseName,
+              extension: target === 'png' ? 'png' : 'jpg',
+              mimeType: target === 'png' ? 'image/png' : 'image/jpeg',
+              description: target === 'png' ? 'Imagen PNG' : 'Imagen JPEG',
+              rememberAs: 'media',
+            },
+      )
+    } catch (e) {
+      // Cancelar no es fallar: no se cuenta nada y no se exporta.
+      if (!(e instanceof SaveCancelled)) {
+        setError(e instanceof Error ? e.message : String(e))
+      }
+      return
+    }
+
     // Comprobación explícita (y no `!isVideo`) para que TypeScript acote el tipo.
     if (target !== 'mp4') {
       try {
-        saveFile(await exportFrame(target, scale), baseName)
+        await destino.write(await exportFrame(target, scale))
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e))
       }
       return
     }
 
-    cancelled.current = false
     setExporting(true)
     setExportProgress(0)
     setPlaying(!offline)
@@ -103,7 +138,9 @@ export function ExportPanel() {
             bitrate: suggestedBitrate(format.width, format.height, fps),
           })
         : await exportVideo(common)
-      if (blob) saveFile(blob, `${baseName}-${fps}fps`)
+      // Sin blob = export cancelado a mitad: no se escribe nada, para no dejar
+      // un fichero vacío donde el usuario esperaba su vídeo.
+      if (blob) await destino.write(blob)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -217,6 +254,14 @@ export function ExportPanel() {
       )}
 
       {error && <p className="export-error">{error}</p>}
+
+      {!isExporting && (
+        <p className="hint no-margin">
+          {PICKER_OK
+            ? 'Al pulsar, primero eliges dónde guardarlo y después empieza el proceso.'
+            : 'Este navegador no deja elegir carpeta: el archivo irá a tus Descargas.'}
+        </p>
+      )}
 
       {isVideo && !audioName && (
         <p className="hint">Carga un MP3 para poder exportar vídeo.</p>

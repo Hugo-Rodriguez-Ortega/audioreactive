@@ -1,6 +1,10 @@
 {
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    /* `strict` es la red que evita clases enteras de defectos (nulos, `any`
+       implícitos, `this` suelto). Estaba apagado y el código ya la cumplía:
+       activarlo costó 0 errores, así que lo único que hacía era no protegernos. */
+    "strict": true,
     "target": "es2023",
     "lib": ["ES2023", "DOM"],
     "module": "esnext",

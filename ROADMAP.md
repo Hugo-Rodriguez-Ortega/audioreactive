@@ -1,0 +1,681 @@
+# Roadmap — Audio Reactive
+
+> Análisis de código y plan de mejora. Documento vivo: se actualiza al cerrar cada bloque.
+>
+> **Contexto y prioridades (2026-07-27):** el lanzamiento queda a meses vista. A medio
+> plazo lo único que importa es la **calidad de la aplicación** y que funcione bien en
+> local, mejorando poco a poco. El objetivo final sí es open source, descargable, con
+> muchos más efectos, animaciones y capas — pero nada de empaquetado open source todavía.
+
+---
+
+## Estado de partida
+
+`pnpm lint` y `tsc -b` pasan limpios. ~6.700 líneas. La arquitectura es sólida: la
+reconciliación declarativa store→motor, el ping-pong de texturas para estelas, el decay
+exponencial normalizado por `dt`, el render offline con espectrograma pre-calculado y el
+shader de matte corrigiendo el espacio de `uOutputFrame` son decisiones de alguien que ya
+se ha chocado con los problemas. Los comentarios explican el *porqué*.
+
+**El problema no es la calidad del código.** Es que la arquitectura está optimizada para el
+tamaño actual — 20 efectos, un parámetro cada uno, una sola fuente de modulación — y todo
+lo que hay que añadir choca contra los mismos cuatro muros.
+
+---
+
+## 1. El techo de "muchos más efectos" — arquitectura ✅ *(resuelto en Fase 1)*
+
+~~**Un efecto = un parámetro.**~~ Cada efecto declara `params[]` y **cada mando** tiene su
+valor estático, su sensibilidad, su banda del ecualizador y su respuesta. Glitch ya expone
+desplazamiento **y** cortes; el RGB split, separación **y** dirección.
+
+~~**Añadir un efecto toca 3–5 archivos.**~~ Ahora es un objeto autocontenido en el fichero de
+su categoría (`src/effects/defs/`). El motor no conoce ningún nombre de efecto.
+
+~~**La modulación está soldada al audio.**~~ Resuelto: `mod` es una unión discriminada y ya
+tiene **dos** miembros. Un mando se engancha al sonido (con su banda y su respuesta) o a uno de
+los **LFOs del proyecto**, que van al compás de la canción. Los keyframes entran por el mismo
+hueco en la Fase 3, sin volver a migrar el documento.
+
+~~**Las capas no tienen transform propio.**~~ Resuelto en la 1.3: posición, escala, rotación,
+estirado y opacidad son el bloque «Colocación» del nodo (`store/transform.ts`), no efectos. Ya
+no hay que añadir nada para mover una capa, y cada canal se modula como cualquier mando.
+
+**El techo de este apartado está levantado del todo.** Lo que queda de "muchos más efectos" ya
+no es arquitectura, es escribirlos.
+
+## 2. El techo de calidad audio-reactiva
+
+`fftSize = 1024` → 512 bins → **~43 Hz por bin** a 44.1 kHz. Un bombo (60 Hz) y un bajo
+(80 Hz) caen en bins contiguos: **no se pueden separar**, haga lo que haga el selector de
+banda. Es el límite número uno del "resultado profesional" y ningún ajuste de UI lo arregla.
+
+- `getEnergy()` promedia **linealmente sobre bins** (`audio.ts:186`): una banda ancha queda
+  dominada por los agudos vacíos.
+- La detección de golpe (`triggerLevel`, `VisualEngine.ts:717`) es una heurística
+  `raw/media > umbral`. Sin spectral flux ni cuantización a beat **en vivo** — el flujo
+  espectral y el BPM sí existen ya, pero offline y para el LFO (ver 1.4).
+- **`getEnergy` llama a `getByteFrequencyData` una vez por efecto y por fotograma**
+  (`audio.ts:179`). 20 efectos = 20 lecturas del analizador por frame. El coste crece justo
+  con lo que se quiere escalar.
+- `buildSpectrogram` corre en el **hilo principal** y hace `toMono` de la canción entera.
+  Con FFT 4096 y un tema de 4 minutos, congela la pestaña.
+- **Sin compensación de latencia audio↔visual.** El `AnalyserNode` mira las últimas
+  muestras: hay un desfase de ~`(fftSize/2)/sampleRate` más la latencia de salida. En la
+  preview el visual va desplazado respecto a lo que se oye. Un offset de calibración es un
+  detalle muy "pro" y es barato.
+- **Sin normalización de loudness.** Hoy el mando `gain` compensa a mano lo flojo que venga
+  el máster. Un auto-gain por LUFS haría que un preset funcione igual con cualquier tema —
+  probablemente la mejora de usabilidad más grande de todo el documento.
+
+## 3. Rendimiento — lo que se rompe al añadir capas
+
+- **La preview siempre renderiza a resolución completa × `devicePixelRatio`.** 1920×1080 en
+  Retina = 3840×2160 por capa y por pase de filtro. No existe ajuste de "calidad de
+  previsualización" (25/50/100 %). Es el mando que más falta y el más barato de añadir.
+- Cada filtro es un pase full-screen: cadena de 8 = 8 pases por capa por frame. Sin fusión,
+  sin caché de capas estáticas.
+- `syncLayers` se dispara en **cada** cambio del store (`PixiCanvas.tsx:61`), incluido cada
+  tick de slider (~60/s), recorriendo el árbol y alocando `Set`s.
+- **Un `requestAnimationFrame` por componente**: `Meter`, `Spectrum` y `ResponseScope`, cada
+  uno el suyo. Con 10 tarjetas abiertas son ~30 bucles rAF, cada `Spectrum` redibujando
+  píxel a píxel.
+- El historial `past: Doc[]` **no tiene tope** (`useStore.ts:274`) y cada commit clona el
+  árbol entero. Sesión larga = memoria subiendo sin techo. (Arreglo real: structural
+  sharing, no solo capar la lista.)
+
+## 4. Defectos concretos ya presentes
+
+| # | Qué | Estado |
+|---|---|---|
+| 1 | `strict` desactivado | ✅ Fase 0 |
+| 2 | `createObjectURL` sin `revokeObjectURL` | ✅ Fase 0 — `objectUrls.ts` + audio; ver matiz del historial arriba |
+| 3 | `sprite.destroy()` sin destruir la textura → textura GPU huérfana | ✅ Fase 0 |
+| 4 | Borrar un **grupo** dejaba los blobs de sus hijos huérfanos en IndexedDB | ✅ Fase 0 — `removeNode` devuelve las capas que se van |
+| 5 | `EFFECT_MAP[fx.type].label` sin guarda → pantalla en blanco | ✅ Fase 0 — tarjeta "efecto no reconocido" |
+| 6 | `loadMedia` async sin `catch` | ✅ Fase 0 |
+| 9 | `NoiseFilter` sembrado con `Math.random()` | ✅ Fase 0 — semilla derivada del id |
+| 11 | Sin `ErrorBoundary` de React | ✅ Fase 0 |
+| 12 | El documento persistido no tenía `schemaVersion` | ✅ Fase 0 — `migrations.ts` |
+| **7** | **Sin validación `formato × escala ≤ maxTextureSize`.** 2000×2000 a ×3 = 6000 px: revienta en GPUs de 4096 sin mensaje claro | ⬜ Fase 2.6 |
+| **8** | **El aviso "máximo N px en esta tarjeta" es cosmético**: lee `engineRef.current` en el primer render, cuando es `null`, y nunca se recalcula | ⬜ Fase 2.6 (`App.tsx`) |
+| **10** | **Sin manejo de `webglcontextlost`.** Durante un export a ×3 es un riesgo real y hoy la app se queda muerta | ⬜ Fase 2.6 |
+
+## 5. Export — brechas para "calidad profesional"
+
+- **No hay secuencia PNG** ni **export con alfa** (WebM VP9 alpha). Para meter esto en After
+  Effects o Resolve, la secuencia de imágenes es lo primero que se pide.
+- Solo códec `avc`. Sin H.265/VP9/AV1/ProRes.
+- El camino MediaRecorder en tiempo real da peor resultado que el offline y hoy se presentan
+  como dos opciones equivalentes; debería quedar como fallback explícito.
+
+## 6. Preparación open source *(aplazado — ver prioridades)*
+
+Sin CI · sin LICENSE/CONTRIBUTING · README = plantilla de Vite · todo el código, comentarios y
+UI en español hardcoded · en la práctica Chrome-only (MP4 en MediaRecorder, `VideoEncoder`,
+`preference: 'webgl'`) sin declararlo.
+
+Ya resuelto por el camino: **tests** (Fase 0, y no por el open source sino como red para
+refactorizar) y **fichero de proyecto** `.arproj` (ya existía al llegar aquí).
+
+---
+
+# Plan
+
+## Fase 0-mínima — prerrequisitos del refactor · ✅ **HECHA (2026-07-27)**
+
+| | Tarea | Estado |
+|---|---|---|
+| 0.1 | `"strict": true` | ✅ activado, 0 errores |
+| 0.2 | Fugas #2, #3, #4 + tope del historial | ✅ `objectUrls.ts`, texturas, blobs de grupo, `MAX_HISTORY` |
+| 0.3 | Guardas de crash: #5, #6, #11 | ✅ tarjeta "no reconocido", `catch` en `loadMedia`, `ErrorBoundary` |
+| 0.4 | `schemaVersion` + migraciones explícitas | ✅ `migrations.ts` con `DOC_VERSION` y cadena por saltos |
+| 0.5 | Vitest + tests de lógica pura | ✅ 65 tests en ~200 ms (`tree`, `migrations`, `shaping`, `fft`) |
+| 0.6 | Semilla determinista (#9) + golden-frame | ✅ semilla derivada del id + `tests/visual/golden-frame.mjs` |
+
+**Verificado:** `pnpm check` (tsc strict + oxlint + 65 tests) en verde, `vite build` correcto,
+el test visual pasa tres veces seguidas con el mismo hash, y **falla** al reintroducir a
+propósito el `Math.random()` de la semilla. Los 6 scripts Playwright existentes siguen en verde.
+
+**Decisiones tomadas por el camino, que conviene no olvidar:**
+
+- **Las urls `blob:` NO se sueltan al borrar una capa**, sino al cerrar el proyecto. Deshacer
+  resucita la capa con la MISMA `imageUrl` en el documento: revocarla al borrar dejaría la
+  capa restaurada sin imagen. La fuga grande (cambiar de proyecto y de audio) sí está tapada.
+- **Los efectos de tipo desconocido no se borran** al migrar. Si el proyecto viene de una
+  versión más nueva, tirarlos destruiría trabajo en silencio; el motor los ignora y el panel
+  los muestra inertes con un botón para quitarlos.
+- **La semilla del grano se deriva del id del efecto** (FNV-1a) en vez de guardarse como campo
+  nuevo: es determinista, no necesita migración y no toca el esquema. Cuando la Fase 1 dé
+  varios parámetros por efecto, pasará a ser un campo editable de verdad.
+- Se extrajo la matemática del moldeado a `engine/shaping.ts` (funciones puras). Era
+  intestable dentro de `VisualEngine`, que necesita WebGL para existir. Es además el primer
+  ladrillo de la capa de modulación de la Fase 1.
+- Los tipos del modelo de datos (`EffectInstance`, `Shape`, `Band`) se movieron de `useStore`
+  a `tree.ts`, que ahora no depende de nadie. Eso rompió el ciclo `tree ↔ useStore` y permite
+  que `migrations.ts` lea el modelo sin arrastrar el store.
+
+**Hallazgo menor anotado** (no tocado, es tuning de Fase 2): el mando "golpe mínimo" llega
+como mucho a exigir un salto de ×2.95, así que un golpe de ×3 dispara siempre, esté donde
+esté el deslizador. Está documentado en un test de `shaping.test.ts`.
+
+## Fase 1 — Refactor del núcleo
+
+| | Tarea | Estado |
+|---|---|---|
+| 1.1 | **Registro único de efectos** | ✅ `effects/types.ts` + `registry.ts` + `defs/*`. `animate()` ya no conoce ningún nombre de efecto |
+| 1.2 | **Multi-parámetro por efecto** | ✅ `EffectInstance.params`, cada mando con su banda y su respuesta |
+| 1.5 | Fichero de proyecto `.arproj` | ✅ (ya existía al llegar a la fase) |
+| 1.3 | **Transform intrínseco de capa** | ✅ `LayerTransform` en el nodo, migración v2→v3 |
+| — | **Elegir dónde guardar el export** | ✅ `engine/saveTarget.ts` |
+| — | **La estela parte la cadena de filtros** | ✅ su posición ya cambia el resultado |
+| — | **Fábrica de shaders** (`engine/shader.ts`) | ✅ un shader propio pasa de ~64 líneas a ~20 |
+| — | **Calidad de previsualización** + contador de fps | ✅ adelantado de la Fase 2.1 |
+| — | **11 efectos nuevos** | ✅ ver abajo |
+| — | **Estirar/aplastar por eje** | ✅ canales `stretchX`/`stretchY` de la colocación (migración v5) |
+| **1.4** | **LFO** como fuente de modulación | ✅ ver abajo |
+| 1.4b | **Keyframes** | ⬜ aplazado a la Fase 3 a propósito — no es una fuente, es una línea de tiempo |
+
+### Efectos añadidos (2026-07-28)
+
+**Propios** (shaders escritos a mano, sobre la fábrica nueva): Caleidoscopio · **Bolas** ·
+Aberración cromática radial · Posterizar · Viñeta.
+**Del catálogo instalado y sin usar**: Ojo de pez · Desenfoque de giro · Televisor (CRT) ·
+Contorno · Onda expansiva.
+
+`pixi-filters` traía **38 filtros y solo se usaban 8**. Ahora que un efecto es un objeto de
+~20 líneas, enchufar uno del catálogo es casi gratis — quedan sin usar Bloom, Resplandor,
+ASCII, Relieve, Desenfoque de movimiento, Rayos de sol, Ruido simplex y varios más.
+
+**Sobre «Bolas» (el CC Ball de After Effects):** hace la rejilla de esferas con color de la
+imagen, sombreado esférico, tamaño por brillo, dispersión y giro. **NO hace el volteo 3D** del
+original (sus mandos *Rotation Axis*/*Rotation*): eso es geometría real con unas bolas tapando
+a otras, y no cabe en un shader de una pasada. Está documentado en el propio fichero.
+
+### Añadido antes de entrar en la Fase 2 (2026-07-29)
+
+Encargos sueltos, pedidos antes de abrir la Fase 2:
+
+- **La opacidad baja a «Colocación»** ⬜→✅. Era una propiedad suelta del nodo con su
+  deslizador en el panel de capas, y ahí era lo ÚNICO de la colocación que **no podía
+  reaccionar al audio**: no había forma de hacer parpadear una capa con el bombo sin
+  inventarse un efecto. Ahora es un canal más, con banda y respuesta propias. Cambia de
+  unidad (0..1 → **%**) porque los controles de un canal son los mismos que los de un mando de
+  efecto y no saben de unidades. **Migración v5 → v6**: `node.opacity` pasa a
+  `transform.opacity.base` en % y el campo viejo **se borra** — dejarlo daría dos sitios donde
+  vive la opacidad y el día que uno se editara sin el otro, el proyecto se vería distinto
+  según por dónde se mirara. Entra estático (sensibilidad 0), como manda la regla de que abrir
+  un proyecto guardado no puede cambiar cómo se ve. En el motor la alfa ya no se fija al
+  reconciliar sino en `animate`, sobre la superficie que apunta `view.surface`.
+- **Rejilla de cristal** ✅ (`defs/lens.ts`) — cuadrícula de paneles biselados con la imagen
+  **refractada** dentro de cada uno: cada panel hace de lupa alrededor de su propio centro, la
+  inclinación del bisel desvía de dónde se lee el píxel, separa los canales de color **solo en
+  el canto** y recibe una luz fija que da el filo claro y el oscuro. Todo en **una pasada** y
+  en espacio de pantalla: sin geometría, sin mapa de desplazamiento y sin un segundo muestreo
+  del fondo. El "fondo" es la propia capa, así que para tener un vídeo detrás de la rejilla el
+  efecto va sobre la capa del vídeo (o sobre el grupo, y entonces refracta la mezcla).
+- **Relleno** ✅ (`defs/color.ts`) — rellena de un color plano **respetando la silueta**: solo
+  pinta donde hay alfa. Y como es un eslabón más de la cadena, lo que cuenta como silueta es
+  lo que le llega: con un «Quitar blancos» o «Quitar negros» **por debajo** (que es lo que se
+  aplica antes), el relleno respeta ese recorte. Es la forma de teñir un vídeo sin canal alfa.
+  Lleva «Mezcla» (para teñir en vez de tapar) y «Conservar sombras».
+- **Duplicar** ✅ (`defs/pattern.ts`) — reparte COPIAS de la capa por la mesa, desde la
+  cuadrícula exacta hasta el desparramo al azar **con el mismo mando** («Desorden»): a 0 es una
+  rejilla clavada, a 1 las copias caen donde quieren, y en medio hay una rejilla
+  desarmándose — que es justo lo que hace que valga la pena modularlo con el bombo. Las copias
+  se **componen** de verdad, una sobre otra, en vez de plegar la coordenada como un mosaico:
+  cuesta una lectura de textura por copia (de ahí el tope de **36**) pero es lo único que
+  permite que se solapen, giren y cambien de tamaño. Plegando, cada copia viviría presa en su
+  casilla y al desordenarlas se recortarían contra la vecina.
+- **Simetría** ✅ (`defs/pattern.ts`) — refleja sobre **UNA** recta con su ángulo y su
+  desplazamiento. Es el caleidoscopio reducido a lo esencial y por eso más manejable: el
+  caleidoscopio pliega el ángulo en N sectores **alrededor del centro** y no deja decir dónde
+  está el eje; aquí el eje se coloca sobre un rasgo concreto de la imagen, y girándolo salen la
+  simetría vertical, la horizontal y todas las diagonales sin cambiar de efecto.
+
+**Gotcha de los dos:** ambos trabajan en un espacio **corregido por la proporción del formato**
+(`uAspect = width/height`). Sin eso, «Duplicar» aplastaría cada copia a la forma de su casilla
+(en 16:9 con 4×2 saldrían estiradas) y en «Simetría» un eje a 45° saldría torcido en cuanto la
+mesa no fuera cuadrada, dejando el reflejo de ser perpendicular al eje. El desplazamiento del
+eje va en **% del lado corto**, para que el recorrido del mando sea el mismo en 16:9 que en 9:16.
+
+**Y uno del compilador GLSL:** en «Duplicar» el tope de copias se aplica con un `if` sobre dos
+enteros, **no con `min()`**. Algunos controladores no resuelven la sobrecarga entera de `min` y
+abortan con *"no matching overloaded function"*, dejando el efecto sin filtro y sin error visible.
+
+**El contrato de parámetros gana un tipo de control** — a medio camino del bloqueo del mapa de
+degradado. `ParamDef` admite ahora `control?: 'color'`: el panel dibuja un pozo de color y
+**oculta todo el bloque de modulación**. El valor sigue siendo **un número** (`0xRRGGBB`), así
+que ni el esquema del documento, ni las migraciones, ni el store se enteran. Un mando de color
+cuesta hoy **un campo opcional**, no un `ParamState` nuevo con su persistencia y su migración.
+
+Lo que esto NO resuelve del **mapa de degradado**: sigue pendiente decidir **qué significa
+modular algo que no es un número** (aquí simplemente no se modula) y sigue faltando un
+parámetro *rampa*, que sí es una estructura y no un número. Pero el escalón de "la interfaz no
+sabe pintar nada que no sea un deslizador" ya está salvado.
+
+### 1.4 — LFO al compás de la canción, con detección de BPM ✅ *(2026-07-29)*
+
+Cierra la Fase 1. Hasta aquí **nada podía moverse solo**: un mando sin sensibilidad al
+audio era una constante, así que sin música cargada (o con un tema flojo) la mesa se
+quedaba quieta, y todo lo que sí reaccionaba latía sincronizado con todo lo demás.
+
+**Qué es.** Una segunda fuente de modulación. La mitad de abajo del camino no se toca —sigue
+siendo `modulate(base, señal, sensibilidad, min, max)`—; lo único que cambia es de dónde sale
+esa señal: del espectro o de un reloj. Por eso `Modulation` pasa a ser
+`AudioModulation | LfoModulation` y **ningún efecto se entera**.
+
+**Cómo se enruta.** Los LFOs son del PROYECTO (`doc.lfos`), con nombre, y cada mando se
+engancha a uno por id. Es la decisión que más cambia el resultado: con un LFO dentro de cada
+mando, cuarenta mandos serían cuarenta osciladores, nada estaría en fase con nada y hacer que
+tres capas respiren juntas sería imposible. Enganchándolos, comparten fase y cambiar la
+división en un sitio mueve la pieza entera. El selector vive en el mando (que es donde vive el
+dato), y hay un atajo «todos los mandos de esta tarjeta» que solo escribe en todos a la vez.
+
+**La propiedad que sostiene el diseño: el LFO NO tiene estado.** La fase se calcula entera
+desde el instante de la canción, no se acumula fotograma a fotograma. De ahí salen gratis:
+pausar no lo desincroniza, un scrub lo recoloca, el export coincide con la preview y se puede
+testear sin navegador. El motor tiene ahora un `songTime` separado de su reloj interno `t`, y
+el exportador le pasa el instante de cada fotograma (`renderFrame(dt, start + i·dt)`) — sin
+eso, exportar desde el segundo 30 arrancaba los osciladores desde cero.
+
+**Bipolar.** La señal del sonido va de 0 a 1 y siempre empuja hacia el mismo lado, así que un
+balanceo de −5° a +5° era **imposible de expresar**. Un LFO bipolar devuelve −1..1 y `modulate`
+ya lo soportaba sin tocar nada.
+
+**Detección de BPM** (`engine/tempo.ts`), offline sobre las muestras decodificadas: flujo
+espectral → autocorrelación con múltiplos → fase. Tres decisiones que conviene no deshacer:
+
+- **El BPM se PROPONE, no se impone.** Va al documento como número editable, con ×2, ÷2 y tap
+  tempo. Y se guarda en vez de recalcularse: es lo que mantiene el render reproducible y lo que
+  evita que un proyecto viejo se vea distinto porque el detector cambie de opinión.
+- **El fallo de octava se resuelve MIRANDO EL AUDIO, no con un sesgo.** Se compara la energía
+  en la rejilla con la del contratiempo: si los puntos intermedios pesan tanto como los de la
+  rejilla, el pulso real es el doble de rápido. El atajo habitual —empujar el resultado hacia
+  una franja «normal» de BPM— arregla el drum and bass rompiendo el hip-hop lento.
+- **El periodo se afina optimizando la rejilla sobre todo el tema**, no solo con el pico de la
+  autocorrelación. Con desfases enteros a 100 fps el escalón es de ~1,6 BPM a 140, o sea un
+  0,4 % de error: **nueve décimas de segundo de deriva** al final de un tema de cuatro minutos.
+  Un LFO que empieza clavado al beat y acaba visiblemente detrás. Hay un test que lo vigila.
+
+**Migración v6 → v7:** el documento gana `tempo` y `lfos`. No hay nada que convertir (ningún
+mando de la v6 podía apuntar a un LFO), pero `normalizeMod` **respeta la fuente** en vez de
+aplastarlo todo a `audio`: sin eso, abrir un proyecto con LFOs lo dejaría quieto sin avisar.
+
+**Verificado:** `pnpm check` (131 tests, 43 nuevos), los dos golden frames con **el mismo hash
+que antes** (la modulación no movió un píxel), los 6 e2e —uno nuevo, `tests/e2e/lfo.mjs`, que
+exige que el mismo instante de canción dé el mismo fotograma y que exportar un fragmento
+tardío coincida con la preview— y los 6 scripts del lab.
+
+**Gotcha que se cobró tres tests del lab:** las tarjetas de LFO llevaban la clase
+`.effect-card`, y el panel de Ritmo está en la columna IZQUIERDA, o sea antes en el DOM que la
+cadena de efectos. Cualquier `.effect-card` primero pasaba a ser un oscilador. Es exactamente
+lo que ya estaba anotado del bloque «Colocación»: **lo que no es un efecto no lleva esa clase**,
+solo comparte el aspecto por CSS.
+
+### Giro 3D ✅ *(2026-07-29)*
+
+Vuelca la capa sobre su eje horizontal o vertical, con perspectiva (`defs/distort.ts`).
+
+**No es una aproximación.** Una superficie PLANA girada en el espacio y proyectada con
+perspectiva es exactamente una **homografía**, así que se resuelve en una pasada: por cada
+píxel de salida se lanza el rayo cámara→píxel, se corta contra el plano girado y se lee la
+capa ahí. La rotación es ortonormal, así que invertirla es proyectar sobre sus columnas — no
+hay que resolver ningún sistema. A 0° la cuenta da la identidad exacta, o sea que el efecto en
+reposo no toca un solo píxel.
+
+**Sus límites, para no pedirle lo que no puede dar:** no tiene grosor (de canto, a 90°,
+desaparece — es lo correcto para una hoja), no sombrea la cara que se aleja (para eso, un
+brillo por debajo modulado por el mismo LFO), y **dos capas giradas no se entrelazan en
+profundidad**: cada una se compone plana en su sitio de la pila. Eso ya es un motor 3D.
+
+Pasado de 90° se ve el **dorso, reflejado** — que es lo que hace una carta al voltearse, y sale
+gratis de la propia matemática, sin ningún caso especial.
+
+Dos guardas que evitan basura en pantalla: denominador ≈ 0 (el rayo va paralelo al plano) y
+`t ≤ 0` (el trozo de plano que queda detrás de la cámara, que si no aparece repetido y del
+revés más allá de la línea de fuga).
+
+**Es el efecto que más gana con un LFO bipolar:** un vaivén de −20° a +20° en «Giro horizontal»
+es justo el balanceo que con la señal del sonido —que solo empuja hacia un lado— no se podía
+expresar. Verificado a ojo en 16:9 y 9:16 (reposo, 45°, perspectiva 0/50/100, los dos ejes a la
+vez, canto a 90° y dorso a 135°) y añadido al golden de shaders propios.
+
+### Capas generativas: tipografías, formas y trazados ⬜ *(propuesto el 2026-07-29)*
+
+**No son efectos, y confundirlos es el error que hay que evitar.** Un efecto transforma píxeles
+que ya existen; esto los CREA. Hoy `Layer.mediaType` es `'image' | 'video'` y el contenido
+siempre viene de un fichero: texto y formas se **dibujan**, así que son un **tipo de capa
+nuevo**, no una entrada más en el registro de efectos.
+
+Lo bueno: sus mandos serían `ParamState` como cualquier otro, así que heredan **gratis** todo
+lo montado hasta aquí — sensibilidad, banda, respuesta, LFO y compás. Un texto cuyo grosor
+respira al compás y cuyo tamaño salta con el bombo no cuesta nada nuevo *una vez que la capa
+existe*.
+
+Lo que hay que resolver antes de escribir una línea:
+
+- **Las fuentes.** Si el proyecto guarda "Helvetica" y se abre en otra máquina, se ve otra cosa
+  — y el export deja de ser reproducible. Hay que **embeber el fichero de la fuente** en el
+  proyecto (y en el `.arproj`), con lo que eso implica de tamaño y de licencias.
+- **Editar en el lienzo.** Escribir texto pide cursor, selección y métricas; es interfaz de
+  verdad, no un deslizador más. Es la partida grande.
+- **El juego de primitivas.** Rectángulo, elipse, polígono, línea… y para «trazados», curvas
+  Bézier con sus manejadores: otro editor.
+- **Cómo se rasteriza.** PixiJS puede dibujar `Graphics` y `Text`, pero un texto que cambia de
+  tamaño cada fotograma se re-rasteriza cada fotograma. Hay que decidir qué se cachea.
+
+**Tamaño honesto: es una fase entera**, del orden del sistema de proyectos. Va después de la
+Fase 2 (calidad), y el orden dentro sería **formas → texto → trazados**, de menos a más
+interfaz. Las formas casi se pueden hacer con lo que ya hay.
+
+### Median y sub-bucle de vídeo ✅ *(2026-07-30)*
+
+**Median 3×3** (`defs/style.ts`) — por cada píxel, la mediana de sus nueve vecinos. No es un
+difuminado: el difuminado promedia y funde los bordes, la mediana ELIGE un valor que ya existía
+en el vecindario, así que unifica las zonas parecidas en manchas planas y **deja los bordes en
+su sitio**. Sirve para limpiar el ruido o el granulado de otro efecto sin desenfocar nada.
+
+Se calcula con una **red de ordenación** (19 comparaciones, y cada `min`/`max` de GLSL trabaja
+sobre los cuatro canales a la vez) en vez de ordenar los nueve para tirar ocho. Dos avisos:
+
+- **La red no se puede reordenar a ojo.** La primera versión estaba inventada: daba un resultado
+  plausible y equivocado que a simple vista se parece a una mediana. La definitiva es la
+  construcción clásica de McGuire, comprobada contra una mediana real en 200.000 casos.
+- **Los nueve muestreos van DESENROLLADOS.** Rellenar el array con un bucle y un contador propio
+  no compila: el índice solo puede ser una constante o una variable de bucle, y el fallo llega
+  como un `Could not initialize shader` que no dice dónde está.
+
+«Extensión» separa los puntos muestreados en vez de añadir más: agranda el efecto sin pasar de
+nueve lecturas de textura, que es lo que de verdad cuesta.
+
+**Sub-bucle del vídeo** (`engine/videoTime.ts`, `ui/ClipSection.tsx`) — una capa de vídeo puede
+repetir un TRAMO en vez del clip entero. La aritmética sigue siendo una función del tiempo de
+canción, así que no se pierde nada de lo que ya estaba garantizado, y **el tramo cuelga del
+arranque del bucle del audio**: cuando el bucle padre vuelve al principio, el tramo también.
+Eso es el anidamiento que se pedía.
+
+Dos maneras de decir cuánto dura, porque son dos intenciones distintas:
+
+- **En compases**, con una lista DISCRETA y binaria (8, 4, 2, 1, 1/2, 1/4, 1/8) atada al BPM. Un
+  número libre dejaría poner 1,37 compases, que no cuadra con nada. Si se corrige el tempo, el
+  tramo se reajusta solo. Arrastrar mueve el tramo pero NO cambia su longitud — la manda la
+  división, y dejar que el corchete la estirara pondría a mentir a uno de los dos controles.
+- **En segundos**, sobre una barra que representa el vídeo al 100 % con dos corchetes
+  arrastrables, al estilo de los del bucle de audio.
+
+**Gotcha del motor:** el elemento `<video>` corre solo y no sabe nada del sub-bucle, así que se
+sale del tramo por su cuenta. Al detectarlo se le mete dentro **de un salto**; corregirlo con la
+velocidad de reproducción tardaría segundos y durante ese rato se vería material de fuera.
+
+**Y una carrera latente encontrada por el camino:** los golden frames montaban su escena sin
+esperar a que terminara la restauración de sesión, que es **asíncrona**. Si el proyecto activo
+traía algo, la hidratación pisaba la escena y el fotograma salía con el círculo de «no hay
+capas». Llevaba ahí desde siempre y solo se veía según lo que hubiera dejado el test anterior.
+
+### Velocidad del vídeo ✅ *(2026-07-30)*
+
+Efecto «Velocidad» (`defs/time.ts`, categoría nueva **Tiempo**): acelera o frena el vídeo de la
+capa, movido por el sonido o por un LFO. Es el primer efecto de `kind: 'time'` — como las
+estelas, se acumula por nodo y su orden en la cadena no significa nada.
+
+**El mando va en OCTAVAS** (0 = natural, +1 = doble, −1 = mitad, ±2 tope): es exactamente el
+«positivo acelera, negativo frena» pedido, y no es capricho — la percepción del tempo es
+multiplicativa, así que un LFO bipolar balancea entre ×0.5 y ×2 de forma SIMÉTRICA (con un
+multiplicador lineal pasaría más tiempo rápido que lento) y la velocidad no puede ser 0 por
+accidente (2^x no se anula). Lo que NO hace: ir hacia atrás — `playbackRate` no admite
+negativos, y reproducir marcha atrás exige buscar fotograma a fotograma.
+
+**El problema no era de píxeles, era de tiempo.** Con velocidad variable, la posición del vídeo
+es la INTEGRAL de la velocidad — historia acumulada. Calculada fotograma a fotograma, el
+instante T dependería del camino recorrido: el scrub sin respuesta definida, exportar desde el
+segundo 30 rebobinando, preview y fichero separándose sin error. La salida es el **mapa de
+tiempo** (`engine/timeMap.ts`): se integra la canción entera UNA VEZ (por trapecio, no por
+rectángulo — el error de una rampa crece con la duración) y consultarlo es O(1) y función del
+tiempo. Con velocidad 1 la tabla es la identidad exacta: el efecto sin tocar no mueve un
+fotograma, y hay un test que lo exige.
+
+**Cómo queda montado en el motor:**
+
+- El mapa vive por nodo (`timeMaps`) con una CLAVE que resume todo lo que cambia la integral:
+  efectos de tiempo con sus mandos, tempo, los LFOs *referenciados* (tocar otro no rehace
+  nada), la pista y su duración. Si la clave no cambia, no se hace nada.
+- Con **LFO** la señal es analítica (paso a paso sobre `lfoSignal`); con **sonido**, la
+  envolvente sale del espectrograma offline con la MISMA cuenta que el analizador en vivo
+  (`energyOf` + `shapedCurve`, la réplica exacta de `shapedSignal` con las funciones puras de
+  `shaping.ts`). El espectrograma se **cachea** (`specCache`): arrastrar un deslizador rehace
+  solo la envolvente y la integral, no las doce mil FFTs. Y se trocea con pre-roll de 0,5 s
+  descartado — el suavizado del analizador no viaja entre llamadas y sin el calentamiento la
+  costura se vería como un bache de energía que no está en la música.
+- Mientras se recalcula se conserva la **tabla anterior** (saltar a identidad daría un bandazo
+  con cada toque), y el exportador espera `timeMapsReady()` ANTES del primer fotograma — si
+  no, el corte entre tabla vieja y nueva quedaría grabado en el fichero.
+- `syncVideos`/`seekVideos` pasan el instante y el origen del bucle por el mapa
+  (`mappedTimes`) y componen con el sub-bucle: `tramoStart + mod(M(T) − M(bucle), longitud)`.
+  El `playbackRate` del elemento usa la velocidad instantánea (`view.speedNow`, publicada por
+  `animate`) como BASE de la corrección de deriva: sin eso, un vídeo a ×2 acumularía medio
+  segundo de desfase por segundo y viviría saltando.
+
+**Verificado** con el vídeo de colores: ×2 y ×0.5 enseñan el fotograma que toca, a 0 es la
+identidad, modulado por LFO y por sonido el mismo instante da el mismo fotograma, y una pasada
+secuencial tipo export termina en el mismo fotograma que la consulta directa
+(`tests/e2e/video-speed.mjs`). Sin migración: el efecto es un `EffectInstance` normal.
+
+**Gotcha de los tests con vídeo:** los saltos grandes y al azar pueden agotar el plazo de
+seguridad de 300 ms de `seekVideos` con la máquina cargada y leer el fotograma ANTERIOR (sale
+el color del principio del clip). En el export real no pasa — avanza de 1/30 en 1/30 — así que
+se arregla en el test (reintentos de seek), no en el motor.
+
+### Umbral con niveles, Relieve y Calor ✅ *(2026-08-06)*
+
+Tres encargos más antes de abrir la Fase 2. El cuarto de la tanda, **Datamosh, se evaluó y
+se dejó fuera a propósito**: el datamosh real es corrupción de códec (borrar I-frames y dejar
+que los P-frames arrastren motion vectors ajenos) y en un pipeline de filtros WebGL no existe
+acceso a los motion vectors — solo cabría la SIMULACIÓN sobre el ping-pong de las estelas, que
+es trabajo de motor, no un filtro. Queda descartado por ahora; si algún día se retoma, es de
+la familia de las estelas.
+
+- **Umbral gana NIVELES** (`defs/color.ts`, mismo `type: 'threshold'`, sin migración) — negro,
+  blanco y gamma de entrada más una «Suavidad» ajustable, delante del corte de siempre. El
+  motivo: el corte solo, sobre una imagen de poco contraste, es un mando nervioso — todo el
+  dibujo vive en dos céntimos del deslizador; los niveles estiran antes el histograma y el
+  corte trabaja sobre toda su carrera. Y como lo de ENCIMA de la tarjeta se aplica DESPUÉS,
+  cualquier efecto puesto sobre el umbral hereda la silueta en blanco y negro: es la manera de
+  construir el look "threshold + efecto encima". **Los mandos nuevos tienen default neutro**
+  (0 / 1 / 1 / 0.02 — la suavidad que iba cosida en el shader), así que
+  `withRegistryDefaults` los completa ESTÁTICOS al cargar y un proyecto viejo se ve idéntico
+  sin migración. Gotcha del shader: con la gamma neutra el `pow(l, 1.0)` **se salta con un
+  `if`** — no todos los drivers devuelven `l` exacto, y cambiaría un bit el render de
+  proyectos guardados.
+- **Relieve** (`defs/style.ts`, `type: 'bevel'`) — con **color elegible** para la luz y para
+  la sombra (dos `colorParam`; blanco/negro por defecto reproduce el relieve clásico y lo que
+  hacía antes de tener color). Bisel e iluminación sobre EL CONTENIDO, no
+  sobre el rectángulo: la imagen se trata como un terreno cuya altura es el alfa (más el
+  brillo, vía «Interior»), se saca la pendiente con un Sobel de puntos separables (el truco de
+  la «Extensión» de Median) y se ilumina con una luz direccional. En un PNG recortado el bisel
+  nace en la silueta, y como la altura sale de lo que llega por la cadena, un «Quitar blancos»
+  o un «Umbral» por debajo recolocan el bisel sobre el recorte nuevo. El premultiplicado juega
+  a favor: `c.rgb` ya lleva el alfa dentro, así que fuera de la silueta la altura es 0 sin caso
+  especial. **Límite honesto:** no es un campo de distancias — pasado de ~20 px el filo se
+  ablanda en vez de crecer como en Photoshop. «Luz» entra estática pero girarla con un LFO
+  lento es una fuente de luz orbitando el contenido.
+- **Calor** (`defs/distort.ts`, `type: 'heat'`) — el «Heat Distortion» de After Effects: tres
+  octavas de ruido de valor (sobre el `hash21` del preámbulo) forman DOS campos de turbulencia
+  ascendente, uno por eje, derivando en direcciones distintas — un solo campo movería los
+  píxeles en bloque y parecería temblor de cámara, no remolinos. El tamaño va en píxeles del
+  formato y la amplitud se corrige eje a eje, así que los remolinos son redondos en 16:9 y
+  en 9:16. **Bordes fijados** (corrección pedida por Hugo el mismo día): el desvío se apaga en
+  una rampa del ancho de su propio alcance al acercarse al borde de la capa, con **zona muerta
+  de un texel** — sin ella, el píxel del contorno recibía un desvío infinitesimal y el filtro
+  bilineal lo convertía en un parpadeo de 1 px en todo el marco. Es el «Pin All Edges» del
+  Turbulent Displace de AE: el calor agita el contenido, nunca el encuadre (verificado con
+  una capa opaca a sangre: 0 píxeles del marco cambian, 0 se derraman fuera).
+
+**El `RenderContext` gana `songTime`** — el reloj de canción, el mismo de los LFOs. «Calor» es
+el primer efecto animado que lo usa: es función pura del instante, así que la preview coincide
+con el export, un scrub lo recoloca y exportar dos veces da el mismo fichero (el `time` del
+motor, que sigue existiendo para la onda expansiva, no garantiza nada de eso — dos exports
+seguidos arrancan con relojes distintos). El precio, asumido: en pausa el aire se congela,
+como todo lo demás. Y de ahí un gotcha propio: **«Agitación» y «Ascenso» entran ESTÁTICOS**
+(sensibilidad 0) porque la fase es `t·v`, no la integral de `v` — modularlos con el audio
+daría saltos de fase en cada golpe. El mando pensado para el sonido es la «Intensidad».
+
+Los tres entran en el golden de shaders propios (`golden-shaders.mjs`): el Umbral con todos
+los mandos fuera del neutro y suavidad generosa (deja rampa continua, no blanco/negro puro,
+para que los efectos de debajo sigan moviendo el hash), el Relieve sobre el compuesto de
+bolas/copias (filos de alfa de sobra) y el Calor de los primeros en aplicarse — que además
+vigila el reloj: en el render del test `songTime` vale exactamente 1.0 s.
+
+### Dónde vive el trabajo · pedido para el futuro
+
+**Hecho ahora (2026-07-28):** se pide `navigator.storage.persist()` al arrancar y el panel de
+Proyectos **cuenta el resultado sin adornarlo**. Verificado: Chrome con perfil limpio **lo
+deniega** (lo concede por heurística: aplicación instalada, favoritos, uso alto), así que el
+aviso amarillo será lo normal hasta que Hugo la instale desde el navegador.
+
+**PEDIDO EXPRESAMENTE PARA EL FUTURO — ficheros locales, una CARPETA POR PROYECTO** ⬜
+
+Hugo quiere que cada proyecto viva en un fichero real de su disco, no solo en el navegador.
+Le convence la estructura propuesta:
+
+```
+Mis proyectos/
+  Reel Marzo/
+    proyecto.json      ← el montaje. Pequeño: se reescribe en cada autoguardado
+    audio.mp3          ← se escribe UNA vez, al cargarlo
+    capa-ly3.png       ← idem
+    miniatura.jpg
+```
+
+**Por qué una carpeta y no un `.arproj` por proyecto:** el `.arproj` lleva TODO dentro. Si se
+reescribiera en cada autoguardado, un proyecto con un vídeo de 200 MB estaría escribiendo
+200 MB cada vez que se mueve un deslizador. Con la carpeta, el autoguardado solo toca un JSON
+de kilobytes y los ficheros pesados se escriben una sola vez. El `.arproj` se queda para lo
+que es bueno: **empaquetar y mandar**.
+
+**Lo que hay que resolver antes de construirlo:**
+
+- **El permiso se reconcede en cada sesión** y exige un clic (`showDirectoryPicker` + el
+  handle guardado en IndexedDB + `requestPermission`). Habrá un botón «Reconectar carpeta».
+  Instalada como aplicación, Chrome suele concederlo sin preguntar.
+- **Qué manda si el disco y el navegador discrepan** (editaste en otra máquina, borraste una
+  carpeta desde el Finder). Hay que decidir la política, no improvisarla.
+- **¿Todos los proyectos van a la carpeta, o solo los que se marquen?**
+- Firefox y Safari no tienen la API: se quedan como están, solo en el navegador.
+
+Es una funcionalidad **del tamaño del sistema de proyectos entero**. La respuesta definitiva
+sigue siendo la **versión de escritorio (Tauri, Fase 3)**: allí son ficheros normales, sin
+permisos ni API del navegador.
+
+### Aplazado a propósito
+
+- **Mapa de degradado** ⬜ — *pedido explícitamente, no perderlo de vista*. Mapea el brillo de
+  cada píxel a una rampa de colores (el duotono de Photoshop). Es **el primer efecto cuyo
+  parámetro no es un número**, así que obliga a extender el contrato con tipos no numéricos
+  (color/degradado), su control en la interfaz y decidir qué significa modular algo que no es
+  un número. Propuesta: los colores no se modulan; sí la mezcla y las posiciones. Abre después
+  la puerta a tinte, duotono y reemplazo de color.
+- **Distorsión por onda senoidal** ⬜ — desplazar los píxeles en X según su Y (y viceversa),
+  con amplitud, frecuencia y velocidad. Se propuso al interpretar "distorsión de eje"; resultó
+  que lo pedido era estirar/aplastar, pero la idea gustó y queda pendiente. El contexto de
+  render ya lleva `time`, así que la deriva autónoma ya es posible.
+- **Depth map** ❌ — descartado.
+
+### El orden de los efectos, resuelto
+
+La pregunta era si el orden debería cambiar el resultado. Se cumplía en un caso de tres:
+
+- **Filtros** — sí cascadeaban, pero **en la dirección contraria a la esperada**. El primero
+  de la lista se aplicaba PRIMERO, así que un difuminado puesto encima de un pixelado se
+  aplicaba antes y el pixelado se lo comía. Ahora **el de arriba se aplica el último**, igual
+  que en el panel de capas: lo de arriba va encima. Dos motivos para invertirlo:
+  (1) el propio panel de capas ya usaba esa lectura, y tener dos convenciones opuestas en la
+  misma aplicación confunde; (2) los efectos nuevos entran ARRIBA, así que con la convención
+  vieja lo que acababas de añadir actuaba *por debajo* de lo que ya tenías.
+  Migración **v3 → v4**: se da la vuelta a la cadena guardada, de modo que los proyectos
+  existentes se ven EXACTAMENTE igual — cambia lo que ves en el panel, no en la mesa. Los
+  presets van aparte (clave `presets:v2`) y se invierten igual.
+- **Transformaciones** — se acumulaban con operaciones conmutativas, así que arrastrarlas no
+  hacía nada. **Ya no están en la lista**: son propiedad del nodo (bloque «Colocación», arriba
+  del panel, sin asa de arrastre). El problema desaparece por construcción.
+- **Estelas** — se acumulaban siempre al final. **Ahora su posición parte la cadena en dos**:
+  los filtros por encima se aplican a cada fotograma antes de acumularlo; los de por debajo,
+  al rastro ya acumulado. Difuminar y luego dejar rastro ya no es lo mismo que dejar rastro y
+  difuminarlo entero. Verificado en `tests/e2e/trail-order.mjs`.
+
+### Guardado con selector de carpeta
+
+`showSaveFilePicker` **exige una activación del usuario reciente**, así que el destino se
+pide en el propio manejador del clic, ANTES de renderizar. Si se pidiera al terminar un
+render de minutos, el navegador lo rechazaría con `SecurityError` justo en los exports que
+más cuesta rehacer. Efecto secundario bueno: cancelar no desperdicia el render. Firefox y
+Safari caen al método de siempre (carpeta de descargas), y la interfaz lo dice.
+
+**Pendiente relacionado (Fase 2.6):** con el destino elegido de antemano se puede **escribir
+el vídeo a disco según se codifica** en vez de acumularlo entero en memoria. Para un vídeo
+largo en 4K es la diferencia entre cientos de megas en RAM y ninguno.
+
+**Verificado:** el golden frame con la escena equivalente da un fotograma **pixel-idéntico**
+al de antes del refactor (mismo hash `46ca0fa0…`), lo que prueba que el cambio no altera el
+render. Después se re-baselinó con una escena que sí ejercita el multi-parámetro. `pnpm check`
+en verde (72 tests), los 6 scripts Playwright pasan, y un test e2e nuevo comprueba que un
+proyecto v1 real se abre, conserva sus ajustes y se reguarda en el esquema nuevo.
+
+**Cómo queda el modelo.** Un efecto es ahora un objeto autocontenido que declara sus mandos y
+qué hace con ellos; el motor solo lee ese contrato. Cada mando tiene `{ base, mod }`, y `mod`
+es una **unión discriminada** (`kind: 'audio'`) con un solo miembro por ahora: ese es el hueco
+por el que entran LFO (1.4) y keyframes (Fase 3) **sin volver a migrar el documento**, que era
+el coste que había que evitar.
+
+**Decisiones que conviene no deshacer:**
+
+- **Una migración no puede leer el registro de efectos.** `migrations.ts` lleva su propia
+  tabla `V1_PARAM_KEY` escrita a mano y congelada. Si mirase el registro de hoy, renombrar un
+  parámetro mañana rompería la migración de ayer.
+- **Los mandos que una versión nueva añade a un efecto existente entran ESTÁTICOS**
+  (sensibilidad 0), no con la reacción recomendada. Abrir un proyecto guardado no puede
+  cambiar cómo se ve. Lo mismo al aplicar un preset antiguo.
+- **Los presets también se migran** (`migrateEffectChain`): viven en localStorage aparte del
+  documento y, sin esto, dejarían de aplicarse sin dar ningún error.
+- Los filtros que giran o zooman alrededor de un punto se anclan al centro **en cada
+  fotograma**, no al crearse. Antes, cambiar de formato dejaba el pivote en el centro viejo.
+
+### Sobre el idioma *(decidido en la Fase 1)*
+
+El código **nuevo** (`effects/types.ts`, `registry.ts`, `defs/*`) va en inglés. La traducción
+del resto **no** se hizo en esta pasada a propósito: mezclar un cambio arquitectónico con el
+renombrado de ~7.000 líneas produce un diff imposible de revisar y, si algo se rompe, impide
+saber cuál de las dos cosas fue. Queda como **pasada propia y mecánica** — sin cambio de
+comportamiento, verificable entera con `pnpm check` + golden frame — a hacer antes de abrir
+el repo. Ojo: los comentarios son lo más valioso del proyecto (documentan gotchas ganados a
+pulso); traducirlos pide cuidado, no una sustitución automática.
+
+## Fase 2 — Calidad
+
+| | Tarea |
+|---|---|
+| 2.1 | **Calidad de previsualización** (25/50/100 %) + HUD de fps · *candidata a adelantar: barata y se nota a diario* |
+| 2.2 | FFT 4096, bandas logarítmicas/mel, **una sola lectura del analizador por fotograma** |
+| 2.3 | Auto-gain por LUFS + offset de calibración de latencia audio↔visual |
+| 2.4 | Spectral flux para onsets + cuantización a beat · *la detección de BPM ya está hecha en la 1.4* |
+| 2.5 | Análisis offline a **Web Worker** |
+| 2.6 | Export: **secuencia PNG**, WebM con alfa, más códecs, validación de límites de GPU (#7, #8), manejo de `webglcontextlost` (#10) |
+| 2.7 | Benchmark de coste por efecto (ms/frame) para poder avisar en la UI de las cadenas caras |
+
+## Fase 3 — Producto
+
+**Capas generativas** (formas → texto → trazados; ver arriba: es el bloque más grande de todo
+el documento) · keyframes y timeline de verdad (encima de 1.4) · i18n activo · empaquetado Tauri (da disco
+real: render a carpeta, secuencias de imágenes, y quita los límites de MediaRecorder) ·
+presets como archivos versionables en vez de solo localStorage · docs de contribución de
+efectos · galería de presets · LICENSE / CONTRIBUTING / CI.
+
+---
+
+## Lo que NO conviene hacer ahora
+
+- **Añadir efectos nuevos.** Cada uno cuesta ~4 archivos hoy y habrá que reescribirlo entero
+  en la Fase 1. Es trabajo de valor negativo.
+- **Pulir la usabilidad de los paneles** que la Fase 1 va a reestructurar (tarjetas de
+  efecto, panel de capas).
+- **Empaquetado open source.** Cero valor durante meses.

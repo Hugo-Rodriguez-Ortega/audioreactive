@@ -9,4 +9,12 @@
 
 ## Proyecto
 
-- [Qué es y cómo se arranca](project_audioreactive_stack.md) — stack, comandos, estructura de `src/`.
+- [Qué es y cómo se arranca](project_audioreactive_stack.md) — stack, comandos, estructura de `src/`; proyectos en IndexedDB y `.arproj`.
+- [Suite de tests Playwright](project_audioreactive_tests_playwright.md) — 6 scripts en `~/Claude/playwright-lab/`, correrlos tras tocar motor/store.
+- [Prioridades y calendario](project_audioreactive_prioridades.md) — calidad y local ahora; open source, a meses vista.
+- [Roadmap y por dónde seguir](project_audioreactive_roadmap.md) — el plan vive en `ROADMAP.md`; se entra por la Fase 0-mínima.
+- [Posicionamiento y decisiones de producto](project_audioreactive_posicionamiento.md) — para quién es, editor antes que directo, copyleft, +80 h/mes.
+
+## Cómo trabajar
+
+- [El dev server lo arranca Hugo](feedback_audioreactive_dev_server.md) — no levantarlo ni rearrancarlo por iniciativa propia.

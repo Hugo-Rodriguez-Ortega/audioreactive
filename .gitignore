@@ -15,6 +15,10 @@ dist-ssr
 # Caché de Vite
 .vite
 
+# Fotograma que produce el test visual en cada pasada (el hash de referencia,
+# `tests/visual/golden.json`, SÍ se versiona: es lo que detecta la regresión).
+tests/visual/golden-actual.png
+
 # Exports del visualizador (no versionar binarios pesados)
 audioreactive-*.png
 audioreactive-*.jpg
@@ -31,3 +35,8 @@ audioreactive-*.webm
 *.njsproj
 *.sln
 *.sw?
+/MEMORIA
+
+# Fotogramas que producen los tests e2e en cada pasada
+tests/e2e/*.png
+tests/visual/*-actual.png

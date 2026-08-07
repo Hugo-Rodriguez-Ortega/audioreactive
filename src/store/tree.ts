@@ -9,7 +9,239 @@
  * las usa para construir cada nuevo estado sin mutar el anterior.
  */
 
-import type { EffectInstance } from './useStore'
+/** Rango de frecuencias (Hz) que se usa como fuente de modulación. */
+export interface Band {
+  low: number
+  high: number
+}
+
+/**
+ * Cómo responde el efecto a la señal cruda de su banda.
+ *
+ * La energía del analizador es un valor nervioso y sin forma: seguirla tal cual
+ * hace que todo tiemble igual y que nada "golpee". Esto la moldea antes de
+ * aplicarla al parámetro.
+ */
+export type ShapeMode = 'follow' | 'trigger'
+
+export interface Shape {
+  /**
+   * 'follow' sigue la amplitud (ondula); 'trigger' dispara en los golpes y
+   * cae. Es la diferencia entre que algo respire y que algo pegue.
+   */
+  mode: ShapeMode
+  gain: number // multiplica la energía cruda antes de nada (satura en 1)
+  attack: number // ms en subir hacia un valor mayor (bajo = golpe seco)
+  release: number // ms en caer (alto = estela)
+  curve: number // exponente: >1 apaga lo flojo y deja pegar a los picos
+  threshold: number // 0..1; por debajo, señal = 0 (y se reescala el resto)
+}
+
+export const DEFAULT_SHAPE: Shape = {
+  mode: 'follow',
+  gain: 1,
+  attack: 20,
+  release: 180,
+  curve: 1.6,
+  threshold: 0,
+}
+
+/**
+ * De dónde sale la modulación de un parámetro.
+ *
+ * Unión discriminada: el mando no sabe de dónde le llega la señal, solo cuánto
+ * le afecta. Aguas abajo el camino es el mismo para todas — `modulate(base,
+ * señal, amount, min, max)` —, así que añadir una fuente no toca ni los efectos
+ * ni el exportador. La Fase 3 mete aquí `{ kind: 'keyframes' }` por el mismo
+ * hueco, sin volver a migrar el documento.
+ *
+ * Se guarda SOLO la fuente activa: cambiar de sonido a LFO se lleva por delante
+ * la banda y la respuesta. Es a propósito, y es la misma regla que con la
+ * opacidad — dos sitios donde vive lo mismo acaban discrepando, y el día que se
+ * editara uno sin el otro el proyecto se vería distinto según por dónde se
+ * mirase. El panel recuerda lo anterior mientras dura la sesión.
+ */
+export type Modulation = AudioModulation | LfoModulation
+
+export interface AudioModulation {
+  kind: 'audio'
+  /** Sensibilidad en % del recorrido del parámetro (0 = estático). */
+  amount: number
+  /** Rango del ecualizador propio de ESTE parámetro. */
+  band: Band
+  /** Moldeado de la señal antes de aplicarla. */
+  shape: Shape
+}
+
+/**
+ * El mando va enganchado a uno de los LFOs del proyecto.
+ *
+ * Guarda una REFERENCIA, no una copia de los ajustes: es lo que hace que dos
+ * capas enganchadas al mismo LFO respiren en fase y que cambiar la división en
+ * un sitio las mueva a las dos. Con un LFO dentro de cada mando habría que
+ * repetir los mismos números en cada uno y aun así derivarían por su cuenta.
+ */
+export interface LfoModulation {
+  kind: 'lfo'
+  /** Sensibilidad en % del recorrido, exactamente igual que con el sonido. */
+  amount: number
+  /** A qué LFO de `doc.lfos` se engancha. Si no existe, la señal es 0. */
+  lfoId: string
+}
+
+export const DEFAULT_MODULATION = (amount: number): AudioModulation => ({
+  kind: 'audio',
+  amount,
+  band: { low: 20, high: 20000 },
+  shape: { ...DEFAULT_SHAPE },
+})
+
+/**
+ * Formas de onda del LFO.
+ *
+ * `random` es un *sample & hold*: un valor al azar por ciclo, sostenido hasta
+ * el siguiente. No se sortea con `Math.random()` sino a partir del id del LFO y
+ * del número de ciclo, como la semilla del granulado: si no, el mismo proyecto
+ * se vería distinto en cada carga y no habría test visual que valiera.
+ */
+export const LFO_WAVES = ['sine', 'triangle', 'ramp', 'saw', 'square', 'random'] as const
+export type LfoWave = (typeof LFO_WAVES)[number]
+
+/**
+ * Un oscilador del proyecto: mueve mandos sin que suene nada.
+ *
+ * La velocidad se dice en COMPASES por ciclo (`division`), no en segundos: 1 es
+ * un compás entero, 0.25 un cuarto de compás. Así el movimiento va al ritmo de
+ * la canción y duplicarlo es moverse un escalón en la lista, que es la forma en
+ * que se piensa esto cuando se está montando algo con música.
+ *
+ * `sync: false` lo suelta del tempo y pasa a mandar `hz` — para derivas muy
+ * lentas o para temas sin pulso, donde cuantizar no significa nada.
+ */
+export interface Lfo {
+  id: string
+  name: string
+  wave: LfoWave
+  sync: boolean
+  /** Compases por ciclo. Solo con `sync: true`. */
+  division: number
+  /** Ciclos por segundo. Solo con `sync: false`. */
+  hz: number
+  /** Desfase dentro del ciclo, en % (0..100): dos LFOs iguales, desplazados. */
+  phase: number
+  /**
+   * Bipolar: la señal va de −1 a 1 y el valor del mando oscila A LOS DOS LADOS
+   * de su base. Unipolar (por defecto) va de 0 a 1 y solo empuja hacia un lado,
+   * igual que la señal del sonido.
+   *
+   * No es un adorno: un balanceo de −5° a +5° es imposible de expresar con una
+   * señal unipolar, y es de los movimientos más habituales.
+   */
+  bipolar: boolean
+}
+
+export const DEFAULT_LFO = (id: string, name: string): Lfo => ({
+  id,
+  name,
+  wave: 'sine',
+  sync: true,
+  division: 1,
+  hz: 0.5,
+  phase: 0,
+  bipolar: false,
+})
+
+/**
+ * El pulso de la canción. Lo propone el detector al cargar el audio y se puede
+ * escribir a mano encima: ningún detector acierta siempre, y un LFO colgado de
+ * un número que no puedes corregir es peor que no tenerlo.
+ *
+ * Se guarda en el documento (y no se recalcula al vuelo) por dos razones: el
+ * render offline tiene que dar EXACTAMENTE lo mismo que la vista previa, y un
+ * proyecto guardado no puede verse distinto mañana porque el detector haya
+ * cambiado de opinión.
+ */
+export interface Tempo {
+  bpm: number
+  /** Segundos hasta el primer pulso: dónde cae "el 1". */
+  offset: number
+  /** Pulsos por compás. 4 = 4/4. */
+  beatsPerBar: number
+  /** Lo puso el detector y nadie lo ha tocado (para poder volver a proponerlo). */
+  detected: boolean
+}
+
+export const DEFAULT_TEMPO = (): Tempo => ({
+  bpm: 120,
+  offset: 0,
+  beatsPerBar: 4,
+  detected: false,
+})
+
+/**
+ * Estado de UN mando de un efecto: su valor estático y cómo lo modula el audio.
+ *
+ * Cada parámetro lleva su propia modulación, no una por efecto: eso es lo que
+ * permite que el desplazamiento de un glitch siga al bombo mientras su número
+ * de cortes sigue a los charles.
+ */
+export interface ParamState {
+  base: number
+  mod: Modulation
+}
+
+/** Un efecto de la cadena (datos; el filtro de PixiJS vive en el motor). */
+export interface EffectInstance {
+  id: string
+  type: string
+  enabled: boolean
+  /** Estado por clave de parámetro (ver `ParamDef.key` en el registro). */
+  params: Record<string, ParamState>
+}
+
+/** Un canal de transformación quieto en su valor neutro. */
+const still = (base: number): ParamState => ({ base, mod: DEFAULT_MODULATION(0) })
+
+/**
+ * Transformación neutra: el nodo centrado, a tamaño natural, sin girar y sin
+ * reaccionar al audio. Es con lo que nace una capa.
+ */
+export const DEFAULT_TRANSFORM = (): LayerTransform => ({
+  scale: still(1),
+  rotation: still(0),
+  x: still(0),
+  y: still(0),
+  stretchX: still(1),
+  stretchY: still(1),
+  opacity: still(100),
+})
+
+/** Copia profunda de una transformación (para duplicar o pegar nodos). */
+export const cloneTransform = (t: LayerTransform): LayerTransform => {
+  const copy = cloneParams(t as unknown as Record<string, ParamState>)
+  return copy as unknown as LayerTransform
+}
+
+/**
+ * Copia profunda de una modulación. Cada fuente tiene lo suyo dentro: la del
+ * sonido lleva objetos anidados (banda y respuesta) que hay que clonar aparte,
+ * la del LFO es plana porque solo guarda a quién apunta.
+ */
+export const cloneModulation = (mod: Modulation): Modulation =>
+  mod.kind === 'lfo'
+    ? { ...mod }
+    : { ...mod, band: { ...mod.band }, shape: { ...mod.shape } }
+
+/** Copia profunda de los parámetros: nada compartido entre dos efectos. */
+export const cloneParams = (
+  params: Record<string, ParamState> | undefined | null,
+): Record<string, ParamState> =>
+  Object.fromEntries(
+    Object.entries(params ?? {}).map(([key, p]) => [
+      key,
+      { base: p.base, mod: cloneModulation(p.mod) },
+    ]),
+  )
 
 export const BLEND_MODES = ['normal', 'add', 'screen', 'multiply', 'overlay'] as const
 export type BlendMode = (typeof BLEND_MODES)[number]
@@ -18,12 +250,55 @@ export type BlendMode = (typeof BLEND_MODES)[number]
 export const MASK_MODES = ['alpha', 'luma'] as const
 export type MaskMode = (typeof MASK_MODES)[number]
 
+/**
+ * Colocación del nodo en la mesa: SU sitio, no un efecto.
+ *
+ * Antes esto vivía como cuatro efectos ('scale', 'rotate', 'posX', 'posY'), lo
+ * que obligaba a añadir un efecto solo para mover una capa — y encima mentía,
+ * porque en la lista de efectos el orden importa y estos cuatro se acumulaban
+ * de forma conmutativa: daba igual dónde los pusieras.
+ *
+ * Cada canal es un `ParamState`, así que sigue siendo audio-reactivo con toda
+ * la potencia de antes (banda propia y respuesta propia por canal); lo que
+ * cambia es que ahora existe SIEMPRE, con su valor estático, sin añadir nada.
+ */
+export interface LayerTransform {
+  scale: ParamState // multiplicador uniforme; 1 = tamaño natural
+  rotation: ParamState // grados
+  x: ParamState // % del ancho de la mesa
+  y: ParamState // % del alto
+  /**
+   * Estirar/aplastar por eje, MULTIPLICANDO a la escala uniforme.
+   *
+   * Se guardan aparte de `scale` en vez de partirla en dos a propósito: el
+   * gesto más común con diferencia es "que la capa palpite con el bombo", y
+   * con dos canales eso obligaría a configurar la misma reacción dos veces.
+   * Así lo común sigue siendo un solo mando y el aplastado queda disponible.
+   */
+  stretchX: ParamState
+  stretchY: ParamState
+  /**
+   * Opacidad, en PORCENTAJE (0..100), no en 0..1.
+   *
+   * Era una propiedad suelta del nodo con su deslizador en el panel de capas, y
+   * ahí era lo ÚNICO de la colocación que no podía reaccionar al audio: no se
+   * podía hacer que una capa parpadeara con el bombo sin inventarse un efecto.
+   * Al bajarla aquí gana banda y respuesta propias como cualquier otro canal.
+   *
+   * Va en % —y no en 0..1 como se guardaba antes— porque los controles de un
+   * canal son los mismos que los de un mando de efecto y no saben de unidades:
+   * un recorrido 0..100 se lee solo, uno 0..1 obligaría a explicar el número.
+   */
+  opacity: ParamState
+}
+
 interface NodeBase {
   id: string
   name: string
   visible: boolean
-  opacity: number // 0..1
   blend: BlendMode
+  /** Dónde y cómo se coloca. Nunca es `undefined` tras migrar. */
+  transform: LayerTransform
   effects: EffectInstance[]
   /**
    * Si no es `null`, este nodo NO se dibuja: recorta al que tiene justo debajo
@@ -33,12 +308,49 @@ interface NodeBase {
   maskInvert: boolean
 }
 
+/**
+ * Tramo del vídeo que se repite: un bucle DENTRO del bucle del audio.
+ *
+ * El vídeo nunca ha tenido reloj propio: su posición es una función del tiempo
+ * de la canción (`positiveMod(tiempo − inicio, duración)`), y eso es lo que hace
+ * que caiga igual en cada pasada y que el export coincida con la preview. Esto
+ * no cambia la idea, solo el rango: en vez del clip entero, se repite el tramo.
+ *
+ * Como el origen sigue siendo el arranque del bucle del audio, cuando el bucle
+ * padre vuelve al principio el tramo también — que es justo el anidamiento que
+ * se busca.
+ */
+export interface VideoClip {
+  /** Segundo del vídeo donde empieza el tramo. */
+  start: number
+  /**
+   * Longitud del tramo, en la unidad de `unit`.
+   *
+   * En COMPASES es donde esto se vuelve útil de verdad: «repite estos 2
+   * compases» queda clavado al beat sin ajustar milésimas, y sigue cuadrando si
+   * después se corrige el BPM. En segundos, para material que no va a tempo.
+   */
+  length: number
+  unit: 'seconds' | 'bars'
+}
+
+export const DEFAULT_CLIP = (): VideoClip => ({ start: 0, length: 2, unit: 'bars' })
+
 export interface Layer extends NodeBase {
   kind: 'layer'
   imageUrl: string | null
   imageName: string | null
   /** Una capa puede ser una foto o un vídeo; el resto funciona igual. */
   mediaType: 'image' | 'video'
+  /**
+   * Sub-bucle del vídeo. `null` = se repite el clip entero, como siempre.
+   *
+   * Es `null` y no un tramo que cubra todo el clip a propósito: la duración del
+   * vídeo no se conoce hasta que el navegador lee sus metadatos, así que un
+   * tramo "completo" habría que inventárselo al crear la capa y corregirlo
+   * después. `null` significa "no te metas", que no necesita saber nada.
+   */
+  clip: VideoClip | null
 }
 
 export interface Group extends NodeBase {
@@ -122,6 +434,32 @@ export function extractNode(
   return { nodes: walk(nodes), removed }
 }
 
+/**
+ * Saca VARIOS nodos del árbol de una vez, en orden de documento.
+ *
+ * Un nodo que cuelga de otro también extraído no se toca por separado: viaja
+ * dentro de su padre (extraerlo aparte lo duplicaría). Es la pieza de mover,
+ * duplicar o borrar una selección múltiple en bloque.
+ */
+export function extractNodes(
+  nodes: LayerNode[],
+  ids: ReadonlySet<string>,
+): { nodes: LayerNode[]; removed: LayerNode[] } {
+  const removed: LayerNode[] = []
+  const walk = (list: LayerNode[]): LayerNode[] => {
+    const out: LayerNode[] = []
+    for (const node of list) {
+      if (ids.has(node.id)) {
+        removed.push(node)
+        continue
+      }
+      out.push(isGroup(node) ? { ...node, children: walk(node.children) } : node)
+    }
+    return out
+  }
+  return { nodes: walk(nodes), removed }
+}
+
 /** Inserta `node` junto a (o dentro de) `targetId`. Sin objetivo, al principio. */
 export function insertNode(
   nodes: LayerNode[],
@@ -129,7 +467,20 @@ export function insertNode(
   targetId: string | null,
   position: DropPosition,
 ): LayerNode[] {
-  if (!targetId) return [node, ...nodes]
+  return insertNodes(nodes, [node], targetId, position)
+}
+
+/**
+ * Inserta un BLOQUE de nodos junto a (o dentro de) `targetId`, conservando su
+ * orden relativo. Sin objetivo, al principio de la pila.
+ */
+export function insertNodes(
+  nodes: LayerNode[],
+  block: LayerNode[],
+  targetId: string | null,
+  position: DropPosition,
+): LayerNode[] {
+  if (!targetId) return [...block, ...nodes]
 
   const walk = (list: LayerNode[]): LayerNode[] => {
     const out: LayerNode[] = []
@@ -138,13 +489,13 @@ export function insertNode(
         if (position.startsWith('inside') && isGroup(current)) {
           const children =
             position === 'inside-top'
-              ? [node, ...current.children]
-              : [...current.children, node]
+              ? [...block, ...current.children]
+              : [...current.children, ...block]
           out.push({ ...current, children, collapsed: false })
           continue
         }
-        if (position === 'before') out.push(node, current)
-        else out.push(current, node)
+        if (position === 'before') out.push(...block, current)
+        else out.push(current, ...block)
         continue
       }
       out.push(isGroup(current) ? { ...current, children: walk(current.children) } : current)
@@ -152,6 +503,59 @@ export function insertNode(
     return out
   }
   return walk(nodes)
+}
+
+/**
+ * Selección "efectiva": los ids dados menos los que cuelgan de otro id dado.
+ * Toda operación en bloque (mover, agrupar, duplicar, borrar) trabaja sobre
+ * esto: el hijo de un grupo seleccionado viaja con su grupo, no aparte.
+ */
+export function topLevelIds(nodes: LayerNode[], ids: ReadonlySet<string>): string[] {
+  const out: string[] = []
+  const walk = (list: LayerNode[], underPicked: boolean) => {
+    for (const node of list) {
+      const picked = !underPicked && ids.has(node.id)
+      if (picked) out.push(node.id)
+      if (isGroup(node)) walk(node.children, underPicked || picked)
+    }
+  }
+  walk(nodes, false)
+  return out // en orden de documento (pila de arriba abajo)
+}
+
+/**
+ * Mete los nodos seleccionados en un grupo nuevo, colocado donde estaba el
+ * PRIMERO de ellos (el más alto de la pila). Los seleccionados conservan su
+ * orden relativo de documento aunque vinieran de niveles distintos.
+ */
+export function groupNodes(
+  nodes: LayerNode[],
+  ids: ReadonlySet<string>,
+  makeGroup: (children: LayerNode[]) => Group,
+): { nodes: LayerNode[]; group: Group | null } {
+  const picked = topLevelIds(nodes, ids)
+  if (picked.length === 0) return { nodes, group: null }
+  const first = picked[0]
+  const pickedSet = new Set(picked)
+
+  // Recoger los nodos en orden de documento y quitarlos del árbol; el hueco
+  // del primero se marca con un centinela que luego se sustituye por el grupo.
+  const children: LayerNode[] = []
+  const walk = (list: LayerNode[]): LayerNode[] => {
+    const out: LayerNode[] = []
+    for (const node of list) {
+      if (pickedSet.has(node.id)) {
+        children.push(node)
+        if (node.id === first) out.push(node) // centinela: se reemplaza abajo
+        continue
+      }
+      out.push(isGroup(node) ? { ...node, children: walk(node.children) } : node)
+    }
+    return out
+  }
+  const pruned = walk(nodes)
+  const group = makeGroup(children)
+  return { nodes: replaceNode(pruned, first, group), group }
 }
 
 /**

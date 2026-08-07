@@ -7,7 +7,15 @@ import { LayersPanel } from './ui/LayersPanel'
 import { audioEngine } from './engine/audio'
 import { useStore, FORMATS, MAX_CANVAS, MIN_CANVAS } from './store/useStore'
 import { engineRef } from './engine/VisualEngine'
-import { useSession, rememberAudio, clearSession } from './store/useSession'
+import {
+  useSession,
+  rememberAudio,
+  duplicateLayerImage,
+  forgetLayerImage,
+} from './store/useSession'
+import { ProjectsPanel } from './ui/ProjectsPanel'
+import { TempoPanel } from './ui/TempoPanel'
+import { PreviewQuality } from './ui/PreviewQuality'
 import './App.css'
 
 export default function App() {
@@ -22,7 +30,12 @@ export default function App() {
   const redo = useStore((s) => s.redo)
   const canUndo = useStore((s) => s.past.length > 0)
   const canRedo = useStore((s) => s.future.length > 0)
-  const pasteEffects = useStore((s) => s.pasteEffects)
+  const copySelection = useStore((s) => s.copySelection)
+  const pasteClipboard = useStore((s) => s.pasteClipboard)
+  const duplicateSelected = useStore((s) => s.duplicateSelected)
+  const removeSelectedNodes = useStore((s) => s.removeSelectedNodes)
+  const removeSelectedEffects = useStore((s) => s.removeSelectedEffects)
+  const selectEffects = useStore((s) => s.selectEffects)
 
   const setFormatSize = useStore((s) => s.setFormatSize)
   const audioInput = useRef<HTMLInputElement>(null)
@@ -39,27 +52,64 @@ export default function App() {
     audioEngine.onEnded(() => setPlaying(false))
   }, [setPlaying])
 
-  // Atajos de teclado: deshacer / rehacer y pegar efectos.
+  // Atajos de teclado: deshacer/rehacer, copiar/pegar/duplicar y borrar.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (!(e.metaKey || e.ctrlKey)) return
-      // No secuestrar el pegado dentro de un campo del formulario.
+      // No secuestrar nada dentro de un campo del formulario.
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
 
+      // Esc: soltar la selección de efectos (⌘C vuelve a copiar capas).
+      if (e.key === 'Escape') {
+        selectEffects([])
+        return
+      }
+
+      // ⌫/Supr: borra la selección — efectos si los hay, capas si no.
+      if (!e.metaKey && !e.ctrlKey && (e.key === 'Backspace' || e.key === 'Delete')) {
+        e.preventDefault()
+        if (useStore.getState().selectedEffectIds.length > 0) {
+          removeSelectedEffects()
+        } else {
+          for (const id of removeSelectedNodes()) forgetLayerImage(id)
+        }
+        return
+      }
+
+      if (!(e.metaKey || e.ctrlKey)) return
       const key = e.key.toLowerCase()
       if (key === 'z') {
         e.preventDefault()
         if (e.shiftKey) redo()
         else undo()
+      } else if (key === 'c') {
+        e.preventDefault()
+        copySelection()
       } else if (key === 'v') {
         e.preventDefault()
-        pasteEffects()
+        // Las capas pegadas duplican su fichero guardado bajo el id nuevo.
+        for (const [oldId, newId] of pasteClipboard()) {
+          void duplicateLayerImage(oldId, newId)
+        }
+      } else if (key === 'd') {
+        e.preventDefault()
+        for (const [oldId, newId] of duplicateSelected()) {
+          void duplicateLayerImage(oldId, newId)
+        }
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [undo, redo, pasteEffects])
+  }, [
+    undo,
+    redo,
+    copySelection,
+    pasteClipboard,
+    duplicateSelected,
+    removeSelectedNodes,
+    removeSelectedEffects,
+    selectEffects,
+  ])
 
   function onAudioFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -69,11 +119,6 @@ export default function App() {
     setPlaying(false)
     rememberAudio(file)
     e.target.value = ''
-  }
-
-  async function onReset() {
-    await clearSession()
-    location.reload()
   }
 
   return (
@@ -103,6 +148,8 @@ export default function App() {
 
       <div className="body">
         <aside className="panel">
+          <ProjectsPanel />
+
           <section className="group">
             <h2>Audio</h2>
             <button className="load-btn" onClick={() => audioInput.current?.click()}>
@@ -110,6 +157,10 @@ export default function App() {
             </button>
             {audioName && <p className="filename">{audioName}</p>}
           </section>
+
+          {/* Debajo del audio a propósito: el pulso es una propiedad de la
+              canción, y ahí es donde se va a buscar. */}
+          <TempoPanel />
 
           <LayersPanel />
 
@@ -173,21 +224,11 @@ export default function App() {
           </section>
 
           <ExportPanel />
-
-          <section className="group">
-            <h2>Sesión</h2>
-            <p className="hint no-margin">
-              Lo que montas se guarda solo en este navegador: al volver siguen
-              aquí el audio, las capas y sus efectos.
-            </p>
-            <button className="load-btn reset-btn" onClick={onReset}>
-              Empezar de cero
-            </button>
-          </section>
         </aside>
 
         <main className="stage-area">
           <PixiCanvas />
+          <PreviewQuality />
         </main>
 
         <EffectsPanel />

@@ -1,29 +1,19 @@
 import { useEffect, useState } from 'react'
-import { useStore, FORMATS, isGroup, type LayerNode } from './useStore'
-import { audioEngine } from '../engine/audio'
+import { useStore } from './useStore'
+import { useProjects, currentDoc } from './useProjects'
 import {
-  clearDoc,
-  clearFileBlobs,
+  audioKey,
   deleteFileBlob,
-  loadDoc,
+  layerKey,
   loadFileBlob,
-  resolveFormat,
-  saveDoc,
   saveFileBlob,
 } from './persist'
 
-/** Quita las URLs `blob:` de todo el árbol antes de serializarlo. */
-const stripUrls = (nodes: LayerNode[]): unknown[] =>
-  nodes.map((node) =>
-    isGroup(node)
-      ? { ...node, children: stripUrls(node.children) }
-      : (({ imageUrl: _url, ...rest }) => rest)(node),
-  )
-
 const SAVE_DELAY = 400 // ms de calma antes de guardar (arrastrar un slider dispara muchos cambios)
+const THUMB_EVERY = 5000 // ms mínimos entre capturas de miniatura (toBlob no es gratis)
 
 /**
- * Restaura la sesión anterior al arrancar y la va guardando sola.
+ * Restaura el último proyecto al arrancar y va guardando el activo solo.
  *
  * Devuelve `true` cuando ya ha terminado de restaurar: hasta entonces NO se
  * guarda, o el estado inicial vacío pisaría lo guardado antes de cargarlo.
@@ -33,46 +23,17 @@ export function useSession(): boolean {
 
   useEffect(() => {
     let cancelled = false
-
-    async function restore() {
-      const doc = loadDoc()
-      const audio = await loadFileBlob('audio')
-
-      if (doc) {
-        // Cada capa recupera su imagen y estrena URL: las `blob:` de la sesión
-        // anterior murieron con ella. Los grupos solo bajan a sus hijos.
-        const restoreNodes = async (nodes: LayerNode[]): Promise<LayerNode[]> =>
-          Promise.all(
-            nodes.map(async (saved) => {
-              if (isGroup(saved)) {
-                return { ...saved, children: await restoreNodes(saved.children) }
-              }
-              const file = await loadFileBlob(`layer:${saved.id}`)
-              return {
-                ...saved,
-                imageUrl: file ? URL.createObjectURL(file.blob) : null,
-                imageName: file ? saved.imageName : null,
-              }
-            }),
-          )
-        const layers = await restoreNodes(doc.layers as LayerNode[])
-        if (cancelled) return
-        useStore.getState().hydrate({
-          format: resolveFormat(FORMATS, doc) ?? FORMATS[0],
-          canvasColor: doc.canvasColor,
-          layers,
-          selectedLayerId: doc.selectedLayerId ?? layers[0]?.id ?? null,
-        })
-      }
-      if (cancelled) return
-      if (audio) {
-        audioEngine.loadFile(audio.blob)
-        useStore.setState({ audioName: audio.name })
-      }
-      setRestored(true)
-    }
-
-    restore()
+    useProjects
+      .getState()
+      .init()
+      .catch((error) => {
+        // Sin persistencia (modo privado, cuota…) la app tiene que funcionar
+        // igual: se trabaja en memoria y no se guarda.
+        console.error('No se pudo restaurar la sesión:', error)
+      })
+      .then(() => {
+        if (!cancelled) setRestored(true)
+      })
     return () => {
       cancelled = true
     }
@@ -83,23 +44,23 @@ export function useSession(): boolean {
     if (!restored) return
     let timer: ReturnType<typeof setTimeout> | undefined
     let lastSaved = ''
-    const unsubscribe = useStore.subscribe((state) => {
+    let lastThumb = 0
+    const unsubscribe = useStore.subscribe(() => {
       // El store cambia también por cosas que no son del documento (posición
       // del audio, progreso del export…): solo se reacciona si cambió el doc.
-      const json = JSON.stringify({
-        formatId: state.format.id,
-        formatWidth: state.format.width,
-        formatHeight: state.format.height,
-        canvasColor: state.canvasColor,
-        // `imageUrl` no se guarda: se reconstruye del blob al restaurar.
-        layers: stripUrls(state.layers),
-        selectedLayerId: state.selectedLayerId,
-        audioName: state.audioName,
-      })
+      const doc = currentDoc()
+      const json = JSON.stringify(doc)
       if (json === lastSaved) return
       lastSaved = json
       clearTimeout(timer)
-      timer = setTimeout(() => saveDoc(JSON.parse(json)), SAVE_DELAY)
+      timer = setTimeout(() => {
+        // Al cambiar de proyecto, `switchTo` guarda él mismo antes de abrir el
+        // otro: un guardado pendiente a mitad de cambio no debe disparar.
+        if (useProjects.getState().switching) return
+        const withThumbnail = Date.now() - lastThumb > THUMB_EVERY
+        if (withThumbnail) lastThumb = Date.now()
+        void useProjects.getState().saveActive(doc, withThumbnail)
+      }, SAVE_DELAY)
     })
     return () => {
       clearTimeout(timer)
@@ -110,22 +71,42 @@ export function useSession(): boolean {
   return restored
 }
 
-/** Guarda el audio elegido para la próxima sesión. */
+/** Id del proyecto activo (o `null` si aún no se ha restaurado nada). */
+const activeId = () => useProjects.getState().activeId
+
+/** Guarda el audio elegido en el proyecto activo. */
 export function rememberAudio(file: File) {
-  saveFileBlob('audio', { blob: file, name: file.name })
+  const id = activeId()
+  if (id) saveFileBlob(audioKey(id), { blob: file, name: file.name })
 }
 
-/** Guarda la imagen de una capa para la próxima sesión. */
+/** Guarda la imagen de una capa en el proyecto activo. */
 export function rememberLayerImage(layerId: string, file: File) {
-  saveFileBlob(`layer:${layerId}`, { blob: file, name: file.name })
+  const id = activeId()
+  if (id) saveFileBlob(layerKey(id, layerId), { blob: file, name: file.name })
 }
 
+/**
+ * Olvida el fichero guardado de una capa borrada.
+ *
+ * OJO: aquí NO se suelta la url `blob:`. Deshacer resucita la capa con la MISMA
+ * `imageUrl` en el documento, así que revocarla al borrar dejaría la capa
+ * restaurada sin imagen hasta recargar. Las urls se sueltan todas juntas al
+ * cerrar el proyecto (`releaseObjectUrls`), que es cuando el historial se tira
+ * y ya nadie puede volver atrás.
+ */
 export function forgetLayerImage(layerId: string) {
-  deleteFileBlob(`layer:${layerId}`)
+  const id = activeId()
+  if (id) deleteFileBlob(layerKey(id, layerId))
 }
 
-/** Borra la sesión guardada (documento + ficheros). */
-export async function clearSession() {
-  clearDoc()
-  await clearFileBlobs()
+/**
+ * Duplica el fichero guardado de una capa bajo el id de su copia (al pegar o
+ * duplicar capas): sin esto la copia perdería su imagen al recargar.
+ */
+export async function duplicateLayerImage(oldId: string, newId: string) {
+  const id = activeId()
+  if (!id) return
+  const file = await loadFileBlob(layerKey(id, oldId))
+  if (file) await saveFileBlob(layerKey(id, newId), file)
 }

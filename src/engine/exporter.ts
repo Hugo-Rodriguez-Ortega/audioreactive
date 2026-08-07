@@ -180,7 +180,7 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
   audioEngine.pause()
 
   const { format } = useStore.getState()
-  const canvas = engine.beginOffline(opts.scale)
+  const canvas = engine.beginOffline(opts.scale, start)
   // El codificador recibe SIEMPRE el tamaño final: si se supermuestrea, se
   // dibuja grande y se reduce aquí, que es de donde sale la nitidez.
   const salida = opts.scale > 1 ? downscale(canvas, format) : canvas
@@ -204,6 +204,11 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
     // Los shaders se compilan en el primer uso: si eso cae dentro del vídeo,
     // se ve como un parón. Se hace antes de empezar a contar fotogramas.
     audioEngine.setFrozenSpectrum(spectrogram[0])
+    // Y los mapas de tiempo de los vídeos con efecto de velocidad tienen que
+    // estar terminados ANTES del primer fotograma: si no, los primeros
+    // saldrían con la tabla vieja (o a velocidad natural) y el resto con la
+    // nueva, y ese corte quedaría grabado en el fichero.
+    await engine.timeMapsReady()
     engine.warmUp()
 
     const dt = 1 / opts.fps
@@ -213,7 +218,12 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
       // Las capas de vídeo no se reproducen aquí: hay que llevarlas al
       // fotograma exacto y esperar a que estén, o se codificaría el anterior.
       await engine.seekVideos(start + i * dt)
-      engine.renderFrame(dt)
+      // El instante de canción de ESTE fotograma, no el número de fotogramas
+      // dibujados: es lo que hace que los LFOs caigan en el mismo sitio del
+      // compás que en la vista previa. Sin esto, exportar un fragmento que
+      // empieza en el segundo 30 los arrancaría desde cero y el vídeo saldría
+      // desfasado respecto a lo que se había ajustado en pantalla.
+      engine.renderFrame(dt, start + i * dt)
       if (contexto) contexto.drawImage(canvas, 0, 0, format.width, format.height)
       await video.add(i * dt, dt)
       opts.onProgress((i + 1) / spectrogram.length)
@@ -255,20 +265,6 @@ export async function exportFrame(format: 'png' | 'jpeg', scale = 1): Promise<Bl
   return engine.snapshot(format === 'png' ? 'image/png' : 'image/jpeg', 0.92, scale)
 }
 
-/** Descarga el fichero con la extensión que corresponda a su tipo. */
-export function saveFile(blob: Blob, baseName: string) {
-  const ext = blob.type.includes('mp4')
-    ? 'mp4'
-    : blob.type.includes('png')
-      ? 'png'
-      : blob.type.includes('jpeg')
-        ? 'jpg'
-        : 'bin'
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `${baseName}.${ext}`
-  a.click()
-  // Dar tiempo al navegador a arrancar la descarga antes de soltar el blob.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
+// El guardado del fichero vive ahora en `saveTarget.ts`: hay que elegir el
+// destino ANTES de exportar (mientras el clic del usuario sigue vigente), así
+// que ya no puede ser una función suelta que se llama al final.

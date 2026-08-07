@@ -1,0 +1,220 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DEFAULT_TRANSFORM,
+  allLayers,
+  allNodes,
+  extractNode,
+  extractNodes,
+  findNode,
+  flatten,
+  groupNodes,
+  insertNodes,
+  isDescendant,
+  mapNode,
+  replaceNode,
+  topLevelIds,
+  type Group,
+  type Layer,
+  type LayerNode,
+} from './tree'
+
+/**
+ * El árbol de capas es donde más fácil es romper algo sin enterarse: mover,
+ * agrupar y borrar en bloque son recursivos y todas las operaciones tienen que
+ * ser INMUTABLES (el historial guarda instantáneas; si se mutara el árbol, un
+ * ⌘Z devolvería el estado ya modificado).
+ */
+
+const layer = (id: string, extra: Partial<Layer> = {}): Layer => ({
+  kind: 'layer',
+  id,
+  name: id,
+  visible: true,
+  blend: 'normal',
+  transform: DEFAULT_TRANSFORM(),
+  effects: [],
+  clip: null,
+  maskMode: null,
+  maskInvert: false,
+  imageUrl: null,
+  imageName: null,
+  mediaType: 'image',
+  ...extra,
+})
+
+const group = (id: string, children: LayerNode[], extra: Partial<Group> = {}): Group => ({
+  kind: 'group',
+  id,
+  name: id,
+  visible: true,
+  blend: 'normal',
+  transform: DEFAULT_TRANSFORM(),
+  effects: [],
+  maskMode: null,
+  maskInvert: false,
+  children,
+  collapsed: false,
+  ...extra,
+})
+
+/** a · G[b · H[c]] · d — dos niveles de anidamiento, que es donde falla todo. */
+const tree = (): LayerNode[] => [
+  layer('a'),
+  group('G', [layer('b'), group('H', [layer('c')])]),
+  layer('d'),
+]
+
+const ids = (nodes: LayerNode[]) => nodes.map((n) => n.id)
+
+describe('findNode', () => {
+  it('encuentra en la raíz y en cualquier profundidad', () => {
+    expect(findNode(tree(), 'a')?.id).toBe('a')
+    expect(findNode(tree(), 'b')?.id).toBe('b')
+    expect(findNode(tree(), 'c')?.id).toBe('c')
+  })
+
+  it('devuelve null si no está', () => {
+    expect(findNode(tree(), 'zzz')).toBeNull()
+  })
+})
+
+describe('mapNode', () => {
+  it('transforma el nodo anidado sin tocar el original', () => {
+    const original = tree()
+    const next = mapNode(original, 'c', (n) => ({ ...n, name: 'cambiado' }))
+    expect(findNode(next, 'c')?.name).toBe('cambiado')
+    // El árbol de partida sigue intacto: es lo que hace fiable el historial.
+    expect(findNode(original, 'c')?.name).toBe('c')
+  })
+})
+
+describe('replaceNode', () => {
+  it('sustituye EN SU SITIO, sin mover el resto de la pila', () => {
+    const next = replaceNode(tree(), 'G', layer('nuevo'))
+    expect(ids(next)).toEqual(['a', 'nuevo', 'd'])
+  })
+})
+
+describe('extractNode', () => {
+  it('saca el nodo y lo devuelve aparte', () => {
+    const { nodes, removed } = extractNode(tree(), 'b')
+    expect(removed?.id).toBe('b')
+    expect(findNode(nodes, 'b')).toBeNull()
+    // Sus hermanos siguen donde estaban.
+    expect(findNode(nodes, 'c')?.id).toBe('c')
+  })
+
+  it('se lleva el grupo entero con sus hijos', () => {
+    const { nodes, removed } = extractNode(tree(), 'G')
+    expect(ids(nodes)).toEqual(['a', 'd'])
+    expect(allLayers([removed!]).map((n) => n.id)).toEqual(['b', 'c'])
+  })
+})
+
+describe('extractNodes', () => {
+  it('saca varios a la vez, en orden de documento', () => {
+    const { nodes, removed } = extractNodes(tree(), new Set(['a', 'd']))
+    expect(ids(nodes)).toEqual(['G'])
+    expect(ids(removed)).toEqual(['a', 'd'])
+  })
+
+  it('un hijo de un extraído NO se extrae por separado (viaja con su padre)', () => {
+    // Si 'c' se sacara aparte además de dentro de 'H', acabaría duplicado.
+    const { removed } = extractNodes(tree(), new Set(['G', 'c']))
+    expect(ids(removed)).toEqual(['G'])
+    expect(allLayers(removed).map((n) => n.id)).toEqual(['b', 'c'])
+  })
+})
+
+describe('insertNodes', () => {
+  const bloque = [layer('x'), layer('y')]
+
+  it('sin objetivo, al principio de la pila', () => {
+    expect(ids(insertNodes(tree(), bloque, null, 'before'))).toEqual([
+      'x', 'y', 'a', 'G', 'd',
+    ])
+  })
+
+  it('antes y después del objetivo, conservando el orden del bloque', () => {
+    expect(ids(insertNodes(tree(), bloque, 'G', 'before'))).toEqual([
+      'a', 'x', 'y', 'G', 'd',
+    ])
+    expect(ids(insertNodes(tree(), bloque, 'G', 'after'))).toEqual([
+      'a', 'G', 'x', 'y', 'd',
+    ])
+  })
+
+  it('dentro del grupo, por arriba o por abajo', () => {
+    const arriba = insertNodes(tree(), bloque, 'G', 'inside-top')
+    expect(ids((findNode(arriba, 'G') as Group).children)).toEqual(['x', 'y', 'b', 'H'])
+
+    const abajo = insertNodes(tree(), bloque, 'G', 'inside-bottom')
+    expect(ids((findNode(abajo, 'G') as Group).children)).toEqual(['b', 'H', 'x', 'y'])
+  })
+
+  it('soltar dentro despliega el grupo (o no se vería lo que acabas de meter)', () => {
+    const plegado = [group('G', [layer('b')], { collapsed: true })]
+    const next = insertNodes(plegado, bloque, 'G', 'inside-top')
+    expect((findNode(next, 'G') as Group).collapsed).toBe(false)
+  })
+})
+
+describe('topLevelIds', () => {
+  it('descarta los que cuelgan de otro seleccionado', () => {
+    expect(topLevelIds(tree(), new Set(['G', 'b', 'c']))).toEqual(['G'])
+  })
+
+  it('devuelve en orden de documento, no en el de selección', () => {
+    expect(topLevelIds(tree(), new Set(['d', 'a']))).toEqual(['a', 'd'])
+  })
+})
+
+describe('groupNodes', () => {
+  const make = (children: LayerNode[]) => group('NUEVO', children)
+
+  it('coloca el grupo donde estaba el nodo más alto', () => {
+    const { nodes } = groupNodes(tree(), new Set(['G', 'd']), make)
+    expect(ids(nodes)).toEqual(['a', 'NUEVO'])
+  })
+
+  it('conserva el orden de documento aunque vengan de niveles distintos', () => {
+    const { group: creado } = groupNodes(tree(), new Set(['d', 'b']), make)
+    expect(ids(creado!.children)).toEqual(['b', 'd'])
+  })
+
+  it('sin selección no crea nada', () => {
+    const { nodes, group: creado } = groupNodes(tree(), new Set<string>(), make)
+    expect(creado).toBeNull()
+    expect(ids(nodes)).toEqual(['a', 'G', 'd'])
+  })
+})
+
+describe('isDescendant', () => {
+  it('detecta al hijo directo y al nieto', () => {
+    expect(isDescendant(tree(), 'G', 'b')).toBe(true)
+    expect(isDescendant(tree(), 'G', 'c')).toBe(true)
+  })
+
+  it('una capa no tiene descendientes', () => {
+    expect(isDescendant(tree(), 'a', 'b')).toBe(false)
+  })
+})
+
+describe('recorridos', () => {
+  it('allLayers devuelve solo hojas, en orden de pila', () => {
+    expect(allLayers(tree()).map((n) => n.id)).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('allNodes incluye también los grupos', () => {
+    expect(allNodes(tree()).map((n) => n.id)).toEqual(['a', 'G', 'b', 'H', 'c', 'd'])
+  })
+
+  it('flatten sangra por profundidad y respeta los grupos plegados', () => {
+    expect(flatten(tree()).map((r) => [r.node.id, r.depth])).toEqual([
+      ['a', 0], ['G', 0], ['b', 1], ['H', 1], ['c', 2], ['d', 0],
+    ])
+
+    const plegado = [group('G', [layer('b')], { collapsed: true }), layer('d')]
+    expect(flatten(plegado).map((r) => r.node.id)).toEqual(['G', 'd'])
+  })
+})

@@ -1,0 +1,37 @@
+---
+name: project_audioreactive_tests_playwright
+description: Suite Playwright de audioreactive en ~/Claude/playwright-lab/ (audioreactive-*.js) — cómo correrla y qué cubre cada test.
+metadata: 
+  node_type: memory
+  type: project
+  originSessionId: 88b9d0d0-6023-45f6-abc2-dccc41d811e7
+  modified: 2026-07-27T17:37:13.014Z
+---
+
+**Suite de verificación de Audio Reactive** (proyecto [[project_audioreactive_stack]]):
+scripts reutilizables en `~/Claude/playwright-lab/audioreactive-*.js`.
+
+**Cómo correr**: `pnpm dev --port 5199 --strictPort` en el proyecto y luego
+`node audioreactive-<test>.js 5199` desde el lab. Salen `PASS/FAIL` y exit code.
+
+| Script | Cubre |
+|---|---|
+| `audioreactive-filter-clip.js` | Los filtros no se recortan al rectángulo de la imagen (filterArea = mesa). OJO: el discriminador debe ser un filtro SIN padding propio (zoomBlur); Difuminar declara padding 2×fuerza y se derrama incluso con el bug. |
+| `audioreactive-freeze.js` | Pausa congela señales/estelas; scrub en pausa recoloca el visual (FFT offline + precalentar envolventes con reset). |
+| `audioreactive-trail-export.js` | El PNG ×2 exportado en pausa conserva la estela (blit al rehacer texturas). |
+| `audioreactive-multiselect.js` | Selección múltiple: ⇧ rango, ⌘C/⌘V/⌘D/⌫, agrupar, mover bloque, pegar efectos en varias capas. |
+| `audioreactive-projects.js` | Proyectos: migración legado, autoguardado+recarga, cambiar/duplicar/borrar. |
+| `audioreactive-arproj.js` | Export/import `.arproj` completo + rechazo de fichero corrupto. |
+
+Desde la Fase 0 hay además tests **dentro del repo**: `pnpm test` (65 tests de Vitest sobre
+lógica pura, ~200 ms) y `pnpm test:visual` (golden-frame: monta una escena fija, dibuja un
+fotograma determinista y compara el hash de píxeles). `pnpm check` corre tsc+lint+vitest.
+
+**Trucos que usan**: `window.__store` / `window.__projects` (solo dev),
+WAV/PNG sintetizados en memoria vía `setInputFiles` con buffer, y lectura de
+píxeles del canvas (necesita `preserveDrawingBuffer`, ya activo).
+
+**Why:** cada mejora del visualizador se verificó con estos scripts; correrlos
+tras tocar motor/store evita regresiones sin QA manual.
+**How to apply:** antes de dar por buena una feature del motor o del store,
+correr la suite entera (las 6) contra el dev server.

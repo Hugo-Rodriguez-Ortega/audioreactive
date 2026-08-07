@@ -14,8 +14,14 @@ const MIN_DB = -100 // valores por defecto del AnalyserNode
 const MAX_DB = -30
 const SMOOTHING = 0.8 // analyser.smoothingTimeConstant
 
-/** FFT iterativa radix-2 in-place (Cooley-Tukey) sobre partes real/imaginaria. */
-function fft(re: Float32Array, im: Float32Array) {
+/**
+ * FFT iterativa radix-2 in-place (Cooley-Tukey) sobre partes real/imaginaria.
+ *
+ * Se exporta para el detector de tempo (`tempo.ts`), que necesita el mismo
+ * espectro pero con otro salto entre ventanas: escribir una segunda FFT sería
+ * tener dos veces el mismo bucle delicado y arreglar los fallos en uno solo.
+ */
+export function fft(re: Float32Array, im: Float32Array) {
   const n = re.length
 
   // Reordenado por inversión de bits.
@@ -54,7 +60,7 @@ function fft(re: Float32Array, im: Float32Array) {
 }
 
 /** Mezcla todos los canales a mono una sola vez. */
-function toMono(buffer: AudioBuffer): Float32Array {
+export function toMono(buffer: AudioBuffer): Float32Array {
   const mono = new Float32Array(buffer.length)
   for (let c = 0; c < buffer.numberOfChannels; c++) {
     const data = buffer.getChannelData(c)
@@ -80,8 +86,26 @@ export function buildSpectrogram(
   end: number,
   fps: number,
 ): Uint8Array[] {
-  const mono = toMono(buffer)
-  const rate = buffer.sampleRate
+  return spectrogramOfMono(toMono(buffer), buffer.sampleRate, start, end, fps)
+}
+
+/**
+ * El mismo espectrograma, sobre las muestras mono YA mezcladas.
+ *
+ * Existe para poder trocear un análisis largo sin pagar `toMono` de la canción
+ * entera en cada trozo — que es O(n²) y congela la pestaña, justo lo que el
+ * troceo intenta evitar. Los índices son absolutos sobre `mono`, así que dos
+ * llamadas con rangos contiguos leen exactamente las mismas muestras que una
+ * sola llamada con el rango completo; lo único que NO viaja entre llamadas es
+ * el estado del suavizado, y por eso quien trocea descarta un pre-roll.
+ */
+export function spectrogramOfMono(
+  mono: Float32Array,
+  rate: number,
+  start: number,
+  end: number,
+  fps: number,
+): Uint8Array[] {
   const frames = Math.max(1, Math.round((end - start) * fps))
 
   // Ventana de Hann, para que el espectro no se ensucie con los bordes.

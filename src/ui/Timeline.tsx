@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { audioEngine } from '../engine/audio'
+import { engineRef } from '../engine/VisualEngine'
 import { useStore } from '../store/useStore'
 
 const HANDLE_HIT = 10 // margen de agarre de los corchetes (px)
@@ -116,6 +117,9 @@ export function Timeline() {
     } else if (drag.current === 'scrub') {
       setTime(t)
       audioEngine.seek(t)
+      // En pausa, el visual salta al fotograma de ese instante (analizado de
+      // las muestras): eliges el fotograma mirándolo, no adivinando.
+      if (!useStore.getState().isPlaying) void engineRef.current?.previewAt(t)
     }
   }
 

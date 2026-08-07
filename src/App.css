@@ -128,6 +128,83 @@ body {
   gap: 6px;
   margin-top: 10px;
 }
+
+/* --- Proyectos --- */
+.project-name {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+}
+.project-name:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.project-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s;
+}
+.project-row:hover:not(:disabled) {
+  border-color: #3a3a48;
+}
+.project-row.active {
+  border-color: var(--accent);
+  background: #221c33;
+  cursor: default;
+}
+.project-row:disabled:not(.active) {
+  opacity: 0.5;
+}
+.project-thumb {
+  width: 38px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 4px;
+  background: #000;
+  flex: none;
+}
+.project-thumb.empty {
+  display: inline-block;
+  background: #1a1a24;
+  border: 1px dashed var(--line);
+  box-sizing: border-box;
+}
+.project-row-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-row-date {
+  color: var(--muted);
+  font-size: 11px;
+  flex: none;
+}
 .layer-card {
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -142,6 +219,11 @@ body {
 .layer-card.selected {
   border-color: var(--accent);
   background: #221c33;
+}
+/* En la selección múltiple pero sin ser la activa (la que edita el panel). */
+.layer-card.co-selected {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: #1c1930;
 }
 .layer-card.hidden-layer .layer-name {
   opacity: 0.45;
@@ -364,7 +446,9 @@ body {
   flex-direction: column;
   gap: 10px;
 }
-.effect-card {
+.effect-card,
+.node-transform,
+.lfo-card {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--panel-2);
@@ -372,6 +456,11 @@ body {
 }
 .effect-card.disabled {
   opacity: 0.5;
+}
+/* Efecto dentro de la selección múltiple (⇧/⌘ clic). */
+.effect-card.fx-selected {
+  border-color: var(--accent);
+  background: #221c33;
 }
 /* Arrastrar para reordenar */
 .effect-card.dragging {
@@ -626,6 +715,39 @@ body {
 .slider-val {
   color: var(--accent);
   font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+  cursor: text;
+}
+/* El número es un campo de texto, pero tiene que LEERSE como un valor: sin
+   borde ni fondo hasta que se enfoca. Si pareciera un campo de formulario, la
+   fila se llenaría de cajas y perdería la lectura de un vistazo. */
+.num-input {
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  padding: 0 2px;
+  min-width: 2ch;
+  cursor: text;
+}
+.num-input:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.num-input:focus {
+  outline: none;
+  background: rgba(139, 92, 246, 0.18);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* Sin las flechas del navegador: ya hay teclas ↑/↓ y ocupan sitio. */
+.num-input::-webkit-outer-spin-button,
+.num-input::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
 }
 input[type='range'] {
   width: 100%;
@@ -848,6 +970,18 @@ input[type='range'] {
   cursor: pointer;
 }
 
+/* Pozo de color de un mando de efecto (el «Relleno»). Va en la misma fila que
+   la etiqueta, donde el resto de mandos ponen su número. */
+.color-well {
+  width: 46px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+}
+
 /* Cabecera plegable del efecto */
 .effect-name-btn {
   flex: 1 1 auto;
@@ -1026,4 +1160,246 @@ input[type='range'] {
   color: var(--accent);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* --- Colocación del nodo (escala, rotación, posición) --- */
+/* Deliberadamente NO lleva la clase `.effect-card`: no es un efecto, y
+   cualquiera que seleccione tarjetas de efecto (código o test) no debe
+   encontrársela por medio. Solo comparte el aspecto. */
+/* Va arriba del panel y sin asa de arrastre: no es parte de la cadena, así que
+   su orden no significa nada. El borde la separa de los efectos, que sí
+   cascadean. */
+.node-transform {
+  border-color: rgba(139, 92, 246, 0.35);
+  margin-bottom: 14px;
+}
+.node-transform.at-rest {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.node-transform .effect-head {
+  padding-left: 10px;
+}
+.node-transform .layer-fx {
+  color: #8b5cf6;
+  font-size: 10px;
+}
+/* Separación entre los cuatro canales, que si no se leen como uno solo. */
+.param-block + .param-block {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.param-name {
+  color: #c4b5fd;
+}
+
+/* Aviso de la dirección de la cascada de efectos. */
+.chain-note {
+  border-left: 2px solid var(--accent);
+  padding-left: 8px;
+  margin-bottom: 8px;
+}
+
+/* --- Calidad de previsualización, flotando sobre el lienzo --- */
+.stage-area {
+  position: relative;
+}
+.preview-quality {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(12, 12, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(6px);
+  font-size: 11px;
+  z-index: 5;
+}
+.preview-quality select {
+  background: transparent;
+  color: var(--text, #e8e2d0);
+  border: none;
+  font: inherit;
+  cursor: pointer;
+}
+.fps {
+  font-variant-numeric: tabular-nums;
+  min-width: 46px;
+}
+.fps[data-nivel='bien'] { color: #6ee7a8; }
+.fps[data-nivel='justo'] { color: #fbbf24; }
+.fps[data-nivel='mal'] { color: #f87171; }
+/* Etiqueta solo para lectores de pantalla. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* --- Aviso de durabilidad del almacenamiento --- */
+.storage-note {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  line-height: 1.45;
+}
+.storage-note.ok {
+  border-left: 2px solid #6ee7a8;
+  background: rgba(110, 231, 168, 0.06);
+}
+.storage-note.warn {
+  border-left: 2px solid #fbbf24;
+  background: rgba(251, 191, 36, 0.07);
+}
+.storage-note code {
+  font-size: 0.95em;
+  opacity: 0.9;
+}
+
+/* --- Ritmo: pulso de la canción y osciladores --- */
+
+/* Fila de mandos del tempo: campo ancho + botones cuadrados de ×2 / ÷2. */
+.tempo-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.tempo-row .load-btn {
+  margin-bottom: 0;
+}
+.mini-btn {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.mini-btn:hover {
+  border-color: #3a3a48;
+}
+.load-btn.small {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+/* Selector de fuente de un mando (Sonido / LFO) y desplegables del oscilador. */
+.source-select {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  max-width: 60%;
+}
+.source-select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.source-select.wide {
+  display: block;
+  width: 100%;
+  max-width: none;
+  margin-bottom: 8px;
+}
+
+/* Tarjeta de oscilador.
+
+   Deliberadamente NO lleva la clase `.effect-card`, por lo mismo que el bloque
+   de colocación: no es un efecto ni un eslabón de la cadena, y cualquiera que
+   seleccione tarjetas de efecto —código o test— no debe encontrársela por
+   medio. Este panel vive ADEMÁS en la columna izquierda, o sea antes en el DOM
+   que la cadena de efectos, así que un `.effect-card` aquí se colaría el
+   primero en cualquier selector. Solo se comparte el aspecto. */
+.lfo-card {
+  border-left: 2px solid var(--accent);
+  margin-bottom: 8px;
+}
+.lfo-badge {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bulk-source {
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* --- Tramo del vídeo: el clip entero como barra, con corchetes --- */
+/* Comparte el lenguaje visual de la barra de transporte pero NO sus clases: no
+   es la línea de tiempo del audio, y un selector de `.track` no debe
+   encontrársela por medio (el mismo criterio que con `.effect-card`). */
+.clip-track {
+  position: relative;
+  width: 100%;
+  height: 38px;
+  margin: 4px 0 2px;
+  cursor: pointer;
+  touch-action: none;
+}
+.clip-rail {
+  position: absolute;
+  inset: 8px 0;
+  border-radius: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+/* Lo que se repite. En compases se marca distinto: su ancho no se puede
+   arrastrar, lo manda la división. */
+.clip-region {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  background: rgba(139, 92, 246, 0.28);
+  border-left: 1px solid var(--accent);
+  border-right: 1px solid var(--accent);
+  pointer-events: none;
+}
+.clip-region.fixed {
+  background: rgba(139, 92, 246, 0.2);
+  border-style: dashed;
+}
+.clip-bracket {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  font-size: 15px;
+  pointer-events: none;
+}
+.clip-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 8px;
+}
+.clip-legend .clip-len {
+  color: #c4b5fd;
 }

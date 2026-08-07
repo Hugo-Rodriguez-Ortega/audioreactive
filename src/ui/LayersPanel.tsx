@@ -11,6 +11,7 @@ import {
   type MaskMode,
 } from '../store/useStore'
 import { rememberLayerImage, forgetLayerImage } from '../store/useSession'
+import { adoptObjectUrl, layerUrlKey } from '../store/objectUrls'
 
 const MASK_LABELS: Record<MaskMode, string> = {
   alpha: 'Por alfa',
@@ -40,11 +41,14 @@ interface DropTarget {
 export function LayersPanel() {
   const layers = useStore((s) => s.layers)
   const selectedLayerId = useStore((s) => s.selectedLayerId)
+  const selectedLayerIds = useStore((s) => s.selectedLayerIds)
+  const selectLayer = useStore((s) => s.selectLayer)
+  const selectLayers = useStore((s) => s.selectLayers)
   const addLayer = useStore((s) => s.addLayer)
   const addGroup = useStore((s) => s.addGroup)
   const groupSelected = useStore((s) => s.groupSelected)
   const moveNode = useStore((s) => s.moveNode)
-  const clipboard = useStore((s) => s.clipboardEffects)
+  const clipboard = useStore((s) => s.clipboard)
 
   const fileInput = useRef<HTMLInputElement>(null)
   const [dragId, setDragId] = useState<string | null>(null)
@@ -52,11 +56,44 @@ export function LayersPanel() {
 
   const rows = flatten(layers)
 
+  // Qué se está arrastrando de verdad: el bloque seleccionado entero si el asa
+  // pertenece a la selección, o solo esa fila si es de fuera.
+  const dragBlock =
+    dragId && selectedLayerIds.includes(dragId) && selectedLayerIds.length > 1
+      ? new Set(selectedLayerIds)
+      : new Set(dragId ? [dragId] : [])
+
+  /** Clic en una fila: normal sustituye, ⇧ selecciona el rango, ⌘ añade/quita. */
+  function onRowClick(e: React.MouseEvent, id: string) {
+    if (e.shiftKey) {
+      // Rango sobre la lista tal como se ve (grupos plegados incluidos), del
+      // ancla (la capa activa) hasta la fila pulsada.
+      const ids = rows.map((r) => r.node.id)
+      const a = ids.indexOf(selectedLayerId ?? id)
+      const b = ids.indexOf(id)
+      if (a < 0 || b < 0) return selectLayer(id)
+      selectLayers(ids.slice(Math.min(a, b), Math.max(a, b) + 1), id)
+    } else if (e.metaKey || e.ctrlKey) {
+      const has = selectedLayerIds.includes(id)
+      const ids = has
+        ? selectedLayerIds.filter((x) => x !== id)
+        : [...selectedLayerIds, id]
+      if (ids.length === 0) return // siempre queda algo seleccionado
+      selectLayers(ids, has ? ids[ids.length - 1] : id)
+    } else {
+      selectLayer(id)
+    }
+  }
+
   function onFiles(e: React.ChangeEvent<HTMLInputElement>) {
     // Varios archivos a la vez = varias capas, en el orden elegido.
     for (const file of Array.from(e.target.files ?? [])) {
       const tipo = file.type.startsWith('video/') ? 'video' : 'image'
-      const id = addLayer(URL.createObjectURL(file), file.name, tipo)
+      const url = URL.createObjectURL(file)
+      const id = addLayer(url, file.name, tipo)
+      // La url queda a nombre de la capa: al borrarla o al cerrar el proyecto
+      // se suelta, y el navegador puede liberar el fichero.
+      adoptObjectUrl(layerUrlKey(id), url)
       rememberLayerImage(id, file)
     }
     e.target.value = ''
@@ -107,11 +144,21 @@ export function LayersPanel() {
             node={node}
             depth={depth}
             selected={node.id === selectedLayerId}
-            dragging={dragId === node.id}
+            coSelected={
+              node.id !== selectedLayerId && selectedLayerIds.includes(node.id)
+            }
+            dragging={dragBlock.has(node.id)}
             drop={drop?.id === node.id ? drop.position : null}
-            onDragStart={() => setDragId(node.id)}
+            onSelect={(e) => onRowClick(e, node.id)}
+            onDragStart={() => {
+              // Arrastrar una fila de fuera de la selección la selecciona sola
+              // (lo estándar); una de dentro arrastra el bloque entero.
+              if (!selectedLayerIds.includes(node.id)) selectLayer(node.id)
+              setDragId(node.id)
+            }}
             onDragOverRow={(position) => {
-              if (dragId && dragId !== node.id) setDrop({ id: node.id, position })
+              // Nada de soltar sobre lo que se está moviendo.
+              if (dragId && !dragBlock.has(node.id)) setDrop({ id: node.id, position })
             }}
             onDrop={onDrop}
             onDragEnd={endDrag}
@@ -119,10 +166,23 @@ export function LayersPanel() {
         ))}
       </div>
 
-      {clipboard && (
+      {selectedLayerIds.length > 1 && (
         <p className="hint no-margin clipboard-hint">
-          {clipboard.length} efecto(s) en el portapapeles · selecciona una capa y
-          pulsa ⌘V para pegarlos.
+          {selectedLayerIds.length} capas seleccionadas · arrastra para moverlas
+          juntas · ⌘C copia · ⌘D duplica · ⌫ borra · Agrupar las junta.
+        </p>
+      )}
+
+      {clipboard?.kind === 'effects' && (
+        <p className="hint no-margin clipboard-hint">
+          {clipboard.effects.length} efecto(s) en el portapapeles · selecciona
+          una o varias capas y pulsa ⌘V para pegarlos en todas.
+        </p>
+      )}
+      {clipboard?.kind === 'nodes' && (
+        <p className="hint no-margin clipboard-hint">
+          {clipboard.nodes.length} capa(s) en el portapapeles · ⌘V las pega
+          arriba de la pila.
         </p>
       )}
 
@@ -142,8 +202,10 @@ function LayerRow({
   node,
   depth,
   selected,
+  coSelected,
   dragging,
   drop,
+  onSelect,
   onDragStart,
   onDragOverRow,
   onDrop,
@@ -152,23 +214,25 @@ function LayerRow({
   node: LayerNode
   depth: number
   selected: boolean
+  coSelected: boolean
   dragging: boolean
   drop: DropPosition | null
+  onSelect: (e: React.MouseEvent) => void
   onDragStart: () => void
   onDragOverRow: (position: DropPosition) => void
   onDrop: () => void
   onDragEnd: () => void
 }) {
-  const selectLayer = useStore((s) => s.selectLayer)
   const removeNode = useStore((s) => s.removeNode)
   const toggleLayerVisible = useStore((s) => s.toggleLayerVisible)
   const toggleGroupCollapsed = useStore((s) => s.toggleGroupCollapsed)
-  const setLayerOpacity = useStore((s) => s.setLayerOpacity)
   const setLayerBlend = useStore((s) => s.setLayerBlend)
   const copyEffects = useStore((s) => s.copyEffects)
   const setNodeMask = useStore((s) => s.setNodeMask)
   const toggleMaskInvert = useStore((s) => s.toggleMaskInvert)
-  const copied = useStore((s) => s.clipboardSourceId === node.id)
+  const copied = useStore(
+    (s) => s.clipboard?.kind === 'effects' && s.clipboard.sourceId === node.id,
+  )
 
   // Igual que en los efectos: solo arrastrable mientras se pulsa el asa, para
   // no secuestrar el arrastre del deslizador de opacidad.
@@ -181,6 +245,7 @@ function LayerRow({
     group ? 'is-group' : '',
     esMascara ? 'is-mask' : '',
     selected ? 'selected' : '',
+    coSelected ? 'co-selected' : '',
     node.visible ? '' : 'hidden-layer',
     dragging ? 'dragging' : '',
     drop ? `drop-${drop.startsWith('inside') ? 'inside' : drop}` : '',
@@ -193,7 +258,7 @@ function LayerRow({
       className={cls}
       style={{ marginLeft: depth * 14 }}
       draggable={armed}
-      onClick={() => selectLayer(node.id)}
+      onClick={onSelect}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move'
         onDragStart()
@@ -292,8 +357,10 @@ function LayerRow({
           className="icon-btn small"
           onClick={(e) => {
             e.stopPropagation()
-            removeNode(node.id)
-            if (!group) forgetLayerImage(node.id)
+            // `removeNode` devuelve TODAS las capas que se van, también las de
+            // dentro de un grupo: si no, sus imágenes quedaban para siempre en
+            // IndexedDB sin nadie que las reclamara.
+            for (const id of removeNode(node.id)) forgetLayerImage(id)
           }}
           title={group ? 'Quitar grupo y su contenido' : 'Quitar capa'}
         >
@@ -335,19 +402,9 @@ function LayerRow({
 
       {selected && !esMascara && (
         <div className="layer-body">
-          <div className="slider-row">
-            <span>Opacidad</span>
-            <span className="slider-val">{Math.round(node.opacity * 100)}%</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={node.opacity}
-            onClick={(e) => e.stopPropagation()}
-            onChange={(e) => setLayerOpacity(node.id, Number(e.target.value), true)}
-          />
+          {/* La opacidad ya no vive aquí: es un canal de «Colocación», en el
+              panel de la derecha, donde puede reaccionar al audio como la
+              escala o la posición. Aquí solo queda la fusión, que no se modula. */}
           <label className="field-label export-fps">
             <span>Fusión</span>
             <select

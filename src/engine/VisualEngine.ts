@@ -3,24 +3,95 @@ import {
   Container,
   Sprite,
   Graphics,
+  Rectangle,
   RenderTexture,
   Texture,
   VideoSource,
   type Filter,
   type Ticker,
 } from 'pixi.js'
-import { audioEngine } from './audio'
-import { useStore, isGroup, type EffectInstance, type LayerNode } from '../store/useStore'
-import { EFFECT_MAP } from '../effects/meta'
-import { createFilter, applyParam } from './effects'
+import { audioEngine, energyOf } from './audio'
+import {
+  useStore,
+  isGroup,
+  type AudioModulation,
+  type EffectInstance,
+  type LayerNode,
+  type LayerTransform,
+  type Lfo,
+  type VideoClip,
+  type Modulation,
+  type Shape,
+  type Tempo,
+  DEFAULT_TEMPO,
+} from '../store/useStore'
+import { findLfo, lfoSignal } from './lfo'
+import { clipRange, positiveMod, videoTimeAt } from './videoTime'
+import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
+import { EFFECT_MAP, seedFromId } from '../effects/registry'
+import {
+  IDENTITY_TIME,
+  IDENTITY_TRAIL,
+  type EffectDef,
+  type ParamValues,
+  type RenderContext,
+} from '../effects/types'
+import { TRANSFORM_PARAMS } from '../store/transform'
+import { buildSpectrogram, spectrogramOfMono, toMono } from './fft'
 import { MatteFilter } from './customFilters'
-import { effectLevels, effectRaw } from './levels'
+import { effectLevels, effectRaw, signalKey } from './levels'
+import {
+  decayStep,
+  envelopeStep,
+  isOnset,
+  modulate,
+  shapeOutput,
+  slowAverageStep,
+  trailDecay,
+} from './shaping'
+
+/**
+ * Resolución del mapa de tiempo de los vídeos, en pasos por segundo.
+ *
+ * A 50 el espectrograma de un tema de 4 minutos son ~12.000 FFTs (un par de
+ * segundos, troceados); a 100 sería el doble para ganar una precisión que un
+ * envolvente con 20 ms de ataque no tiene. La tabla interpola entre pasos.
+ */
+const TIME_MAP_RATE = 50
+
+/**
+ * Mapa de tiempo de UN nodo con efectos de velocidad.
+ *
+ * `table` es la integral acumulada de la velocidad (ver `timeMap.ts`). Se
+ * conserva la tabla ANTERIOR mientras se calcula la nueva: saltar a la
+ * identidad durante el recálculo haría que el vídeo pegara un bandazo cada vez
+ * que se toca un deslizador.
+ */
+interface TimeMapState {
+  key: string
+  rate: number
+  table: Float64Array | null
+  promise: Promise<void> | null
+}
 
 /**
  * Motor activo. `PixiCanvas` lo publica aquí al arrancar para que el exportador
  * (que no vive en el árbol de React) pueda capturar el lienzo.
  */
 export const engineRef: { current: VisualEngine | null } = { current: null }
+
+/**
+ * Área de filtro de cualquier nodo con efectos: un rectángulo enorme que PixiJS
+ * recorta él solo al lienzo (`clipToViewport`).
+ *
+ * Sin esto, el área del filtro son los bounds del contenido — el RECTÁNGULO de
+ * la imagen original — y todo lo que el efecto derrama fuera (un difuminado
+ * fuerte sobre una capa sin fondo, un glitch, una separación RGB) se corta a
+ * cuchillo justo en ese borde. Enorme a propósito y no "la mesa exacta": el
+ * rect se declara en coordenadas locales del nodo, y un grupo encogido o
+ * rotado encogería/rotaría con él un rect ajustado.
+ */
+const FILTER_AREA = new Rectangle(-1e5, -1e5, 2e5, 2e5)
 
 /**
  * Estado de la estela de un nodo.
@@ -58,9 +129,32 @@ interface LayerView {
   offscreenSize: string
   /** Elemento de vídeo de la capa, si es de vídeo. Lo pilota el reloj del audio. */
   video: HTMLVideoElement | null
+  /**
+   * Tramo del vídeo que se repite, copiado del nodo al reconciliar.
+   *
+   * Se cachea aquí y no se busca el nodo en cada fotograma porque `syncVideos`
+   * recorre las VISTAS, no el árbol; es el mismo trato que `loadedUrl`.
+   */
+  clip: VideoClip | null
+  /**
+   * Velocidad instantánea del vídeo en ESTE fotograma (la publica `animate`).
+   *
+   * OJO con lo que es y lo que no: la POSICIÓN esperada del vídeo sale siempre
+   * del mapa de tiempo, que es lo determinista; esto solo ajusta el
+   * `playbackRate` del elemento para que entre corrección y corrección el
+   * vídeo corra a la velocidad buena en vez de perseguirla a saltos.
+   */
+  speedNow: number
   /** Sprite que se muestra en el árbol cuando el nodo va recortado. */
   present: Sprite | null
   matte: MatteFilter | null
+  /**
+   * Qué objeto de PixiJS representa AHORA al nodo: su contenedor, el sprite de
+   * la estela o el del recorte. Lo decide `syncLevel` según lo que haya, y lo
+   * necesita `animate` para poner ahí la opacidad de este fotograma sin volver
+   * a resolver la misma cadena de casos.
+   */
+  surface: Container | null
 }
 
 /**
@@ -80,9 +174,37 @@ export class VisualEngine {
   private views = new Map<string, LayerView>()
   private placeholder: Graphics | null = null
   private t = 0 // tiempo acumulado (para la animación del placeholder)
+
+  /**
+   * Instante de la CANCIÓN que se está dibujando. No es lo mismo que `t`, que
+   * es el reloj interno acumulado: `t` corre siempre, y este se queda quieto al
+   * pausar, salta al hacer scrub y, en el render offline, es el instante que
+   * manda el exportador.
+   *
+   * Es lo que leen los LFOs, y por eso el vídeo exportado sale idéntico a lo
+   * que se veía en pantalla: se dibuja el mismo instante de canción, no el
+   * mismo número de fotogramas desde que arrancó nada.
+   */
+  private songTime = 0
+  /** Instante de canción que manda el exportador mientras dura el render. */
+  private offlineTime = 0
+  /** Pulso y osciladores del documento, releídos en cada fotograma. */
+  private tempo: Tempo = DEFAULT_TEMPO()
+  private lfos: readonly Lfo[] = []
   private fitScale = 1 // escala para "caber" en el hueco
   private viewZoom = 1 // zoom del usuario (pellizco) sobre el ajuste
-  private exportPrevResolution = 1 // resolución de pantalla, guardada al exportar
+  /**
+   * Calidad de la PREVISUALIZACIÓN (1 = nativa, 0.5 = mitad, 0.25 = un cuarto).
+   *
+   * Cada filtro es una pasada a pantalla completa, y la previsualización dibuja
+   * a la resolución del formato MULTIPLICADA por la densidad de la pantalla: en
+   * un 1080p sobre una Retina son 3840×2160 por pasada. Con una cadena de seis
+   * efectos eso no se sostiene a 60 fps. Bajar esto solo afecta a lo que ves
+   * mientras trabajas — el export usa siempre su propia resolución.
+   */
+  private previewQuality = 1
+  /** Cierto mientras el exportador manda: nadie más debe tocar la resolución. */
+  private exporting = false
   // En modo offline manda el exportador: nadie sincroniza vídeos por su cuenta.
   private offline = false
   /**
@@ -93,10 +215,27 @@ export class VisualEngine {
   private exportScale = 1
   // Envolvente (valor suavizado) de cada efecto, entre fotogramas.
   private envelopes = new Map<string, number>()
+  // Vista previa en pausa: si llega un scrub mientras se calcula otro, se
+  // apunta el último instante pedido y se atiende al terminar.
+  private previewBusy = false
+  private previewQueued: number | null = null
   // Solo para el modo golpe: media lenta con la que comparar, e instante del
   // último disparo (para no dispararse cien veces en el mismo bombo).
   private slowAverages = new Map<string, number>()
   private lastOnsets = new Map<string, number>()
+  /** Mapa de tiempo por nodo con efectos de velocidad (ver `TimeMapState`). */
+  private timeMaps = new Map<string, TimeMapState>()
+  /**
+   * Espectrograma offline cacheado para los mapas de tiempo.
+   *
+   * Rehacerlo cuesta segundos; rehacer un mapa desde él, nada. Con la caché,
+   * arrastrar un deslizador del efecto recalcula solo la envolvente y la
+   * integral, no las doce mil FFTs.
+   */
+  private specCache: {
+    key: string
+    promise: Promise<{ rows: Uint8Array[]; sampleRate: number }>
+  } | null = null
 
   async init(host: HTMLDivElement) {
     await this.app.init({
@@ -156,13 +295,27 @@ export class VisualEngine {
       }
     }
     collect(nodes)
-    for (const [id, view] of this.views) {
-      if (!live.has(id)) {
+    const dead = [...this.views].filter(([id]) => !live.has(id))
+    if (dead.length > 0) {
+      // Antes de destruir nada, soltar del árbol las superficies de las vistas
+      // VIVAS: pueden colgar de un contenedor muerto (deshacer un agrupado
+      // deja vivo al hijo pero mata al grupo) y `destroy({children: true})`
+      // se las llevaría por delante. `syncLevel` las recoloca después.
+      for (const [id, view] of this.views) {
+        if (!live.has(id)) continue
+        view.container.parent?.removeChild(view.container)
+        view.present?.parent?.removeChild(view.present)
+        view.trail?.sprite.parent?.removeChild(view.trail.sprite)
+      }
+      for (const [id, view] of dead) {
         this.dropTrail(view)
         this.dropOffscreen(view)
         view.present?.destroy()
         view.matte?.destroy()
-        view.container.destroy({ children: true })
+        // Con los hijos se va también la textura de la imagen o el vídeo: si no
+        // se pide explícitamente, PixiJS deja la textura viva en la GPU y la
+        // capa borrada sigue ocupando memoria hasta recargar la página.
+        view.container.destroy({ children: true, texture: true, textureSource: true })
         for (const { filter } of view.filters.values()) filter.destroy()
         this.views.delete(id)
       }
@@ -174,22 +327,23 @@ export class VisualEngine {
     // El círculo teaser solo mientras no haya nada montado.
     if (this.placeholder) this.placeholder.visible = nodes.length === 0
 
-    // Soltar envolventes y niveles de efectos que ya no existen.
-    const liveEffects = new Set<string>()
+    // Soltar envolventes y niveles de lo que ya no existe. Hay dos clases de
+    // dueño de señal: un efecto (`fx3`) y la colocación de un nodo (`tr:ly1`).
+    const liveOwners = new Set<string>()
     const collectFx = (list: LayerNode[]) => {
       for (const node of list) {
-        for (const e of node.effects) liveEffects.add(e.id)
+        liveOwners.add(`tr:${node.id}`)
+        for (const e of node.effects) liveOwners.add(e.id)
         if (isGroup(node)) collectFx(node.children)
       }
     }
     collectFx(nodes)
-    for (const id of this.envelopes.keys()) {
-      if (!liveEffects.has(id)) {
-        this.envelopes.delete(id)
-        this.slowAverages.delete(id)
-        this.lastOnsets.delete(id)
-        effectLevels.delete(id)
-        effectRaw.delete(id)
+    // La clave es `<dueño>:<mando>`, y el dueño puede llevar dos puntos dentro
+    // (`tr:ly1:scale`), así que se corta por el ÚLTIMO.
+    const stale = (key: string) => !liveOwners.has(key.slice(0, key.lastIndexOf(':')))
+    for (const map of [this.envelopes, this.slowAverages, this.lastOnsets, effectLevels, effectRaw]) {
+      for (const key of map.keys()) {
+        if (stale(key)) map.delete(key)
       }
     }
   }
@@ -233,7 +387,10 @@ export class VisualEngine {
         this.present(view, parent, surface)
       }
 
-      surface.alpha = node.opacity
+      // La opacidad ya NO se fija aquí: es un canal de la colocación y puede
+      // reaccionar al audio, así que la pone `animate` en cada fotograma. Aquí
+      // solo se apunta DÓNDE hay que ponerla.
+      view.surface = surface
       // OJO: nunca `visible = false` para ocultar una máscara. `render()`
       // descarta los contenedores invisibles, así que su textura saldría vacía
       // y no recortaría nada. Para que no se dibuje basta con que esté fuera
@@ -264,12 +421,20 @@ export class VisualEngine {
         view.container.pivot.set(format.width / 2, format.height / 2)
         view.container.sortableChildren = true
         this.syncLevel(node.children, view.container)
-      } else if (node.imageUrl !== view.loadedUrl) {
-        this.loadMedia(view, node.imageUrl, node.mediaType)
+      } else {
+        view.clip = node.clip
+        if (node.imageUrl !== view.loadedUrl) {
+          this.loadMedia(view, node.imageUrl, node.mediaType)
+        }
       }
 
       this.syncFilters(view, node)
     })
+
+    // Mapas de tiempo de los vídeos con efectos de velocidad. Va aquí y no en
+    // el bucle de animación: depende solo de la CONFIGURACIÓN (documento), y
+    // esto corre una vez por cambio del store, no una por fotograma.
+    this.syncTimeMaps(nodes)
   }
 
   /**
@@ -350,8 +515,11 @@ export class VisualEngine {
       offscreen: null,
       offscreenSize: '',
       video: null,
+      clip: null,
+      speedNow: 1,
       present: null,
       matte: null,
+      surface: null,
     }
     this.views.set(id, view)
     return view
@@ -425,10 +593,8 @@ export class VisualEngine {
     if (!t) return
     const { format } = useStore.getState()
     const renderer = this.app.renderer
-    const decay = seconds > 0 ? Math.exp((-4 * dt) / seconds) : 0
-
     t.fade.texture = t.a
-    t.fade.alpha = decay
+    t.fade.alpha = trailDecay(seconds, dt)
     // El rastro se repinta transformado: como cada paso parte del acumulado
     // anterior, un zoom pequeñito repetido produce el túnel infinito. Ambos
     // van por segundo, no por fotograma, para no depender de los fps.
@@ -447,7 +613,7 @@ export class VisualEngine {
 
   }
 
-  /** Rehace las texturas de estela cuando cambia el formato de la mesa. */
+  /** Rehace las texturas de estela al cambiar el formato de mesa o la escala. */
   private refreshTrails() {
     const { format } = useStore.getState()
     for (const view of this.views.values()) {
@@ -456,16 +622,27 @@ export class VisualEngine {
         t && t.width === format.width && t.height === format.height &&
         t.a.source.resolution === this.exportScale
       if (!t || igual) continue
-      t.a.destroy(true)
-      t.b.destroy(true)
       const make = () =>
         RenderTexture.create({
           width: format.width,
           height: format.height,
           resolution: this.exportScale,
         })
+      const viejaA = t.a
+      const viejaB = t.b
       t.a = make()
       t.b = make()
+      // El acumulado NO se tira: se vuelca reescalado a la textura nueva.
+      // Antes se destruía sin más y la estela desaparecía entera justo al
+      // exportar (el cambio de resolución rehace las texturas): el PNG o el
+      // vídeo arrancaban sin rastro aunque en pantalla se viera.
+      const puente = new Sprite(viejaA)
+      puente.width = format.width
+      puente.height = format.height
+      this.app.renderer.render({ container: puente, target: t.a, clear: true })
+      puente.destroy()
+      viejaA.destroy(true)
+      viejaB.destroy(true)
       t.width = format.width
       t.height = format.height
       t.sprite.texture = t.a
@@ -484,7 +661,10 @@ export class VisualEngine {
   ) {
     view.loadedUrl = url
     if (view.sprite) {
-      view.sprite.destroy()
+      // Con `destroy()` a secas se tira el sprite pero NO su textura, que se
+      // queda ocupando memoria de la GPU sin que nadie la apunte. Cada cambio
+      // de imagen dejaba una huérfana; con vídeos 4K eso se nota rápido.
+      view.sprite.destroy({ texture: true, textureSource: true })
       view.sprite = null
     }
     if (view.video) {
@@ -494,11 +674,25 @@ export class VisualEngine {
     }
     if (!url) return
 
-    const video = mediaType === 'video' ? await loadVideoElement(url) : null
-    const texture = video ? videoTexture(video) : await loadTextureFromUrl(url)
+    let video: HTMLVideoElement | null = null
+    let texture: Texture
+    try {
+      video = mediaType === 'video' ? await loadVideoElement(url) : null
+      texture = video ? videoTexture(video) : await loadTextureFromUrl(url)
+    } catch (error) {
+      // Fichero corrupto o formato que este navegador no decodifica. Sin este
+      // `catch` la promesa quedaba rechazada sin que nadie la mirase y la capa
+      // salía en blanco sin ninguna explicación.
+      console.error('No se pudo cargar el medio de la capa:', url, error)
+      // `loadedUrl` se queda apuntando a la url fallida A PROPÓSITO:
+      // `syncLayers` corre en cada cambio del documento y volvería a intentarlo
+      // sin parar contra un fichero que no va a cargar nunca.
+      return
+    }
+
     // Entre la petición y la respuesta la capa pudo cambiar de imagen o morir.
     if (view.loadedUrl !== url || view.container.destroyed) {
-      texture.destroy()
+      texture.destroy(true)
       return
     }
     const sprite = new Sprite(texture)
@@ -510,9 +704,17 @@ export class VisualEngine {
   }
 
   /**
-   * Reconcilia los filtros de PixiJS de UNA capa. Solo los efectos de tipo
-   * 'filter' tienen filtro; los 'transform' (escala/rotación) actúan sobre la
-   * geometría en `update()`.
+   * Reconcilia los filtros de PixiJS de UNA capa.
+   *
+   * LA POSICIÓN DE LA ESTELA PARTE LA CADENA EN DOS. Los filtros que están por
+   * ENCIMA de «Estelas» se aplican al fotograma antes de acumularlo; los que
+   * están por DEBAJO se aplican al rastro ya acumulado. Son dos cosas muy
+   * distintas: difuminar cada fotograma y luego dejar rastro no se parece nada
+   * a dejar rastro y luego difuminar el rastro entero.
+   *
+   * Antes toda la cadena iba al contenedor y la estela se acumulaba siempre al
+   * final, así que mover la tarjeta de «Estelas» arriba o abajo no cambiaba
+   * nada. Ahora su sitio significa algo.
    */
   private syncFilters(view: LayerView, layer: LayerNode) {
     const ids = new Set(layer.effects.map((e) => e.id))
@@ -522,21 +724,63 @@ export class VisualEngine {
         view.filters.delete(id)
       }
     }
+    const { format } = useStore.getState()
     for (const e of layer.effects) {
-      if (EFFECT_MAP[e.type]?.kind !== 'filter') continue
+      const def = EFFECT_MAP[e.type]
+      if (def?.kind !== 'filter') continue
       if (!view.filters.has(e.id)) {
-        view.filters.set(e.id, { type: e.type, filter: createFilter(e.type) })
+        // El efecto se construye a sí mismo. Lo que gira o zooma alrededor de un
+        // punto se ancla al centro de la mesa en cada `apply`, no solo aquí:
+        // así cambiar de formato no deja el pivote en el centro antiguo.
+        view.filters.set(e.id, {
+          type: e.type,
+          filter: def.create(this.renderContext(e.id, format)),
+        })
       }
     }
 
+    // Dónde está «Estelas» en la cadena. Es lo que separa "antes" de "después".
+    const trailAt = layer.effects.findIndex((e) => e.enabled && e.type === 'trail')
+    // Índice de cada efecto en la lista, para saber si cae por encima o por
+    // debajo de la estela sin buscarlo una y otra vez.
+    const activos = layer.effects
+      .map((e, i) => ({ e, i }))
+      .filter(({ e }) => e.enabled && EFFECT_MAP[e.type]?.kind === 'filter')
+
+    // EL PRIMERO DE LA LISTA ES EL ÚLTIMO EN APLICARSE.
+    //
+    // Es la misma lectura que el panel de capas: lo de arriba va ENCIMA. Un
+    // difuminado sobre un pixelado difumina el pixelado, y no al revés. Además
+    // los efectos nuevos entran arriba, así que lo que acabas de añadir actúa
+    // sobre lo que ya tenías, que es lo que uno espera.
+    const debajo = trailAt < 0 ? activos : activos.filter(({ i }) => i > trailAt)
+    const encima = trailAt < 0 ? [] : activos.filter(({ i }) => i < trailAt)
+
     // Rehacer la cadena solo si cambió de verdad (no en cada tirón del slider).
-    const active = layer.effects.filter(
-      (e) => e.enabled && EFFECT_MAP[e.type]?.kind === 'filter',
-    )
-    const chainKey = active.map((e) => e.id).join(',')
+    // El corte entra en la firma: mover «Estelas» sin tocar los filtros también
+    // tiene que rehacerla.
+    const firma = (l: typeof activos) => l.map(({ e }) => e.id).join(',')
+    const chainKey = `${firma(debajo)}|${firma(encima)}`
     if (chainKey === view.chainKey) return
     view.chainKey = chainKey
-    view.container.filters = active.map((e) => view.filters.get(e.id)!.filter)
+
+    // `.reverse()` es lo que traduce "arriba = el último" al orden que espera
+    // PixiJS, que aplica `filters[0]` primero.
+    const cadena = (l: typeof activos) =>
+      l
+        .map(({ e }) => view.filters.get(e.id)!.filter)
+        .reverse()
+
+    // Lo que está por DEBAJO de la estela se aplica al fotograma antes de
+    // acumularlo; lo de por ENCIMA, al rastro ya acumulado.
+    view.container.filters = cadena(debajo)
+    // Con filtros, el área de trabajo es la mesa entera, no la imagen.
+    view.container.filterArea = debajo.length ? FILTER_AREA : undefined
+
+    if (view.trail) {
+      view.trail.sprite.filters = cadena(encima)
+      view.trail.sprite.filterArea = encima.length ? FILTER_AREA : undefined
+    }
   }
 
   /**
@@ -557,13 +801,29 @@ export class VisualEngine {
    */
   private step(dt: number) {
     this.t += dt
+    const { format, layers, isPlaying, tempo, lfos } = useStore.getState()
+    this.tempo = tempo
+    this.lfos = lfos
+    // El tiempo de CANCIÓN, que es lo que leen los LFOs. En vivo lo dice el
+    // reproductor (y por eso pausar los para, y un scrub los recoloca); en el
+    // render offline no hay nada sonando y lo dicta el exportador.
+    this.songTime = this.offline ? this.offlineTime : audioEngine.currentTime
     // Offline manda el exportador: aquí no se toca ningún vídeo.
     if (!this.offline) {
-      this.syncVideos(audioEngine.currentTime, useStore.getState().isPlaying)
+      this.syncVideos(audioEngine.currentTime, isPlaying)
     }
-    const { format, layers } = useStore.getState()
 
-    this.animate(layers, dt, format)
+    /**
+     * CONGELADO: con el audio en pausa (y fuera del render offline), las
+     * señales se quedan en su último valor y las estelas dejan de componerse.
+     * Sin esto, al pausar el analizador cae a cero, todos los efectos vuelven
+     * a su base y el fotograma que ves ya no es el que exportarías. Se sigue
+     * dibujando cada fotograma: mover un deslizador se ve al instante, sobre
+     * la imagen congelada.
+     */
+    const frozen = !this.offline && !isPlaying
+
+    this.animate(layers, dt, format, frozen)
 
     if (this.placeholder?.visible) {
       const base = Math.min(format.width, format.height) * 0.18
@@ -588,12 +848,19 @@ export class VisualEngine {
    * `currentTime` en cada fotograma da tirones.
    */
   private syncVideos(time: number, playing: boolean) {
-    const { loopEnabled, loopStart } = useStore.getState()
+    const { loopEnabled, loopStart, tempo } = useStore.getState()
     const base = loopEnabled ? loopStart : 0
-    for (const view of this.views.values()) {
+    for (const [id, view] of this.views) {
       const video = view.video
       if (!video?.duration) continue
-      const esperado = positiveMod(time - base, video.duration)
+      // Con un efecto de velocidad, el instante y el origen del bucle pasan por
+      // el mapa de tiempo: la posición sigue siendo función del tiempo de
+      // canción, solo que medida en "vídeo consumido".
+      const { t: mt, b: mb } = this.mappedTimes(id, time, base)
+      const esperado = videoTimeAt(mt, mb, view.clip, tempo, video.duration)
+      // El vídeo se deja correr solo, así que el bucle se cierra a mano al
+      // llegar al final del TRAMO: sin esto seguiría hasta el final del clip.
+      const tramo = clipRange(view.clip, tempo, video.duration)
       if (!playing) {
         if (!video.paused) video.pause()
         if (Math.abs(video.currentTime - esperado) > 0.05) video.currentTime = esperado
@@ -601,19 +868,40 @@ export class VisualEngine {
       }
 
       if (video.paused) void video.play().catch(() => {})
-      // Diferencia por el camino corto: si el vídeo va por 1.9 s y toca 0.05 s,
-      // faltan 0.15 s hacia delante, no sobran 1.85 hacia atras.
-      const desfase = wrapDiff(esperado - video.currentTime, video.duration)
+
+      // El elemento de vídeo corre solo y no sabe nada del sub-bucle, así que se
+      // sale del tramo por su cuenta. En cuanto pasa, se vuelve a meter dentro de
+      // un salto: corregirlo con la velocidad tardaría segundos y durante ese
+      // rato se estaría viendo material de fuera del tramo elegido.
+      const fuera =
+        video.currentTime < tramo.start - 0.05 ||
+        video.currentTime > tramo.start + tramo.length + 0.05
+      if (fuera) {
+        video.currentTime = esperado
+        video.playbackRate = 1
+        continue
+      }
+
+      // Diferencia por el camino corto DEL TRAMO: si el tramo dura 2 s, el vídeo
+      // va por 1.9 y toca 0.05, faltan 0.15 hacia delante, no sobran 1.85 hacia
+      // atrás. Medido sobre la duración del clip entero, esta cuenta daría el
+      // camino largo y el vídeo iría frenando sin llegar nunca.
+      const desfase = wrapDiff(esperado - video.currentTime, tramo.length)
 
       if (Math.abs(desfase) > 0.5) {
         // Salto gordo (un scrub, un cambio de bucle): se busca y punto.
         video.currentTime = esperado
-        video.playbackRate = 1
+        video.playbackRate = view.speedNow
       } else {
         // Desfases pequenos se corrigen ACELERANDO O FRENANDO, no buscando:
         // cada busqueda vacia el decodificador y, si el video va justo, el
-        // remedio sale peor que la enfermedad.
-        video.playbackRate = Math.max(0.5, Math.min(2, 1 + desfase * 1.5))
+        // remedio sale peor que la enfermedad. La velocidad del efecto es la
+        // BASE de la corrección: sin ella, un vídeo a ×2 acumularía medio
+        // segundo de desfase por segundo y viviría saltando.
+        video.playbackRate = Math.max(
+          0.0625,
+          Math.min(16, view.speedNow * (1 + desfase * 1.5)),
+        )
       }
     }
   }
@@ -627,14 +915,15 @@ export class VisualEngine {
    * export colgado para siempre.
    */
   async seekVideos(time: number): Promise<void> {
-    const { loopEnabled, loopStart } = useStore.getState()
+    const { loopEnabled, loopStart, tempo } = useStore.getState()
     const base = loopEnabled ? loopStart : 0
     const esperas: Promise<void>[] = []
 
-    for (const view of this.views.values()) {
+    for (const [id, view] of this.views) {
       const video = view.video
       if (!video?.duration) continue
-      const esperado = positiveMod(time - base, video.duration)
+      const { t: mt, b: mb } = this.mappedTimes(id, time, base)
+      const esperado = videoTimeAt(mt, mb, view.clip, tempo, video.duration)
       if (Math.abs(video.currentTime - esperado) < 0.001) continue
       esperas.push(
         new Promise<void>((resolve) => {
@@ -660,39 +949,136 @@ export class VisualEngine {
   }
 
   /**
-   * Señal de un efecto, ya moldeada: energía de su banda → ganancia →
-   * envolvente con ataque/caída → umbral → curva. El resultado (0..1) es lo que
-   * multiplica a la sensibilidad, y se publica para el medidor de la tarjeta.
+   * Recoloca el visual en el instante `time` con el audio EN PAUSA.
+   *
+   * Al arrastrar la cabeza sin sonido no hay nada que analizar en vivo, así
+   * que se calcula el espectro de ese instante desde las muestras (la misma
+   * FFT del export offline) y se "precalienta" medio segundo de envolventes a
+   * 60 pasos por segundo: sin esa historia, ataque, caída y golpe no
+   * significarían nada. Así eliges el fotograma exacto mirándolo, no
+   * adivinando dónde pausar.
    */
-  private shapedSignal(fx: EffectInstance, dtSeconds: number): number {
+  async previewAt(time: number) {
+    if (useStore.getState().isPlaying || this.offline) return
+    if (this.previewBusy) {
+      this.previewQueued = time
+      return
+    }
+    this.previewBusy = true
+    try {
+      // La primera vez decodifica el MP3 entero (segundos); luego está cacheado.
+      const buffer = await audioEngine.decode()
+      const dt = 1 / 60
+      const from = Math.max(0, time - 1.5)
+      // `+ dt` para que el último espectro caiga exactamente en `time`.
+      const spectra = buildSpectrogram(buffer, from, time + dt, 60)
+      const { layers, isPlaying } = useStore.getState()
+      // Si mientras decodificaba le han dado al play, manda el análisis vivo.
+      if (!isPlaying && !this.offline) {
+        // Historia limpia: la envolvente en `time` debe salir del audio previo
+        // a ese instante, no de donde estuviera la cabeza antes del salto. Sin
+        // esto, saltar de un pasaje fuerte a un silencio dejaba un residuo.
+        this.envelopes.clear()
+        this.slowAverages.clear()
+        this.lastOnsets.clear()
+        for (const spectrum of spectra) {
+          audioEngine.setFrozenSpectrum(spectrum)
+          this.warmSignals(layers, dt)
+        }
+      }
+    } catch {
+      // Sin audio cargado no hay nada que previsualizar.
+    } finally {
+      audioEngine.setFrozenSpectrum(null)
+      this.previewBusy = false
+    }
+    if (this.previewQueued !== null) {
+      const queued = this.previewQueued
+      this.previewQueued = null
+      void this.previewAt(queued)
+    }
+  }
+
+  /** Avanza un paso las envolventes de TODOS los mandos (para la vista previa). */
+  private warmSignals(nodes: LayerNode[], dt: number) {
+    for (const node of nodes) {
+      // La colocación también reacciona al audio: si no se precalienta, al
+      // soltar la cabeza en pausa la capa saltaría a su sitio con un tirón.
+      // Solo la señal del SONIDO tiene envolvente que precalentar. La del LFO
+      // no lleva estado —se calcula entera desde el tiempo de canción—, así que
+      // ya cae en su sitio sin haber pasado por aquí.
+      for (const { key } of TRANSFORM_PARAMS) {
+        const state = node.transform[key]
+        if (state.mod.kind === 'audio' && state.mod.amount > 0) {
+          this.shapedSignal(signalKey(`tr:${node.id}`, key), state.mod, dt)
+        }
+      }
+      for (const fx of node.effects) {
+        if (!fx.enabled) continue
+        for (const [key, state] of Object.entries(fx.params)) {
+          if (state.mod.kind === 'audio' && state.mod.amount > 0) {
+            this.shapedSignal(signalKey(fx.id, key), state.mod, dt)
+          }
+        }
+      }
+      if (isGroup(node)) this.warmSignals(node.children, dt)
+    }
+  }
+
+  /**
+   * Señal de UN mando, venga de donde venga. Es el único sitio donde el motor
+   * decide qué mueve un parámetro.
+   *
+   * Las dos fuentes se comportan de forma muy distinta con la reproducción
+   * parada, y las dos son correctas:
+   *
+   *  - La del SONIDO se congela a mano en su último valor. El analizador solo
+   *    oye lo que suena ahora, así que en pausa caería a cero y todo volvería a
+   *    su base: el fotograma que ves dejaría de ser el que exportarías.
+   *  - La del LFO no necesita congelarse: es una función del tiempo de canción,
+   *    que en pausa no avanza. Y como sí cambia al arrastrar la cabeza, hacer
+   *    scrub recoloca el movimiento donde le toca, gratis.
+   */
+  private signalOf(key: string, mod: Modulation, dt: number, frozen: boolean): number {
+    if (mod.amount === 0) return 0
+
+    if (mod.kind === 'lfo') {
+      const lfo = findLfo(this.lfos, mod.lfoId)
+      // Enganchado a un LFO borrado: quieto, y sin romper nada. El ajuste sigue
+      // en el documento por si el usuario lo reasigna.
+      if (!lfo) return 0
+      const signal = lfoSignal(lfo, this.tempo, this.songTime)
+      effectLevels.set(key, signal)
+      return signal
+    }
+
+    return frozen ? (effectLevels.get(key) ?? 0) : this.shapedSignal(key, mod, dt)
+  }
+
+  /**
+   * Señal moldeada de UN mando: energía de su banda → ganancia → envolvente con
+   * ataque/caída → umbral → curva. El resultado (0..1) es lo que multiplica a la
+   * sensibilidad, y se publica para el medidor de la tarjeta.
+   *
+   * `key` identifica al par efecto+parámetro: cada mando lleva su propia
+   * envolvente, porque cada uno puede seguir una banda distinta.
+   */
+  private shapedSignal(key: string, mod: AudioModulation, dtSeconds: number): number {
+    const { shape } = mod
     // La ganancia compensa lo flojo o comprimido que venga el tema; satura en 1
     // para que el resto de la cadena siga trabajando en 0..1.
-    const raw = Math.min(1, audioEngine.getEnergy(fx.band.low, fx.band.high) * fx.shape.gain)
-    effectRaw.set(fx.id, raw)
-    const previous = this.envelopes.get(fx.id) ?? 0
+    const raw = Math.min(1, audioEngine.getEnergy(mod.band.low, mod.band.high) * shape.gain)
+    effectRaw.set(key, raw)
+    const previous = this.envelopes.get(key) ?? 0
 
-    let level: number
-    if (fx.shape.mode === 'trigger') {
-      level = this.triggerLevel(fx, raw, previous, dtSeconds)
-    } else {
-      // Suavizado exponencial con constantes distintas al subir y al bajar: es
-      // lo que separa un golpe seco (ataque corto, caída larga) de un temblor.
-      const tau = (raw > previous ? fx.shape.attack : fx.shape.release) / 1000
-      const k = tau > 0 ? 1 - Math.exp(-dtSeconds / tau) : 1
-      level = previous + (raw - previous) * k
-    }
-    this.envelopes.set(fx.id, level)
+    const level =
+      shape.mode === 'trigger'
+        ? this.triggerLevel(key, shape, raw, previous, dtSeconds)
+        : envelopeStep(raw, previous, shape.attack, shape.release, dtSeconds)
+    this.envelopes.set(key, level)
 
-    let signal = level
-    // El umbral solo tiene sentido siguiendo la amplitud: en modo golpe ese
-    // mismo mando es lo bruto que tiene que ser el golpe para disparar.
-    if (fx.shape.mode === 'follow' && fx.shape.threshold > 0) {
-      const th = fx.shape.threshold
-      signal = level <= th ? 0 : (level - th) / (1 - th)
-    }
-    if (fx.shape.curve !== 1) signal = Math.pow(signal, fx.shape.curve)
-
-    effectLevels.set(fx.id, signal)
+    const signal = shapeOutput(level, shape.mode, shape.threshold, shape.curve)
+    effectLevels.set(key, signal)
     return signal
   }
 
@@ -700,28 +1086,89 @@ export class VisualEngine {
    * Modo golpe: dispara a 1 cuando la energía SALTA por encima de su propia
    * media reciente, y cae con el tiempo de "caída".
    *
-   * Se compara contra una media lenta y no contra un valor fijo porque así
-   * funciona con cualquier tema, suene fuerte o flojo. El tiempo muerto evita
-   * que un solo bombo dispare veinte veces seguidas.
+   * Aquí solo vive el ESTADO (media lenta e instante del último disparo); los
+   * criterios están en `shaping.ts`, donde se pueden comprobar sin un navegador.
    */
   private triggerLevel(
-    fx: EffectInstance,
+    key: string,
+    shape: Shape,
     raw: number,
     previous: number,
     dt: number,
   ): number {
-    const slow = this.slowAverages.get(fx.id) ?? raw
-    const k = 1 - Math.exp(-dt / 0.35)
-    this.slowAverages.set(fx.id, slow + (raw - slow) * k)
+    const slow = this.slowAverages.get(key) ?? raw
+    this.slowAverages.set(key, slowAverageStep(slow, raw, dt))
 
-    const jump = raw / (slow + 0.02)
-    const needed = 1.15 + fx.shape.threshold * 2
-    const sinceLast = this.t - (this.lastOnsets.get(fx.id) ?? -1)
-    if (raw > 0.04 && jump > needed && sinceLast > 0.12) {
-      this.lastOnsets.set(fx.id, this.t)
+    const sinceLast = this.t - (this.lastOnsets.get(key) ?? -1)
+    if (isOnset(raw, slow, shape.threshold, sinceLast)) {
+      this.lastOnsets.set(key, this.t)
       return 1
     }
-    return previous * Math.exp((-4 * dt) / Math.max(0.02, fx.shape.release / 1000))
+    return decayStep(previous, shape.release, dt)
+  }
+
+  /**
+   * Valor ya modulado de CADA mando de un efecto en este fotograma.
+   *
+   * Cada parámetro tiene su propia banda del ecualizador y su propia respuesta,
+   * así que cada uno recorre la cadena entera por separado: energía de su banda
+   * → ganancia → envolvente → umbral → curva → valor dentro de su rango.
+   */
+  private paramValues(
+    fx: EffectInstance,
+    def: EffectDef,
+    dt: number,
+    frozen: boolean,
+  ): ParamValues {
+    const values: Record<string, number> = {}
+    for (const p of def.params) {
+      const state = fx.params[p.key]
+      // Mando que el proyecto guardado no traía: el store lo completa al
+      // hidratar, pero un `.arproj` ajeno podría colarse sin él.
+      if (!state) {
+        values[p.key] = p.default
+        continue
+      }
+      const key = signalKey(fx.id, p.key)
+      const signal = this.signalOf(key, state.mod, dt, frozen)
+      values[p.key] = modulate(state.base, signal, state.mod.amount, p.min, p.max)
+    }
+    return values
+  }
+
+  /**
+   * Colocación del nodo en este fotograma, con cada canal ya modulado.
+   *
+   * Misma cadena que la de un mando de efecto — cada canal tiene su banda y su
+   * respuesta —, solo que la fuente es la propiedad del nodo y no la lista.
+   */
+  private transformValues(
+    node: LayerNode,
+    dt: number,
+    frozen: boolean,
+  ): Record<keyof LayerTransform, number> {
+    const out = {} as Record<keyof LayerTransform, number>
+    for (const { key, def } of TRANSFORM_PARAMS) {
+      const state = node.transform[key]
+      const signalId = signalKey(`tr:${node.id}`, key)
+      const signal = this.signalOf(signalId, state.mod, dt, frozen)
+      out[key] = modulate(state.base, signal, state.mod.amount, def.min, def.max)
+    }
+    return out
+  }
+
+  /** Lo que necesita saber un filtro sobre el lienzo y su propia semilla. */
+  private renderContext(
+    effectId: string,
+    format: { width: number; height: number },
+  ): RenderContext {
+    return {
+      width: format.width,
+      height: format.height,
+      seed: seedFromId(effectId),
+      time: this.t,
+      songTime: this.songTime,
+    }
   }
 
   /**
@@ -731,56 +1178,76 @@ export class VisualEngine {
    * contenedor entero, así que arrastran a todos sus hijos a la vez (y se
    * multiplican con las de ellos, como debe ser).
    */
-  private animate(nodes: LayerNode[], dt: number, format: { width: number; height: number }) {
+  private animate(
+    nodes: LayerNode[],
+    dt: number,
+    format: { width: number; height: number },
+    frozen = false,
+  ) {
     for (const node of nodes) {
       const view = this.views.get(node.id)
       if (!view || !node.visible) continue
 
-      let scaleMul = 1
-      let rotation = 0
-      let offsetX = 0 // en % del lienzo
-      let offsetY = 0
-      let trailSeconds: number | null = null
-      let trailZoom = 1
-      let trailSpin = 0
+      // La colocación es del NODO, no de la cadena: existe siempre y no depende
+      // de que haya efectos.
+      const placed = this.transformValues(node, dt, frozen)
+
+      // La opacidad es un canal más de la colocación, así que se aplica aquí y
+      // no al reconciliar: puede venir modulada por el audio y cambiar en cada
+      // fotograma. Va sobre la superficie que eligió `syncLevel` (el
+      // contenedor, el sprite de la estela o el del recorte), que es la misma
+      // que lleva la fusión.
+      if (view.surface) {
+        view.surface.alpha = Math.max(0, Math.min(1, placed.opacity / 100))
+      }
+
+      const trail = IDENTITY_TRAIL()
+      const timeFlow = IDENTITY_TIME()
 
       for (const fx of node.effects) {
         if (!fx.enabled) continue
-        const meta = EFFECT_MAP[fx.type]
-        if (!meta) continue
+        const def = EFFECT_MAP[fx.type]
+        // Tipo que esta build no conoce (proyecto de una versión más nueva):
+        // se ignora en silencio, que es mejor que reventar el fotograma.
+        if (!def) continue
 
-        const signal = fx.amount > 0 ? this.shapedSignal(fx, dt) : 0
-        const swing = ((signal * fx.amount) / 100) * (meta.max - meta.min)
-        const value = Math.max(meta.min, Math.min(meta.max, fx.base + swing))
+        const values = this.paramValues(fx, def, dt, frozen)
 
-        if (meta.kind === 'transform') {
-          if (fx.type === 'scale') scaleMul *= value
-          else if (fx.type === 'rotate') rotation += (value * Math.PI) / 180
-          else if (fx.type === 'posX') offsetX += value
-          else if (fx.type === 'posY') offsetY += value
-        } else if (meta.kind === 'trail') {
-          if (fx.type === 'trail') trailSeconds = value
-          else if (fx.type === 'trailZoom') trailZoom = value
-          else if (fx.type === 'trailSpin') trailSpin = value
+        // El motor ya no sabe qué es 'trailZoom' ni ningún otro nombre: cada
+        // efecto declara lo suyo y aquí solo se le pasa el acumulador.
+        if (def.kind === 'trail') {
+          def.applyTrail(values, trail)
+        } else if (def.kind === 'time') {
+          def.applyTime(values, timeFlow)
         } else {
           const entry = view.filters.get(fx.id)
-          if (entry) applyParam(fx.type, entry.filter, value)
+          if (entry) def.apply(entry.filter, values, this.renderContext(fx.id, format))
         }
       }
 
-      const dx = (offsetX / 100) * format.width
-      const dy = (offsetY / 100) * format.height
+      // Se publica la velocidad instantánea, acotada a lo que un elemento de
+      // vídeo sabe reproducir. La posición NO sale de aquí sino del mapa de
+      // tiempo; esto solo pone el playbackRate en su sitio (ver LayerView).
+      view.speedNow = Math.max(1 / 16, Math.min(16, timeFlow.speed))
+
+      const dx = (placed.x / 100) * format.width
+      const dy = (placed.y / 100) * format.height
+      const radians = (placed.rotation * Math.PI) / 180
+
+      // El estirado por eje multiplica a la escala uniforme: 1 = no tocar.
+      const sx = placed.scale * placed.stretchX
+      const sy = placed.scale * placed.stretchY
 
       if (isGroup(node)) {
         // El pivote ya está en el centro de la mesa: hay que devolverlo ahí
         // sumando el desplazamiento, o el grupo saldría descolocado.
-        view.container.scale.set(scaleMul)
-        view.container.rotation = rotation
+        view.container.scale.set(sx, sy)
+        view.container.rotation = radians
         view.container.position.set(format.width / 2 + dx, format.height / 2 + dy)
-        this.animate(node.children, dt, format)
+        this.animate(node.children, dt, format, frozen)
       } else if (view.sprite) {
-        view.sprite.scale.set(view.baseScale * scaleMul)
-        view.sprite.rotation = rotation
+        view.sprite.scale.set(view.baseScale * sx, view.baseScale * sy)
+        view.sprite.rotation = radians
         // La posición se recalcula entera cada fotograma (el centro del formato
         // más el desplazamiento), en vez de acumularse sobre la anterior.
         view.sprite.position.set(format.width / 2 + dx, format.height / 2 + dy)
@@ -789,8 +1256,10 @@ export class VisualEngine {
       // La estela se compone DESPUÉS de mover el contenido: así el rastro
       // recoge la posición de este fotograma, no la del anterior. Y después de
       // bajar a los hijos, para que un grupo acumule a sus hijos ya animados.
-      if (trailSeconds !== null) {
-        this.drawTrail(view, trailSeconds, dt, trailZoom, trailSpin)
+      // En pausa NO se compone: el acumulado se queda tal cual (si siguiera
+      // desvaneciéndose, la estela desaparecería mientras eliges el fotograma).
+      if (trail.seconds !== null && !frozen) {
+        this.drawTrail(view, trail.seconds, dt, trail.zoom, trail.spin)
       }
 
       // Vuelco a la textura estable de quien hace de máscara o va recortado.
@@ -812,10 +1281,31 @@ export class VisualEngine {
     view.sprite.scale.set(view.baseScale)
   }
 
+  /** Resolución con la que se dibuja la previsualización. */
+  private get previewResolution(): number {
+    return (window.devicePixelRatio || 1) * this.previewQuality
+  }
+
+  /** Cambia la calidad de la previsualización y repinta. */
+  setPreviewQuality(quality: number) {
+    if (quality === this.previewQuality) return
+    this.previewQuality = quality
+    // Durante un export manda el exportador: se aplicará al terminar.
+    if (!this.exporting) this.resize()
+  }
+
   /** Ajusta el render a la resolución del formato y escala el canvas en pantalla. */
   resize() {
     const { format } = useStore.getState()
-    this.app.renderer.resize(format.width, format.height)
+    // Redimensionar durante un export pisaría su resolución y el fichero
+    // saldría con el tamaño equivocado.
+    this.app.renderer.resize(
+      format.width,
+      format.height,
+      this.exporting ? this.app.renderer.resolution : this.previewResolution,
+    )
+    // El centro de los filtros que giran o zooman ya no hay que refrescarlo
+    // aquí: cada uno lo fija en su `apply`, en cada fotograma.
     for (const view of this.views.values()) this.layoutView(view)
     this.refreshTrails()
 
@@ -844,8 +1334,8 @@ export class VisualEngine {
    * (3840×2160 en un 16:9), que MediaRecorder no sostiene en tiempo real.
    */
   private useExportResolution(scale = 1) {
+    this.exporting = true
     const { format } = useStore.getState()
-    this.exportPrevResolution = this.app.renderer.resolution
     this.exportScale = scale
     this.app.renderer.resize(format.width, format.height, scale)
     // Cambiar la escala invalida las texturas de estela y máscara. No basta con
@@ -853,6 +1343,8 @@ export class VisualEngine {
     // filtro de recorte siguen apuntando a las viejas (ya destruidas) y el
     // render se queda colgado.
     this.syncLayers(useStore.getState().layers)
+    // Las estelas pasan a la resolución del export CONSERVANDO su acumulado.
+    this.refreshTrails()
     for (const view of this.views.values()) this.layoutView(view)
     this.applyCanvasSize()
   }
@@ -870,16 +1362,25 @@ export class VisualEngine {
    * se pasa a resolución de export. Devuelve el lienzo, que es lo que se
    * codifica.
    */
-  beginOffline(scale = 1): HTMLCanvasElement {
+  beginOffline(scale = 1, startTime = 0): HTMLCanvasElement {
     this.offline = true
+    this.offlineTime = startTime
     for (const view of this.views.values()) view.video?.pause()
     this.app.ticker.stop()
     this.useExportResolution(scale)
     return this.app.canvas
   }
 
-  /** Dibuja UN fotograma del render offline, avanzando el reloj interno `dt`. */
-  renderFrame(dt: number) {
+  /**
+   * Dibuja UN fotograma del render offline, avanzando el reloj interno `dt`.
+   *
+   * `songTime` es el instante de la canción que corresponde a este fotograma.
+   * Dárselo es lo que hace que el vídeo exportado coincida con la vista previa:
+   * los LFOs leen ese instante, no cuántos fotogramas lleven dibujados. Sin él
+   * se avanza por `dt`, que es lo que quieren los tests visuales.
+   */
+  renderFrame(dt: number, songTime?: number) {
+    this.offlineTime = songTime ?? this.offlineTime + dt
     this.step(dt)
     this.app.renderer.render(this.app.stage)
   }
@@ -911,9 +1412,11 @@ export class VisualEngine {
     const { format } = useStore.getState()
     this.useExportResolution(scale)
     try {
-      // Cambiar la escala rehace las texturas de estela y máscara, y salen
-      // VACÍAS: hay que dar un paso de animación (con dt 0, que no mueve nada)
-      // para que se rellenen antes de leer el lienzo.
+      // Cambiar la escala rehace las texturas de máscara, que salen VACÍAS:
+      // hay que dar un paso de animación (con dt 0, que no mueve nada) para
+      // que se rellenen antes de leer el lienzo. Las de estela conservan su
+      // acumulado (refreshTrails lo vuelca a la textura nueva) y en pausa ese
+      // paso ni siquiera las toca: el PNG sale con la estela congelada tal cual.
       this.step(0)
       this.app.renderer.render(this.app.stage)
       const salida = scale > 1 ? downscale(this.app.canvas, format) : this.app.canvas
@@ -933,10 +1436,269 @@ export class VisualEngine {
   endExport() {
     const { format } = useStore.getState()
     this.exportScale = 1
-    this.app.renderer.resize(format.width, format.height, this.exportPrevResolution)
+    this.exporting = false
+    this.app.renderer.resize(format.width, format.height, this.previewResolution)
     this.syncLayers(useStore.getState().layers)
+    // De vuelta a resolución de pantalla, también sin perder el acumulado.
+    this.refreshTrails()
     for (const view of this.views.values()) this.layoutView(view)
     this.applyCanvasSize()
+  }
+
+  /**
+   * Mantiene al día el mapa de tiempo de cada vídeo con efectos de velocidad.
+   *
+   * La clave resume TODO lo que cambia la integral: los efectos de tiempo con
+   * sus mandos, el pulso, los LFOs REFERENCIADOS (solo esos: tocar un LFO que
+   * no se usa aquí no debe rehacer nada), la pista cargada y su duración. Si la
+   * clave no cambia, no se hace nada — esto corre en cada cambio del store.
+   *
+   * Mientras se recalcula se conserva la tabla anterior: saltar a velocidad
+   * natural durante el cálculo haría que el vídeo pegara un bandazo con cada
+   * toque de deslizador.
+   */
+  private syncTimeMaps(nodes: LayerNode[]) {
+    const { tempo, lfos, duration } = useStore.getState()
+    const audioUrl = audioEngine.sourceUrl ?? ''
+    const vivos = new Set<string>()
+
+    const walk = (list: LayerNode[]) => {
+      for (const node of list) {
+        if (isGroup(node)) {
+          // Un efecto de velocidad sobre un grupo no hace nada: el grupo no
+          // tiene vídeo propio. El panel ya lo avisa.
+          walk(node.children)
+          continue
+        }
+        if (node.mediaType !== 'video') continue
+        const activos = node.effects.filter(
+          (e) => e.enabled && EFFECT_MAP[e.type]?.kind === 'time',
+        )
+        if (activos.length === 0) continue
+        vivos.add(node.id)
+
+        const usados = new Set(
+          activos.flatMap((e) =>
+            Object.values(e.params)
+              .filter((p) => p.mod.kind === 'lfo')
+              .map((p) => (p.mod.kind === 'lfo' ? p.mod.lfoId : '')),
+          ),
+        )
+        const key = JSON.stringify([
+          activos.map((e) => ({ t: e.type, p: e.params })),
+          tempo,
+          lfos.filter((l) => usados.has(l.id)),
+          audioUrl,
+          Math.round(duration * 100),
+          TIME_MAP_RATE,
+        ])
+
+        const previo = this.timeMaps.get(node.id)
+        if (previo?.key === key) continue
+
+        const state: TimeMapState = {
+          key,
+          rate: TIME_MAP_RATE,
+          table: previo?.table ?? null,
+          promise: null,
+        }
+        state.promise = this.computeTimeMap(activos)
+          .then((table) => {
+            // Si mientras se calculaba llegó una clave más nueva, este
+            // resultado ya no describe nada: se tira sin tocar el estado.
+            if (this.timeMaps.get(node.id) !== state) return
+            state.table = table
+            state.promise = null
+          })
+          .catch((error) => {
+            console.error('No se pudo calcular el mapa de tiempo:', error)
+            if (this.timeMaps.get(node.id) === state) state.promise = null
+          })
+        this.timeMaps.set(node.id, state)
+      }
+    }
+    walk(nodes)
+
+    // Fuera los mapas de nodos que ya no los necesitan.
+    for (const id of [...this.timeMaps.keys()]) {
+      if (!vivos.has(id)) this.timeMaps.delete(id)
+    }
+  }
+
+  /**
+   * Construye la tabla: la integral de la velocidad sobre la canción entera.
+   *
+   * Cada mando aporta su señal paso a paso — analítica si viene de un LFO,
+   * medida sobre el espectrograma si viene del sonido — y en cada paso se
+   * evalúa el efecto EXACTAMENTE como lo haría `animate`, con `modulate` y
+   * `applyTime`. Es lo que garantiza que la tabla y el directo cuenten la
+   * misma historia.
+   */
+  private async computeTimeMap(efectos: EffectInstance[]): Promise<Float64Array> {
+    const { tempo, lfos, duration } = useStore.getState()
+    const rate = TIME_MAP_RATE
+    // Sin audio no hay reloj que avance, pero el render offline puede pedir
+    // cualquier instante: 10 minutos de tabla cubren cualquier uso razonable.
+    const seconds = duration > 0 ? duration + 1 : 600
+    const steps = Math.max(2, Math.round(seconds * rate))
+    const dt = 1 / rate
+
+    // ¿Hace falta el espectrograma? Solo si algún mando cuelga del sonido.
+    const necesitaAudio = efectos.some((e) =>
+      Object.values(e.params).some((p) => p.mod.kind === 'audio' && p.mod.amount > 0),
+    )
+    const spec =
+      necesitaAudio && audioEngine.sourceUrl
+        ? await this.spectrogramFor(audioEngine.sourceUrl, seconds, rate)
+        : null
+
+    // La señal de cada mando, precalculada paso a paso.
+    const señales = new Map<string, Float32Array | null>()
+    for (const fx of efectos) {
+      const def = EFFECT_MAP[fx.type]
+      if (def?.kind !== 'time') continue
+      for (const p of def.params) {
+        const state = fx.params[p.key]
+        const mod = state?.mod
+        if (!mod || mod.amount === 0) {
+          señales.set(`${fx.id}:${p.key}`, null)
+          continue
+        }
+        if (mod.kind === 'lfo') {
+          const lfo = findLfo(lfos, mod.lfoId)
+          if (!lfo) {
+            señales.set(`${fx.id}:${p.key}`, null)
+            continue
+          }
+          const curva = new Float32Array(steps)
+          for (let i = 0; i < steps; i++) curva[i] = lfoSignal(lfo, tempo, i * dt)
+          señales.set(`${fx.id}:${p.key}`, curva)
+        } else if (spec) {
+          // Energía de la banda por paso, con la MISMA cuenta que el
+          // analizador en vivo, y después el mismo moldeado.
+          const ultimo = spec.rows.length - 1
+          const energia = (i: number) =>
+            ultimo < 0
+              ? 0
+              : energyOf(spec.rows[Math.min(i, ultimo)], spec.sampleRate, mod.band.low, mod.band.high)
+          señales.set(`${fx.id}:${p.key}`, shapedCurve(energia, mod.shape, steps, dt))
+        } else {
+          // Cuelga del sonido pero no hay audio cargado: señal 0, mando quieto.
+          señales.set(`${fx.id}:${p.key}`, null)
+        }
+      }
+    }
+
+    // La velocidad en cada paso: cada efecto evaluado como lo haría `animate`.
+    const speedAt = (i: number): number => {
+      const delta = IDENTITY_TIME()
+      for (const fx of efectos) {
+        const def = EFFECT_MAP[fx.type]
+        if (def?.kind !== 'time') continue
+        const values: Record<string, number> = {}
+        for (const p of def.params) {
+          const state = fx.params[p.key]
+          if (!state) {
+            values[p.key] = p.default
+            continue
+          }
+          const curva = señales.get(`${fx.id}:${p.key}`)
+          const señal = curva ? curva[Math.min(i, curva.length - 1)] : 0
+          values[p.key] = modulate(state.base, señal, state.mod.amount, p.min, p.max)
+        }
+        def.applyTime(values, delta)
+      }
+      return Math.max(1 / 16, Math.min(16, delta.speed))
+    }
+
+    return buildTimeMap(speedAt, steps, rate)
+  }
+
+  /**
+   * Espectrograma offline para los mapas de tiempo, troceado y cacheado.
+   *
+   * Troceado porque de una tirada son segundos de hilo principal congelado
+   * justo después de soltar un deslizador. Cada trozo entra con medio segundo
+   * de PRE-ROLL que se descarta: el suavizado temporal del analizador no viaja
+   * entre llamadas, y sin el calentamiento la costura entre trozos se vería
+   * como un bache de energía que no está en la música.
+   */
+  private spectrogramFor(
+    url: string,
+    seconds: number,
+    rate: number,
+  ): Promise<{ rows: Uint8Array[]; sampleRate: number }> {
+    const key = `${url}|${Math.round(seconds)}|${rate}`
+    if (this.specCache?.key === key) return this.specCache.promise
+
+    const promise = (async () => {
+      const buffer = await audioEngine.decode()
+      const mono = toMono(buffer)
+      const rows: Uint8Array[] = []
+      const TROZO = 15 // segundos por tanda
+      const PREROLL = 0.5
+
+      for (let desde = 0; desde < seconds; desde += TROZO) {
+        const hasta = Math.min(seconds, desde + TROZO)
+        const conCalentamiento = Math.max(0, desde - PREROLL)
+        const parte = spectrogramOfMono(mono, buffer.sampleRate, conCalentamiento, hasta, rate)
+        const saltar = Math.round((desde - conCalentamiento) * rate)
+        for (let i = saltar; i < parte.length; i++) rows.push(parte[i])
+        // Ceder el hilo entre tandas: es lo que evita congelar la interfaz.
+        await new Promise((r) => setTimeout(r, 0))
+      }
+      return { rows, sampleRate: buffer.sampleRate }
+    })()
+
+    this.specCache = { key, promise }
+    return promise
+  }
+
+  /**
+   * Espera a que todos los mapas de tiempo estén construidos.
+   *
+   * Lo llama el exportador ANTES de dibujar el primer fotograma: si no, los
+   * primeros saldrían con la tabla vieja (o sin ella) y el resto con la nueva,
+   * y el corte quedaría grabado en el fichero.
+   */
+  async timeMapsReady(): Promise<void> {
+    for (let ronda = 0; ronda < 10; ronda++) {
+      const pendientes = [...this.timeMaps.values()]
+        .map((s) => s.promise)
+        .filter((p): p is Promise<void> => p !== null)
+      if (pendientes.length === 0) return
+      await Promise.all(pendientes)
+    }
+  }
+
+  /**
+   * Tiempo de canción → tiempo "consumido" según el mapa del nodo.
+   *
+   * Sin mapa (o aún construyéndose por primera vez) devuelve la identidad, que
+   * es velocidad natural. Se convierten el instante Y el origen del bucle: el
+   * tramo se repite sobre el tiempo consumido, así que ambos extremos tienen
+   * que estar en la misma escala.
+   */
+  private mappedTimes(nodeId: string, time: number, base: number): { t: number; b: number } {
+    const st = this.timeMaps.get(nodeId)
+    if (!st?.table) return { t: time, b: base }
+    return {
+      t: mapLookup(st.table, time, st.rate),
+      b: mapLookup(st.table, base, st.rate),
+    }
+  }
+
+  /**
+   * Duración del vídeo de una capa, o 0 si todavía no se sabe.
+   *
+   * La pregunta la hace el panel del tramo. Vive aquí porque el elemento
+   * `<video>` es del motor: el documento no guarda la duración —es una propiedad
+   * del fichero, no del proyecto— y hasta que el navegador no lee los metadatos
+   * no existe.
+   */
+  videoDuration(nodeId: string): number {
+    const d = this.views.get(nodeId)?.video?.duration
+    return typeof d === 'number' && Number.isFinite(d) ? d : 0
   }
 
   /** Zoom por pellizco: multiplica el zoom actual (acotado). */
@@ -974,11 +1736,6 @@ export function downscale(
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(source, 0, 0, size.width, size.height)
   return out
-}
-
-/** Módulo que nunca devuelve negativo (el de JS sí, y rompería el bucle). */
-function positiveMod(value: number, size: number): number {
-  return ((value % size) + size) % size
 }
 
 /** La misma diferencia, pero medida por el camino corto del bucle. */

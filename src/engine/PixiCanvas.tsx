@@ -8,6 +8,7 @@ export function PixiCanvas() {
   const format = useStore((s) => s.format)
   const layers = useStore((s) => s.layers)
   const canvasColor = useStore((s) => s.canvasColor)
+  const previewQuality = useStore((s) => s.previewQuality)
 
   // Crear el motor una sola vez.
   useEffect(() => {
@@ -22,6 +23,7 @@ export function PixiCanvas() {
       localEngine.current = engine
       // Publicar el motor para quien vive fuera de React (el exportador).
       engineRef.current = engine
+      engine.setPreviewQuality(useStore.getState().previewQuality)
       // Restaurar la pila de capas ya presente antes de montar.
       engine.syncLayers(useStore.getState().layers)
     })
@@ -61,6 +63,11 @@ export function PixiCanvas() {
   useEffect(() => {
     localEngine.current?.syncLayers(layers)
   }, [layers])
+
+  // Reaccionar a cambios de la calidad de previsualización.
+  useEffect(() => {
+    localEngine.current?.setPreviewQuality(previewQuality)
+  }, [previewQuality])
 
   // Reaccionar a cambios del color de mesa.
   useEffect(() => {

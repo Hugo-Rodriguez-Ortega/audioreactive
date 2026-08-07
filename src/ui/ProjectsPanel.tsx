@@ -1,0 +1,198 @@
+import { useEffect, useRef, useState } from 'react'
+import { useStore } from '../store/useStore'
+import { useProjects } from '../store/useProjects'
+import type { ProjectRecord } from '../store/persist'
+import { SaveCancelled, pickSaveTarget } from '../engine/saveTarget'
+import { StorageNote } from './StorageNote'
+
+function fmtDate(ts: number): string {
+  const d = new Date(ts)
+  const today = new Date()
+  const sameDay = d.toDateString() === today.toDateString()
+  return sameDay
+    ? d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+}
+
+/** Miniatura del proyecto: crea (y libera) la URL del blob ella sola. */
+function Thumb({ blob }: { blob: Blob | null }) {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!blob) {
+      setUrl(null)
+      return
+    }
+    const u = URL.createObjectURL(blob)
+    setUrl(u)
+    return () => URL.revokeObjectURL(u)
+  }, [blob])
+  return url ? (
+    <img className="project-thumb" src={url} alt="" />
+  ) : (
+    <span className="project-thumb empty" />
+  )
+}
+
+/**
+ * Proyectos guardados en este navegador. Cada uno lleva sus imágenes, su audio
+ * y sus efectos; el activo se guarda solo mientras trabajas.
+ */
+export function ProjectsPanel() {
+  const activeId = useProjects((s) => s.activeId)
+  const list = useProjects((s) => s.list)
+  const switching = useProjects((s) => s.switching)
+  const switchTo = useProjects((s) => s.switchTo)
+  const createNew = useProjects((s) => s.createNew)
+  const duplicateActive = useProjects((s) => s.duplicateActive)
+  const removeProject = useProjects((s) => s.removeProject)
+  const rename = useProjects((s) => s.rename)
+  const exportActive = useProjects((s) => s.exportActive)
+  const importFromFile = useProjects((s) => s.importFromFile)
+  const isExporting = useStore((s) => s.isExporting)
+
+  const importInput = useRef<HTMLInputElement>(null)
+  const [editingName, setEditingName] = useState<string | null>(null)
+  const [importError, setImportError] = useState<string | null>(null)
+  const blocked = switching || isExporting
+
+  const active = list.find((r) => r.id === activeId)
+
+  function onDelete(record: ProjectRecord) {
+    // Borrado con confirmación: se lleva imágenes, audio y efectos.
+    if (window.confirm(`¿Borrar el proyecto «${record.name}»? No se puede deshacer.`)) {
+      void removeProject(record.id)
+    }
+  }
+
+  async function onExportFile() {
+    // El destino, lo primero: aprovecha el gesto del clic (ver `saveTarget.ts`)
+    // y evita empaquetar el proyecto entero si vas a cancelar.
+    let destino
+    try {
+      destino = await pickSaveTarget({
+        baseName: (active?.name ?? 'proyecto').replace(/[/\\:*?"<>|]+/g, '-'),
+        extension: 'arproj',
+        mimeType: 'application/octet-stream',
+        description: 'Proyecto de Audio Reactive',
+        rememberAs: 'project',
+      })
+    } catch (e) {
+      if (!(e instanceof SaveCancelled)) console.error(e)
+      return
+    }
+    const out = await exportActive()
+    if (out) await destino.write(out.blob)
+  }
+
+  async function onImportFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setImportError(null)
+    try {
+      await importFromFile(file)
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  return (
+    <section className="group">
+      <h2>Proyectos</h2>
+
+      {active && (
+        <input
+          className="project-name"
+          value={editingName ?? active.name}
+          disabled={blocked}
+          onChange={(e) => setEditingName(e.target.value)}
+          onFocus={() => setEditingName(active.name)}
+          onBlur={() => {
+            if (editingName !== null && editingName.trim() && editingName !== active.name) {
+              void rename(active.id, editingName)
+            }
+            setEditingName(null)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+            if (e.key === 'Escape') setEditingName(null)
+          }}
+          title="Nombre del proyecto abierto · Enter para guardar"
+        />
+      )}
+
+      <div className="layer-actions">
+        <button className="add-effect-btn" onClick={() => void createNew()} disabled={blocked}>
+          ✚ Nuevo
+        </button>
+        <button
+          className="add-effect-btn"
+          onClick={() => void duplicateActive()}
+          disabled={blocked || !active}
+          title="Duplica el proyecto abierto con todo lo que contiene"
+        >
+          ⧉ Duplicar
+        </button>
+        <button
+          className="add-effect-btn"
+          onClick={() => active && onDelete(active)}
+          disabled={blocked || !active}
+          title="Borra el proyecto abierto (imágenes, audio y efectos)"
+        >
+          ✕ Borrar
+        </button>
+        <button
+          className="add-effect-btn"
+          onClick={() => void onExportFile()}
+          disabled={blocked || !active}
+          title="Guarda el proyecto abierto como fichero .arproj (imágenes y audio incluidos)"
+        >
+          ⤓ Exportar
+        </button>
+        <button
+          className="add-effect-btn"
+          onClick={() => importInput.current?.click()}
+          disabled={blocked}
+          title="Abre un fichero .arproj como proyecto nuevo"
+        >
+          ⤒ Importar
+        </button>
+      </div>
+
+      {importError && <p className="export-error">{importError}</p>}
+
+      <StorageNote />
+
+      <input
+        ref={importInput}
+        type="file"
+        accept=".arproj"
+        hidden
+        onChange={onImportFile}
+      />
+
+      {list.length > 1 && (
+        <div className="project-list">
+          {list.map((record) => (
+            <button
+              key={record.id}
+              className={`project-row ${record.id === activeId ? 'active' : ''}`}
+              onClick={() => void switchTo(record.id)}
+              disabled={blocked || record.id === activeId}
+              title={record.id === activeId ? 'Proyecto abierto' : 'Abrir este proyecto'}
+            >
+              <Thumb blob={record.thumbnail} />
+              <span className="project-row-name">{record.name}</span>
+              <span className="project-row-date">{fmtDate(record.updatedAt)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <p className="hint no-margin">
+        Cada proyecto guarda en este navegador sus imágenes, su audio y sus
+        efectos, y se guarda solo mientras trabajas.
+      </p>
+    </section>
+  )
+}

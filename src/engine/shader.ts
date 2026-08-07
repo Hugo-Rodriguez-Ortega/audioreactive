@@ -1,0 +1,161 @@
+import { Filter, GlProgram } from 'pixi.js'
+
+/**
+ * Fábrica de filtros GLSL propios.
+ *
+ * Antes, cada shader nuevo eran ~60 líneas de las cuales ~45 eran ceremonia:
+ * repetir el vertex shader entero, montar el `GlProgram`, declarar el bloque de
+ * `resources` con el tipo de cada uniforme y escribir un setter por mando. Con
+ * cinco o seis efectos nuevos eso son cientos de líneas que no dicen nada.
+ *
+ * Aquí eso queda en una llamada: se pasa el cuerpo del fragment shader y los
+ * uniformes con su valor inicial. El vertex shader y el preámbulo (coordenada,
+ * textura, tamaño, y unas cuantas funciones de andar por casa) los pone la
+ * fábrica.
+ *
+ * Lo que NO cubre: uniformes que no sean números — texturas, vectores. El
+ * filtro de máscara (`MatteFilter`) muestrea otra textura y por eso sigue
+ * escrito a mano.
+ */
+
+const VERTEX = `
+in vec2 aPosition;
+out vec2 vTextureCoord;
+
+uniform vec4 uInputSize;
+uniform vec4 uOutputFrame;
+uniform vec4 uOutputTexture;
+
+vec4 filterVertexPosition( void )
+{
+    vec2 position = aPosition * uOutputFrame.zw + uOutputFrame.xy;
+    position.x = position.x * (2.0 / uOutputTexture.x) - 1.0;
+    position.y = position.y * (2.0*uOutputTexture.z / uOutputTexture.y) - uOutputTexture.z;
+    return vec4(position, 0.0, 1.0);
+}
+
+vec2 filterTextureCoord( void )
+{
+    return aPosition * (uOutputFrame.zw * uInputSize.zw);
+}
+
+void main(void)
+{
+    gl_Position = filterVertexPosition();
+    vTextureCoord = filterTextureCoord();
+}
+`
+
+/**
+ * Cabecera que recibe todo shader propio. Lo que declara aquí NO debe volver a
+ * declararse en el cuerpo, o el programa no compila por duplicado.
+ *
+ * `precision` es obligatoria en GLSL ES 3.00 para los fragment shaders; sin
+ * ella PixiJS solo dice "Could not initialize shader".
+ *
+ * Dos detalles que se pagan caros si se olvidan:
+ *  - PixiJS trabaja con color PREMULTIPLICADO por alfa: para leer el brillo
+ *    real de un píxel hay que dividir entre alfa antes, y volver a multiplicar
+ *    al escribir.
+ *  - El filtro NO recibe el lienzo entero, sino un trozo de una textura del
+ *    pool que suele ser MÁS GRANDE. `vTextureCoord` no va de 0 a 1 sobre la
+ *    mesa: para eso está `uvToCanvas` / `canvasToUv`.
+ */
+const PRELUDE = `
+precision highp float;
+
+in vec2 vTextureCoord;
+out vec4 finalColor;
+
+uniform sampler2D uTexture;
+uniform vec4 uInputSize;
+uniform vec4 uInputClamp;
+uniform vec4 uOutputFrame;
+uniform vec4 uOutputTexture;
+
+/** Brillo percibido de un píxel ya des-premultiplicado. */
+float lumaOf(vec4 c) {
+    vec3 rgb = c.a > 0.0 ? c.rgb / c.a : c.rgb;
+    return dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+}
+
+/** Tamaño de un píxel en coordenadas de textura. */
+vec2 pixelSize() { return uInputSize.zw; }
+
+/** De coordenada de filtro a coordenada 0..1 sobre la MESA. */
+vec2 uvToCanvas(vec2 uv) {
+    return (uv * uInputSize.xy + uOutputFrame.xy) / uOutputTexture.xy;
+}
+
+/** De coordenada 0..1 de la mesa de vuelta a coordenada de filtro. */
+vec2 canvasToUv(vec2 p) {
+    return (p * uOutputTexture.xy - uOutputFrame.xy) / uInputSize.xy;
+}
+
+/**
+ * Muestreo seguro: fuera del trozo que nos han dado, transparente.
+ * Sin esto, cualquier efecto que desplace la coordenada (ondas, ojo de pez,
+ * dispersión) arrastra basura de las texturas vecinas del pool.
+ */
+vec4 sampleAt(vec2 uv) {
+    if (uv.x < uInputClamp.x || uv.y < uInputClamp.y ||
+        uv.x > uInputClamp.z || uv.y > uInputClamp.w) {
+        return vec4(0.0);
+    }
+    return texture(uTexture, uv);
+}
+
+/** Ruido determinista 0..1. Determinista a propósito: nada de Math.random. */
+float hash21(vec2 p) {
+    vec3 v = fract(vec3(p.xyx) * 0.1031);
+    v += dot(v, v.yzx + 33.33);
+    return fract((v.x + v.y) * v.z);
+}
+
+/** Gira un punto alrededor del origen. */
+vec2 rotate2d(vec2 p, float radians) {
+    float c = cos(radians);
+    float s = sin(radians);
+    return vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+}
+`
+
+/** Filtro con uniformes numéricos y un setter genérico. */
+export class ShaderFilter<K extends string = string> extends Filter {
+  constructor(name: string, fragment: string, uniforms: Record<K, number>) {
+    super({
+      glProgram: GlProgram.from({
+        vertex: VERTEX,
+        fragment: `${PRELUDE}\n${fragment}`,
+        name,
+      }),
+      resources: {
+        fx: Object.fromEntries(
+          Object.entries(uniforms).map(([key, value]) => [
+            key,
+            { value: value as number, type: 'f32' },
+          ]),
+        ),
+      },
+    })
+  }
+
+  /** Fija un uniforme. Lo llaman los efectos en cada fotograma. */
+  set(name: K, value: number) {
+    this.resources.fx.uniforms[name] = value
+  }
+}
+
+/**
+ * Crea un filtro a partir de su fragment shader.
+ *
+ * El cuerpo declara SUS uniformes (`uniform float uAlgo;`) y define
+ * `void main()`. Todo lo de la cabecera ya está disponible.
+ */
+export function makeShader<K extends string>(spec: {
+  name: string
+  fragment: string
+  uniforms: Record<K, number>
+}): ShaderFilter<K> {
+  return new ShaderFilter(spec.name, spec.fragment, spec.uniforms)
+}

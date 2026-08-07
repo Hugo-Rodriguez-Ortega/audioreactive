@@ -1,0 +1,1039 @@
+{
+  "hash": "b488d65435cea7b155796c9929cfc1f51625aef0296d9314e1eab794aaee9971",
+  "escena": {
+    "formato": {
+      "width": 320,
+      "height": 320
+    },
+    "efectos": [
+      {
+        "id": "sD",
+        "type": "vignette",
+        "params": {
+          "amount": {
+            "base": 0.6,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "size": {
+            "base": 0.8,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sC",
+        "type": "chromatic",
+        "params": {
+          "amount": {
+            "base": 4,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "falloff": {
+            "base": 2,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sT",
+        "type": "threshold",
+        "params": {
+          "cut": {
+            "base": 0.5,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "softness": {
+            "base": 0.35,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "black": {
+            "base": 0.15,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "white": {
+            "base": 0.9,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "gamma": {
+            "base": 1.4,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sG",
+        "type": "glassGrid",
+        "params": {
+          "columns": {
+            "base": 4,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "rows": {
+            "base": 4,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "refraction": {
+            "base": 0.8,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "magnify": {
+            "base": 1.2,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "bevel": {
+            "base": 0.2,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "highlight": {
+            "base": 0.9,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "dispersion": {
+            "base": 1.5,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sE",
+        "type": "bevel",
+        "params": {
+          "size": {
+            "base": 5,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "strength": {
+            "base": 0.8,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "angle": {
+            "base": 120,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "interior": {
+            "base": 0.5,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "light": {
+            "base": 16769712,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "shadow": {
+            "base": 1054768,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sB",
+        "type": "balls",
+        "params": {
+          "spacing": {
+            "base": 30,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "size": {
+            "base": 0.9,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "byLuma": {
+            "base": 0.5,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "relief": {
+            "base": 0.8,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "scatter": {
+            "base": 0.2,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "spin": {
+            "base": 12,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sP",
+        "type": "duplicate",
+        "params": {
+          "columns": {
+            "base": 2,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "rows": {
+            "base": 2,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "scatter": {
+            "base": 0.3,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "size": {
+            "base": 0.9,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "spin": {
+            "base": 6,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sN",
+        "type": "median",
+        "params": {
+          "spread": {
+            "base": 2,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sA",
+        "type": "kaleido",
+        "params": {
+          "sides": {
+            "base": 6,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "spin": {
+            "base": 0,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "zoom": {
+            "base": 1,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sR",
+        "type": "rotate3d",
+        "params": {
+          "turn": {
+            "base": 25,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "tilt": {
+            "base": -15,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "depth": {
+            "base": 60,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sM",
+        "type": "mirror",
+        "params": {
+          "angle": {
+            "base": 20,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "offset": {
+            "base": 10,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "flip": {
+            "base": 0,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sH",
+        "type": "heat",
+        "params": {
+          "amount": {
+            "base": 10,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "size": {
+            "base": 90,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "speed": {
+            "base": 1.2,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "rise": {
+            "base": 1,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sF",
+        "type": "fill",
+        "params": {
+          "color": {
+            "base": 3364351,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "mix": {
+            "base": 0.35,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "shading": {
+            "base": 0.7,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}
