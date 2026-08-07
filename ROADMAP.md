@@ -568,7 +568,8 @@ permisos ni API del navegador.
 
 ### Aplazado a propósito
 
-- **Mapa de degradado** ⬜ — *pedido explícitamente, no perderlo de vista*. Mapea el brillo de
+- **Mapa de degradado** ⬜ — *pedido explícitamente, no perderlo de vista. Ver el análisis de
+  encargos del 2026-08-07: depende de la 2.10*. Mapea el brillo de
   cada píxel a una rampa de colores (el duotono de Photoshop). Es **el primer efecto cuyo
   parámetro no es un número**, así que obliga a extender el contrato con tipos no numéricos
   (color/degradado), su control en la interfaz y decidir qué significa modular algo que no es
@@ -661,6 +662,8 @@ pulso); traducirlos pide cuidado, no una sustitución automática.
 | 2.6 | Export: validación de límites de GPU (#7, #8) y `webglcontextlost` (#10) ✅ · **secuencia PNG**, WebM con alfa y más códecs ⬜ | 🟡 |
 | 2.7 | Benchmark de coste por efecto (ms/frame) para poder avisar en la UI de las cadenas caras | ⬜ |
 | **2.8** | **Higiene de rendimiento de la interfaz** — hueco detectado al planificar la fase | ⬜ |
+| **2.9** | **Encargos rápidos**: renombrar capas con doble clic · efecto Sombra paralela | ⬜ |
+| **2.10** | **Parámetros que no son números** — desbloquea el mapa de degradado y las Bolas con carácter | ⬜ |
 
 ### El motor de audio ✅ *(2026-08-07)*
 
@@ -759,10 +762,131 @@ otros tres no tenían fase asignada, y son exactamente «lo que se rompe al aña
 - El historial clona el árbol entero en cada commit (hace falta *structural sharing*, no
   solo el tope que ya tiene).
 
+### Encargos pedidos el 2026-08-07 · análisis de viabilidad
+
+Seis peticiones, valoradas contra el código de hoy. **Lo importante no es cada una por
+separado: tres de las seis chocan contra el MISMO muro**, y ese muro es el que conviene
+tirar primero.
+
+#### Ya está hecho: el LFO aleatorio ✅
+
+`wave: 'random'` existe desde la 1.4 (`lfo.ts`): un valor por ciclo, sostenido, con el salto
+justo en el golpe. Y no sale de `Math.random()` sino de un hash FNV-1a sembrado con el id del
+LFO, así que el mismo proyecto se ve igual en cada carga y en cada máquina.
+
+Lo que sí falta y es barato: una variante **suavizada** (interpolar entre los valores del hash
+en vez de saltar) para tener deriva orgánica además de saltos secos.
+
+#### 1 · Editor visual de LFO ⬜ — *va con los keyframes, no antes*
+
+**Viable, con una condición innegociable:** la curva dibujada tiene que seguir siendo una
+FUNCIÓN del tiempo de canción, evaluable en cualquier instante sin estado. Es lo que hace que
+pausar no desincronice, que un scrub caiga donde debe y que el export coincida con la preview.
+Una curva guardada como lista de puntos e interpolada cumple; un editor que "reproduzca" la
+curva con estado propio rompería las cuatro garantías de golpe.
+
+**Por qué NO va ahora:** dibujar y arrastrar una curva con sus manejadores es exactamente la
+misma maquinaria de interfaz que piden los **keyframes y la línea de tiempo** de la Fase 3.
+Construirla dos veces sería el error caro. Van juntos, y con eso el editor sale casi gratis
+la segunda vez.
+
+Coste solo: bloque grande. Coste compartido con keyframes: la mitad.
+
+#### 2 · Efecto «Blop» de TouchDesigner ⬜ — *falta aclarar qué es*
+
+No hay ningún operador llamado «Blop» en TouchDesigner, así que hay dos lecturas y el coste
+cambia por completo entre una y otra:
+
+- **Si es el look de gotas que se funden** (metaballs / lava lamp): probablemente se puede
+  hacer **hoy y sin escribir nada**, encadenando lo que ya existe — Difuminar + Umbral (que
+  entró el 2026-08-06) y, si se quiere que respire, Estelas por debajo. Difuminar junta las
+  manchas, el umbral las corta en siluetas limpias, y de ahí sale el fundido orgánico. Sería
+  un PRESET, no un efecto.
+- **Si es geometría de metaballs de verdad** (esferas implícitas que se fusionan en 3D):
+  es un efecto que CREA contenido, no que transforma píxeles, así que cae del lado de las
+  capas generativas — una fase entera.
+
+**Hace falta una referencia visual antes de estimarlo.**
+
+#### 3 · Renombrar capas con doble clic ⬜ — *lo más barato de las seis*
+
+**El store ya lo sabe hacer:** `renameLayer` existe (`useStore.ts:823`), con su entrada de
+historial y su coalescencia por nodo. **No lo llama nadie.** Falta solo el doble clic y el
+campo en el panel de capas.
+
+Lo otro que se pide —nombres «Capa 1, Capa 2»— es un cambio de una línea: hoy el nombre sale
+del fichero (`imageName.replace(...)`), que para una imagen está bien pero deja a los grupos y
+a las formas sin nombre razonable.
+
+Coste: media sesión. Entra en la **2.9**.
+
+#### 4 · Sombra paralela ⬜ — *casi gratis*
+
+`DropShadowFilter` **ya está instalado** en `pixi-filters` y sin usar, con exactamente los
+mandos pedidos (distancia, ángulo, desenfoque, color, alfa). Desde la Fase 1 un efecto es un
+objeto de ~20 líneas, y el mando de color ya tiene su control (`control: 'color'`).
+
+Único matiz real: la sombra se dibuja sobre la SILUETA, así que sobre un vídeo sin canal alfa
+no hay nada que proyectar. Se resuelve poniéndola encima de un «Quitar blancos/negros», que es
+la misma lógica que ya documenta el efecto Relleno.
+
+Coste: media sesión. Entra en la **2.9**.
+
+#### 5 · Bolas con un carácter en vez de la esfera ⬜ — *depende de la 2.10*
+
+**Viable, y es la petición que más arrastra.** Hoy «Bolas» sombrea la esfera por
+procedimiento dentro del shader; poner un carácter exige rasterizar el glifo a un lienzo,
+subirlo como textura y muestrearlo como sello. Eso es mecánica conocida.
+
+Lo que NO es mecánica conocida, y es el motivo de que no sea barato:
+
+- **El carácter es un parámetro que no es un número.** Todo el contrato (`ParamState`,
+  persistencia, migraciones, modulación) está construido sobre números. Es el mismo bloqueo
+  del mapa de degradado, ya identificado en «Aplazado a propósito».
+- **La fuente vuelve el proyecto irreproducible.** Si se guarda «Helvetica» y se abre en otra
+  máquina, el vídeo exportado sale distinto. Es literalmente el primer problema de la lista de
+  las capas generativas, y aquí aparece por adelantado. Salidas: restringirse a un puñado de
+  fuentes embebidas, o embeber el fichero en el proyecto.
+- **Cuándo se re-rasteriza.** Un glifo que cambia de tamaño cada fotograma no puede volver a
+  dibujarse cada fotograma; hay que sellar una vez y escalar la textura.
+
+Coste: un bloque, DESPUÉS de la 2.10. Si se quiere algo parecido ya, el filtro `ascii` está
+instalado y sin usar — pero dibuja un juego fijo de caracteres por brillo, no deja elegir uno.
+
+#### 6 · Mapa de degradado ⬜ — *el que hay que hacer, y el que abre la puerta*
+
+Ya estaba en «Aplazado a propósito» como pedido explícitamente. Sigue siendo el candidato
+número uno de los seis, porque **no es un efecto más: es el que obliga a tirar el muro**.
+
+Comprobado: `ColorGradientFilter` está instalado pero **NO sirve** — pinta un degradado
+posicional (lineal/radial/cónico) sobre la imagen, no mapea el BRILLO de cada píxel a una
+rampa. El mapa de degradado hay que escribirlo, sobre la fábrica de shaders de la Fase 1.
+
+Lo que hay que decidir antes: **qué significa modular una rampa**. La propuesta que ya está
+escrita en el documento sigue valiendo — los colores no se modulan; sí la mezcla y las
+posiciones de las paradas.
+
+Abre después tinte, duotono y reemplazo de color casi gratis.
+
+### 2.10 — Parámetros que no son números ⬜ *(el muro común)*
+
+Tres de los seis encargos chocan aquí: el mapa de degradado necesita una **rampa** (una
+estructura, no un número), las Bolas con carácter necesitan un **texto**, y el editor visual de
+LFO necesita guardar una **curva**. Hoy `ParamState` es `{ base: number, mod }` y de ahí cuelgan
+la persistencia, las migraciones y toda la modulación.
+
+La Fase 1 ya salvó el primer escalón: `ParamDef` admite `control: 'color'` y el panel dibuja un
+pozo de color, pero el valor **sigue siendo un número** (`0xRRGGBB`), así que ni el esquema ni
+las migraciones se enteraron. Ese truco no estira a una rampa ni a un texto.
+
+Hacer este trabajo UNA vez convierte los encargos 5 y 6 en efectos normales. Hacerlo dentro de
+cada uno significaría hacerlo dos veces y mal.
+
 ## Fase 3 — Producto
 
 **Capas generativas** (formas → texto → trazados; ver arriba: es el bloque más grande de todo
-el documento) · keyframes y timeline de verdad (encima de 1.4) · i18n activo · empaquetado Tauri (da disco
+el documento) · keyframes y timeline de verdad (encima de 1.4) **+ el editor visual de LFO, que
+comparte con ellos toda la maquinaria de dibujar y arrastrar curvas** · i18n activo · empaquetado Tauri (da disco
 real: render a carpeta, secuencias de imágenes, y quita los límites de MediaRecorder) ·
 presets como archivos versionables en vez de solo localStorage · docs de contribución de
 efectos · galería de presets · LICENSE / CONTRIBUTING / CI.
