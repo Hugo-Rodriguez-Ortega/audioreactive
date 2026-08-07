@@ -62,9 +62,9 @@ auto-gain por LUFS (2.3), que sigue pendiente.
 - ~~**Sin compensación de latencia audio↔visual.**~~ ✅ ventana offline centrada + `DelayNode`
   en la salida en vivo. Lo que queda por ahí es un mando para la latencia del EQUIPO
   (auriculares Bluetooth y demás), que es otra cosa: depende de la máquina, no de la ventana.
-- **Sin normalización de loudness.** Hoy el mando `gain` compensa a mano lo flojo que venga
-  el máster. Un auto-gain por LUFS haría que un preset funcione igual con cualquier tema —
-  probablemente la mejora de usabilidad más grande de todo el documento. ⬜ **Pendiente (2.3).**
+- ~~**Sin normalización de loudness.**~~ ✅ se mide la sonoridad integrada (BS.1770) y se
+  corrige hasta −14 LUFS con tope de ±12 dB. Un preset ya no depende de lo alto que venga el
+  máster.
 
 ## 3. Rendimiento — lo que se rompe al añadir capas
 
@@ -95,9 +95,9 @@ auto-gain por LUFS (2.3), que sigue pendiente.
 | 9 | `NoiseFilter` sembrado con `Math.random()` | ✅ Fase 0 — semilla derivada del id |
 | 11 | Sin `ErrorBoundary` de React | ✅ Fase 0 |
 | 12 | El documento persistido no tenía `schemaVersion` | ✅ Fase 0 — `migrations.ts` |
-| **7** | **Sin validación `formato × escala ≤ maxTextureSize`.** 2000×2000 a ×3 = 6000 px: revienta en GPUs de 4096 sin mensaje claro | ⬜ Fase 2.6 |
-| **8** | **El aviso "máximo N px en esta tarjeta" es cosmético**: lee `engineRef.current` en el primer render, cuando es `null`, y nunca se recalcula | ⬜ Fase 2.6 (`App.tsx`) |
-| **10** | **Sin manejo de `webglcontextlost`.** Durante un export a ×3 es un riesgo real y hoy la app se queda muerta | ⬜ Fase 2.6 |
+| **7** | ~~Sin validación `formato × escala ≤ maxTextureSize`~~ | ✅ 2026-08-07 |
+| **8** | ~~El aviso "máximo N px en esta tarjeta" es cosmético~~ | ✅ 2026-08-07 — `useMaxTextureSize` |
+| **10** | ~~Sin manejo de `webglcontextlost`~~ | ✅ 2026-08-07 — se avisa y se corta el export |
 
 ## 5. Export — brechas para "calidad profesional"
 
@@ -654,10 +654,10 @@ pulso); traducirlos pide cuidado, no una sustitución automática.
 |---|---|---|
 | 2.1 | **Calidad de previsualización** (25/50/100 %) + HUD de fps | ✅ adelantado a la Fase 1 |
 | 2.2 | FFT 4096, bandas logarítmicas, **una sola lectura del analizador por fotograma** | ✅ ver «El motor de audio» abajo |
-| 2.3 | Auto-gain por LUFS + offset de calibración de latencia audio↔visual | 🟡 la latencia ✅; el auto-gain ⬜ |
+| 2.3 | Auto-gain por LUFS + offset de calibración de latencia audio↔visual | ✅ las dos mitades |
 | 2.4 | Spectral flux para onsets + cuantización a beat · *la detección de BPM ya está hecha en la 1.4* | ⬜ |
 | 2.5 | Análisis offline a **Web Worker** | ✅ |
-| 2.6 | Export: **secuencia PNG**, WebM con alfa, más códecs, validación de límites de GPU (#7, #8), manejo de `webglcontextlost` (#10) | ⬜ |
+| 2.6 | Export: validación de límites de GPU (#7, #8) y `webglcontextlost` (#10) ✅ · **secuencia PNG**, WebM con alfa y más códecs ⬜ | 🟡 |
 | 2.7 | Benchmark de coste por efecto (ms/frame) para poder avisar en la UI de las cadenas caras | ⬜ |
 | **2.8** | **Higiene de rendimiento de la interfaz** — hueco detectado al planificar la fase | ⬜ |
 
@@ -695,6 +695,41 @@ test; el fotograma de referencia se aceptó de nuevo dos veces, revisándolo ant
   centrada, y en vivo un `DelayNode` retrasa lo que sale por los altavoces. El tiempo de
   canción en vivo resta esa latencia, o los LFOs de la preview irían 46 ms por delante de
   los del export.
+
+### Auto-gain por sonoridad ✅ *(2026-08-07)*
+
+Se mide la sonoridad integrada de la pista (LUFS, ITU-R BS.1770: ponderación K y las dos
+puertas) y se corrige hasta −14 LUFS con tope de ±12 dB. Se corrige la **señal de
+modulación**, nunca el volumen de reproducción.
+
+**El error que costó la primera versión, para no repetirlo:** sumar la corrección al
+resultado de `energyOf` EMPEORA las cosas. Los valores del analizador van recortados entre
+−100 y −30 dB, así que en un tema fuerte los bins graves ya saturan y sumarles algo no sube
+nada, mientras que en el flojo sí. Medido: las dos pistas acababan más separadas que sin
+corregir. Lo correcto es DESPLAZAR la ventana de decibelios (`minDecibels`/`maxDecibels` y
+sus equivalentes offline), de modo que cada pista se mida donde de verdad vive.
+
+Resultado medido: dos grabaciones separadas 11,1 dB reciben −5,4 y +5,7 dB y acaban dando
+0,28100 y 0,28096.
+
+**Aproximación declarada:** se mide sobre la mezcla a mono, no canal a canal. El sesgo es el
+mismo en todas las pistas y se va al compararlas; no sirve para certificar contra R128.
+
+**Pendiente de este bloque:** el número no se enseña por ninguna parte. Hoy es magia
+invisible — funciona, pero el usuario no puede saber cuánto se le está corrigiendo ni
+desactivarlo.
+
+### Robustez del export ✅ *(2026-08-07)*
+
+Los tres defectos de la tabla de la sección 4, todos ellos de los que muerden a mitad de un
+render largo: validación de `formato × escala` contra el tope de la tarjeta (#7), el aviso
+del tope que estaba congelado desde el primer render (#8), y `webglcontextlost`, que dejaba
+la aplicación indistinguible de colgada (#10).
+
+**Lección del test:** la primera versión comprobaba que el aviso enseñara el número correcto
+y no servía de nada — el valor de reserva coincide con el de esta tarjeta, así que el código
+defectuoso acertaba por casualidad. Un test tiene que probar el MECANISMO cuando el valor
+puede acertar por accidente.
 
 **Decisión de partida:** se aceptó que los proyectos guardados dejaran de verse igual. Sin
 esa licencia, la mitad de esto habría exigido una migración que conservara el
