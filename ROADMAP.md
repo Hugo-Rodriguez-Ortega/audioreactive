@@ -44,29 +44,27 @@ no hay que añadir nada para mover una capa, y cada canal se modula como cualqui
 **El techo de este apartado está levantado del todo.** Lo que queda de "muchos más efectos" ya
 no es arquitectura, es escribirlos.
 
-## 2. El techo de calidad audio-reactiva
+## 2. El techo de calidad audio-reactiva ✅ *(resuelto en la Fase 2 — ver «El motor de audio»)*
 
-`fftSize = 1024` → 512 bins → **~43 Hz por bin** a 44.1 kHz. Un bombo (60 Hz) y un bajo
-(80 Hz) caen en bins contiguos: **no se pueden separar**, haga lo que haga el selector de
-banda. Es el límite número uno del "resultado profesional" y ningún ajuste de UI lo arregla.
+~~`fftSize = 1024` → 512 bins → **~43 Hz por bin**.~~ Ahora 4096 → 2048 bins → **~10,8 Hz por
+bin**: un bombo (60 Hz) y un bajo (80 Hz) ya se separan. Queda de este apartado el
+auto-gain por LUFS (2.3), que sigue pendiente.
 
-- `getEnergy()` promedia **linealmente sobre bins** (`audio.ts:186`): una banda ancha queda
-  dominada por los agudos vacíos.
-- La detección de golpe (`triggerLevel`, `VisualEngine.ts:717`) es una heurística
-  `raw/media > umbral`. Sin spectral flux ni cuantización a beat **en vivo** — el flujo
-  espectral y el BPM sí existen ya, pero offline y para el LFO (ver 1.4).
-- **`getEnergy` llama a `getByteFrequencyData` una vez por efecto y por fotograma**
-  (`audio.ts:179`). 20 efectos = 20 lecturas del analizador por frame. El coste crece justo
-  con lo que se quiere escalar.
-- `buildSpectrogram` corre en el **hilo principal** y hace `toMono` de la canción entera.
-  Con FFT 4096 y un tema de 4 minutos, congela la pestaña.
-- **Sin compensación de latencia audio↔visual.** El `AnalyserNode` mira las últimas
-  muestras: hay un desfase de ~`(fftSize/2)/sampleRate` más la latencia de salida. En la
-  preview el visual va desplazado respecto a lo que se oye. Un offset de calibración es un
-  detalle muy "pro" y es barato.
+- ~~`getEnergy()` promedia **linealmente sobre bins**: una banda ancha queda dominada por los
+  agudos vacíos.~~ ✅ ahora pesa por octavas, en `bands.ts`.
+- La detección de golpe (`triggerLevel`) es una heurística `raw/media > umbral`. Sin spectral
+  flux ni cuantización a beat **en vivo** — el flujo espectral y el BPM sí existen ya, pero
+  offline y para el LFO (ver 1.4). ⬜ **Sigue pendiente (2.4).**
+- ~~**`getEnergy` llama a `getByteFrequencyData` una vez por efecto y por fotograma.**~~
+  ✅ una sola lectura por fotograma, vigilada por un test que cuenta las llamadas.
+- ~~`buildSpectrogram` corre en el **hilo principal** y hace `toMono` de la canción entera.~~
+  ✅ en un Web Worker que además se queda las muestras: 596 ms de bloqueo → 0.
+- ~~**Sin compensación de latencia audio↔visual.**~~ ✅ ventana offline centrada + `DelayNode`
+  en la salida en vivo. Lo que queda por ahí es un mando para la latencia del EQUIPO
+  (auriculares Bluetooth y demás), que es otra cosa: depende de la máquina, no de la ventana.
 - **Sin normalización de loudness.** Hoy el mando `gain` compensa a mano lo flojo que venga
   el máster. Un auto-gain por LUFS haría que un preset funcione igual con cualquier tema —
-  probablemente la mejora de usabilidad más grande de todo el documento.
+  probablemente la mejora de usabilidad más grande de todo el documento. ⬜ **Pendiente (2.3).**
 
 ## 3. Rendimiento — lo que se rompe al añadir capas
 
@@ -652,15 +650,66 @@ pulso); traducirlos pide cuidado, no una sustitución automática.
 
 ## Fase 2 — Calidad
 
-| | Tarea |
-|---|---|
-| 2.1 | **Calidad de previsualización** (25/50/100 %) + HUD de fps · *candidata a adelantar: barata y se nota a diario* |
-| 2.2 | FFT 4096, bandas logarítmicas/mel, **una sola lectura del analizador por fotograma** |
-| 2.3 | Auto-gain por LUFS + offset de calibración de latencia audio↔visual |
-| 2.4 | Spectral flux para onsets + cuantización a beat · *la detección de BPM ya está hecha en la 1.4* |
-| 2.5 | Análisis offline a **Web Worker** |
-| 2.6 | Export: **secuencia PNG**, WebM con alfa, más códecs, validación de límites de GPU (#7, #8), manejo de `webglcontextlost` (#10) |
-| 2.7 | Benchmark de coste por efecto (ms/frame) para poder avisar en la UI de las cadenas caras |
+| | Tarea | Estado |
+|---|---|---|
+| 2.1 | **Calidad de previsualización** (25/50/100 %) + HUD de fps | ✅ adelantado a la Fase 1 |
+| 2.2 | FFT 4096, bandas logarítmicas, **una sola lectura del analizador por fotograma** | ✅ ver «El motor de audio» abajo |
+| 2.3 | Auto-gain por LUFS + offset de calibración de latencia audio↔visual | 🟡 la latencia ✅; el auto-gain ⬜ |
+| 2.4 | Spectral flux para onsets + cuantización a beat · *la detección de BPM ya está hecha en la 1.4* | ⬜ |
+| 2.5 | Análisis offline a **Web Worker** | ✅ |
+| 2.6 | Export: **secuencia PNG**, WebM con alfa, más códecs, validación de límites de GPU (#7, #8), manejo de `webglcontextlost` (#10) | ⬜ |
+| 2.7 | Benchmark de coste por efecto (ms/frame) para poder avisar en la UI de las cadenas caras | ⬜ |
+| **2.8** | **Higiene de rendimiento de la interfaz** — hueco detectado al planificar la fase | ⬜ |
+
+### El motor de audio ✅ *(2026-08-07)*
+
+El techo número uno del documento, levantado. Seis pasos, cada uno con su commit y su
+test; el fotograma de referencia se aceptó de nuevo dos veces, revisándolo antes.
+
+- **Una lectura del analizador por fotograma.** `getEnergy` pedía el espectro en cada
+  llamada, o sea una vez por MANDO: veinte efectos de dos mandos eran cuarenta copias de
+  los bins por fotograma, y el coste crecía justo con lo que se quiere escalar. Ahora se
+  cachea con un testigo que `step` invalida. `tests/e2e/analyser-reads.mjs` cuenta las
+  llamadas reales, porque una regresión aquí no rompe nada: solo bajan los fps.
+- **Ventana de 4096.** Con 1024 cada bin cubría ~43 Hz y un bombo (60 Hz) caía en el
+  mismo sitio que un bajo (80 Hz): inseparables por construcción. Ahora ~10,8 Hz por bin.
+  El tamaño ya no está escrito dos veces — `audio.ts` lo importa de `fft.ts`—, así que
+  que el análisis en vivo y el offline se separen es imposible, no una cuestión de
+  disciplina. **El detector de tempo conserva a propósito su ventana de 1024**: un onset
+  se localiza en el tiempo y alargar la ventana emborrona justo eso.
+- **Bandas en octavas.** Los bins se reparten por igual en hercios, pero la música se
+  reparte por octavas: la última octava se llevaba la mitad de los bins, casi vacía, y
+  arrastraba hacia abajo cualquier banda ancha. Cada bin pesa ahora lo que ocupa en
+  octavas, del trozo que de verdad cae dentro de la banda. La cuenta vive en `bands.ts`,
+  fuera de `audio.ts`, para poder comprobarla sin navegador.
+- **El espectro de la interfaz promedia sus bins.** En eje logarítmico la parte alta mete
+  decenas de bins en un píxel; dibujar el del centro no era enseñar el espectro sino
+  muestrearlo al azar. Ahora la curva y la medida son la misma cuenta.
+- **Análisis offline en un Web Worker.** Medido con un tema de 4 minutos: el hilo
+  principal pasa de bloquearse **596 ms a 0**. Además el worker se queda las muestras, así
+  que desaparece el `toMono` de la canción entera que se pagaba en CADA arrastre de la
+  cabeza. Desaparece también el troceo con pre-roll: ya no hay costuras que disimular.
+- **Los 46 ms de retraso, fuera.** La ventana del analizador termina en el instante
+  actual, así que su centro cae media ventana antes y el visual reaccionaba tarde — 11,6 ms
+  con 1024, 46 ms con 4096. Se corrige por las dos mitades a la vez: la ventana offline va
+  centrada, y en vivo un `DelayNode` retrasa lo que sale por los altavoces. El tiempo de
+  canción en vivo resta esa latencia, o los LFOs de la preview irían 46 ms por delante de
+  los del export.
+
+**Decisión de partida:** se aceptó que los proyectos guardados dejaran de verse igual. Sin
+esa licencia, la mitad de esto habría exigido una migración que conservara el
+comportamiento viejo — cara y solo aproximada. El tag `v0.01` es la red que lo permitió.
+
+### 2.8 — Higiene de rendimiento de la interfaz ⬜ *(hueco detectado el 2026-08-07)*
+
+La sección 3 lista cinco problemas de rendimiento y la Fase 2 solo recogía el primero. Los
+otros tres no tenían fase asignada, y son exactamente «lo que se rompe al añadir capas»:
+
+- `syncLayers` se dispara en CADA cambio del store, incluido cada tick de deslizador (~60/s).
+- Un `requestAnimationFrame` por componente: `Spectrum`, `ResponseScope`, `Timeline`,
+  `EffectsPanel`, `PreviewQuality`. Un reloj central los sustituye.
+- El historial clona el árbol entero en cada commit (hace falta *structural sharing*, no
+  solo el tope que ya tiene).
 
 ## Fase 3 — Producto
 
