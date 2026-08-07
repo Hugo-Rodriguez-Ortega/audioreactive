@@ -12,6 +12,24 @@ import {
 } from 'pixi.js'
 import { audioEngine, energyOf } from './audio'
 import { fluxOf } from './bands'
+import { findNode as findNodeIn, mapNode } from '../store/tree'
+
+/**
+ * Lee un píxel del lienzo para OBLIGAR a la GPU a terminar lo pendiente.
+ *
+ * Sin esto, medir el tiempo de dibujar N fotogramas mediría lo que cuesta
+ * encolarlos, que es casi nada y no se parece al trabajo real.
+ */
+async function leerUnPixel(canvas: HTMLCanvasElement): Promise<void> {
+  const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl')
+  if (gl) {
+    const px = new Uint8Array(4)
+    ;(gl as WebGLRenderingContext).readPixels(0, 0, 1, 1, 0x1908, 0x1401, px)
+    return
+  }
+  // Sin acceso al contexto, `toBlob` sirve igual: también espera al render.
+  await new Promise<void>((r) => canvas.toBlob(() => r()))
+}
 import {
   useStore,
   isGroup,
@@ -1453,6 +1471,67 @@ export class VisualEngine {
    * compilen ANTES de empezar a grabar: esa compilación es justo el tirón que
    * se cuela al principio del vídeo en la grabación en tiempo real.
    */
+  /**
+   * Cuánto cuesta cada efecto de la cadena del nodo seleccionado, en ms por
+   * fotograma.
+   *
+   * **Se mide apagando, no cronometrando.** Envolver la aplicación de cada
+   * filtro con `performance.now()` daría números bonitos y falsos: la GPU
+   * trabaja de forma asíncrona, así que el reloj de la CPU solo mide lo que
+   * cuesta ENCOLAR el trabajo, no hacerlo. Aquí se dibuja la cadena entera, se
+   * vuelve a dibujar sin UN efecto, y la diferencia es lo que costaba ese
+   * efecto. Cada tanda termina leyendo un píxel del lienzo, que obliga a la GPU
+   * a terminar todo lo pendiente antes de contestar: sin esa lectura se estaría
+   * midiendo la cola, no el trabajo.
+   *
+   * Los efectos se apagan de uno en uno y no acumulativamente porque el coste no
+   * es aditivo —una estela cambia lo que cuestan los filtros que van encima—, y
+   * lo que el usuario quiere saber es «cuánto me ahorro si quito ESTE».
+   */
+  async benchmarkChain(frames = 24): Promise<{ id: string; type: string; ms: number }[]> {
+    const { selectedLayerId, layers } = useStore.getState()
+    const nodo = selectedLayerId ? findNodeIn(layers, selectedLayerId) : null
+    if (!nodo || nodo.effects.length === 0) return []
+
+    const activos = nodo.effects.filter((e) => e.enabled)
+    const original = nodo.effects
+
+    const medir = async (efectos: EffectInstance[]): Promise<number> => {
+      this.aplicarCadenaMedida(nodo.id, efectos)
+      // Un par de fotogramas de calentamiento: el primero de una cadena nueva
+      // paga la compilación de shaders, que no es parte del coste por fotograma.
+      this.warmUp(3)
+      const t0 = performance.now()
+      for (let i = 0; i < frames; i++) {
+        this.step(1 / 60)
+        this.app.renderer.render(this.app.stage)
+      }
+      await leerUnPixel(this.app.canvas as HTMLCanvasElement)
+      return (performance.now() - t0) / frames
+    }
+
+    try {
+      const conTodo = await medir(original)
+      const salida: { id: string; type: string; ms: number }[] = []
+      for (const fx of activos) {
+        const sin = await medir(original.map((e) => (e.id === fx.id ? { ...e, enabled: false } : e)))
+        // El suelo en 0 es a propósito: el ruido de medida puede dar diferencias
+        // negativas en efectos baratos, y un «−0,03 ms» no significa nada.
+        salida.push({ id: fx.id, type: fx.type, ms: Math.max(0, conTodo - sin) })
+      }
+      return salida.sort((a, b) => b.ms - a.ms)
+    } finally {
+      this.aplicarCadenaMedida(nodo.id, original)
+      this.warmUp(2)
+    }
+  }
+
+  /** Pone una cadena en el motor SIN tocar el documento (solo para medir). */
+  private aplicarCadenaMedida(nodeId: string, efectos: EffectInstance[]) {
+    const { layers } = useStore.getState()
+    this.syncLayers(mapNode(layers, nodeId, (n) => ({ ...n, effects: efectos }) as LayerNode))
+  }
+
   warmUp(frames = 6) {
     for (let i = 0; i < frames; i++) {
       this.step(1 / 60)

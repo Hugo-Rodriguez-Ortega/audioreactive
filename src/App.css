@@ -1426,3 +1426,40 @@ input[type='range'] {
   color: #e8e2d0;
   font: inherit;
 }
+
+/* Coste por efecto (medida bajo demanda). Va sobre el lienzo, junto al contador
+   de fps, porque es donde se mira cuando algo va lento. */
+.coste-lista {
+  position: absolute;
+  /* Hacia ARRIBA: el panel de calidad vive anclado al borde inferior del
+     lienzo, así que una lista que bajara se saldría de la pantalla. */
+  bottom: 34px;
+  right: 0;
+  min-width: 190px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(10, 10, 16, 0.94);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.coste-fila {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text);
+}
+.coste-fila b[data-caro='si'] {
+  color: #ffb454;
+}
+.coste-cerrar {
+  align-self: flex-end;
+  margin-top: 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}

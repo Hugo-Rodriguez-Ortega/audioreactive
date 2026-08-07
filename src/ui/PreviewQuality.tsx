@@ -1,6 +1,8 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useStore, PREVIEW_QUALITIES } from '../store/useStore'
 import { useTick } from './clock'
+import { engineRef } from '../engine/VisualEngine'
+import { EFFECT_MAP } from '../effects/registry'
 
 /**
  * Contador de fotogramas por segundo.
@@ -49,10 +51,38 @@ function Fps() {
 export function PreviewQuality() {
   const previewQuality = useStore((s) => s.previewQuality)
   const setPreviewQuality = useStore((s) => s.setPreviewQuality)
+  const [costes, setCostes] = useState<{ id: string; type: string; ms: number }[] | null>(null)
+  const [midiendo, setMidiendo] = useState(false)
+
+  /**
+   * Mide cuánto cuesta cada efecto de la capa seleccionada.
+   *
+   * Bajo demanda y no en continuo: la medida apaga y enciende efectos y dibuja
+   * decenas de fotogramas, así que hacerlo mientras se trabaja daría tirones y
+   * mediría el propio hecho de estar midiendo.
+   */
+  async function medir() {
+    const engine = engineRef.current
+    if (!engine || midiendo) return
+    setMidiendo(true)
+    try {
+      setCostes(await engine.benchmarkChain())
+    } finally {
+      setMidiendo(false)
+    }
+  }
 
   return (
     <div className="preview-quality">
       <Fps />
+      <button
+        className="icon-btn"
+        onClick={medir}
+        disabled={midiendo}
+        title="Mide cuánto cuesta cada efecto de la capa seleccionada, apagándolos de uno en uno"
+      >
+        {midiendo ? '…' : '⏱'}
+      </button>
       <label>
         <span className="sr-only">Calidad de previsualización</span>
         <select
@@ -67,6 +97,31 @@ export function PreviewQuality() {
           ))}
         </select>
       </label>
+
+      {costes && (
+        <div className="coste-lista">
+          {costes.length === 0 ? (
+            <span className="coste-fila">La capa seleccionada no tiene efectos</span>
+          ) : (
+            costes.map((c) => (
+              <span key={c.id} className="coste-fila">
+                <span>{EFFECT_MAP[c.type]?.label ?? c.type}</span>
+                {/* Se marca a partir de 4 ms, que es la CUARTA parte del
+                    presupuesto de un fotograma a 60 fps (16,6 ms). Con un listón
+                    más bajo se marcaba todo, y una advertencia que sale siempre
+                    deja de ser una advertencia.
+
+                    Dos decimales: por debajo de 0,01 ms la medida es ruido, y
+                    fingir más precisión sería mentir. */}
+                <b data-caro={c.ms >= 4 ? 'si' : undefined}>{c.ms.toFixed(2)} ms</b>
+              </span>
+            ))
+          )}
+          <button className="coste-cerrar" onClick={() => setCostes(null)}>
+            cerrar
+          </button>
+        </div>
+      )}
     </div>
   )
 }
