@@ -6,10 +6,19 @@
 > plazo lo único que importa es la **calidad de la aplicación** y que funcione bien en
 > local, mejorando poco a poco. El objetivo final sí es open source, descargable, con
 > muchos más efectos, animaciones y capas — pero nada de empaquetado open source todavía.
+>
+> **Dónde estamos (2026-08-07):** Fases 0 y 1 cerradas; **Fase 2 cerrada salvo la 2.10**.
+> ~17.600 líneas, 197 tests unitarios, 2 fotogramas de referencia y 19 scripts de extremo a
+> extremo. Versiones congeladas: `v0.01` (piloto), `v0.02` (motor de audio) y `v0.03`
+> (auto-gain y robustez del export). Lo siguiente es la **2.10**, que es además la puerta de
+> los encargos pendientes.
 
 ---
 
-## Estado de partida
+## Estado de partida *(foto del 2026-07-27, se deja como estaba)*
+
+> Lo de abajo describe el proyecto **al empezar este documento**, no hoy. Se conserva sin
+> tocar porque explica por qué el plan es el que es; para el estado actual, mirar la cabecera.
 
 `pnpm lint` y `tsc -b` pasan limpios. ~6.700 líneas. La arquitectura es sólida: la
 reconciliación declarativa store→motor, el ping-pong de texturas para estelas, el decay
@@ -69,11 +78,13 @@ espectral (2.4).
 
 ## 3. Rendimiento — lo que se rompe al añadir capas
 
-- **La preview siempre renderiza a resolución completa × `devicePixelRatio`.** 1920×1080 en
-  Retina = 3840×2160 por capa y por pase de filtro. No existe ajuste de "calidad de
-  previsualización" (25/50/100 %). Es el mando que más falta y el más barato de añadir.
-- Cada filtro es un pase full-screen: cadena de 8 = 8 pases por capa por frame. Sin fusión,
-  sin caché de capas estáticas.
+- ~~**La preview siempre renderiza a resolución completa × `devicePixelRatio`.**~~ ✅ hecho en
+  la Fase 1 (adelantado de la 2.1): calidad de previsualización 25/50/100 % + contador de fps.
+- **Cada filtro es un pase full-screen**: cadena de 8 = 8 pases por capa por frame. Sin fusión,
+  sin caché de capas estáticas. ⬜ **Es lo único que queda de este apartado**, y desde la 2.7
+  ya no hay que estimarlo a ojo: el botón de medir dice lo que cuesta cada efecto. Medido en
+  1080×1080, un Difuminar solo se come 37 ms — más del doble del presupuesto de un fotograma a
+  60 fps. Cualquier trabajo de fusión o de caché empieza por ahí.
 - ~~`syncLayers` se dispara en **cada** cambio del store, incluido cada tick de slider.~~
   ✅ 2.8: el lienzo se suscribe a la huella de la estructura. 60 tics → 0 reconciliados.
 - ~~**Un `requestAnimationFrame` por componente.**~~ ✅ 2.8: reloj central. 28 medidores
@@ -656,7 +667,7 @@ comportamiento, verificable entera con `pnpm check` + golden frame — a hacer a
 el repo. Ojo: los comentarios son lo más valioso del proyecto (documentan gotchas ganados a
 pulso); traducirlos pide cuidado, no una sustitución automática.
 
-## Fase 2 — Calidad
+## Fase 2 — Calidad · ✅ **cerrada salvo la 2.10** (2026-08-07)
 
 | | Tarea | Estado |
 |---|---|---|
@@ -964,10 +975,49 @@ efectos · galería de presets · LICENSE / CONTRIBUTING / CI.
 
 ---
 
-## Lo que NO conviene hacer ahora
+## Lo que NO conviene hacer ahora *(revisado el 2026-08-07)*
 
-- **Añadir efectos nuevos.** Cada uno cuesta ~4 archivos hoy y habrá que reescribirlo entero
-  en la Fase 1. Es trabajo de valor negativo.
-- **Pulir la usabilidad de los paneles** que la Fase 1 va a reestructurar (tarjetas de
-  efecto, panel de capas).
-- **Empaquetado open source.** Cero valor durante meses.
+Dos de los tres puntos originales **han caducado**, y dejarlos ahí frenaría trabajo que hoy
+sale barato. Se tachan en vez de borrarlos, porque el motivo por el que valían explica lo que
+cambió:
+
+- ~~**Añadir efectos nuevos.** Cada uno cuesta ~4 archivos hoy y habrá que reescribirlo entero
+  en la Fase 1.~~ **Ya no.** La Fase 1 está hecha: un efecto es un objeto autocontenido de
+  ~20 líneas en `defs/`, y `pixi-filters` trae **~30 filtros instalados y sin usar** (Bloom,
+  Resplandor, ASCII, Rayos de sol, Ruido simplex…). Añadir efectos pasó de trabajo de valor
+  negativo a ser de lo más barato que hay.
+- ~~**Pulir la usabilidad de los paneles** que la Fase 1 va a reestructurar.~~ **Ya no**: la
+  reestructuración pasó. De hecho el panel de capas ya ganó el renombrado con doble clic.
+- **Empaquetado open source.** ✅ Sigue vigente: cero valor durante meses. Lo único que se ha
+  adelantado por el camino son los tests, y no por el open source sino como red para
+  refactorizar.
+
+---
+
+## Por dónde seguir *(2026-08-07)*
+
+Para retomar esto en frío, en orden:
+
+1. **2.10 — Parámetros que no son números.** Es lo único que queda de la Fase 2 y, sobre todo,
+   es el muro contra el que chocan tres de los encargos pendientes. Hacerlo una vez convierte
+   el mapa de degradado y las Bolas con carácter en efectos normales.
+2. **Mapa de degradado**, que cae solo detrás de la 2.10. Pedido explícitamente y abre después
+   tinte, duotono y reemplazo de color.
+3. **Efectos del catálogo sin usar.** Media sesión y multiplica lo que se puede hacer con lo
+   que ya existe: quedan ~30 filtros instalados en `pixi-filters` sin enchufar.
+4. **Bolas con carácter**, cuando se decida qué hacer con las fuentes (embeberlas o
+   restringirse a unas pocas).
+5. **Fase 3** — capas generativas, keyframes + editor visual de LFO, Tauri, open source.
+
+**Lo que está esperando algo tuyo:** el efecto «Blop» necesita una referencia visual para poder
+estimarlo (ver el análisis de encargos), y la cuantización a compás no se ha hecho porque no
+estaba claro que hiciera falta.
+
+**Los tres avisos que no conviene olvidar:**
+
+- Nada de lo hecho está probado **de oído**: los tests garantizan la matemática y los píxeles,
+  no que suene bien con música de verdad.
+- El **fotograma de referencia dependía del dispositivo de audio** hasta que se le fijó la
+  frecuencia. Si vuelve a salir distinto sin motivo, mirar ahí antes que al código.
+- **ProRes, H.265 y el vídeo con alfa no dependen de nosotros**: el navegador no los codifica.
+  Llegan con Tauri.
