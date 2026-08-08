@@ -1,4 +1,5 @@
 import type { Filter } from 'pixi.js'
+import { DEFAULT_MODULATION, normalizeStops, type ParamState, type RampStop } from '../store/tree'
 
 /**
  * Contract every effect implements.
@@ -41,21 +42,50 @@ export interface ParamDef {
   /**
    * Which control the panel draws. Omitted means the usual slider.
    *
-   * `'color'` draws a colour well instead, and hides the whole modulation
-   * block: what a colour follows the kick even MEANS is undecided, and it is a
-   * decision worth taking on purpose (see the gradient map in the roadmap)
-   * rather than by accident.
+   * `'color'`, `'ramp'` and `'text'` all hide the modulation block. For a
+   * colour that was a deliberate call back in phase 1 — what a colour
+   * "following the kick" even MEANS has no good answer. Ramps inherit the same
+   * reasoning, and both of them push the modulation onto the NUMERIC knobs
+   * around them (mix, offset, contrast), which the engine has been able to
+   * modulate since phase 1.
    *
-   * The value is still a plain number — a packed `0xRRGGBB` — so nothing in the
-   * document schema, the migrations or the store changes. That is the whole
-   * point: a colour param today costs one optional field, not a new state shape
-   * with its own persistence and migration story.
+   * A `'color'` is still a plain number — a packed `0xRRGGBB` — so it costs one
+   * optional field and no schema change. `'ramp'` and `'text'` are the ones
+   * that could not be faked that way: a LIST of colours and a string are not
+   * numbers in disguise, and they are why `ParamState` became a discriminated
+   * union in v10.
    */
-  control?: 'color'
+  control?: 'color' | 'ramp' | 'text'
+  /** Starting stops for a `'ramp'` knob. Ignored by any other control. */
+  defaultStops?: RampStop[]
+  /** Starting string for a `'text'` knob. Ignored by any other control. */
+  defaultText?: string
 }
 
-/** Modulated values for the current frame, keyed by `ParamDef.key`. */
+/**
+ * Modulated NUMERIC values for the current frame, keyed by `ParamDef.key`.
+ *
+ * Non-numeric knobs are deliberately absent: widening this to a union would
+ * force every one of the ~35 existing effects to narrow a type just to read a
+ * slider. They arrive through `StaticParams` instead.
+ */
 export type ParamValues = Readonly<Record<string, number>>
+
+/**
+ * The knobs that are NOT numbers, and therefore never modulated: they are the
+ * same on every frame of the render.
+ *
+ * They come as a separate argument rather than mixed into `ParamValues` so that
+ * `apply(filter, values, ctx)` keeps compiling untouched — a function may
+ * always ignore trailing parameters. Adding ramps and text to the model cost
+ * the existing effects exactly zero edits.
+ */
+export interface StaticParams {
+  /** Stops of a ramp knob, already ordered and never shorter than two. */
+  ramp(key: string): RampStop[]
+  /** Value of a text knob. */
+  text(key: string): string
+}
 
 /** What the canvas looks like right now — for effects anchored to its centre. */
 export interface RenderContext {
@@ -107,8 +137,16 @@ interface EffectDefBase {
 export interface FilterEffectDef extends EffectDefBase {
   kind: 'filter'
   create(ctx: RenderContext): Filter
-  /** Called every frame with the already-modulated values. */
-  apply(filter: Filter, values: ParamValues, ctx: RenderContext): void
+  /**
+   * Called every frame with the already-modulated values. `statics` carries the
+   * knobs that are not numbers; effects without any simply omit the parameter.
+   */
+  apply(
+    filter: Filter,
+    values: ParamValues,
+    ctx: RenderContext,
+    statics: StaticParams,
+  ): void
 }
 
 /** Feeds the accumulation buffer that produces trails. */
@@ -206,6 +244,66 @@ export function colorParam(key: string, label: string, initial: number): ParamDe
     amount: 0,
     amountMax: 100,
     control: 'color',
+  }
+}
+
+/**
+ * A gradient knob: an ordered list of colour stops.
+ *
+ * Never modulated (see `RampParam`). Anything about a gradient that SHOULD
+ * react to the music — how much of it is mixed in, where it starts, how hard
+ * the contrast is — belongs in ordinary numeric knobs next to this one.
+ */
+export function rampParam(key: string, label: string, stops: RampStop[]): ParamDef {
+  return {
+    key,
+    label,
+    min: 0,
+    max: 1,
+    step: 1,
+    default: 0,
+    amount: 0,
+    amountMax: 100,
+    control: 'ramp',
+    defaultStops: stops,
+  }
+}
+
+/** A text knob — one or more characters, used as a stamp. Never modulated. */
+export function textParam(key: string, label: string, initial: string): ParamDef {
+  return {
+    key,
+    label,
+    min: 0,
+    max: 1,
+    step: 1,
+    default: 0,
+    amount: 0,
+    amountMax: 100,
+    control: 'text',
+    defaultText: initial,
+  }
+}
+
+/**
+ * The starting state of ONE knob, according to the kind of value it declares.
+ *
+ * The single place that translates from the effect contract (`ParamDef`) to the
+ * document model (`ParamState`). A new kind of knob is added here and in the
+ * panel — not scattered across the store, the randomiser and the migrations.
+ *
+ * `inert` leaves the knob STATIC (zero sensitivity) instead of using its
+ * recommended reaction. That is what to use when completing an effect that
+ * already existed in a saved project: a knob born reacting to the audio would
+ * change how an old project looks without anyone having touched it.
+ */
+export function defaultParamState(p: ParamDef, inert = false): ParamState {
+  if (p.control === 'ramp') return { kind: 'ramp', stops: normalizeStops(p.defaultStops) }
+  if (p.control === 'text') return { kind: 'text', value: p.defaultText ?? '' }
+  return {
+    kind: 'number',
+    base: p.default,
+    mod: DEFAULT_MODULATION(inert ? 0 : p.amount),
   }
 }
 

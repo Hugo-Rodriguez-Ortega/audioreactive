@@ -52,8 +52,16 @@ const SHAPE = {
   threshold: 0,
 }
 
-/** Un mando con su modulación, en el esquema del documento. */
+/**
+ * Un mando con su modulación, en el esquema del documento.
+ *
+ * `kind: 'number'` desde la v10, en la que el estado de un mando pasó a ser una
+ * unión discriminada. Esta escena se escribe en el store A MANO, saltándose la
+ * normalización que completa lo que llega de un fichero, así que aquí el
+ * discriminante hay que ponerlo: sin él el motor no sabe que esto es un número.
+ */
 const mando = (base, amount, band = { low: 20, high: 20000 }) => ({
+  kind: 'number',
   base,
   mod: { kind: 'audio', amount, band, shape: { ...SHAPE } },
 })

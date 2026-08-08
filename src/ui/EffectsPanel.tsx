@@ -6,8 +6,10 @@ import {
   type Band,
   type EffectInstance,
   type LayerNode,
+  normalizeStops,
   type ModSource,
   type ParamState,
+  type RampStop,
   type Shape,
   type ShapeMode,
 } from '../store/useStore'
@@ -450,6 +452,8 @@ function EffectCard({
   const setParamBand = useStore((s) => s.setParamBand)
   const setParamShape = useStore((s) => s.setParamShape)
   const setParamSource = useStore((s) => s.setParamSource)
+  const setParamRamp = useStore((s) => s.setParamRamp)
+  const setParamText = useStore((s) => s.setParamText)
   const setEffectSource = useStore((s) => s.setEffectSource)
 
   // La tarjeta solo es arrastrable mientras se pulsa el asa: si no, cualquier
@@ -571,6 +575,8 @@ function EffectCard({
                 onBand={(b, c) => setParamBand(fx.id, def.key, b, c)}
                 onShape={(p, c) => setParamShape(fx.id, def.key, p, c)}
                 onSource={(src) => setParamSource(fx.id, def.key, src)}
+                onRamp={(stops) => setParamRamp(fx.id, def.key, stops)}
+                onText={(v) => setParamText(fx.id, def.key, v)}
               />
             )
           })}
@@ -589,6 +595,115 @@ function EffectCard({
  * repetición es independiente de verdad: su propia envolvente, su propio
  * medidor y su propio osciloscopio.
  */
+/**
+ * Editor de una rampa de color: la tira con el degradado y una fila por parada.
+ *
+ * La tira se pinta con el MISMO `linear-gradient` que describen las paradas, así
+ * que lo que se ve aquí es lo que va a interpolar el shader — no una
+ * aproximación dibujada aparte que se pueda quedar desincronizada.
+ *
+ * Las paradas se guardan siempre ordenadas (`normalizeStops`), así que arrastrar
+ * una por encima de otra las intercambia en vez de romper el interpolador. Por
+ * eso la fila se identifica por su POSICIÓN en la lista y no por un id: no hay
+ * ninguno que conservar.
+ */
+function RampControl({
+  label,
+  stops,
+  onChange,
+}: {
+  label: string
+  stops: RampStop[]
+  onChange?: (stops: RampStop[]) => void
+}) {
+  const css = stops.map((s) => `${packedToHex(s.color)} ${(s.at * 100).toFixed(1)}%`).join(', ')
+  const escribir = (fn: (copia: RampStop[]) => RampStop[]) =>
+    onChange?.(normalizeStops(fn(stops.map((s) => ({ ...s })))))
+
+  return (
+    <div className="effect-param ramp-param">
+      <div className="slider-row">
+        <span>{label}</span>
+        <button
+          className="ramp-add"
+          title="Añadir una parada en el hueco más ancho"
+          onClick={() =>
+            escribir((copia) => {
+              // En el hueco MÁS ANCHO, no al final: es donde de verdad hace
+              // falta una parada, y evita que dos caigan en el mismo sitio (dos
+              // paradas con la misma posición dejan un salto duro y una de las
+              // dos deja de poder tocarse).
+              let mejor = 0
+              for (let i = 1; i < copia.length; i++) {
+                if (copia[i].at - copia[i - 1].at > copia[mejor + 1].at - copia[mejor].at) {
+                  mejor = i - 1
+                }
+              }
+              const a = copia[mejor]
+              const b = copia[mejor + 1]
+              return [...copia, { at: (a.at + b.at) / 2, color: mezclar(a.color, b.color) }]
+            })
+          }
+        >
+          + parada
+        </button>
+      </div>
+
+      <div className="ramp-preview" style={{ background: `linear-gradient(90deg, ${css})` }} />
+
+      {stops.map((s, i) => (
+        <div className="ramp-stop" key={i}>
+          <input
+            type="color"
+            className="color-well"
+            value={packedToHex(s.color)}
+            onChange={(e) =>
+              escribir((copia) => {
+                copia[i].color = hexToPacked(e.target.value)
+                return copia
+              })
+            }
+          />
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={0.5}
+            value={s.at * 100}
+            onChange={(e) =>
+              escribir((copia) => {
+                copia[i].at = Number(e.target.value) / 100
+                return copia
+              })
+            }
+          />
+          <button
+            className="icon-btn small"
+            // Con menos de dos no hay entre qué interpolar. El botón se apaga en
+            // vez de desaparecer para que la fila no baile al añadir la tercera.
+            disabled={stops.length <= 2}
+            title={
+              stops.length <= 2
+                ? 'Una rampa necesita al menos dos paradas'
+                : 'Quitar esta parada'
+            }
+            onClick={() => escribir((copia) => copia.filter((_, j) => j !== i))}
+          >
+            ✕
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Punto medio de dos colores empaquetados, canal a canal. */
+function mezclar(a: number, b: number): number {
+  const canal = (desp: number) =>
+    Math.round((((a >> desp) & 0xff) + ((b >> desp) & 0xff)) / 2)
+  return (canal(16) << 16) | (canal(8) << 8) | canal(0)
+}
+
 function ParamControls({
   effectId,
   def,
@@ -599,6 +714,8 @@ function ParamControls({
   onBand,
   onShape,
   onSource,
+  onRamp,
+  onText,
 }: {
   /** Dueño de la señal: el id del efecto, o `tr:<nodo>` para la colocación. */
   effectId: string
@@ -612,9 +729,46 @@ function ParamControls({
   onBand: (band: Band, coalesce: boolean) => void
   onShape: (patch: Partial<Shape>, coalesce?: boolean) => void
   onSource: (source: ModSource) => void
+  /** Solo los mandos de un EFECTO pueden no ser números; la colocación no. */
+  onRamp?: (stops: RampStop[]) => void
+  onText?: (value: string) => void
 }) {
   const [showShape, setShowShape] = useState(false)
   const lfos = useStore((s) => s.lfos)
+
+  /*
+    Los mandos que NO son números salen por aquí, antes de nada, y sin bloque de
+    modulación. Al devolverlos ya, todo lo de abajo trabaja sobre un mando
+    numérico sin tener que comprobarlo: TypeScript estrecha la unión solo.
+
+    Que no se modulen es la misma decisión que se tomó con el color en la Fase
+    1: lo que un degradado tiene de audio-reactivo —cuánto se mezcla, dónde
+    empieza— son mandos NUMÉRICOS al lado de este, y esos ya se modulan.
+  */
+  if (state.kind === 'ramp') {
+    return (
+      <div className={showName ? 'param-block' : undefined}>
+        <RampControl label={def.label} stops={state.stops} onChange={onRamp} />
+      </div>
+    )
+  }
+  if (state.kind === 'text') {
+    return (
+      <div className={showName ? 'param-block' : undefined}>
+        <div className="effect-param">
+          <div className="slider-row">
+            <span>{def.label}</span>
+            <input
+              className="text-param"
+              type="text"
+              value={state.value}
+              onChange={(e) => onText?.(e.target.value)}
+            />
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   const { mod } = state
   // Cada mando publica su señal bajo la clave efecto+parámetro.

@@ -179,15 +179,100 @@ export const DEFAULT_TEMPO = (): Tempo => ({
 })
 
 /**
- * Estado de UN mando de un efecto: su valor estático y cómo lo modula el audio.
+ * Estado de UN mando NUMÉRICO: su valor estático y cómo lo modula el audio.
  *
  * Cada parámetro lleva su propia modulación, no una por efecto: eso es lo que
  * permite que el desplazamiento de un glitch siga al bombo mientras su número
  * de cortes sigue a los charles.
  */
-export interface ParamState {
+export interface NumberParam {
+  kind: 'number'
   base: number
   mod: Modulation
+}
+
+/** Una parada de una rampa de color: dónde cae (0..1) y de qué color es. */
+export interface RampStop {
+  at: number
+  /** Empaquetado `0xRRGGBB`, igual que un mando de color. */
+  color: number
+}
+
+/**
+ * Estado de un mando de RAMPA: una lista de paradas ordenada, con dos como
+ * mínimo. Es el primer parámetro que no es un número.
+ *
+ * **No tiene modulación, y es una decisión, no un olvido.** Qué significa que
+ * un COLOR siga al bombo no tiene una respuesta buena: interpolar hacia dónde,
+ * desde cuál. Lo que sí se modula es todo lo que rodea a la rampa —la mezcla,
+ * el desplazamiento, el contraste— y eso son mandos numéricos normales, que ya
+ * sabemos modular desde la Fase 1. Así que "modular un degradado" no necesitó
+ * nada nuevo en el modelo: se hace con números, como siempre.
+ */
+export interface RampParam {
+  kind: 'ramp'
+  stops: RampStop[]
+}
+
+/**
+ * Estado de un mando de TEXTO. Tampoco se modula: es lo que hace falta para
+ * que las Bolas puedan sellar un carácter en vez de una esfera.
+ */
+export interface TextParam {
+  kind: 'text'
+  value: string
+}
+
+/**
+ * Estado de un mando, sea del tipo que sea.
+ *
+ * Es una unión DISCRIMINADA, igual que `Modulation`, y por el mismo motivo: el
+ * día que haga falta un cuarto tipo (una curva dibujada para el editor visual
+ * de LFO) entra por aquí sin volver a migrar el documento. Hasta la v9 esto era
+ * `{ base, mod }` a secas y todo lo que no fuera un número —una rampa de
+ * colores, un carácter— no tenía dónde vivir.
+ *
+ * El truco de la Fase 1 (un color como `0xRRGGBB`, o sea un número disfrazado)
+ * llegaba hasta donde llegaba: sirve para UN color, no para una lista de ellos
+ * ni para un texto.
+ */
+export type ParamState = NumberParam | RampParam | TextParam
+
+/** Estrecha a los mandos que el motor sabe modular. */
+export const isNumberParam = (p: ParamState): p is NumberParam => p.kind === 'number'
+
+/** Blanco y negro: la rampa que reproduce la imagen en escala de grises. */
+export const DEFAULT_RAMP = (): RampStop[] => [
+  { at: 0, color: 0x000000 },
+  { at: 1, color: 0xffffff },
+]
+
+/**
+ * Deja una lista de paradas utilizable: ordenada, recortada a 0..1 y con dos
+ * como mínimo.
+ *
+ * Lo hace el modelo y no cada consumidor porque una rampa con una sola parada
+ * (o desordenada) no es un caso raro que haya que tolerar: es una división por
+ * cero esperando en el interpolador, y aparecería en cuanto alguien borrara la
+ * penúltima o arrastrara una parada por encima de otra.
+ */
+export function normalizeStops(stops: readonly RampStop[] | undefined | null): RampStop[] {
+  const limpio = (stops ?? [])
+    .filter((s) => typeof s?.at === 'number' && typeof s?.color === 'number')
+    .map((s) => ({
+      at: Math.max(0, Math.min(1, s.at)),
+      color: Math.max(0, Math.min(0xffffff, Math.round(s.color))),
+    }))
+    .sort((a, b) => a.at - b.at)
+  if (limpio.length >= 2) return limpio
+  // Con menos de dos no hay entre qué interpolar. Se completa con los extremos
+  // que falten, conservando lo que hubiera.
+  if (limpio.length === 1) {
+    return limpio[0].at < 0.5
+      ? [limpio[0], { at: 1, color: 0xffffff }]
+      : [{ at: 0, color: 0x000000 }, limpio[0]]
+  }
+  return DEFAULT_RAMP()
 }
 
 /** Un efecto de la cadena (datos; el filtro de PixiJS vive en el motor). */
@@ -200,7 +285,11 @@ export interface EffectInstance {
 }
 
 /** Un canal de transformación quieto en su valor neutro. */
-const still = (base: number): ParamState => ({ base, mod: DEFAULT_MODULATION(0) })
+const still = (base: number): NumberParam => ({
+  kind: 'number',
+  base,
+  mod: DEFAULT_MODULATION(0),
+})
 
 /**
  * Transformación neutra: el nodo centrado, a tamaño natural, sin girar y sin
@@ -222,6 +311,13 @@ export const cloneTransform = (t: LayerTransform): LayerTransform => {
   return copy as unknown as LayerTransform
 }
 
+/** Copia profunda de UN mando, del tipo que sea. */
+export const cloneParam = (p: ParamState): ParamState => {
+  if (p.kind === 'ramp') return { kind: 'ramp', stops: p.stops.map((s) => ({ ...s })) }
+  if (p.kind === 'text') return { kind: 'text', value: p.value }
+  return { kind: 'number', base: p.base, mod: cloneModulation(p.mod) }
+}
+
 /**
  * Copia profunda de una modulación. Cada fuente tiene lo suyo dentro: la del
  * sonido lleva objetos anidados (banda y respuesta) que hay que clonar aparte,
@@ -237,10 +333,7 @@ export const cloneParams = (
   params: Record<string, ParamState> | undefined | null,
 ): Record<string, ParamState> =>
   Object.fromEntries(
-    Object.entries(params ?? {}).map(([key, p]) => [
-      key,
-      { base: p.base, mod: cloneModulation(p.mod) },
-    ]),
+    Object.entries(params ?? {}).map(([key, p]) => [key, cloneParam(p)]),
   )
 
 export const BLEND_MODES = ['normal', 'add', 'screen', 'multiply', 'overlay'] as const
@@ -258,15 +351,20 @@ export type MaskMode = (typeof MASK_MODES)[number]
  * porque en la lista de efectos el orden importa y estos cuatro se acumulaban
  * de forma conmutativa: daba igual dónde los pusieras.
  *
- * Cada canal es un `ParamState`, así que sigue siendo audio-reactivo con toda
+ * Cada canal es un `NumberParam`, así que sigue siendo audio-reactivo con toda
  * la potencia de antes (banda propia y respuesta propia por canal); lo que
  * cambia es que ahora existe SIEMPRE, con su valor estático, sin añadir nada.
+ *
+ * Se tipan como `NumberParam` y no como `ParamState` a propósito: una posición
+ * o una opacidad no van a ser nunca una rampa de colores ni un texto, y
+ * declararlo aquí evita que todo el motor tenga que comprobar el tipo de algo
+ * que solo puede ser un número.
  */
 export interface LayerTransform {
-  scale: ParamState // multiplicador uniforme; 1 = tamaño natural
-  rotation: ParamState // grados
-  x: ParamState // % del ancho de la mesa
-  y: ParamState // % del alto
+  scale: NumberParam // multiplicador uniforme; 1 = tamaño natural
+  rotation: NumberParam // grados
+  x: NumberParam // % del ancho de la mesa
+  y: NumberParam // % del alto
   /**
    * Estirar/aplastar por eje, MULTIPLICANDO a la escala uniforme.
    *
@@ -275,8 +373,8 @@ export interface LayerTransform {
    * con dos canales eso obligaría a configurar la misma reacción dos veces.
    * Así lo común sigue siendo un solo mando y el aplastado queda disponible.
    */
-  stretchX: ParamState
-  stretchY: ParamState
+  stretchX: NumberParam
+  stretchY: NumberParam
   /**
    * Opacidad, en PORCENTAJE (0..100), no en 0..1.
    *
@@ -289,7 +387,7 @@ export interface LayerTransform {
    * canal son los mismos que los de un mando de efecto y no saben de unidades:
    * un recorrido 0..100 se lee solo, uno 0..1 obligaría a explicar el número.
    */
-  opacity: ParamState
+  opacity: NumberParam
 }
 
 interface NodeBase {

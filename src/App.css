@@ -205,6 +205,52 @@ body {
   font-size: 11px;
   flex: none;
 }
+/* --- Mandos que no son números (rampa de degradado, texto) --- */
+.ramp-param {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* La tira usa el MISMO linear-gradient que describen las paradas, así que lo
+   que se ve aquí es exactamente lo que va a interpolar el shader. */
+.ramp-preview {
+  height: 18px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.ramp-stop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ramp-stop input[type='range'] {
+  flex: 1;
+  min-width: 0;
+}
+.ramp-add {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.ramp-add:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.text-param {
+  width: 70px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--text);
+  padding: 3px 6px;
+  font-size: 13px;
+}
+
 /*
   La banda de una fila, de ancho completo. El sangrado va en la caja de dentro,
   no aquí: al arrastrar, el trozo de la izquierda tiene que pertenecer a la fila

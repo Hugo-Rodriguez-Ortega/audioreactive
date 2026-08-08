@@ -7,11 +7,13 @@
 > local, mejorando poco a poco. El objetivo final sí es open source, descargable, con
 > muchos más efectos, animaciones y capas — pero nada de empaquetado open source todavía.
 >
-> **Dónde estamos (2026-08-07):** Fases 0 y 1 cerradas; **Fase 2 cerrada salvo la 2.10**.
-> ~17.600 líneas, 197 tests unitarios, 2 fotogramas de referencia y 19 scripts de extremo a
-> extremo. Versiones congeladas: `v0.01` (piloto), `v0.02` (motor de audio) y `v0.03`
-> (auto-gain y robustez del export). Lo siguiente es la **2.10**, que es además la puerta de
-> los encargos pendientes.
+> **Dónde estamos (2026-08-08):** Fases 0 y 1 cerradas; **Fase 2 cerrada salvo la 2.12**
+> (el Echo). La 2.10 —el muro de los parámetros que no son números— cayó el 2026-08-08 y
+> con ella el mapa de degradado y las Bolas con carácter dejan de estar bloqueados.
+> 215 tests unitarios, 2 fotogramas de referencia y 20 scripts de extremo a extremo.
+> Versiones congeladas: `v0.01` (piloto), `v0.02` (motor de audio), `v0.03` (auto-gain y
+> robustez del export) y `v0.04` (antes de la migración v9 → v10). Lo siguiente es el **mapa
+> de degradado**, que es el primer cliente de la 2.10 y quien dirá si el contrato está bien.
 >
 > **Encargos del 2026-08-08:** de ocho peticiones, seis ya estaban contempladas (renombrar
 > capas y sombra paralela HECHAS; editor visual de LFO, Blop, Bolas con carácter y mapa de
@@ -685,7 +687,7 @@ pulso); traducirlos pide cuidado, no una sustitución automática.
 | 2.7 | Benchmark de coste por efecto (ms/frame) | ✅ 2026-08-07 |
 | **2.8** | **Higiene de rendimiento de la interfaz** — hueco detectado al planificar la fase | ✅ 2026-08-07 |
 | **2.9** | **Encargos rápidos**: renombrar capas con doble clic · efecto Sombra paralela | ✅ 2026-08-07 |
-| **2.10** | **Parámetros que no son números** — desbloquea el mapa de degradado y las Bolas con carácter | ⬜ |
+| **2.10** | **Parámetros que no son números** — desbloquea el mapa de degradado y las Bolas con carácter | ✅ 2026-08-08 |
 | **2.11** | **Sacar una capa de un grupo arrastrándola** — encargo del 2026-08-08 | ✅ 2026-08-08 |
 | **2.12** | **Efecto Echo** (copias en instantes pasados, al estilo del de After Effects) — encargo del 2026-08-08 | ⬜ |
 
@@ -957,7 +959,7 @@ que el día que lo admita aparezca solo) y, mientras tanto, la interfaz remite a
 PNG**, que lleva transparencia de serie y es lo que piden After Effects y Resolve. O sea que la
 necesidad está cubierta; lo que no está es esa casilla concreta.
 
-### 2.10 — Parámetros que no son números ⬜ *(el muro común)*
+### 2.10 — Parámetros que no son números ✅ *(hecho el 2026-08-08)*
 
 Tres de los seis encargos chocan aquí: el mapa de degradado necesita una **rampa** (una
 estructura, no un número), las Bolas con carácter necesitan un **texto**, y el editor visual de
@@ -970,6 +972,54 @@ las migraciones se enteraron. Ese truco no estira a una rampa ni a un texto.
 
 Hacer este trabajo UNA vez convierte los encargos 5 y 6 en efectos normales. Hacerlo dentro de
 cada uno significaría hacerlo dos veces y mal.
+
+**Cómo quedó.** `ParamState` es ahora una unión DISCRIMINADA —`NumberParam | RampParam |
+TextParam`—, igual que `Modulation` desde la 1.4 y por el mismo motivo: el cuarto tipo (una
+curva dibujada, para el editor visual de LFO) entra por el mismo hueco sin volver a migrar el
+documento. **Migración v9 → v10.**
+
+**Ni las rampas ni los textos se modulan, y es una decisión.** Qué significa que un COLOR siga
+al bombo no tiene una respuesta buena. Lo que sí se modula es todo lo que RODEA a la rampa —la
+mezcla, el desplazamiento, el contraste— y eso son mandos numéricos normales. O sea que
+«modular un degradado» no ha necesitado nada nuevo: se hace con números, como siempre.
+
+**Tres decisiones que conviene no deshacer:**
+
+- **`ParamValues` sigue siendo solo de números, y lo que no lo es llega por un CUARTO
+  argumento** (`apply(filter, values, ctx, statics)`). Ensanchar `ParamValues` a una unión
+  habría obligado a los ~35 efectos existentes a estrechar un tipo solo para leer un
+  deslizador; con el argumento de más, una función puede ignorar los parámetros del final y el
+  coste para los efectos que ya existían fue **cero ediciones**. `StaticParams` es una fachada
+  con métodos (`ramp(key)`, `text(key)`) y no el objeto en crudo, para que el efecto reciba
+  siempre una rampa usable y no tenga que tratar el caso «no está».
+- **Los canales de colocación se tipan como `NumberParam`, no como `ParamState`.** Una posición
+  o una opacidad no van a ser nunca una rampa, y declararlo evita que el motor entero compruebe
+  el tipo de algo que solo puede ser un número.
+- **El discriminante lo pone `normalizeParam`, que corre en CADA carga, no la migración.** Un
+  `.arproj` traído de otra máquina puede decir ser de la v10 y llegar sin él. Escribirlo en los
+  dos sitios sería la misma regla dos veces, y la copia de la migración es la que se quedaría
+  vieja.
+
+**Lo que cazó el fotograma de referencia, que es justo para lo que está.** Al principio un
+mando no numérico se SALTABA en `paramValues`, así que la clave desaparecía del mapa y el
+filtro recibía `undefined` — un fallo que no da ningún error y solo se ve en la imagen. El
+golden lo enseñó de inmediato porque monta su escena escribiendo en el store A MANO, saltándose
+la normalización. Dos arreglos, y los dos hacían falta: el motor rellena ahora con el valor
+neutro en vez de dejar el hueco (que es también la red para un `.arproj` mal formado), y los
+tests que escriben params a su aire (`golden-frame`, `golden-shaders`, `video-speed`, `lfo`,
+`golpes`, `capas-sombra`) llevan el discriminante puesto. **El código de la aplicación no
+estaba afectado** — todo lo que construye params pasa por `defaultParamState` o por las
+migraciones—, pero la red se queda.
+
+**Verificado:** `pnpm check` (215 tests, 12 nuevos entre `normalizeStops`, `cloneParam` y el
+salto v9 → v10), los **dos golden frames con el mismo hash de siempre** (`511a1cc1…` y
+`b488d654…`: la unión discriminada no mueve un píxel) y los 20 e2e. El e2e de migración
+comprueba además que un proyecto de la v1 se **reguarda** con el tipo puesto en cada mando y en
+cada canal de colocación: si saliera sin él, el fichero quedaría a medio camino y la carga
+siguiente tendría que adivinarlo.
+
+**Todavía no se ve nada.** Es infraestructura: el primer cliente es el mapa de degradado, que
+es además quien dirá si el contrato está bien planteado.
 
 ### Encargos pedidos el 2026-08-08 · qué estaba hecho y qué entra nuevo
 
@@ -1114,23 +1164,21 @@ cambió:
 
 Para retomar esto en frío, en orden:
 
-1. **2.10 — Parámetros que no son números.** Es lo único que queda de la Fase 2 y, sobre todo,
-   es el muro contra el que chocan tres de los encargos pendientes. Hacerlo una vez convierte
-   el mapa de degradado y las Bolas con carácter en efectos normales.
-2. **Mapa de degradado**, que cae solo detrás de la 2.10. Pedido explícitamente y abre después
-   tinte, duotono y reemplazo de color.
-3. **Efectos del catálogo sin usar.** Media sesión y multiplica lo que se puede hacer con lo
+1. **Mapa de degradado**, que cae solo detrás de la 2.10 — y es quien dirá si el contrato de
+   los mandos no numéricos está bien planteado. Pedido explícitamente y abre después tinte,
+   duotono y reemplazo de color.
+2. **Efectos del catálogo sin usar.** Media sesión y multiplica lo que se puede hacer con lo
    que ya existe: quedan ~30 filtros instalados en `pixi-filters` sin enchufar. Aquí cabe
    también la **variante suavizada del LFO aleatorio**, que es igual de barata.
-4. **Capas de FORMA** (rectángulo, elipse, polígono). Salen del bloque de capas generativas a
+3. **Capas de FORMA** (rectángulo, elipse, polígono). Salen del bloque de capas generativas a
    propósito: no necesitan la 2.10 (sus mandos son números y color, que ya tiene control), ni
    fuentes, ni editar en el lienzo. Lo caro de ese bloque es el TEXTO, no las formas.
-5. **2.12 — Efecto Echo.** Bloque de motor (`kind` nuevo, un pase por copia). No depende de la
+4. **2.12 — Efecto Echo.** Bloque de motor (`kind` nuevo, un pase por copia). No depende de la
    2.10, así que puede adelantarse si pesa más que el mapa de degradado.
-6. **Decidir qué se hace con las FUENTES** (embeberlas o restringirse a unas pocas). Es un
+5. **Decidir qué se hace con las FUENTES** (embeberlas o restringirse a unas pocas). Es un
    bloque propio porque desbloquea DOS cosas a la vez: las Bolas con carácter y las capas de
    texto. Detrás caen las dos.
-7. **Fase 3** — texto y trazados, keyframes + editor visual de LFO, Tauri, open source.
+6. **Fase 3** — texto y trazados, keyframes + editor visual de LFO, Tauri, open source.
 
 **Lo que está esperando algo tuyo:** el efecto «Blop» necesita una referencia visual para poder
 estimarlo (ver el análisis de encargos), la cuantización a compás no se ha hecho porque no

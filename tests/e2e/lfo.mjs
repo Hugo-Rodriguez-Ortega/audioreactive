@@ -87,7 +87,7 @@ try {
           ...capa,
           transform: {
             ...capa.transform,
-            scale: { base: 0.5, mod: { kind: 'lfo', amount: 100, lfoId: 'lfoT' } },
+            scale: { kind: 'number', base: 0.5, mod: { kind: 'lfo', amount: 100, lfoId: 'lfoT' } },
           },
         },
       ],
@@ -207,7 +207,7 @@ try {
           ...capa,
           transform: {
             ...capa.transform,
-            scale: { base: 0.5, mod: { kind: 'lfo', amount: 100, lfoId: 'no-existe' } },
+            scale: { kind: 'number', base: 0.5, mod: { kind: 'lfo', amount: 100, lfoId: 'no-existe' } },
           },
         },
       ],

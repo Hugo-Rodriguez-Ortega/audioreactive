@@ -6,6 +6,8 @@ import {
   type LayerNode,
   type Lfo,
   type Modulation,
+  type NumberParam,
+  type ParamState,
   type Tempo,
 } from './tree'
 
@@ -17,6 +19,17 @@ import {
 function audioMod(mod: Modulation): AudioModulation {
   if (mod.kind !== 'audio') throw new Error(`se esperaba fuente de audio, llegó "${mod.kind}"`)
   return mod
+}
+
+/**
+ * Lo mismo con el mando: desde la v10 `ParamState` es una unión y hay que
+ * estrecharla para leer `base`. Todo lo que migra de una versión anterior es
+ * numérico por construcción, así que si aquí sale otra cosa es que la migración
+ * ha cambiado el tipo de un mando guardado — y eso hay que verlo, no tragarlo.
+ */
+function num(p: ParamState): NumberParam {
+  if (p.kind !== 'number') throw new Error(`se esperaba un mando numérico, llegó "${p.kind}"`)
+  return p
 }
 
 /**
@@ -68,7 +81,7 @@ describe('migrateDoc', () => {
     expect(fx.type).toBe('blur')
     // 'blur' tenía un solo mando, que en la v2 se llama 'strength'.
     expect(Object.keys(fx.params)).toEqual(['strength'])
-    const p = fx.params.strength
+    const p = num(fx.params.strength)
     expect(p.base).toBe(0)
     expect(p.mod.kind).toBe('audio')
     expect(p.mod.amount).toBe(40)
@@ -90,7 +103,7 @@ describe('migrateDoc', () => {
     } as (typeof doc.layers)[0]['effects'][0]
 
     const out = migrateDoc<{ layers: LayerNode[] }>(doc)!
-    const p = out.layers[0].effects[0].params.size
+    const p = num(out.layers[0].effects[0].params.size)
     expect(p.base).toBe(24)
     expect(p.mod.amount).toBe(180)
     expect(audioMod(p.mod).band).toEqual({ low: 60, high: 250 })
@@ -106,7 +119,7 @@ describe('migrateDoc', () => {
       { id: 'fx9', type: 'del-futuro', enabled: true, base: 7, amount: 90 },
     ] as (typeof doc.layers)[0]['effects']
     const out = migrateDoc<{ layers: LayerNode[] }>(doc)!
-    expect(out.layers[0].effects[0].params.value.base).toBe(7)
+    expect(num(out.layers[0].effects[0].params.value).base).toBe(7)
   })
 
   it('no toca lo que el documento ya traía bien', () => {
@@ -535,7 +548,7 @@ describe('migración v6 → v7 · el pulso y los osciladores', () => {
     // se ve. Ningún mando de la v6 podía apuntar a un LFO, así que ninguno debe
     // salir apuntando a uno.
     const out = migrateDoc<{ layers: LayerNode[] }>(v6())!
-    const mod = out.layers[0].effects[0].params.strength.mod
+    const mod = num(out.layers[0].effects[0].params.strength).mod
     expect(mod.kind).toBe('audio')
     expect(mod.amount).toBe(60)
   })
@@ -551,7 +564,7 @@ describe('migración v6 → v7 · el pulso y los osciladores', () => {
     }
 
     const out = migrateDoc<{ layers: LayerNode[]; lfos: Lfo[] }>(doc)!
-    const mod = out.layers[0].effects[0].params.strength.mod
+    const mod = num(out.layers[0].effects[0].params.strength).mod
     expect(mod.kind).toBe('lfo')
     expect(mod.amount).toBe(45)
     expect(mod.kind === 'lfo' && mod.lfoId).toBe('lfoA')
@@ -566,7 +579,8 @@ describe('migración v6 → v7 · el pulso y los osciladores', () => {
     ;(doc.layers[0].effects as Record<string, unknown>[])[0].params = {
       strength: { base: 5, mod: { kind: 'lfo', amount: 30, lfoId: 'fantasma' } },
     }
-    const mod = migrateDoc<{ layers: LayerNode[] }>(doc)!.layers[0].effects[0].params.strength.mod
+    const mod = num(migrateDoc<{ layers: LayerNode[] }>(doc)!.layers[0].effects[0].params.strength)
+      .mod
     expect(mod.kind === 'lfo' && mod.lfoId).toBe('fantasma')
   })
 
@@ -623,7 +637,7 @@ describe('normalizeNodes', () => {
         effects: [{ id: 'fx1', type: 'blur', params: { strength: { base: 3 } } }],
       },
     ] as unknown as LayerNode[])
-    const p = out[0].effects[0].params.strength
+    const p = num(out[0].effects[0].params.strength)
     expect(p.base).toBe(3)
     expect(p.mod.amount).toBe(0)
     expect(audioMod(p.mod).shape).toEqual(DEFAULT_SHAPE)
@@ -637,9 +651,9 @@ describe('migrateEffectChain', () => {
     const out = migrateEffectChain([
       { type: 'pixelate', base: 30, amount: 120, band: { low: 20, high: 160 } },
     ])
-    expect(out[0].params.size.base).toBe(30)
-    expect(out[0].params.size.mod.amount).toBe(120)
-    expect(audioMod(out[0].params.size.mod).band).toEqual({ low: 20, high: 160 })
+    expect(num(out[0].params.size).base).toBe(30)
+    expect(num(out[0].params.size).mod.amount).toBe(120)
+    expect(audioMod(num(out[0].params.size).mod).band).toEqual({ low: 20, high: 160 })
   })
 
   it('deja intacto un preset que ya está en el esquema nuevo', () => {
@@ -654,7 +668,7 @@ describe('migrateEffectChain', () => {
         },
       },
     ]
-    expect(migrateEffectChain(nuevo)[0].params.strength.base).toBe(5)
+    expect(num(migrateEffectChain(nuevo)[0].params.strength).base).toBe(5)
   })
 
   it('devuelve una lista vacía ante cualquier basura', () => {
@@ -695,5 +709,111 @@ describe('migración v8 → v9 · el auto-gain por sonoridad', () => {
     const una = migrateDoc<Record<string, unknown>>({ ...v8(), version: 9, autoGain: false })!
     const dos = migrateDoc<{ autoGain: boolean }>(una)
     expect(dos?.autoGain).toBe(false)
+  })
+})
+
+/**
+ * v9 → v10: el estado de un mando pasa a ser una unión discriminada.
+ *
+ * Es el salto que desbloquea el mapa de degradado y las Bolas con carácter, y
+ * también el que más silenciosamente puede estropear un proyecto guardado: si
+ * un mando llegara sin `kind`, el motor leería `base` de algo que no sabe si es
+ * un número y el efecto se quedaría plantado en su valor por defecto sin dar
+ * ningún error.
+ */
+describe('v9 → v10 · mandos que no son números', () => {
+  const v9 = () => ({
+    version: 9,
+    formatId: '1:1',
+    canvasColor: '#000',
+    selectedLayerId: null,
+    audioName: null,
+    autoGain: true,
+    layers: [
+      {
+        kind: 'layer',
+        id: 'ly1',
+        name: 'x',
+        effects: [
+          {
+            id: 'fx1',
+            type: 'blur',
+            enabled: true,
+            params: { strength: { base: 12, mod: { kind: 'audio', amount: 60 } } },
+          },
+        ],
+        transform: { scale: { base: 2, mod: { kind: 'audio', amount: 30 } } },
+      },
+    ],
+  })
+
+  it('todo lo guardado hasta la v9 se lee como NUMÉRICO', () => {
+    // Es correcto por construcción: un número era lo único que el modelo
+    // permitía. Lo que importa es que el discriminante llegue puesto.
+    const out = migrateDoc<{ layers: LayerNode[]; version: number }>(v9())!
+    expect(out.version).toBe(DOC_VERSION)
+    const p = num(out.layers[0].effects[0].params.strength)
+    expect(p.kind).toBe('number')
+    expect(p.base).toBe(12)
+    expect(p.mod.amount).toBe(60)
+  })
+
+  it('los canales de colocación también', () => {
+    const out = migrateDoc<{ layers: LayerNode[] }>(v9())!
+    expect(out.layers[0].transform.scale.kind).toBe('number')
+    expect(out.layers[0].transform.scale.base).toBe(2)
+    // Los canales que el documento no traía nacen en su neutro, no en 0.
+    expect(out.layers[0].transform.opacity.base).toBe(100)
+  })
+
+  it('una RAMPA guardada sobrevive al viaje', () => {
+    const doc = v9() as unknown as { version: number; layers: LayerNode[] }
+    doc.version = 10
+    ;(doc.layers[0].effects[0].params as Record<string, unknown>).gradient = {
+      kind: 'ramp',
+      // Desordenada y con un valor fuera de rango a propósito.
+      stops: [
+        { at: 1.4, color: 0xffffff },
+        { at: 0.2, color: 0xff0000 },
+      ],
+    }
+    const out = migrateDoc<{ layers: LayerNode[] }>(doc)!
+    const p = out.layers[0].effects[0].params.gradient
+    expect(p.kind).toBe('ramp')
+    // Se guarda saneada: ordenada y dentro de 0..1.
+    expect(p.kind === 'ramp' && p.stops.map((s) => s.at)).toEqual([0.2, 1])
+  })
+
+  it('un TEXTO guardado sobrevive, y uno corrupto no rompe la carga', () => {
+    const doc = v9() as unknown as { version: number; layers: LayerNode[] }
+    doc.version = 10
+    const params = doc.layers[0].effects[0].params as Record<string, unknown>
+    params.glyph = { kind: 'text', value: '@' }
+    params.roto = { kind: 'text', value: 42 }
+    const out = migrateDoc<{ layers: LayerNode[] }>(doc)!
+    const p = out.layers[0].effects[0].params
+    expect(p.glyph.kind === 'text' && p.glyph.value).toBe('@')
+    // Un valor que no es una cadena se cae a vacío en vez de tumbar el proyecto.
+    expect(p.roto.kind === 'text' && p.roto.value).toBe('')
+  })
+
+  it('un mando SIN discriminante se completa aunque el doc diga ser de la v10', () => {
+    // Es el caso que obliga a que la normalización corra en cada carga y no
+    // solo en el paso de migración: un `.arproj` traído de otra máquina puede
+    // decir v10 y llegar con un mando a medias.
+    const doc = v9() as unknown as { version: number; layers: LayerNode[] }
+    doc.version = 10
+    const out = migrateDoc<{ layers: LayerNode[] }>(doc)!
+    expect(num(out.layers[0].effects[0].params.strength).base).toBe(12)
+  })
+
+  it('los presets también se migran (viven fuera del documento)', () => {
+    // Sin esto dejarían de aplicarse sin dar ningún error, que es exactamente
+    // lo que ya pasó una vez con el cambio de orden de la cadena (v3 → v4).
+    const out = migrateEffectChain([
+      { id: 'fx9', type: 'blur', params: { strength: { base: 5, mod: { amount: 20 } } } },
+    ])
+    expect(num(out[0].params.strength).kind).toBe('number')
+    expect(num(out[0].params.strength).base).toBe(5)
   })
 })

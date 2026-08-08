@@ -25,13 +25,16 @@ import {
   type LayerTransform,
   type Lfo,
   type Modulation,
+  normalizeStops,
+  type NumberParam,
   type ParamState,
+  type RampStop,
   type Tempo,
   type VideoClip,
 } from './tree'
 
 /** Versión que escribe esta build. Subir SIEMPRE que cambie la forma del doc. */
-export const DOC_VERSION = 9
+export const DOC_VERSION = 10
 
 /** Documento a medio migrar: aún no cumple el contrato de `SavedDoc`. */
 type AnyDoc = Record<string, unknown>
@@ -168,9 +171,10 @@ function normalizeMod(raw: unknown): Modulation {
  */
 function normalizeTransform(raw: unknown): LayerTransform {
   const t = (raw ?? {}) as Record<string, unknown>
-  const canal = (key: string, neutro: number): ParamState => {
+  const canal = (key: string, neutro: number): NumberParam => {
     const p = (t[key] ?? {}) as Record<string, unknown>
     return {
+      kind: 'number',
       base: typeof p.base === 'number' ? p.base : neutro,
       mod: normalizeMod(p.mod),
     }
@@ -186,17 +190,34 @@ function normalizeTransform(raw: unknown): LayerTransform {
   }
 }
 
+/**
+ * Completa UN mando para que el motor nunca calcule con `undefined`.
+ *
+ * El tipo se decide MIRANDO EL DATO, no el registro de efectos: una migración
+ * que consultara el registro de hoy se rompería el día que un efecto cambiara
+ * el tipo de un mando, y esa es la regla que ya sostiene `V1_PARAM_KEY`. Sin
+ * discriminante —todo lo guardado hasta la v9— es un número, que es lo único
+ * que existía.
+ */
+function normalizeParam(raw: unknown): ParamState {
+  const p = (raw ?? {}) as Record<string, unknown>
+  if (p.kind === 'ramp') return { kind: 'ramp', stops: normalizeStops(p.stops as RampStop[]) }
+  if (p.kind === 'text') {
+    return { kind: 'text', value: typeof p.value === 'string' ? p.value : '' }
+  }
+  return {
+    kind: 'number',
+    base: typeof p.base === 'number' ? p.base : 0,
+    mod: normalizeMod(p.mod),
+  }
+}
+
 /** Completa cada parámetro para que el motor nunca calcule con `undefined`. */
 function normalizeParams(
   params: LayerNode['effects'][number]['params'] | undefined,
 ): LayerNode['effects'][number]['params'] {
   const out: LayerNode['effects'][number]['params'] = {}
-  for (const [key, p] of Object.entries(params ?? {})) {
-    out[key] = {
-      base: typeof p?.base === 'number' ? p.base : 0,
-      mod: normalizeMod(p?.mod),
-    }
-  }
+  for (const [key, p] of Object.entries(params ?? {})) out[key] = normalizeParam(p)
   return out
 }
 
@@ -339,6 +360,22 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
   // habido. Se prefiere que todos los proyectos se comporten igual y que el
   // ajuste esté a la vista para apagarlo.
   (doc) => ({ ...doc, autoGain: true }),
+
+  // 9 → 10: el estado de un mando pasa a ser una unión DISCRIMINADA. Hasta la
+  // v9 era `{ base, mod }` a secas, o sea siempre un número, y todo lo que no
+  // lo fuera —una rampa de colores, un carácter— no tenía dónde vivir. Desde la
+  // v10 lleva `kind: 'number' | 'ramp' | 'text'`.
+  //
+  // No hay nada que convertir aquí, y no por pereza: el discriminante lo pone
+  // `normalizeParam`, que corre en CADA carga y no solo al migrar. Tiene que
+  // ser así porque un `.arproj` traído de otra máquina puede llegar sin él
+  // aunque diga ser de la v10, y entonces el motor leería `base` de algo que
+  // no sabe si es un número. Ponerlo en los dos sitios sería escribir la misma
+  // regla dos veces, y la copia de aquí es la que se quedaría vieja.
+  //
+  // Todo lo guardado hasta la v9 es, por construcción, numérico: es lo único
+  // que el modelo permitía. La entrada existe para dejar constancia del salto.
+  (doc) => doc,
 ]
 
 /**

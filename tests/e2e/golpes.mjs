@@ -62,6 +62,7 @@ try {
         type: 'pixelate',
         params: {
           size: {
+            kind: 'number',
             base: 2,
             mod: {
               kind: 'audio',

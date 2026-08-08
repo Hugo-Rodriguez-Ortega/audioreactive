@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DEFAULT_RAMP,
   DEFAULT_TRANSFORM,
+  cloneParam,
+  normalizeStops,
   allLayers,
   allNodes,
   extractNode,
@@ -16,6 +19,8 @@ import {
   resolveDropLevel,
   topLevelIds,
   type Group,
+  type ParamState,
+  type RampStop,
   type Layer,
   type LayerNode,
 } from './tree'
@@ -67,6 +72,9 @@ const tree = (): LayerNode[] => [
 ]
 
 const ids = (nodes: LayerNode[]) => nodes.map((n) => n.id)
+
+/** Un mando numérico cualquiera, tomado de la colocación neutra. */
+const still: ParamState = DEFAULT_TRANSFORM().scale
 
 describe('findNode', () => {
   it('encuentra en la raíz y en cualquier profundidad', () => {
@@ -259,6 +267,72 @@ describe('resolveDropLevel', () => {
     const i = anidado.length - 1
     expect(resolveDropLevel(anidado, i, 2)).toBe('c')
     expect(resolveDropLevel(anidado, i, 0)).toBe('G')
+  })
+})
+
+/**
+ * Desde la v10 un mando puede no ser un número. Lo que se prueba aquí es la
+ * pieza que sostiene todo lo demás: una rampa SIEMPRE está ordenada y siempre
+ * tiene dos paradas. Sin eso, el interpolador divide por cero en cuanto alguien
+ * borra la penúltima o arrastra una parada por encima de otra.
+ */
+describe('normalizeStops', () => {
+  it('ordena las paradas por posición', () => {
+    const out = normalizeStops([
+      { at: 0.8, color: 0xff0000 },
+      { at: 0.1, color: 0x00ff00 },
+      { at: 0.4, color: 0x0000ff },
+    ])
+    expect(out.map((s) => s.at)).toEqual([0.1, 0.4, 0.8])
+    expect(out[0].color).toBe(0x00ff00)
+  })
+
+  it('recorta posiciones y colores fuera de rango', () => {
+    const out = normalizeStops([
+      { at: -3, color: -1 },
+      { at: 9, color: 0xffffff + 500 },
+    ])
+    expect(out.map((s) => s.at)).toEqual([0, 1])
+    expect(out.map((s) => s.color)).toEqual([0, 0xffffff])
+  })
+
+  it('completa hasta DOS paradas, que es el mínimo con el que se interpola', () => {
+    expect(normalizeStops([]).length).toBe(2)
+    expect(normalizeStops(null).length).toBe(2)
+    // Con una sola, se conserva y se le pone la pareja del extremo contrario:
+    // el color elegido no se pierde por haber borrado la otra.
+    const baja = normalizeStops([{ at: 0.2, color: 0xff0000 }])
+    expect(baja.length).toBe(2)
+    expect(baja[0]).toEqual({ at: 0.2, color: 0xff0000 })
+    const alta = normalizeStops([{ at: 0.9, color: 0xff0000 }])
+    expect(alta[1]).toEqual({ at: 0.9, color: 0xff0000 })
+  })
+
+  it('tira las paradas con campos que no son números', () => {
+    const out = normalizeStops([
+      { at: 0.5, color: 0xff0000 },
+      { at: 'x', color: 1 } as unknown as RampStop,
+    ])
+    expect(out.length).toBe(2)
+    expect(out.some((s) => s.color === 0xff0000)).toBe(true)
+  })
+})
+
+describe('cloneParam', () => {
+  it('copia una rampa SIN compartir las paradas', () => {
+    const original: ParamState = { kind: 'ramp', stops: DEFAULT_RAMP() }
+    const copia = cloneParam(original)
+    expect(copia).toEqual(original)
+    // Si se compartieran, editar la rampa de un efecto cambiaría la del que se
+    // duplicó — que es exactamente el fallo que `cloneParams` existe para evitar.
+    ;(copia as { stops: RampStop[] }).stops[0].color = 0x123456
+    expect((original as { stops: RampStop[] }).stops[0].color).toBe(0x000000)
+  })
+
+  it('copia los tres tipos conservando su discriminante', () => {
+    expect(cloneParam({ kind: 'text', value: 'A' }).kind).toBe('text')
+    expect(cloneParam({ kind: 'ramp', stops: DEFAULT_RAMP() }).kind).toBe('ramp')
+    expect(cloneParam(still).kind).toBe('number')
   })
 })
 

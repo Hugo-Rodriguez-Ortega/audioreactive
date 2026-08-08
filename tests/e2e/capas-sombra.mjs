@@ -160,11 +160,11 @@ try {
         id: 'fxSombra',
         type: 'dropShadow',
         params: {
-          distance: { base: 30, mod: { kind: 'audio', amount: 0, band: { low: 20, high: 20000 }, shape: { mode: 'follow', gain: 1, attack: 20, release: 180, curve: 1, threshold: 0 } } },
-          angle: { base: 315, mod: { kind: 'audio', amount: 0, band: { low: 20, high: 20000 }, shape: { mode: 'follow', gain: 1, attack: 20, release: 180, curve: 1, threshold: 0 } } },
-          size: { base: 8, mod: { kind: 'audio', amount: 0, band: { low: 20, high: 20000 }, shape: { mode: 'follow', gain: 1, attack: 20, release: 180, curve: 1, threshold: 0 } } },
-          opacity: { base: 90, mod: { kind: 'audio', amount: 0, band: { low: 20, high: 20000 }, shape: { mode: 'follow', gain: 1, attack: 20, release: 180, curve: 1, threshold: 0 } } },
-          color: { base: 0x000000, mod: { kind: 'audio', amount: 0, band: { low: 20, high: 20000 }, shape: { mode: 'follow', gain: 1, attack: 20, release: 180, curve: 1, threshold: 0 } } },
+          distance: { kind: 'number', base: 30, mod: { kind: 'audio', amount: 0, band: { low: 20, high: 20000 }, shape: { mode: 'follow', gain: 1, attack: 20, release: 180, curve: 1, threshold: 0 } } },
+          angle: { kind: 'number', base: 315, mod: { kind: 'audio', amount: 0, band: { low: 20, high: 20000 }, shape: { mode: 'follow', gain: 1, attack: 20, release: 180, curve: 1, threshold: 0 } } },
+          size: { kind: 'number', base: 8, mod: { kind: 'audio', amount: 0, band: { low: 20, high: 20000 }, shape: { mode: 'follow', gain: 1, attack: 20, release: 180, curve: 1, threshold: 0 } } },
+          opacity: { kind: 'number', base: 90, mod: { kind: 'audio', amount: 0, band: { low: 20, high: 20000 }, shape: { mode: 'follow', gain: 1, attack: 20, release: 180, curve: 1, threshold: 0 } } },
+          color: { kind: 'number', base: 0x000000, mod: { kind: 'audio', amount: 0, band: { low: 20, high: 20000 }, shape: { mode: 'follow', gain: 1, attack: 20, release: 180, curve: 1, threshold: 0 } } },
         },
       },
     ])

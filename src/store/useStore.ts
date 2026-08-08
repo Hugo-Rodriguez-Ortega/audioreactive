@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { EFFECT_MAP } from '../effects/registry'
+import { defaultParamState } from '../effects/types'
 import { randomChain, type EffectSpec } from '../effects/random'
 import {
   DEFAULT_LFO,
@@ -8,6 +9,8 @@ import {
   DEFAULT_TRANSFORM,
   cloneParams,
   cloneTransform,
+  isNumberParam,
+  normalizeStops,
   allNodes,
   extractNode,
   extractNodes,
@@ -28,7 +31,9 @@ import {
   type LayerTransform,
   type Lfo,
   type MaskMode,
+  type NumberParam,
   type ParamState,
+  type RampStop,
   type Shape,
   type Tempo,
   type VideoClip,
@@ -60,6 +65,10 @@ export type {
   MaskMode,
   VideoClip,
   FlatRow,
+  NumberParam,
+  RampParam,
+  TextParam,
+  RampStop,
 } from './tree'
 export {
   DEFAULT_SHAPE,
@@ -71,6 +80,9 @@ export {
   BLEND_MODES,
   MASK_MODES,
   isGroup,
+  isNumberParam,
+  normalizeStops,
+  DEFAULT_RAMP,
   findNode,
   flatten,
   resolveDropLevel,
@@ -146,12 +158,7 @@ const defaultParams = (
 ): Record<string, ParamState> => {
   const def = EFFECT_MAP[type]
   if (!def) return {}
-  return Object.fromEntries(
-    def.params.map((p) => [
-      p.key,
-      { base: p.default, mod: DEFAULT_MODULATION(inert ? 0 : p.amount) },
-    ]),
-  )
+  return Object.fromEntries(def.params.map((p) => [p.key, defaultParamState(p, inert)]))
 }
 
 /**
@@ -387,6 +394,13 @@ interface AppState extends Doc {
   ) => void
   /** De qué fuente cuelga este mando: del sonido o de uno de los LFOs. */
   setParamSource: (id: string, key: string, source: ModSource) => void
+  /**
+   * Los mandos que no son números y por tanto no se modulan: la rampa de un
+   * degradado y el texto de un sello. Escriben el valor y ya — no hay
+   * sensibilidad, banda ni respuesta que tocar.
+   */
+  setParamRamp: (id: string, key: string, stops: RampStop[]) => void
+  setParamText: (id: string, key: string, value: string) => void
 
   // --- Colocación del nodo (escala, rotación, posición) ---
   // Van sobre el NODO seleccionado, no sobre un efecto: no hay que añadir nada
@@ -479,6 +493,20 @@ interface AppState extends Doc {
 export type ModSource = { kind: 'audio' } | { kind: 'lfo'; lfoId: string }
 
 /**
+ * Envuelve un retoque que solo tiene sentido sobre un mando NUMÉRICO.
+ *
+ * Sobre una rampa o un texto no se hace nada y se devuelve el mando intacto, en
+ * vez de dar error o dejar a medias una escritura en bloque. No es tolerancia
+ * porque sí: el atajo «todos los mandos de esta tarjeta» y los presets escriben
+ * sobre la tarjeta entera sin mirar el tipo de cada mando, y con la unión
+ * discriminada esa es exactamente la llamada que empezaría a llegar.
+ */
+const soloNumero =
+  (fn: (p: NumberParam) => ParamState) =>
+  (p: ParamState): ParamState =>
+    isNumberParam(p) ? fn(p) : p
+
+/**
  * Cambia la fuente de un mando conservando la SENSIBILIDAD.
  *
  * Que el `amount` sobreviva al cambio no es un detalle: es lo que hace que
@@ -486,7 +514,7 @@ export type ModSource = { kind: 'audio' } | { kind: 'lfo'; lfoId: string }
  * volver a ajustar el recorrido a ojo. Lo que no sobrevive es la configuración
  * de la fuente que se abandona (ver `Modulation` en `tree.ts`).
  */
-const withSource = (p: ParamState, source: ModSource): ParamState => {
+const withSourceNum = (p: NumberParam, source: ModSource): NumberParam => {
   const ya =
     p.mod.kind === source.kind &&
     (source.kind === 'audio' || (p.mod.kind === 'lfo' && p.mod.lfoId === source.lfoId))
@@ -500,6 +528,15 @@ const withSource = (p: ParamState, source: ModSource): ParamState => {
         : DEFAULT_MODULATION(amount),
   }
 }
+
+/**
+ * Lo mismo sobre un mando cualquiera. Uno que no es un número no tiene fuente
+ * que cambiar y se devuelve intacto, en vez de dar error: el atajo «todos los
+ * mandos de esta tarjeta» escribe en todos a la vez y no tiene por qué saber de
+ * qué tipo es cada uno.
+ */
+const withSource = (p: ParamState, source: ModSource): ParamState =>
+  isNumberParam(p) ? withSourceNum(p, source) : p
 
 /** Campos que se pueden parchear de un nodo, sea capa o grupo. */
 type NodePatch = Partial<Omit<Layer, 'kind'> & Omit<Group, 'kind'>>
@@ -580,7 +617,9 @@ export const useStore = create<AppState>((set, get) => {
   /** Cambia UN canal de la colocación del nodo seleccionado. */
   const patchTransform = (
     channel: keyof LayerTransform,
-    fn: (param: ParamState) => ParamState,
+    // Un canal de colocación es siempre numérico (ver `LayerTransform`), así
+    // que aquí no hay ningún tipo que estrechar.
+    fn: (param: NumberParam) => NumberParam,
     coalesceKey: string | null,
   ) => {
     const id = get().selectedLayerId
@@ -875,12 +914,12 @@ export const useStore = create<AppState>((set, get) => {
         fx.map((e) => (e.id === id ? { ...e, enabled: !e.enabled } : e)),
       ),
     setParamBase: (id, key, base) =>
-      patchParam(id, key, (p) => ({ ...p, base }), `fx:${id}:${key}:base`),
+      patchParam(id, key, soloNumero((p) => ({ ...p, base })), `fx:${id}:${key}:base`),
     setParamAmount: (id, key, amount) =>
       patchParam(
         id,
         key,
-        (p) => ({ ...p, mod: { ...p.mod, amount } }),
+        soloNumero((p) => ({ ...p, mod: { ...p.mod, amount } })),
         `fx:${id}:${key}:amount`,
       ),
     // La banda y la respuesta son cosa del SONIDO. Si el mando cuelga de un LFO
@@ -890,18 +929,36 @@ export const useStore = create<AppState>((set, get) => {
       patchParam(
         id,
         key,
-        (p) => (p.mod.kind === 'audio' ? { ...p, mod: { ...p.mod, band } } : p),
+        soloNumero((p) => (p.mod.kind === 'audio' ? { ...p, mod: { ...p.mod, band } } : p)),
         coalesce ? `fx:${id}:${key}:band` : null,
       ),
     setParamShape: (id, key, patch, coalesce = false) =>
       patchParam(
         id,
         key,
-        (p) =>
+        soloNumero((p) =>
           p.mod.kind === 'audio'
             ? { ...p, mod: { ...p.mod, shape: { ...p.mod.shape, ...patch } } }
             : p,
+        ),
         coalesce ? `fx:${id}:${key}:shape` : null,
+      ),
+    // Los mandos que no son números. No llevan modulación, así que su acción es
+    // solo escribir el valor; la coalescencia es la misma de siempre para que
+    // arrastrar una parada de la rampa no deje 60 entradas en el historial.
+    setParamRamp: (id, key, stops) =>
+      patchParam(
+        id,
+        key,
+        (p) => (p.kind === 'ramp' ? { kind: 'ramp', stops: normalizeStops(stops) } : p),
+        `fx:${id}:${key}:ramp`,
+      ),
+    setParamText: (id, key, value) =>
+      patchParam(
+        id,
+        key,
+        (p) => (p.kind === 'text' ? { kind: 'text', value } : p),
+        `fx:${id}:${key}:text`,
       ),
     setParamSource: (id, key, source) =>
       patchParam(id, key, (p) => withSource(p, source), null),
@@ -929,7 +986,7 @@ export const useStore = create<AppState>((set, get) => {
         coalesce ? `tr:${channel}:shape` : null,
       ),
     setTransformSource: (channel, source) =>
-      patchTransform(channel, (p) => withSource(p, source), null),
+      patchTransform(channel, (p) => withSourceNum(p, source), null),
     resetTransform: () => {
       const id = get().selectedLayerId
       if (!id) return
@@ -985,7 +1042,7 @@ export const useStore = create<AppState>((set, get) => {
       // conversión dejaría de avisar el día que se añada un canal.
       const transform = { ...node.transform }
       for (const canal of Object.keys(transform) as (keyof LayerTransform)[]) {
-        transform[canal] = withSource(transform[canal], source)
+        transform[canal] = withSourceNum(transform[canal], source)
       }
       commit({ layers: patchNode(id, { transform }) })
     },

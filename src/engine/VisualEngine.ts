@@ -12,7 +12,7 @@ import {
 } from 'pixi.js'
 import { audioEngine, energyOf } from './audio'
 import { fluxOf } from './bands'
-import { findNode as findNodeIn, mapNode } from '../store/tree'
+import { findNode as findNodeIn, isNumberParam, mapNode, normalizeStops } from '../store/tree'
 
 /**
  * Lee un píxel del lienzo para OBLIGAR a la GPU a terminar lo pendiente.
@@ -54,6 +54,7 @@ import {
   type EffectDef,
   type ParamValues,
   type RenderContext,
+  type StaticParams,
 } from '../effects/types'
 import { TRANSFORM_PARAMS } from '../store/transform'
 import { spectrogramClient } from './spectrogramClient'
@@ -198,6 +199,34 @@ interface LayerView {
    * a resolver la misma cadena de casos.
    */
   surface: Container | null
+}
+
+/**
+ * Los mandos que NO son números, tal como los ve un efecto.
+ *
+ * No se modulan y no cambian de un fotograma a otro, así que aquí no hay
+ * ninguna cadena de señal que recorrer: se lee el documento y, si el proyecto
+ * no trae el mando, se cae en lo que declare el registro. Un efecto sin mandos
+ * de este tipo ni se entera — `apply` puede ignorar el argumento.
+ *
+ * Es una fachada con métodos, y no el objeto en crudo, para que el efecto no
+ * tenga que estrechar tipos ni tratar el caso "no está": pide una rampa y
+ * recibe una rampa usable, siempre.
+ */
+function staticParams(fx: EffectInstance, def: EffectDef): StaticParams {
+  const declarado = (key: string) => def.params.find((p) => p.key === key)
+  return {
+    ramp(key) {
+      const state = fx.params[key]
+      if (state?.kind === 'ramp') return state.stops
+      return normalizeStops(declarado(key)?.defaultStops)
+    },
+    text(key) {
+      const state = fx.params[key]
+      if (state?.kind === 'text') return state.value
+      return declarado(key)?.defaultText ?? ''
+    },
+  }
 }
 
 /**
@@ -1081,6 +1110,9 @@ export class VisualEngine {
       for (const fx of node.effects) {
         if (!fx.enabled) continue
         for (const [key, state] of Object.entries(fx.params)) {
+          // Los mandos que no son números no se modulan, así que no tienen
+          // señal que precalentar.
+          if (!isNumberParam(state)) continue
           if (state.mod.kind === 'audio' && state.mod.amount > 0) {
             this.shapedSignal(signalKey(fx.id, key), state.mod, dt)
           }
@@ -1203,6 +1235,17 @@ export class VisualEngine {
         values[p.key] = p.default
         continue
       }
+      // Rampas y textos no viajan por aquí: llegan al efecto por `StaticParams`.
+      // Se rellena igualmente con el valor neutro en vez de dejar el hueco: si
+      // la clave faltara, el filtro recibiría `undefined` y lo metería en un
+      // uniform sin quejarse — un fallo que no da error y solo se ve en la
+      // imagen. Y si lo que hay aquí es un mando NUMÉRICO mal formado (un
+      // `.arproj` ajeno, código que construye params a mano sin pasar por la
+      // normalización), esto es lo que evita que el efecto se descoloque.
+      if (!isNumberParam(state)) {
+        values[p.key] = p.default
+        continue
+      }
       const key = signalKey(fx.id, p.key)
       const signal = this.signalOf(key, state.mod, dt, frozen)
       values[p.key] = modulate(state.base, signal, state.mod.amount, p.min, p.max)
@@ -1295,7 +1338,14 @@ export class VisualEngine {
           def.applyTime(values, timeFlow)
         } else {
           const entry = view.filters.get(fx.id)
-          if (entry) def.apply(entry.filter, values, this.renderContext(fx.id, format))
+          if (entry) {
+            def.apply(
+              entry.filter,
+              values,
+              this.renderContext(fx.id, format),
+              staticParams(fx, def),
+            )
+          }
         }
       }
 
@@ -1615,8 +1665,8 @@ export class VisualEngine {
         const usados = new Set(
           activos.flatMap((e) =>
             Object.values(e.params)
-              .filter((p) => p.mod.kind === 'lfo')
-              .map((p) => (p.mod.kind === 'lfo' ? p.mod.lfoId : '')),
+              .filter((p) => isNumberParam(p) && p.mod.kind === 'lfo')
+              .map((p) => (isNumberParam(p) && p.mod.kind === 'lfo' ? p.mod.lfoId : '')),
           ),
         )
         const key = JSON.stringify([
@@ -1683,7 +1733,9 @@ export class VisualEngine {
 
     // ¿Hace falta el espectrograma? Solo si algún mando cuelga del sonido.
     const necesitaAudio = efectos.some((e) =>
-      Object.values(e.params).some((p) => p.mod.kind === 'audio' && p.mod.amount > 0),
+      Object.values(e.params).some(
+        (p) => isNumberParam(p) && p.mod.kind === 'audio' && p.mod.amount > 0,
+      ),
     )
     const spec =
       necesitaAudio && audioEngine.sourceUrl
@@ -1697,7 +1749,8 @@ export class VisualEngine {
       if (def?.kind !== 'time') continue
       for (const p of def.params) {
         const state = fx.params[p.key]
-        const mod = state?.mod
+        // Un mando que no es un número no tiene señal: no se modula.
+        const mod = state && isNumberParam(state) ? state.mod : null
         if (!mod || mod.amount === 0) {
           señales.set(`${fx.id}:${p.key}`, null)
           continue
@@ -1752,7 +1805,7 @@ export class VisualEngine {
         const values: Record<string, number> = {}
         for (const p of def.params) {
           const state = fx.params[p.key]
-          if (!state) {
+          if (!state || !isNumberParam(state)) {
             values[p.key] = p.default
             continue
           }

@@ -1,4 +1,5 @@
 import { EFFECTS, EFFECT_MAP } from './registry'
+import { defaultParamState } from './types'
 import {
   DEFAULT_SHAPE,
   DEFAULT_TRANSFORM,
@@ -80,6 +81,13 @@ function specDe(type: string): EffectSpec {
   // produce cadenas que antes no existían — el desplazamiento de un glitch
   // siguiendo al bombo mientras sus cortes siguen a los charles.
   for (const [i, p] of def.params.entries()) {
+    // Lo que no es un número no se sortea: una rampa de colores al azar es
+    // barro, y un carácter al azar no significa nada. Entran con lo que declara
+    // el registro, que es lo que el efecto considera su punto de partida.
+    if (p.control === 'ramp' || p.control === 'text') {
+      params[p.key] = defaultParamState(p)
+      continue
+    }
     // El valor estático se queda cerca del neutro del efecto: lo que tiene que
     // llamar la atención es la reacción al audio, no el punto de partida.
     const recorrido = p.max - p.min
@@ -91,6 +99,7 @@ function specDe(type: string): EffectSpec {
     // secundarios se mueven menos, o el resultado es ruido sin forma.
     const principal = i === 0
     params[p.key] = {
+      kind: 'number',
       base: Number(base.toFixed(3)),
       mod: {
         kind: 'audio',
@@ -136,6 +145,7 @@ export function randomChain(): RandomRoll {
   const def = TRANSFORM_PARAM_MAP[canal]
   const recorrido = def.max - def.min
   transform[canal] = {
+    kind: 'number',
     base: Number(
       Math.min(
         def.max,

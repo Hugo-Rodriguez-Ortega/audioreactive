@@ -103,6 +103,11 @@ try {
         const store = window.__store
         const capa = store.getState().layers[0]
         const mando = {
+          // v10: el estado de un mando es una unión discriminada. Este test
+          // escribe en el store a mano, saltándose la normalización que
+          // completa lo que llega de un fichero, así que el discriminante hay
+          // que ponerlo aquí.
+          kind: 'number',
           base: rate,
           mod: mod ?? {
             kind: 'audio',
