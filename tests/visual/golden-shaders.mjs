@@ -82,6 +82,36 @@ const ESCENA = {
   // Los de pixi-filters ya los cubre `golden-frame.mjs`; aquí lo que se vigila
   // es el preámbulo compartido, el paso de uniformes y cada shader propio.
   efectos: [
+    {
+      // Mapa de degradado, el ÚLTIMO en aplicarse (arriba del todo): recibe el
+      // resultado ya coloreado de la cadena, así que ejercita el rango entero
+      // de brillo en vez de un trozo.
+      //
+      // Es el único shader propio que muestrea una TEXTURA, y por eso está
+      // aquí: vigila la parte de la fábrica que no vigilaba nadie — que la
+      // tabla se suba a la GPU, que la coordenada vertical caiga en el centro
+      // del texel y que el sampler llegue declarado. Si algo de eso se rompe,
+      // el shader compila igual y devuelve negro.
+      //
+      // La mezcla a 0.75 deja pasar algo del original: así los cambios de los
+      // efectos de DEBAJO siguen moviendo el hash en vez de quedar aplastados
+      // por la rampa.
+      id: 'sX',
+      type: 'gradientMap',
+      params: {
+        gradient: {
+          kind: 'ramp',
+          stops: [
+            { at: 0, color: 0x1b1b3a },
+            { at: 0.5, color: 0xd6336c },
+            { at: 1, color: 0xffd166 },
+          ],
+        },
+        mix: mando(0.75, 0),
+        offset: mando(0.1, 0),
+        contrast: mando(1.4, 0),
+      },
+    },
     { id: 'sD', type: 'vignette', params: { amount: mando(0.6, 0), size: mando(0.8, 0) } },
     { id: 'sC', type: 'chromatic', params: { amount: mando(4, 0), falloff: mando(2, 0) } },
     {

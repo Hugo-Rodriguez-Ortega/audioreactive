@@ -1,4 +1,4 @@
-import { Filter, GlProgram } from 'pixi.js'
+import { Filter, GlProgram, type TextureSource } from 'pixi.js'
 
 /**
  * Fábrica de filtros GLSL propios.
@@ -13,9 +13,10 @@ import { Filter, GlProgram } from 'pixi.js'
  * textura, tamaño, y unas cuantas funciones de andar por casa) los pone la
  * fábrica.
  *
- * Lo que NO cubre: uniformes que no sean números — texturas, vectores. El
- * filtro de máscara (`MatteFilter`) muestrea otra textura y por eso sigue
- * escrito a mano.
+ * Cubre además UNA clase de uniforme que no es un número: las texturas que el
+ * propio efecto genera (una tabla de consulta). No cubre las COMPARTIDAS — el
+ * filtro de máscara (`MatteFilter`) muestrea la textura de otra capa, que no es
+ * suya y no puede destruir, y por eso sigue escrito a mano.
  */
 
 const VERTEX = `
@@ -122,27 +123,56 @@ vec2 rotate2d(vec2 p, float radians) {
 
 /** Filtro con uniformes numéricos y un setter genérico. */
 export class ShaderFilter<K extends string = string> extends Filter {
-  constructor(name: string, fragment: string, uniforms: Record<K, number>) {
+  /**
+   * Las texturas que este filtro se trajo consigo, para poder destruirlas.
+   *
+   * `Filter.destroy()` NO destruye las texturas que se le pasan como recurso
+   * —igual que `Sprite.destroy()`, que es el gotcha que ya costó una fuga de
+   * memoria de GPU en la Fase 0—. Aquí sí son suyas: son tablas que el propio
+   * efecto genera, nadie más las comparte, y si no se sueltan, cada vez que se
+   * quita y se vuelve a poner el efecto queda una viva para siempre.
+   */
+  private readonly propias: TextureSource[]
+
+  constructor(
+    name: string,
+    fragment: string,
+    uniforms: Record<K, number>,
+    textures: Record<string, TextureSource> = {},
+  ) {
+    const recursos: Record<string, unknown> = {
+      fx: Object.fromEntries(
+        Object.entries(uniforms).map(([key, value]) => [
+          key,
+          { value: value as number, type: 'f32' },
+        ]),
+      ),
+    }
+    // PixiJS quiere la textura Y su `style` como recursos separados: sin el
+    // sampler, el shader compila y muestrea negro.
+    for (const [key, source] of Object.entries(textures)) {
+      recursos[key] = source
+      recursos[`${key}Sampler`] = source.style
+    }
     super({
       glProgram: GlProgram.from({
         vertex: VERTEX,
         fragment: `${PRELUDE}\n${fragment}`,
         name,
       }),
-      resources: {
-        fx: Object.fromEntries(
-          Object.entries(uniforms).map(([key, value]) => [
-            key,
-            { value: value as number, type: 'f32' },
-          ]),
-        ),
-      },
+      resources: recursos,
     })
+    this.propias = Object.values(textures)
   }
 
   /** Fija un uniforme. Lo llaman los efectos en cada fotograma. */
   set(name: K, value: number) {
     this.resources.fx.uniforms[name] = value
+  }
+
+  override destroy() {
+    for (const source of this.propias) source.destroy()
+    super.destroy()
   }
 }
 
@@ -151,11 +181,16 @@ export class ShaderFilter<K extends string = string> extends Filter {
  *
  * El cuerpo declara SUS uniformes (`uniform float uAlgo;`) y define
  * `void main()`. Todo lo de la cabecera ya está disponible.
+ *
+ * `textures` son las que el efecto GENERA (una tabla de consulta, un glifo
+ * rasterizado). El filtro se queda con ellas y las destruye al morir; no vale
+ * para texturas compartidas con otro sitio.
  */
 export function makeShader<K extends string>(spec: {
   name: string
   fragment: string
   uniforms: Record<K, number>
+  textures?: Record<string, TextureSource>
 }): ShaderFilter<K> {
-  return new ShaderFilter(spec.name, spec.fragment, spec.uniforms)
+  return new ShaderFilter(spec.name, spec.fragment, spec.uniforms, spec.textures)
 }

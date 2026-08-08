@@ -1,5 +1,5 @@
 {
-  "hash": "b488d65435cea7b155796c9929cfc1f51625aef0296d9314e1eab794aaee9971",
+  "hash": "b54c1c52bb9a6957774310f772011e947b3e1c4d7560f68f473c9e0e00f6a0b9",
   "escena": {
     "formato": {
       "width": 320,
@@ -7,10 +7,94 @@
     },
     "efectos": [
       {
+        "id": "sX",
+        "type": "gradientMap",
+        "params": {
+          "gradient": {
+            "kind": "ramp",
+            "stops": [
+              {
+                "at": 0,
+                "color": 1776442
+              },
+              {
+                "at": 0.5,
+                "color": 14037868
+              },
+              {
+                "at": 1,
+                "color": 16765286
+              }
+            ]
+          },
+          "mix": {
+            "kind": "number",
+            "base": 0.75,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "offset": {
+            "kind": "number",
+            "base": 0.1,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "contrast": {
+            "kind": "number",
+            "base": 1.4,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
         "id": "sD",
         "type": "vignette",
         "params": {
           "amount": {
+            "kind": "number",
             "base": 0.6,
             "mod": {
               "kind": "audio",
@@ -30,6 +114,7 @@
             }
           },
           "size": {
+            "kind": "number",
             "base": 0.8,
             "mod": {
               "kind": "audio",
@@ -55,6 +140,7 @@
         "type": "chromatic",
         "params": {
           "amount": {
+            "kind": "number",
             "base": 4,
             "mod": {
               "kind": "audio",
@@ -74,6 +160,7 @@
             }
           },
           "falloff": {
+            "kind": "number",
             "base": 2,
             "mod": {
               "kind": "audio",
@@ -99,6 +186,7 @@
         "type": "threshold",
         "params": {
           "cut": {
+            "kind": "number",
             "base": 0.5,
             "mod": {
               "kind": "audio",
@@ -118,6 +206,7 @@
             }
           },
           "softness": {
+            "kind": "number",
             "base": 0.35,
             "mod": {
               "kind": "audio",
@@ -137,6 +226,7 @@
             }
           },
           "black": {
+            "kind": "number",
             "base": 0.15,
             "mod": {
               "kind": "audio",
@@ -156,6 +246,7 @@
             }
           },
           "white": {
+            "kind": "number",
             "base": 0.9,
             "mod": {
               "kind": "audio",
@@ -175,6 +266,7 @@
             }
           },
           "gamma": {
+            "kind": "number",
             "base": 1.4,
             "mod": {
               "kind": "audio",
@@ -200,6 +292,7 @@
         "type": "glassGrid",
         "params": {
           "columns": {
+            "kind": "number",
             "base": 4,
             "mod": {
               "kind": "audio",
@@ -219,6 +312,7 @@
             }
           },
           "rows": {
+            "kind": "number",
             "base": 4,
             "mod": {
               "kind": "audio",
@@ -238,6 +332,7 @@
             }
           },
           "refraction": {
+            "kind": "number",
             "base": 0.8,
             "mod": {
               "kind": "audio",
@@ -257,6 +352,7 @@
             }
           },
           "magnify": {
+            "kind": "number",
             "base": 1.2,
             "mod": {
               "kind": "audio",
@@ -276,6 +372,7 @@
             }
           },
           "bevel": {
+            "kind": "number",
             "base": 0.2,
             "mod": {
               "kind": "audio",
@@ -295,6 +392,7 @@
             }
           },
           "highlight": {
+            "kind": "number",
             "base": 0.9,
             "mod": {
               "kind": "audio",
@@ -314,6 +412,7 @@
             }
           },
           "dispersion": {
+            "kind": "number",
             "base": 1.5,
             "mod": {
               "kind": "audio",
@@ -339,6 +438,7 @@
         "type": "bevel",
         "params": {
           "size": {
+            "kind": "number",
             "base": 5,
             "mod": {
               "kind": "audio",
@@ -358,6 +458,7 @@
             }
           },
           "strength": {
+            "kind": "number",
             "base": 0.8,
             "mod": {
               "kind": "audio",
@@ -377,6 +478,7 @@
             }
           },
           "angle": {
+            "kind": "number",
             "base": 120,
             "mod": {
               "kind": "audio",
@@ -396,6 +498,7 @@
             }
           },
           "interior": {
+            "kind": "number",
             "base": 0.5,
             "mod": {
               "kind": "audio",
@@ -415,6 +518,7 @@
             }
           },
           "light": {
+            "kind": "number",
             "base": 16769712,
             "mod": {
               "kind": "audio",
@@ -434,6 +538,7 @@
             }
           },
           "shadow": {
+            "kind": "number",
             "base": 1054768,
             "mod": {
               "kind": "audio",
@@ -459,6 +564,7 @@
         "type": "balls",
         "params": {
           "spacing": {
+            "kind": "number",
             "base": 30,
             "mod": {
               "kind": "audio",
@@ -478,6 +584,7 @@
             }
           },
           "size": {
+            "kind": "number",
             "base": 0.9,
             "mod": {
               "kind": "audio",
@@ -497,6 +604,7 @@
             }
           },
           "byLuma": {
+            "kind": "number",
             "base": 0.5,
             "mod": {
               "kind": "audio",
@@ -516,6 +624,7 @@
             }
           },
           "relief": {
+            "kind": "number",
             "base": 0.8,
             "mod": {
               "kind": "audio",
@@ -535,6 +644,7 @@
             }
           },
           "scatter": {
+            "kind": "number",
             "base": 0.2,
             "mod": {
               "kind": "audio",
@@ -554,6 +664,7 @@
             }
           },
           "spin": {
+            "kind": "number",
             "base": 12,
             "mod": {
               "kind": "audio",
@@ -579,6 +690,7 @@
         "type": "duplicate",
         "params": {
           "columns": {
+            "kind": "number",
             "base": 2,
             "mod": {
               "kind": "audio",
@@ -598,6 +710,7 @@
             }
           },
           "rows": {
+            "kind": "number",
             "base": 2,
             "mod": {
               "kind": "audio",
@@ -617,6 +730,7 @@
             }
           },
           "scatter": {
+            "kind": "number",
             "base": 0.3,
             "mod": {
               "kind": "audio",
@@ -636,6 +750,7 @@
             }
           },
           "size": {
+            "kind": "number",
             "base": 0.9,
             "mod": {
               "kind": "audio",
@@ -655,6 +770,7 @@
             }
           },
           "spin": {
+            "kind": "number",
             "base": 6,
             "mod": {
               "kind": "audio",
@@ -680,6 +796,7 @@
         "type": "median",
         "params": {
           "spread": {
+            "kind": "number",
             "base": 2,
             "mod": {
               "kind": "audio",
@@ -705,6 +822,7 @@
         "type": "kaleido",
         "params": {
           "sides": {
+            "kind": "number",
             "base": 6,
             "mod": {
               "kind": "audio",
@@ -724,6 +842,7 @@
             }
           },
           "spin": {
+            "kind": "number",
             "base": 0,
             "mod": {
               "kind": "audio",
@@ -743,6 +862,7 @@
             }
           },
           "zoom": {
+            "kind": "number",
             "base": 1,
             "mod": {
               "kind": "audio",
@@ -768,6 +888,7 @@
         "type": "rotate3d",
         "params": {
           "turn": {
+            "kind": "number",
             "base": 25,
             "mod": {
               "kind": "audio",
@@ -787,6 +908,7 @@
             }
           },
           "tilt": {
+            "kind": "number",
             "base": -15,
             "mod": {
               "kind": "audio",
@@ -806,6 +928,7 @@
             }
           },
           "depth": {
+            "kind": "number",
             "base": 60,
             "mod": {
               "kind": "audio",
@@ -831,6 +954,7 @@
         "type": "mirror",
         "params": {
           "angle": {
+            "kind": "number",
             "base": 20,
             "mod": {
               "kind": "audio",
@@ -850,6 +974,7 @@
             }
           },
           "offset": {
+            "kind": "number",
             "base": 10,
             "mod": {
               "kind": "audio",
@@ -869,6 +994,7 @@
             }
           },
           "flip": {
+            "kind": "number",
             "base": 0,
             "mod": {
               "kind": "audio",
@@ -894,6 +1020,7 @@
         "type": "heat",
         "params": {
           "amount": {
+            "kind": "number",
             "base": 10,
             "mod": {
               "kind": "audio",
@@ -913,6 +1040,7 @@
             }
           },
           "size": {
+            "kind": "number",
             "base": 90,
             "mod": {
               "kind": "audio",
@@ -932,6 +1060,7 @@
             }
           },
           "speed": {
+            "kind": "number",
             "base": 1.2,
             "mod": {
               "kind": "audio",
@@ -951,6 +1080,7 @@
             }
           },
           "rise": {
+            "kind": "number",
             "base": 1,
             "mod": {
               "kind": "audio",
@@ -976,6 +1106,7 @@
         "type": "fill",
         "params": {
           "color": {
+            "kind": "number",
             "base": 3364351,
             "mod": {
               "kind": "audio",
@@ -995,6 +1126,7 @@
             }
           },
           "mix": {
+            "kind": "number",
             "base": 0.35,
             "mod": {
               "kind": "audio",
@@ -1014,6 +1146,7 @@
             }
           },
           "shading": {
+            "kind": "number",
             "base": 0.7,
             "mod": {
               "kind": "audio",

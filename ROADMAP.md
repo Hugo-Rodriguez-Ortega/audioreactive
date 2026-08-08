@@ -10,10 +10,11 @@
 > **Dónde estamos (2026-08-08):** Fases 0 y 1 cerradas; **Fase 2 cerrada salvo la 2.12**
 > (el Echo). La 2.10 —el muro de los parámetros que no son números— cayó el 2026-08-08 y
 > con ella el mapa de degradado y las Bolas con carácter dejan de estar bloqueados.
-> 215 tests unitarios, 2 fotogramas de referencia y 20 scripts de extremo a extremo.
+> 215 tests unitarios, 2 fotogramas de referencia y 21 scripts de extremo a extremo.
 > Versiones congeladas: `v0.01` (piloto), `v0.02` (motor de audio), `v0.03` (auto-gain y
-> robustez del export) y `v0.04` (antes de la migración v9 → v10). Lo siguiente es el **mapa
-> de degradado**, que es el primer cliente de la 2.10 y quien dirá si el contrato está bien.
+> robustez del export) y `v0.04` (antes de la migración v9 → v10). El **mapa de degradado**
+> —primer cliente de la 2.10— entró el mismo día. Lo siguiente son los ~30 filtros de
+> `pixi-filters` que siguen sin enchufar, y detrás las capas de FORMA.
 >
 > **Encargos del 2026-08-08:** de ocho peticiones, seis ya estaban contempladas (renombrar
 > capas y sombra paralela HECHAS; editor visual de LFO, Blop, Bolas con carácter y mapa de
@@ -592,8 +593,7 @@ permisos ni API del navegador.
 
 ### Aplazado a propósito
 
-- **Mapa de degradado** ⬜ — *pedido explícitamente, no perderlo de vista. Ver el análisis de
-  encargos del 2026-08-07: depende de la 2.10*. Mapea el brillo de
+- **Mapa de degradado** ✅ *(2026-08-08 — ver el encargo 6 más abajo)*. Mapea el brillo de
   cada píxel a una rampa de colores (el duotono de Photoshop). Es **el primer efecto cuyo
   parámetro no es un número**, así que obliga a extender el contrato con tipos no numéricos
   (color/degradado), su control en la interfaz y decidir qué significa modular algo que no es
@@ -912,7 +912,50 @@ Lo que NO es mecánica conocida, y es el motivo de que no sea barato:
 Coste: un bloque, DESPUÉS de la 2.10. Si se quiere algo parecido ya, el filtro `ascii` está
 instalado y sin usar — pero dibuja un juego fijo de caracteres por brillo, no deja elegir uno.
 
-#### 6 · Mapa de degradado ⬜ — *el que hay que hacer, y el que abre la puerta*
+#### 6 · Mapa de degradado ✅ *(hecho el 2026-08-08)*
+
+Hecho, y con él la 2.10 deja de ser infraestructura sin estrenar. `defs/color.ts`,
+`type: 'gradientMap'`.
+
+**Cómo llega la rampa al shader: por una TABLA DE CONSULTA** (`engine/rampLut.ts`), una textura
+de 256×1 que se muestrea con el brillo del píxel. La alternativa —las paradas como uniformes—
+obligaba a meter un máximo de paradas dentro del shader y a recorrer la lista por cada píxel;
+con la tabla es UNA lectura, el número de paradas deja de importar y la interpolación entre
+escalones la hace el hardware.
+
+**Tres cosas de la tabla que conviene no deshacer:** se redibuja solo cuando cambian las
+paradas, y se compara por una FIRMA de texto y no por identidad de objeto (el store entrega un
+array nuevo en cada edición: comparando referencias se rehace la textura en cada fotograma); se
+reutiliza el mismo lienzo y la misma textura en vez de crear otras (una textura nueva por
+cambio deja la anterior huérfana en la GPU, y arrastrar una parada son sesenta cambios por
+segundo); y la coordenada vertical del muestreo es **0.5**, el centro del único texel de alto —
+con 0.0 se muestrea el borde y el filtrado lineal mete medio texel de fuera.
+
+**La fábrica de shaders admite ahora texturas propias** (`makeShader({ textures })`), que era
+lo único que le faltaba y que las Bolas con carácter van a necesitar igual. `ShaderFilter`
+las destruye al morir: `Filter.destroy()` NO destruye las texturas que se le pasan, igual que
+`Sprite.destroy()` — el mismo gotcha que ya costó una fuga de GPU en la Fase 0.
+
+**Y una medida que conviene tener escrita:** añadir CUALQUIER filtro en su valor neutro (brillo
+a 1, contraste a 1, invertir a 0, este con la mezcla a 0) cambia ~369 componentes de la imagen
+en **±1**. No es del des-premultiplicado —los píxeles que bailan son opacos— sino del pase de
+render de más: con filtro, la capa se dibuja a una textura intermedia y se compone después, y
+cada paso cuantiza a 8 bits por su cuenta. Un test que exija identidad EXACTA con un filtro
+neutro está pidiendo algo que no cumple ningún filtro del proyecto.
+
+**Verificado:** `tests/e2e/mapa-degradado.mjs` (18 comprobaciones) prueba el camino entero de
+la 2.10, no solo el shader: que el mando nace como rampa, que editarlo cambia la imagen, que
+darle la vuelta a dos paradas también, que con la mezcla a 0 devuelve la entrada, que el panel
+dibuja el editor y NO el bloque de modulación, y —lo que de verdad importa— que la rampa
+**sobrevive a guardar y recargar** con sus paradas exactas. El efecto entra además en el golden
+de shaders propios, que era el único sitio donde no se vigilaba nada con textura; el
+re-baseline se revisó comparando el mismo fotograma con la mezcla a 0 y a 0.75: **misma
+geometría exacta**, solo cambia el color.
+
+Abre ahora tinte, duotono y reemplazo de color casi gratis.
+
+<details>
+<summary>El análisis de antes de hacerlo</summary>
 
 Ya estaba en «Aplazado a propósito» como pedido explícitamente. Sigue siendo el candidato
 número uno de los seis, porque **no es un efecto más: es el que obliga a tirar el muro**.
@@ -925,7 +968,7 @@ Lo que hay que decidir antes: **qué significa modular una rampa**. La propuesta
 escrita en el documento sigue valiendo — los colores no se modulan; sí la mezcla y las
 posiciones de las paradas.
 
-Abre después tinte, duotono y reemplazo de color casi gratis.
+</details>
 
 ### Cierre de la Fase 2 ✅ *(2026-08-07)*
 
@@ -1164,21 +1207,18 @@ cambió:
 
 Para retomar esto en frío, en orden:
 
-1. **Mapa de degradado**, que cae solo detrás de la 2.10 — y es quien dirá si el contrato de
-   los mandos no numéricos está bien planteado. Pedido explícitamente y abre después tinte,
-   duotono y reemplazo de color.
-2. **Efectos del catálogo sin usar.** Media sesión y multiplica lo que se puede hacer con lo
+1. **Efectos del catálogo sin usar.** Media sesión y multiplica lo que se puede hacer con lo
    que ya existe: quedan ~30 filtros instalados en `pixi-filters` sin enchufar. Aquí cabe
    también la **variante suavizada del LFO aleatorio**, que es igual de barata.
-3. **Capas de FORMA** (rectángulo, elipse, polígono). Salen del bloque de capas generativas a
+2. **Capas de FORMA** (rectángulo, elipse, polígono). Salen del bloque de capas generativas a
    propósito: no necesitan la 2.10 (sus mandos son números y color, que ya tiene control), ni
    fuentes, ni editar en el lienzo. Lo caro de ese bloque es el TEXTO, no las formas.
-4. **2.12 — Efecto Echo.** Bloque de motor (`kind` nuevo, un pase por copia). No depende de la
+3. **2.12 — Efecto Echo.** Bloque de motor (`kind` nuevo, un pase por copia). No depende de la
    2.10, así que puede adelantarse si pesa más que el mapa de degradado.
-5. **Decidir qué se hace con las FUENTES** (embeberlas o restringirse a unas pocas). Es un
+4. **Decidir qué se hace con las FUENTES** (embeberlas o restringirse a unas pocas). Es un
    bloque propio porque desbloquea DOS cosas a la vez: las Bolas con carácter y las capas de
    texto. Detrás caen las dos.
-6. **Fase 3** — texto y trazados, keyframes + editor visual de LFO, Tauri, open source.
+5. **Fase 3** — texto y trazados, keyframes + editor visual de LFO, Tauri, open source.
 
 **Lo que está esperando algo tuyo:** el efecto «Blop» necesita una referencia visual para poder
 estimarlo (ver el análisis de encargos), la cuantización a compás no se ha hecho porque no

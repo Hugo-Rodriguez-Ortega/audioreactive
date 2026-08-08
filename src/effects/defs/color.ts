@@ -1,6 +1,7 @@
 import { AdjustmentFilter } from 'pixi-filters'
 import { makeShader, type ShaderFilter } from '../../engine/shader'
-import { colorParam, param, unpackRgb, type EffectDef } from '../types'
+import { RampLut } from '../../engine/rampLut'
+import { colorParam, param, rampParam, unpackRgb, type EffectDef } from '../types'
 
 /**
  * Colour and tone.
@@ -261,6 +262,93 @@ void main(void) {
       s.set('uB', b)
       s.set('uMix', v.mix)
       s.set('uShading', v.shading)
+    },
+  },
+
+  /**
+   * Mapa de degradado: el duotono de Photoshop.
+   *
+   * Cada píxel se sustituye por el color que le toca en una rampa SEGÚN SU
+   * BRILLO — los oscuros toman el color de la izquierda, los claros el de la
+   * derecha. No tiene nada que ver con pintar un degradado encima: el degradado
+   * no se dibuja, se usa como diccionario.
+   *
+   * (`ColorGradientFilter`, que está instalado, hace justamente lo otro: pinta
+   * un degradado posicional sobre la imagen. Por eso hubo que escribir este.)
+   *
+   * Es el primer efecto con un mando que NO es un número, y el que estrena la
+   * 2.10. La rampa no se modula —qué significa que un color siga al bombo no
+   * tiene buena respuesta—, pero los tres mandos que la rodean sí, y son los
+   * que le dan el movimiento: con la mezcla al compás el color entra y sale, y
+   * con el desplazamiento en el bombo la paleta entera barre en cada golpe.
+   */
+  {
+    type: 'gradientMap',
+    label: 'Mapa de degradado',
+    category: 'Color',
+    kind: 'filter',
+    params: [
+      rampParam('gradient', 'Degradado', [
+        // Un duotono con carácter en vez de blanco y negro: si el valor por
+        // defecto fuera la escala de grises, añadir el efecto no se notaría y
+        // parecería que no hace nada.
+        { at: 0, color: 0x1b1b3a },
+        { at: 0.5, color: 0xd6336c },
+        { at: 1, color: 0xffd166 },
+      ]),
+      param('mix', 'Mezcla', { min: 0, max: 1, step: 0.01, default: 1, amount: 60 }),
+      // Desplaza QUÉ trozo de la rampa se usa. Con el bombo, la paleta entera
+      // barre en cada golpe sin que cambien los colores.
+      param('offset', 'Desplazar', { min: -1, max: 1, step: 0.01, default: 0, amount: 40 }),
+      // Estira el brillo ANTES de mapear. Una imagen de poco contraste usa un
+      // trocito de la rampa y el degradado se desperdicia; esto lo reparte.
+      param('contrast', 'Contraste', { min: 0, max: 3, step: 0.01, default: 1, amount: 25 }),
+    ],
+    create: () => {
+      const lut = new RampLut()
+      const filtro = makeShader({
+        name: 'gradient-map',
+        uniforms: { uMix: 1, uOffset: 0, uContrast: 1 },
+        textures: { uRamp: lut.source },
+        fragment: `
+uniform sampler2D uRamp;
+uniform float uMix;
+uniform float uOffset;
+uniform float uContrast;
+
+void main(void) {
+    vec4 c = texture(uTexture, vTextureCoord);
+    // El alfa NO se toca: mapear el color no puede recortar ni rellenar la
+    // silueta. Donde no hay nada, sigue sin haber nada.
+    float a = c.a;
+    vec3 rgb = a > 0.0 ? c.rgb / a : c.rgb;
+
+    float luz = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    // El contraste pivota sobre el gris medio: así subirlo abre el rango hacia
+    // los dos lados en vez de aclarar u oscurecer la imagen entera.
+    luz = clamp((luz - 0.5) * uContrast + 0.5 + uOffset, 0.0, 1.0);
+
+    // Una sola lectura, y el hardware interpola entre escalones. La coordenada
+    // vertical es 0.5 (el centro del único texel de alto): con 0.0 se muestrea
+    // el BORDE y el filtrado lineal mete medio texel de fuera.
+    vec3 mapeado = texture(uRamp, vec2(luz, 0.5)).rgb;
+
+    vec3 salida = mix(rgb, mapeado, uMix);
+    finalColor = vec4(salida * a, a);
+}`,
+      })
+      // La tabla cuelga del filtro: `apply` la recibe por ahí para poder
+      // resincronizarla cuando cambian las paradas.
+      ;(filtro as ShaderFilter & { lut?: RampLut }).lut = lut
+      return filtro
+    },
+    apply: (f, v, _ctx, statics) => {
+      const s = f as ShaderFilter & { lut?: RampLut }
+      // Solo redibuja si las paradas han cambiado de verdad (ver `RampLut`).
+      s.lut?.sync(statics.ramp('gradient'))
+      s.set('uMix', v.mix)
+      s.set('uOffset', v.offset)
+      s.set('uContrast', v.contrast)
     },
   },
 ]
