@@ -12,6 +12,11 @@
 > extremo. Versiones congeladas: `v0.01` (piloto), `v0.02` (motor de audio) y `v0.03`
 > (auto-gain y robustez del export). Lo siguiente es la **2.10**, que es además la puerta de
 > los encargos pendientes.
+>
+> **Encargos del 2026-08-08:** de ocho peticiones, seis ya estaban contempladas (renombrar
+> capas y sombra paralela HECHAS; editor visual de LFO, Blop, Bolas con carácter y mapa de
+> degradado ya en el plan) y **dos entran nuevas**: sacar una capa de un grupo arrastrándola
+> (**2.11**, ✅ hecha el 2026-08-08) y el efecto **Echo** (**2.12**).
 
 ---
 
@@ -681,6 +686,8 @@ pulso); traducirlos pide cuidado, no una sustitución automática.
 | **2.8** | **Higiene de rendimiento de la interfaz** — hueco detectado al planificar la fase | ✅ 2026-08-07 |
 | **2.9** | **Encargos rápidos**: renombrar capas con doble clic · efecto Sombra paralela | ✅ 2026-08-07 |
 | **2.10** | **Parámetros que no son números** — desbloquea el mapa de degradado y las Bolas con carácter | ⬜ |
+| **2.11** | **Sacar una capa de un grupo arrastrándola** — encargo del 2026-08-08 | ✅ 2026-08-08 |
+| **2.12** | **Efecto Echo** (copias en instantes pasados, al estilo del de After Effects) — encargo del 2026-08-08 | ⬜ |
 
 ### El motor de audio ✅ *(2026-08-07)*
 
@@ -964,6 +971,115 @@ las migraciones se enteraron. Ese truco no estira a una rampa ni a un texto.
 Hacer este trabajo UNA vez convierte los encargos 5 y 6 en efectos normales. Hacerlo dentro de
 cada uno significaría hacerlo dos veces y mal.
 
+### Encargos pedidos el 2026-08-08 · qué estaba hecho y qué entra nuevo
+
+Ocho peticiones. **Seis ya estaban contempladas** (dos hechas, cuatro en el plan) y **dos son
+nuevas**, que entran arriba como 2.11 y 2.12. Se anota también lo que ya estaba hecho, porque
+lo que hace falta ahí no es construir sino enseñar dónde está.
+
+**Ya hecho — no hay trabajo pendiente:**
+
+- **Renombrar capas con doble clic**, con nombres por defecto «Capa 1, Capa 2…» ✅ (2.9,
+  2026-08-07). Ver el análisis del 2026-08-07 más arriba.
+- **Sombra paralela** con opacidad, color, distancia y tamaño ✅ (2.9, 2026-08-07). Lleva
+  además **ángulo**, y va en ángulo + distancia en vez de desplazamiento X/Y a propósito.
+- **LFO aleatorio** ✅ (1.4). `wave: 'random'` da un valor por ciclo, sostenido, con el salto
+  justo en el golpe, y sale de un hash sembrado con el id del LFO — no de `Math.random()`—,
+  así que el proyecto se ve igual en cada carga. Lo único que sigue faltando ahí es la
+  **variante suavizada** (interpolar entre los valores del hash para tener deriva orgánica en
+  vez de saltos secos): es barata y no depende de nada.
+
+**Ya en el plan, sin cambios:** el **editor visual de LFO** (Fase 3, junto a los keyframes: es
+la misma maquinaria de dibujar y arrastrar curvas, y construirla dos veces sería el error
+caro), el **mapa de degradado** y las **Bolas con carácter** (los dos detrás de la 2.10), y el
+**Blop de TouchDesigner**, que sigue esperando una referencia visual para poder estimarse.
+
+#### 2.11 · Sacar una capa de un grupo arrastrándola ✅ *(hecho el 2026-08-08)*
+
+**Estaba medio hecho, y eso cambió el tamaño del trabajo.** `moveNode` extrae e inserta en
+cualquier punto del árbol desde la Fase 0; lo que faltaba estaba entero en la interfaz.
+
+**La ambigüedad del final del grupo.** Debajo de la última fila de un grupo hay UN hueco de
+pantalla que significa varios sitios distintos del árbol —dentro del grupo, dentro del abuelo,
+en la raíz— y sin poder elegir entre ellos, todo destino de esa lista volvía a caer dentro.
+Se resuelve como en cualquier árbol con arrastre: **con la posición horizontal**. La sangría a
+la que sueltas elige el nivel y el objetivo pasa a ser el ANCESTRO que vive en ese nivel
+(`resolveDropLevel`, en `tree.ts` y con sus tests: es función pura de las filas y no necesita
+navegador). El nivel se recorta al rango posible, así que el ratón puede salirse de la lista
+sin que el destino deje de ser válido.
+
+**El detalle de maquetación que era el problema de verdad:** la fila llevaba el sangrado como
+`marginLeft` propio, así que el trozo de la izquierda —justo por donde hay que arrastrar para
+sacar la capa— **no le pertenecía a nadie** y no recibía el `dragover`. El único nivel que no
+se podía señalar era exactamente al que se quiere ir. Ahora la fila es una banda de ancho
+completo (`.layer-row`) y el sangrado se lo queda la caja de dentro.
+
+**Dos decisiones que conviene no deshacer:**
+
+- **La guía se pinta en la fila del RATÓN, no en la del destino.** Al sacar una capa el
+  destino sube al abuelo, pero el cursor sigue abajo; llevarse la línea allí arriba se lee
+  como que el panel ha dejado de responder. La línea se corre a la izquierda (`--drop-shift`)
+  con un punto en su extremo, que es lo que enseña el nivel.
+- **El destino se descarta por el nodo RESUELTO, no por la fila.** Antes se ignoraba el
+  `dragover` de la fila que se estaba moviendo, y eso volvía imposible el gesto natural: pasar
+  el cursor por el hueco de la propia capa, corrido a la izquierda, es justo como se la saca.
+
+**La franja del final de la lista** (`.layer-drop-root`) significa siempre «abajo del todo, en
+la raíz». Apunta al último nodo raíz con `after` — **no** a `targetId: null` como se había
+anotado aquí, porque eso inserta ARRIBA de la pila y la franja está abajo. Solo existe mientras
+se arrastra: el resto del tiempo sería un hueco muerto.
+
+**Y una afirmación de este documento que era falsa:** se dijo que con un solo grupo en la pila
+un hijo suyo «no tiene ningún objetivo válido y no puede salir». Sí lo tenía — el cuarto
+inferior de la fila del propio grupo—, solo que era una franja de pocos píxeles que además
+comparte sitio con «dentro, abajo». La franja no arregla un imposible, arregla que fuera
+imposible de ENCONTRAR.
+
+**Verificado:** `pnpm check` (203 tests, 6 nuevos de `resolveDropLevel` y `lastRootId`), los
+dos golden frames con el mismo hash (no se toca el motor) y los 20 e2e, uno nuevo
+(`tests/e2e/sacar-de-grupo.mjs`) que despacha los eventos de arrastre a mano porque lo que se
+prueba ES la coordenada — el `dragTo` de Playwright suelta en el CENTRO del destino, que es
+justo el punto en el que este arreglo no cambia nada. **Comprobado que falla al desactivar la
+resolución por nivel**, para que no acierte por accidente.
+
+#### 2.12 · Efecto Echo ⬜ — *nuevo*
+
+El **Echo de After Effects**: N copias de la capa en instantes ANTERIORES, separadas por un
+paso fijo, cada una más apagada que la anterior. No es una estela: la estela acumula píxeles ya
+pintados, así que si la capa se mueve deja un rastro continuo y borroso; el eco enseña la capa
+**entera y nítida** donde estaba hace un paso, dos pasos, tres — y por eso sigue el movimiento.
+Mandos: número de pasos, separación entre pasos (en segundos o en divisiones del compás),
+decaimiento por paso y modo de mezcla.
+
+**Es viable de verdad, y por un motivo concreto:** en este proyecto casi todo es **función del
+tiempo de canción**, no historia acumulada. Los LFOs no tienen estado (1.4), la colocación se
+resuelve por fotograma y la velocidad del vídeo se consulta en el mapa de tiempo (`timeMap`).
+Evaluar la capa «como estaba hace 0,25 s» es entonces una consulta, no un recuerdo — y de ahí
+salen gratis las mismas cuatro garantías de siempre: pausar no lo desincroniza, un scrub lo
+recoloca, y el export coincide con la preview.
+
+**Pero no es un filtro de ~20 líneas: es trabajo de MOTOR.** Un filtro solo ve la textura ya
+pintada del nodo. Para dibujar la copia de hace un paso hay que volver a componer el nodo con
+otro `songTime`, o sea un `kind` nuevo (como `trail` y como `time`), con su pase por copia.
+Tres cosas que conviene decidir antes de escribir nada:
+
+- **El coste crece con los pasos.** Cada eco es una composición entera del nodo, no una lectura
+  de textura más. Con la medida de la 2.7 en la mano (un Difuminar solo se come 37 ms de los
+  ~16 del presupuesto), ocho ecos sobre una capa con cadena larga son ocho veces esa cadena.
+  Hay que decidir si el eco redibuja de verdad o si recicla la textura del nodo cacheada por
+  paso — que es la misma discusión de caché de capas del apartado 3.
+- **La modulación por audio EN VIVO no es función del tiempo.** El analizador solo conoce el
+  instante actual, así que la copia de hace 0,5 s no puede preguntarle. La salida ya existe: el
+  **espectrograma offline** con su caché (`specCache`), que es exactamente lo que hace el mapa
+  de tiempo para lo mismo. Sin eso, los ecos de un mando enganchado al sonido se dibujarían
+  todos con la energía de AHORA y el eco dejaría de seguir al movimiento.
+- **Qué cuenta como "la capa hace un paso".** Lo mínimo útil es la **colocación** (posición,
+  escala, giro, opacidad), que es donde vive el movimiento. Que los mandos de los efectos
+  también retrocedan es más caro y probablemente no es lo que se quiere ver.
+
+Coste: bloque de motor, del tamaño de la velocidad de vídeo. **No depende de la 2.10** — todos
+sus mandos son números—, así que puede ir antes o después.
+
 ## Fase 3 — Producto
 
 **Capas generativas** (formas → texto → trazados; ver arriba: es el bloque más grande de todo
@@ -994,7 +1110,7 @@ cambió:
 
 ---
 
-## Por dónde seguir *(2026-08-07)*
+## Por dónde seguir *(2026-08-08)*
 
 Para retomar esto en frío, en orden:
 
@@ -1004,14 +1120,23 @@ Para retomar esto en frío, en orden:
 2. **Mapa de degradado**, que cae solo detrás de la 2.10. Pedido explícitamente y abre después
    tinte, duotono y reemplazo de color.
 3. **Efectos del catálogo sin usar.** Media sesión y multiplica lo que se puede hacer con lo
-   que ya existe: quedan ~30 filtros instalados en `pixi-filters` sin enchufar.
-4. **Bolas con carácter**, cuando se decida qué hacer con las fuentes (embeberlas o
-   restringirse a unas pocas).
-5. **Fase 3** — capas generativas, keyframes + editor visual de LFO, Tauri, open source.
+   que ya existe: quedan ~30 filtros instalados en `pixi-filters` sin enchufar. Aquí cabe
+   también la **variante suavizada del LFO aleatorio**, que es igual de barata.
+4. **Capas de FORMA** (rectángulo, elipse, polígono). Salen del bloque de capas generativas a
+   propósito: no necesitan la 2.10 (sus mandos son números y color, que ya tiene control), ni
+   fuentes, ni editar en el lienzo. Lo caro de ese bloque es el TEXTO, no las formas.
+5. **2.12 — Efecto Echo.** Bloque de motor (`kind` nuevo, un pase por copia). No depende de la
+   2.10, así que puede adelantarse si pesa más que el mapa de degradado.
+6. **Decidir qué se hace con las FUENTES** (embeberlas o restringirse a unas pocas). Es un
+   bloque propio porque desbloquea DOS cosas a la vez: las Bolas con carácter y las capas de
+   texto. Detrás caen las dos.
+7. **Fase 3** — texto y trazados, keyframes + editor visual de LFO, Tauri, open source.
 
 **Lo que está esperando algo tuyo:** el efecto «Blop» necesita una referencia visual para poder
-estimarlo (ver el análisis de encargos), y la cuantización a compás no se ha hecho porque no
-estaba claro que hiciera falta.
+estimarlo (ver el análisis de encargos), la cuantización a compás no se ha hecho porque no
+estaba claro que hiciera falta, y del Echo hay que decidir si los ecos redibujan la cadena
+entera o reciclan una textura cacheada por paso — es lo que separa un efecto usable de uno que
+divide los fps entre ocho.
 
 **Los tres avisos que no conviene olvidar:**
 

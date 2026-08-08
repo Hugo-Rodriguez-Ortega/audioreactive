@@ -629,14 +629,70 @@ export function allNodes(nodes: LayerNode[]): LayerNode[] {
   return nodes.flatMap((node) => (isGroup(node) ? [node, ...allNodes(node.children)] : [node]))
 }
 
+/** Una fila del panel de capas: el nodo y a qué profundidad se dibuja. */
+export interface FlatRow {
+  node: LayerNode
+  depth: number
+}
+
 /** Lista plana con profundidad, para pintar el panel con sangrado. */
-export function flatten(
-  nodes: LayerNode[],
-  depth = 0,
-): { node: LayerNode; depth: number }[] {
+export function flatten(nodes: LayerNode[], depth = 0): FlatRow[] {
   return nodes.flatMap((node) => {
-    const row = { node, depth }
+    const row: FlatRow = { node, depth }
     if (isGroup(node) && !node.collapsed) return [row, ...flatten(node.children, depth + 1)]
     return [row]
   })
+}
+
+/**
+ * A qué nodo apunta de verdad soltar DEBAJO de la fila `index`, sabiendo a qué
+ * sangría (`level`) ha llegado el cursor.
+ *
+ * Existe para resolver la única ambigüedad del arrastre en un árbol: soltar
+ * después de la ÚLTIMA fila de un grupo. El hueco entre esa fila y la
+ * siguiente es un solo punto de la pantalla, pero son varios sitios distintos
+ * del árbol — dentro del grupo, dentro del abuelo, o ya en la raíz — y sin
+ * poder elegir entre ellos una capa no puede SALIR de su grupo arrastrándola:
+ * cualquier destino de esa lista vuelve a caer dentro.
+ *
+ * Se resuelve con la posición HORIZONTAL, como cualquier árbol con arrastre:
+ * la sangría a la que sueltas elige el nivel, y el objetivo pasa a ser el
+ * ANCESTRO que vive en ese nivel. Al devolver el ancestro, el panel pinta la
+ * guía en su fila —menos sangrada— y el nivel elegido se ve sin dibujar nada
+ * más.
+ *
+ * `level` se recorta al rango posible: no se puede soltar más adentro que la
+ * fila de la que se viene, ni más afuera que la fila de debajo (por debajo de
+ * ella ya manda ella, no este hueco).
+ *
+ * Solo actúa hacia ABAJO: soltar ENCIMA de una fila nunca es ambiguo, porque
+ * ese punto de inserción es el mismo hueco que el de debajo de la fila
+ * anterior, y ahí ya se decide con esta misma cuenta.
+ */
+export function resolveDropLevel(rows: FlatRow[], index: number, level: number): string {
+  const row = rows[index]
+  const dentro = row.depth
+  // Sin fila debajo, el hueco llega hasta la raíz.
+  const fuera = rows[index + 1]?.depth ?? 0
+  if (fuera >= dentro) return row.node.id // no hay nada que elegir
+
+  const objetivo = Math.min(dentro, Math.max(fuera, level))
+  if (objetivo === dentro) return row.node.id
+
+  // El ancestro a esa profundidad es la última fila anterior que la tiene:
+  // `flatten` emite cada grupo justo antes de sus hijos.
+  for (let i = index - 1; i >= 0; i--) {
+    if (rows[i].depth === objetivo) return rows[i].node.id
+  }
+  return row.node.id
+}
+
+/**
+ * La última fila de la RAÍZ, que es a lo que apunta soltar en el hueco vacío
+ * del final de la lista. Es la salida de emergencia del grupo único: si lo
+ * único que hay en la pila es un grupo, sus hijos no tienen ninguna fila
+ * hermana sobre la que soltar y sin esto no podrían salir nunca.
+ */
+export function lastRootId(nodes: LayerNode[]): string | null {
+  return nodes.length ? nodes[nodes.length - 1].id : null
 }

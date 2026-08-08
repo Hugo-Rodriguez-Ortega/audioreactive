@@ -59,6 +59,7 @@ export type {
   DropPosition,
   MaskMode,
   VideoClip,
+  FlatRow,
 } from './tree'
 export {
   DEFAULT_SHAPE,
@@ -72,6 +73,8 @@ export {
   isGroup,
   findNode,
   flatten,
+  resolveDropLevel,
+  lastRootId,
   allLayers,
 } from './tree'
 

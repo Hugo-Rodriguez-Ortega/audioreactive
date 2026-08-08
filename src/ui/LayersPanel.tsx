@@ -5,6 +5,8 @@ import {
   MASK_MODES,
   flatten,
   isGroup,
+  lastRootId,
+  resolveDropLevel,
   type BlendMode,
   type DropPosition,
   type LayerNode,
@@ -26,9 +28,29 @@ const BLEND_LABELS: Record<BlendMode, string> = {
   overlay: 'Superponer',
 }
 
+/**
+ * Píxeles de sangrado por nivel. La comparten el sangrado de la fila y el
+ * arrastre, que traduce la posición horizontal del cursor a un nivel del árbol.
+ */
+const SANGRIA = 14
+
 interface DropTarget {
+  /**
+   * Nodo del árbol al que apunta de verdad. Puede ser un ANCESTRO de la fila
+   * sobrevolada: es lo que permite sacar una capa de su grupo.
+   */
   id: string
   position: DropPosition
+  /**
+   * Fila sobre la que está el cursor, o `null` en la franja del final de la
+   * lista. Manda dónde se PINTA la guía, que no siempre es la fila del destino:
+   * al sacar una capa de su grupo el destino sube al abuelo, pero el ratón
+   * sigue abajo, y llevarse la línea allí arriba se lee como que el panel ha
+   * dejado de responder.
+   */
+  rowId: string | null
+  /** Cuántos niveles a la izquierda queda el destino respecto de esa fila. */
+  shift: number
 }
 
 /**
@@ -109,6 +131,39 @@ export function LayersPanel() {
     endDrag()
   }
 
+  /**
+   * Traduce lo que hay bajo el cursor a un destino del ÁRBOL.
+   *
+   * Soltar hacia ABAJO es lo único ambiguo (ver `resolveDropLevel`): el mismo
+   * hueco de la pantalla vale para varios sitios del árbol, y entre ellos elige
+   * la posición horizontal. Hacia arriba y hacia dentro no hay nada que
+   * resolver.
+   */
+  function onDragOverRow(index: number, position: DropPosition, level: number) {
+    if (!dragId) return
+    const row = rows[index]
+    const id = position === 'after' ? resolveDropLevel(rows, index, level) : row.node.id
+    // Se descarta por el destino RESUELTO, no por la fila. Pasar el cursor por
+    // el hueco de la propia capa que se está moviendo, corrido a la izquierda,
+    // es justo el gesto con el que se la saca del grupo: bloquear la fila
+    // entera —que es lo que se hacía— lo volvía imposible.
+    if (dragBlock.has(id)) return
+    const destino = rows.find((r) => r.node.id === id)
+    setDrop({ id, position, rowId: row.node.id, shift: (destino?.depth ?? 0) - row.depth })
+  }
+
+  /**
+   * La franja del final de la lista: significa siempre "abajo del todo, en la
+   * raíz". Es la salida más descubrible de un grupo — el borde inferior de la
+   * fila del grupo también sirve, pero es una franja de pocos píxeles que
+   * además comparte sitio con "dentro, abajo".
+   */
+  const raizId = lastRootId(layers)
+  function onDragOverRoot() {
+    if (!dragId || !raizId || dragBlock.has(raizId)) return
+    setDrop({ id: raizId, position: 'after', rowId: null, shift: 0 })
+  }
+
   return (
     <section className="group">
       <h2>Capas</h2>
@@ -138,7 +193,7 @@ export function LayersPanel() {
       )}
 
       <div className="layer-list">
-        {rows.map(({ node, depth }) => (
+        {rows.map(({ node, depth }, index) => (
           <LayerRow
             key={node.id}
             node={node}
@@ -148,7 +203,8 @@ export function LayersPanel() {
               node.id !== selectedLayerId && selectedLayerIds.includes(node.id)
             }
             dragging={dragBlock.has(node.id)}
-            drop={drop?.id === node.id ? drop.position : null}
+            drop={drop?.rowId === node.id ? drop.position : null}
+            dropShift={drop?.rowId === node.id ? drop.shift : 0}
             onSelect={(e) => onRowClick(e, node.id)}
             onDragStart={() => {
               // Arrastrar una fila de fuera de la selección la selecciona sola
@@ -156,14 +212,29 @@ export function LayersPanel() {
               if (!selectedLayerIds.includes(node.id)) selectLayer(node.id)
               setDragId(node.id)
             }}
-            onDragOverRow={(position) => {
-              // Nada de soltar sobre lo que se está moviendo.
-              if (dragId && !dragBlock.has(node.id)) setDrop({ id: node.id, position })
-            }}
+            onDragOverRow={(position, level) => onDragOverRow(index, position, level)}
             onDrop={onDrop}
             onDragEnd={endDrag}
           />
         ))}
+        {/* Solo existe mientras se arrastra: el resto del tiempo sería un hueco
+            muerto al final del panel que no hace nada al pincharlo. */}
+        {dragId && raizId && (
+          <div
+            className={`layer-drop-root ${drop?.rowId === null ? 'active' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'move'
+              onDragOverRoot()
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              onDrop()
+            }}
+          >
+            Soltar aquí para sacarla del grupo
+          </div>
+        )}
       </div>
 
       {selectedLayerIds.length > 1 && (
@@ -205,6 +276,7 @@ function LayerRow({
   coSelected,
   dragging,
   drop,
+  dropShift,
   onSelect,
   onDragStart,
   onDragOverRow,
@@ -217,9 +289,10 @@ function LayerRow({
   coSelected: boolean
   dragging: boolean
   drop: DropPosition | null
+  dropShift: number
   onSelect: (e: React.MouseEvent) => void
   onDragStart: () => void
-  onDragOverRow: (position: DropPosition) => void
+  onDragOverRow: (position: DropPosition, level: number) => void
   onDrop: () => void
   onDragEnd: () => void
 }) {
@@ -257,216 +330,239 @@ function LayerRow({
     .join(' ')
 
   return (
+    /*
+      La fila es una banda de ancho COMPLETO y el sangrado se lo queda la caja
+      de dentro. Parece un detalle de maquetación y no lo es: el gesto con el
+      que se saca una capa de su grupo es arrastrarla hacia la IZQUIERDA, y con
+      el sangrado puesto como margen de la propia caja ese trozo de la izquierda
+      no era de nadie — el `dragover` no llegaba, y el único nivel que no se
+      podía señalar era justo al que se quiere ir.
+    */
     <div
-      className={cls}
-      style={{ marginLeft: depth * 14 }}
-      draggable={armed}
-      onClick={onSelect}
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = 'move'
-        onDragStart()
-      }}
+      className="layer-row"
       onDragOver={(e) => {
         e.preventDefault()
         e.dataTransfer.dropEffect = 'move'
         const rect = e.currentTarget.getBoundingClientRect()
         const y = (e.clientY - rect.top) / rect.height
+        // A qué sangría ha llegado el cursor, contando desde el borde de la
+        // banda, que es el nivel 0.
+        const level = Math.floor((e.clientX - rect.left) / SANGRIA)
         // En un grupo, la franja central significa "dentro", y dentro de ella
         // la mitad de arriba lo pone encima de sus hijos y la de abajo debajo.
         if (group) {
           onDragOverRow(
             y < 0.25 ? 'before' : y > 0.75 ? 'after' : y < 0.5 ? 'inside-top' : 'inside-bottom',
+            level,
           )
-        } else onDragOverRow(y < 0.5 ? 'before' : 'after')
+        } else onDragOverRow(y < 0.5 ? 'before' : 'after', level)
       }}
       onDrop={(e) => {
         e.preventDefault()
         onDrop()
       }}
-      onDragEnd={() => {
-        setArmed(false)
-        onDragEnd()
-      }}
     >
-      <div className="layer-head">
-        <span
-          className="grip"
-          title="Arrastrar para reordenar o meter en un grupo"
-          onPointerDown={() => setArmed(true)}
-          onPointerUp={() => setArmed(false)}
-        >
-          ⠿
-        </span>
-        <button
-          className={`toggle ${node.visible ? 'on' : 'off'}`}
-          onClick={(e) => {
-            e.stopPropagation()
-            toggleLayerVisible(node.id)
-          }}
-          aria-pressed={node.visible}
-          title={node.visible ? 'Visible · pulsa para ocultar' : 'Oculta · pulsa para ver'}
-        />
-        {group && (
+      <div
+        className={cls}
+        style={
+          {
+            marginLeft: depth * SANGRIA,
+            // Cuánto se corre hacia la izquierda la guía de "soltar debajo":
+            // es lo que enseña a qué nivel del árbol va a caer la capa.
+            '--drop-shift': `${dropShift * SANGRIA}px`,
+          } as React.CSSProperties
+        }
+        draggable={armed}
+        onClick={onSelect}
+        onDragStart={(e) => {
+          e.dataTransfer.effectAllowed = 'move'
+          onDragStart()
+        }}
+        onDragEnd={() => {
+          setArmed(false)
+          onDragEnd()
+        }}
+      >
+        <div className="layer-head">
+          <span
+            className="grip"
+            title="Arrastrar para reordenar o meter en un grupo"
+            onPointerDown={() => setArmed(true)}
+            onPointerUp={() => setArmed(false)}
+          >
+            ⠿
+          </span>
           <button
-            className="chev-btn"
+            className={`toggle ${node.visible ? 'on' : 'off'}`}
             onClick={(e) => {
               e.stopPropagation()
-              toggleGroupCollapsed(node.id)
+              toggleLayerVisible(node.id)
             }}
-            title={node.collapsed ? 'Desplegar' : 'Plegar'}
-          >
-            {node.collapsed ? '▸' : '▾'}
-          </button>
-        )}
-        {editando ? (
-          /*
-            El nombre se edita EN SU SITIO, no en un diálogo: renombrar capas es
-            algo que se hace en rachas de cinco o seis seguidas mientras ordenas
-            el montaje, y un diálogo por cada una lo vuelve insufrible.
-          */
-          <input
-            className="layer-name-input"
-            defaultValue={node.name}
-            autoFocus
-            // El clic dentro del campo no debe seleccionar ni arrastrar la fila.
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-            onFocus={(e) => e.currentTarget.select()}
-            onBlur={(e) => {
-              const nuevo = e.currentTarget.value.trim()
-              // Un nombre vacío dejaría una fila sin nada donde pinchar: se
-              // descarta el cambio y se queda el que había.
-              if (nuevo && nuevo !== node.name) renameLayer(node.id, nuevo)
-              setEditando(false)
-            }}
-            onKeyDown={(e) => {
-              // Enter confirma (por el blur) y Esc descarta. Sin Esc, empezar a
-              // renombrar sin querer no tendría marcha atrás salvo deshacer.
-              if (e.key === 'Enter') e.currentTarget.blur()
-              if (e.key === 'Escape') {
-                e.currentTarget.value = node.name
-                e.currentTarget.blur()
-              }
-              // Las teclas del panel (Supr borra la capa, ⌘C copia) no pueden
-              // dispararse mientras se escribe un nombre.
-              e.stopPropagation()
-            }}
+            aria-pressed={node.visible}
+            title={node.visible ? 'Visible · pulsa para ocultar' : 'Oculta · pulsa para ver'}
           />
-        ) : (
-          <span
-            className="layer-name"
-            onDoubleClick={(e) => {
-              e.stopPropagation()
-              setEditando(true)
-            }}
-            title="Doble clic para renombrar"
-          >
-            {esMascara ? '◒ ' : group ? '📁 ' : node.mediaType === 'video' ? '🎬 ' : ''}
-            {node.name}
-          </span>
-        )}
-        <span className="layer-fx">{node.effects.length || ''}</span>
-        <button
-          className={`mask-btn ${esMascara ? 'active' : ''}`}
-          onClick={(e) => {
-            e.stopPropagation()
-            setNodeMask(node.id, esMascara ? null : 'luma')
-          }}
-          title={
-            esMascara
-              ? 'Es máscara de la capa de abajo · pulsa para devolverla a capa normal'
-              : 'Usar como máscara de la capa de abajo'
-          }
-        >
-          ◒
-        </button>
-        <button
-          className={`copy-fx ${copied ? 'copied' : ''}`}
-          disabled={node.effects.length === 0}
-          onClick={(e) => {
-            // Sin propagar: copiar no debe cambiar la selección, que es
-            // justamente la capa donde vas a pegar después.
-            e.stopPropagation()
-            copyEffects(node.id)
-          }}
-          title={
-            node.effects.length === 0
-              ? 'Esta capa no tiene efectos que copiar'
-              : copied
-                ? `${node.effects.length} efecto(s) copiados · selecciona otra capa y pulsa ⌘V`
-                : 'Copiar los efectos de esta capa'
-          }
-        >
-          ⧉
-        </button>
-        <button
-          className="icon-btn small"
-          onClick={(e) => {
-            e.stopPropagation()
-            // `removeNode` devuelve TODAS las capas que se van, también las de
-            // dentro de un grupo: si no, sus imágenes quedaban para siempre en
-            // IndexedDB sin nadie que las reclamara.
-            for (const id of removeNode(node.id)) forgetLayerImage(id)
-          }}
-          title={group ? 'Quitar grupo y su contenido' : 'Quitar capa'}
-        >
-          ✕
-        </button>
-      </div>
-
-      {selected && esMascara && (
-        <div className="layer-body">
-          <p className="hint no-margin mask-note">
-            Recorta a la capa de abajo. Ella no se dibuja: lo que manda es su
-            {node.maskMode === 'luma' ? ' brillo' : ' transparencia'}.
-          </p>
-          <div className="container-selector">
-            {MASK_MODES.map((m) => (
-              <button
-                key={m}
-                className={`container-btn ${node.maskMode === m ? 'active' : ''}`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setNodeMask(node.id, m)
-                }}
-              >
-                {MASK_LABELS[m]}
-              </button>
-            ))}
-          </div>
-          <label className="check-row">
-            <input
-              type="checkbox"
-              checked={node.maskInvert}
-              onClick={(e) => e.stopPropagation()}
-              onChange={() => toggleMaskInvert(node.id)}
-            />
-            <span>Invertir</span>
-          </label>
-        </div>
-      )}
-
-      {selected && !esMascara && (
-        <div className="layer-body">
-          {/* La opacidad ya no vive aquí: es un canal de «Colocación», en el
-              panel de la derecha, donde puede reaccionar al audio como la
-              escala o la posición. Aquí solo queda la fusión, que no se modula. */}
-          <label className="field-label export-fps">
-            <span>Fusión</span>
-            <select
-              value={node.blend}
-              onClick={(e) => e.stopPropagation()}
-              onChange={(e) => setLayerBlend(node.id, e.target.value as BlendMode)}
+          {group && (
+            <button
+              className="chev-btn"
+              onClick={(e) => {
+                e.stopPropagation()
+                toggleGroupCollapsed(node.id)
+              }}
+              title={node.collapsed ? 'Desplegar' : 'Plegar'}
             >
-              {BLEND_MODES.map((b) => (
-                <option key={b} value={b}>
-                  {BLEND_LABELS[b]}
-                </option>
-              ))}
-            </select>
-          </label>
+              {node.collapsed ? '▸' : '▾'}
+            </button>
+          )}
+          {editando ? (
+            /*
+              El nombre se edita EN SU SITIO, no en un diálogo: renombrar capas es
+              algo que se hace en rachas de cinco o seis seguidas mientras ordenas
+              el montaje, y un diálogo por cada una lo vuelve insufrible.
+            */
+            <input
+              className="layer-name-input"
+              defaultValue={node.name}
+              autoFocus
+              // El clic dentro del campo no debe seleccionar ni arrastrar la fila.
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={(e) => {
+                const nuevo = e.currentTarget.value.trim()
+                // Un nombre vacío dejaría una fila sin nada donde pinchar: se
+                // descarta el cambio y se queda el que había.
+                if (nuevo && nuevo !== node.name) renameLayer(node.id, nuevo)
+                setEditando(false)
+              }}
+              onKeyDown={(e) => {
+                // Enter confirma (por el blur) y Esc descarta. Sin Esc, empezar a
+                // renombrar sin querer no tendría marcha atrás salvo deshacer.
+                if (e.key === 'Enter') e.currentTarget.blur()
+                if (e.key === 'Escape') {
+                  e.currentTarget.value = node.name
+                  e.currentTarget.blur()
+                }
+                // Las teclas del panel (Supr borra la capa, ⌘C copia) no pueden
+                // dispararse mientras se escribe un nombre.
+                e.stopPropagation()
+              }}
+            />
+          ) : (
+            <span
+              className="layer-name"
+              onDoubleClick={(e) => {
+                e.stopPropagation()
+                setEditando(true)
+              }}
+              title="Doble clic para renombrar"
+            >
+              {esMascara ? '◒ ' : group ? '📁 ' : node.mediaType === 'video' ? '🎬 ' : ''}
+              {node.name}
+            </span>
+          )}
+          <span className="layer-fx">{node.effects.length || ''}</span>
+          <button
+            className={`mask-btn ${esMascara ? 'active' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              setNodeMask(node.id, esMascara ? null : 'luma')
+            }}
+            title={
+              esMascara
+                ? 'Es máscara de la capa de abajo · pulsa para devolverla a capa normal'
+                : 'Usar como máscara de la capa de abajo'
+            }
+          >
+            ◒
+          </button>
+          <button
+            className={`copy-fx ${copied ? 'copied' : ''}`}
+            disabled={node.effects.length === 0}
+            onClick={(e) => {
+              // Sin propagar: copiar no debe cambiar la selección, que es
+              // justamente la capa donde vas a pegar después.
+              e.stopPropagation()
+              copyEffects(node.id)
+            }}
+            title={
+              node.effects.length === 0
+                ? 'Esta capa no tiene efectos que copiar'
+                : copied
+                  ? `${node.effects.length} efecto(s) copiados · selecciona otra capa y pulsa ⌘V`
+                  : 'Copiar los efectos de esta capa'
+            }
+          >
+            ⧉
+          </button>
+          <button
+            className="icon-btn small"
+            onClick={(e) => {
+              e.stopPropagation()
+              // `removeNode` devuelve TODAS las capas que se van, también las de
+              // dentro de un grupo: si no, sus imágenes quedaban para siempre en
+              // IndexedDB sin nadie que las reclamara.
+              for (const id of removeNode(node.id)) forgetLayerImage(id)
+            }}
+            title={group ? 'Quitar grupo y su contenido' : 'Quitar capa'}
+          >
+            ✕
+          </button>
         </div>
-      )}
+
+        {selected && esMascara && (
+          <div className="layer-body">
+            <p className="hint no-margin mask-note">
+              Recorta a la capa de abajo. Ella no se dibuja: lo que manda es su
+              {node.maskMode === 'luma' ? ' brillo' : ' transparencia'}.
+            </p>
+            <div className="container-selector">
+              {MASK_MODES.map((m) => (
+                <button
+                  key={m}
+                  className={`container-btn ${node.maskMode === m ? 'active' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setNodeMask(node.id, m)
+                  }}
+                >
+                  {MASK_LABELS[m]}
+                </button>
+              ))}
+            </div>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={node.maskInvert}
+                onClick={(e) => e.stopPropagation()}
+                onChange={() => toggleMaskInvert(node.id)}
+              />
+              <span>Invertir</span>
+            </label>
+          </div>
+        )}
+
+        {selected && !esMascara && (
+          <div className="layer-body">
+            {/* La opacidad ya no vive aquí: es un canal de «Colocación», en el
+                panel de la derecha, donde puede reaccionar al audio como la
+                escala o la posición. Aquí solo queda la fusión, que no se modula. */}
+            <label className="field-label export-fps">
+              <span>Fusión</span>
+              <select
+                value={node.blend}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => setLayerBlend(node.id, e.target.value as BlendMode)}
+              >
+                {BLEND_MODES.map((b) => (
+                  <option key={b} value={b}>
+                    {BLEND_LABELS[b]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

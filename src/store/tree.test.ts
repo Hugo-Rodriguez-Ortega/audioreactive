@@ -10,8 +10,10 @@ import {
   groupNodes,
   insertNodes,
   isDescendant,
+  lastRootId,
   mapNode,
   replaceNode,
+  resolveDropLevel,
   topLevelIds,
   type Group,
   type Layer,
@@ -216,5 +218,59 @@ describe('recorridos', () => {
 
     const plegado = [group('G', [layer('b')], { collapsed: true }), layer('d')]
     expect(flatten(plegado).map((r) => r.node.id)).toEqual(['G', 'd'])
+  })
+})
+
+/**
+ * Es lo que permite SACAR una capa de un grupo arrastrándola. Sin elegir nivel,
+ * todos los destinos del final de un grupo vuelven a caer dentro de él.
+ */
+describe('resolveDropLevel', () => {
+  // a · G[b · H[c]] · d  →  a(0) G(0) b(1) H(1) c(2) d(0)
+  const rows = flatten(tree())
+  const bajo = (id: string, level: number) =>
+    resolveDropLevel(rows, rows.findIndex((r) => r.node.id === id), level)
+
+  it('debajo de la última fila de un grupo, la sangría elige el nivel', () => {
+    // 'c' es el último de H, que es el último de G: el mismo hueco de pantalla
+    // vale para tres sitios distintos del árbol.
+    expect(bajo('c', 2)).toBe('c') // dentro de H, donde ya estaba
+    expect(bajo('c', 1)).toBe('H') // fuera de H pero dentro de G
+    expect(bajo('c', 0)).toBe('G') // fuera del todo: raíz
+  })
+
+  it('recorta el nivel al rango posible en vez de fallar', () => {
+    // Ni más adentro que la fila de la que se viene, ni más afuera que la de
+    // debajo: el ratón se va de la lista y el destino tiene que seguir siendo
+    // uno de los válidos.
+    expect(bajo('c', 9)).toBe('c')
+    expect(bajo('c', -3)).toBe('G')
+  })
+
+  it('sin ambigüedad, el nivel no pinta nada', () => {
+    // 'b' tiene debajo a 'H', hermano suyo: el hueco es un solo sitio.
+    for (const level of [0, 1, 2]) expect(bajo('b', level)).toBe('b')
+    // 'a' y su siguiente están los dos en la raíz.
+    for (const level of [0, 1, 2]) expect(bajo('a', level)).toBe('a')
+  })
+
+  it('la última fila de todas puede salir hasta la raíz', () => {
+    const anidado = flatten([group('G', [group('H', [layer('c')])])])
+    const i = anidado.length - 1
+    expect(resolveDropLevel(anidado, i, 2)).toBe('c')
+    expect(resolveDropLevel(anidado, i, 0)).toBe('G')
+  })
+})
+
+describe('lastRootId', () => {
+  it('devuelve el último nodo de la raíz, no el último de la lista plana', () => {
+    // 'c' es la última FILA, pero está dentro de dos grupos. Soltar en el hueco
+    // del final de la lista tiene que apuntar a la raíz.
+    expect(lastRootId(tree())).toBe('d')
+    expect(lastRootId([group('G', [layer('b')])])).toBe('G')
+  })
+
+  it('sin capas no hay destino', () => {
+    expect(lastRootId([])).toBeNull()
   })
 })
