@@ -35,6 +35,7 @@ import {
   isGroup,
   type AudioModulation,
   type EffectInstance,
+  type Layer,
   type LayerNode,
   type LayerTransform,
   type Lfo,
@@ -48,6 +49,7 @@ import { findLfo, lfoSignal } from './lfo'
 import { clipRange, positiveMod, videoTimeAt } from './videoTime'
 import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
 import { EFFECT_MAP, seedFromId } from '../effects/registry'
+import { SHAPE_MAP } from '../shapes'
 import {
   IDENTITY_TIME,
   IDENTITY_TRAIL,
@@ -59,7 +61,7 @@ import {
 import { TRANSFORM_PARAMS } from '../store/transform'
 import { spectrogramClient } from './spectrogramClient'
 import { MatteFilter } from './customFilters'
-import { effectLevels, effectRaw, signalKey } from './levels'
+import { effectLevels, effectRaw, shapeOwner, signalKey } from './levels'
 import {
   decayStep,
   envelopeStep,
@@ -159,6 +161,21 @@ interface TrailState {
 interface LayerView {
   container: Container
   sprite: Sprite | null
+  /**
+   * El dibujo de una capa de FORMA. Excluyente con `sprite`: una capa o carga
+   * un fichero o se dibuja, nunca las dos cosas.
+   */
+  graphics: Graphics | null
+  /**
+   * Firma de lo último que se dibujó en `graphics`.
+   *
+   * Redibujar una forma es rehacer su geometría y volver a subirla, así que no
+   * puede hacerse en cada fotograma «por si acaso»: con los mandos estáticos
+   * —que es como nacen— la forma no cambia nunca y el trabajo sería tirarlo
+   * entero. Con un mando modulado la firma cambia sola y se redibuja, que es
+   * justo cuando hace falta.
+   */
+  shapeKey: string
   loadedUrl: string | null // qué imagen tiene cargada ahora mismo
   baseScale: number // escala para "contener" la imagen en el formato
   filters: Map<string, { type: string; filter: Filter }>
@@ -384,6 +401,7 @@ export class VisualEngine {
         this.dropOffscreen(view)
         view.present?.destroy()
         view.matte?.destroy()
+        view.graphics?.destroy()
         // Con los hijos se va también la textura de la imagen o el vídeo: si no
         // se pide explícitamente, PixiJS deja la textura viva en la GPU y la
         // capa borrada sigue ocupando memoria hasta recargar la página.
@@ -495,8 +513,21 @@ export class VisualEngine {
         this.syncLevel(node.children, view.container)
       } else {
         view.clip = node.clip
-        if (node.imageUrl !== view.loadedUrl) {
-          this.loadMedia(view, node.imageUrl, node.mediaType)
+        if (node.mediaType === 'shape') {
+          // Una forma no tiene fichero que cargar. Si la capa VENÍA de uno hay
+          // que soltarlo igualmente: `loadMedia(null)` destruye sprite, textura
+          // y vídeo, que si no se quedarían vivos sin que nadie los apunte.
+          if (view.loadedUrl !== null) this.loadMedia(view, null)
+          this.syncShape(view)
+        } else {
+          if (view.graphics) {
+            view.graphics.destroy()
+            view.graphics = null
+            view.shapeKey = ''
+          }
+          if (node.imageUrl !== view.loadedUrl) {
+            this.loadMedia(view, node.imageUrl, node.mediaType)
+          }
         }
       }
 
@@ -579,6 +610,8 @@ export class VisualEngine {
     const view: LayerView = {
       container,
       sprite: null,
+      graphics: null,
+      shapeKey: '',
       loadedUrl: null,
       baseScale: 1,
       filters: new Map(),
@@ -723,6 +756,65 @@ export class VisualEngine {
     for (const view of this.views.values()) {
       if (view.offscreen) this.ensureOffscreen(view, format)
     }
+  }
+
+  /**
+   * Deja lista la superficie de dibujo de una capa de forma.
+   *
+   * Solo crea el `Graphics`; lo que se pinta dentro lo decide `drawShape` en
+   * cada fotograma, porque depende de los valores YA modulados y esos no se
+   * conocen al reconciliar.
+   */
+  private syncShape(view: LayerView) {
+    if (view.graphics) return
+    const g = new Graphics()
+    // Centrado en la mesa, como el sprite de una imagen: la forma se dibuja
+    // alrededor de su propio origen y quien la coloca es el bloque
+    // «Colocación» del nodo. Si se dibujara en la esquina, escalarla o girarla
+    // lo haría alrededor de un punto que no es su centro.
+    const { format } = useStore.getState()
+    g.position.set(format.width / 2, format.height / 2)
+    view.container.addChild(g)
+    view.graphics = g
+    view.shapeKey = ''
+  }
+
+  /**
+   * Redibuja la forma de una capa si algo ha cambiado.
+   *
+   * La firma incluye el formato porque los tamaños van en % del lado corto de
+   * la mesa: al cambiar de formato hay que rehacer la geometría aunque los
+   * mandos estén exactamente igual.
+   */
+  private drawShape(view: LayerView, node: Layer, dt: number, frozen: boolean) {
+    const g = view.graphics
+    const estado = node.shape
+    if (!g || !estado) return
+    const def = SHAPE_MAP[estado.kind]
+    if (!def) return
+
+    const { format } = useStore.getState()
+    const values: Record<string, number> = {}
+    for (const p of def.params) {
+      const state = estado.params[p.key]
+      // Igual que en los efectos: un mando que el proyecto no traiga (o que no
+      // sea un número) cae a su valor neutro en vez de dejar el hueco.
+      if (!state || !isNumberParam(state)) {
+        values[p.key] = p.default
+        continue
+      }
+      const signal = this.signalOf(signalKey(shapeOwner(node.id), p.key), state.mod, dt, frozen)
+      values[p.key] = modulate(state.base, signal, state.mod.amount, p.min, p.max)
+    }
+
+    const key = `${estado.kind}|${format.width}x${format.height}|${def.params
+      .map((p) => values[p.key].toFixed(3))
+      .join(',')}`
+    if (key === view.shapeKey) return
+    view.shapeKey = key
+
+    g.clear()
+    def.draw(g, values, { width: format.width, height: format.height })
   }
 
   /** Carga (o quita) el medio de una capa. Asíncrono: la textura tarda. */
@@ -1349,6 +1441,12 @@ export class VisualEngine {
         }
       }
 
+      // La forma, si la hay: se redibuja aquí y no al reconciliar porque sus
+      // mandos se modulan como cualquier otro y su valor solo se conoce ahora.
+      if (!isGroup(node) && node.mediaType === 'shape') {
+        this.drawShape(view, node, dt, frozen)
+      }
+
       // Se publica la velocidad instantánea, acotada a lo que un elemento de
       // vídeo sabe reproducir. La posición NO sale de aquí sino del mapa de
       // tiempo; esto solo pone el playbackRate en su sitio (ver LayerView).
@@ -1369,12 +1467,22 @@ export class VisualEngine {
         view.container.rotation = radians
         view.container.position.set(format.width / 2 + dx, format.height / 2 + dy)
         this.animate(node.children, dt, format, frozen)
-      } else if (view.sprite) {
-        view.sprite.scale.set(view.baseScale * sx, view.baseScale * sy)
-        view.sprite.rotation = radians
-        // La posición se recalcula entera cada fotograma (el centro del formato
-        // más el desplazamiento), en vez de acumularse sobre la anterior.
-        view.sprite.position.set(format.width / 2 + dx, format.height / 2 + dy)
+      } else {
+        // El contenido de la capa: la imagen cargada o la forma dibujada. Las
+        // dos se colocan igual — son `Container` — y la única diferencia es la
+        // escala de partida: una imagen se encoge para CABER en el formato
+        // (`baseScale`), mientras que una forma ya se dibuja en unidades de la
+        // mesa y parte de 1.
+        const contenido = view.sprite ?? view.graphics
+        if (contenido) {
+          const base = view.sprite ? view.baseScale : 1
+          contenido.scale.set(base * sx, base * sy)
+          contenido.rotation = radians
+          // La posición se recalcula entera cada fotograma (el centro del
+          // formato más el desplazamiento), en vez de acumularse sobre la
+          // anterior.
+          contenido.position.set(format.width / 2 + dx, format.height / 2 + dy)
+        }
       }
 
       // La estela se compone DESPUÉS de mover el contenido: así el rastro

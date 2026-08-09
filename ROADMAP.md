@@ -10,11 +10,12 @@
 > **Dónde estamos (2026-08-09):** Fases 0 y 1 cerradas; **Fase 2 cerrada salvo la 2.12**
 > (el Echo). La 2.10 —el muro de los parámetros que no son números— cayó el 2026-08-08 y
 > con ella el mapa de degradado y las Bolas con carácter dejan de estar bloqueados.
-> 218 tests unitarios, 2 fotogramas de referencia y 22 scripts de extremo a extremo.
+> 230 tests unitarios, 2 fotogramas de referencia y 23 scripts de extremo a extremo.
 > Versiones congeladas: `v0.01` (piloto), `v0.02` (motor de audio), `v0.03` (auto-gain y
 > robustez del export) y `v0.04` (antes de la migración v9 → v10). El **mapa de degradado**
 > —primer cliente de la 2.10— entró el mismo día. De los filtros de
-> `pixi-filters` se enchufaron doce el 2026-08-09; lo siguiente son las capas de FORMA.
+> `pixi-filters` se enchufaron doce, y las capas de FORMA entraron el 2026-08-09. Lo único
+> que le queda a la Fase 2 es el efecto **Echo**.
 >
 > **Encargos del 2026-08-08:** de ocho peticiones, seis ya estaban contempladas (renombrar
 > capas y sombra paralela HECHAS; editor visual de LFO, Blop, Bolas con carácter y mapa de
@@ -1228,10 +1229,83 @@ idéntica: un efecto muerto en el panel que nadie detecta hasta que alguien lo u
 comprueba, para cada uno, que mueva píxeles y que su mando principal cambie el resultado; se
 verificó que **falla al desactivar un mando a propósito**.
 
+### Capas de FORMA ✅ *(2026-08-09)*
+
+El primer tipo de capa nuevo desde el vídeo, y el primer trozo del bloque de «capas
+generativas» — que se partió a propósito: **lo caro de ese bloque es el TEXTO, no las formas**.
+Las formas no necesitan fuentes embebidas, ni editar en el lienzo, ni decidir qué se cachea al
+re-rasterizar, así que estaban esperando detrás de una puerta que no era la suya.
+
+Cuatro primitivas (`src/shapes/`): **Rectángulo · Elipse · Polígono · Estrella**, con relleno,
+opacidad de relleno, grosor y color de contorno, más los suyos propios (esquinas redondeadas,
+lados, hundido de las puntas). **Migración v10 → v11**: `mediaType` gana `'shape'` y la capa
+gana `shape`.
+
+**Lo que salió gratis, que era la apuesta:** los mandos de una forma son `ParamState` como
+cualquier otro, así que heredan sensibilidad, banda, respuesta, LFO y compás **sin escribir
+nada específico**. Un círculo que late con el bombo o un polígono que cambia de número de lados
+con la caja no costaron una línea de más.
+
+**Decisiones que conviene no deshacer:**
+
+- **El registro de formas vive aparte del de efectos** (`src/shapes/` vs `src/effects/`). Un
+  efecto TRANSFORMA píxeles que ya existen; una forma los CREA. Meterlas en `EffectDef`
+  obligaría a que todo el motor de filtros supiera de un caso que no es un filtro.
+- **Los tamaños van en % del LADO CORTO de la mesa**, no en píxeles ni contra el ancho: así el
+  recorrido del mando significa lo mismo en 16:9 que en 9:16, y cambiar de formato no infla ni
+  encoge todas las formas del proyecto. El grosor del contorno también — si fuera en píxeles,
+  el mismo proyecto exportado a 4K tendría el contorno cuatro veces más fino.
+- **Los mandos nacen ESTÁTICOS**, al revés que los de un efecto. Un efecto se añade para que
+  reaccione; una forma se añade para colocarla, y si naciera latiendo, colocarla sería
+  perseguir un blanco móvil.
+- **La forma se redibuja solo si su firma cambia.** Rehacer la geometría en cada fotograma «por
+  si acaso» sería tirar el trabajo entero con los mandos estáticos, que es como nacen. La firma
+  incluye el FORMATO, porque los tamaños son relativos a la mesa.
+- **`normalizeShape` hace que `mediaType` y `shape` no puedan discrepar**: una capa que dice
+  ser forma y llega sin `shape` no se podría dibujar, y una con `shape` que no lo dice no se
+  dibujaría nunca. Las dos saldrían en blanco sin ningún error.
+
+**El contorno puede ir interior, centro o exterior** *(pedido el mismo día)*. No es cosmético:
+cambia el TAMAÑO efectivo de la figura. Medido en una mesa de 320 con un círculo de diámetro
+nominal 128 px y un borde de 25,6:
+
+| Alineación | Ancho total | Relleno visible |
+|---|---|---|
+| Interior | **128** — la figura conserva su tamaño | 77 — el borde se come el relleno |
+| Centro | 154 — medio borde a cada lado | 102 |
+| Exterior | 179 | **128** — el relleno queda intacto |
+
+Es justo la diferencia que descuadra un montaje al alinear formas o encajarlas en una máscara.
+El e2e comprueba **la geometría**, no que «se vea distinto»: un test de imagen-cambió dejaría
+pasar los dos casos invertidos. **Ojo con el sentido:** en PixiJS `alignment` 1 es DENTRO y 0
+es FUERA, al revés de como se lee la lista; la tabla que lo traduce vive en un solo sitio y el
+test la vigila. Por defecto va CENTRO, que es lo que hacía antes de existir el mando.
+
+**El contrato de parámetros gana `control: 'options'`** — una elección discreta guardada como
+ÍNDICE. Es el mismo truco que el color: un control distinto sobre un valor que sigue siendo un
+número, así que **no toca el esquema ni pide migración**. «Interior / centro / exterior» no es
+un recorrido, son tres casos, y con un deslizador de tres posiciones habría que adivinar cuál
+es cuál. Queda disponible para los mandos que hoy son un 0/1 disfrazado de deslizador (el
+espejo del Reflejo, el teñir del ASCII).
+
+**El fallo que cazó mirar la imagen, y no los tests.** Las cuatro formas se dibujaban perfectas
+y se quedaban **clavadas en el centro**: el bloque de `animate` que coloca una capa decía `else
+if (view.sprite)`, y una forma no tiene sprite. Ni posición, ni escala, ni giro, y ningún error
+por ninguna parte. Se vio comparando dos capturas en las que tres formas que debían estar
+separadas salían apiladas. Ahora ese bloque coloca «el contenido» —sprite o dibujo—, con la
+única diferencia real entre ellos: una imagen parte de `baseScale` para caber en el formato,
+una forma parte de 1 porque ya se dibuja en unidades de la mesa.
+
+**Verificado:** `pnpm check` (230 tests, 15 nuevos), los **dos golden frames con el mismo
+hash** y 23 e2e, uno nuevo (`tests/e2e/formas.mjs`, 31 comprobaciones) que no prueba solo que
+se pinte un rectángulo sino que una capa dibujada sea una capa **normal**: la colocación la
+mueve, admite efectos, un LFO la anima, y se guarda y vuelve entera con su fuente de modulación
+incluida.
+
 ## Fase 3 — Producto
 
-**Capas generativas** (formas → texto → trazados; ver arriba: es el bloque más grande de todo
-el documento) · keyframes y timeline de verdad (encima de 1.4) **+ el editor visual de LFO, que
+**Capas generativas**: las FORMAS entraron el 2026-08-09; quedan texto y trazados, que es
+donde está el trabajo de verdad (fuentes embebidas y editar en el lienzo) · keyframes y timeline de verdad (encima de 1.4) **+ el editor visual de LFO, que
 comparte con ellos toda la maquinaria de dibujar y arrastrar curvas** · i18n activo · empaquetado Tauri (da disco
 real: render a carpeta, secuencias de imágenes, y quita los límites de MediaRecorder) ·
 presets como archivos versionables en vez de solo localStorage · docs de contribución de
@@ -1262,15 +1336,12 @@ cambió:
 
 Para retomar esto en frío, en orden:
 
-1. **Capas de FORMA** (rectángulo, elipse, polígono). Salen del bloque de capas generativas a
-   propósito: no necesitan la 2.10 (sus mandos son números y color, que ya tiene control), ni
-   fuentes, ni editar en el lienzo. Lo caro de ese bloque es el TEXTO, no las formas.
-2. **2.12 — Efecto Echo.** Bloque de motor (`kind` nuevo, un pase por copia). Es lo único que
+1. **2.12 — Efecto Echo.** Bloque de motor (`kind` nuevo, un pase por copia). Es lo único que
    queda de la Fase 2.
-3. **Decidir qué se hace con las FUENTES** (embeberlas o restringirse a unas pocas). Es un
+2. **Decidir qué se hace con las FUENTES** (embeberlas o restringirse a unas pocas). Es un
    bloque propio porque desbloquea DOS cosas a la vez: las Bolas con carácter y las capas de
    texto. Detrás caen las dos.
-4. **Fase 3** — texto y trazados, keyframes + editor visual de LFO, Tauri, open source.
+3. **Fase 3** — texto y trazados, keyframes + editor visual de LFO, Tauri, open source.
 
 **Lo que está esperando algo tuyo:** el efecto «Blop» necesita una referencia visual para poder
 estimarlo (ver el análisis de encargos), la cuantización a compás no se ha hecho porque no

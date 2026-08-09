@@ -7,6 +7,7 @@ import {
   type EffectInstance,
   type LayerNode,
   normalizeStops,
+  type Layer,
   type ModSource,
   type ParamState,
   type RampStop,
@@ -23,12 +24,13 @@ import {
   type EffectDef,
   type ParamDef,
 } from '../effects/registry'
-import { effectLevels, signalKey } from '../engine/levels'
+import { effectLevels, shapeOwner, signalKey } from '../engine/levels'
 import { Spectrum } from './Spectrum'
 import { ResponseScope } from './ResponseScope'
 import { PresetsBar } from './PresetsBar'
 import { NumberValue } from './NumberValue'
 import { ClipSection } from './ClipSection'
+import { SHAPE_MAP } from '../shapes'
 
 const fmtHz = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${Math.round(n)}`
@@ -206,6 +208,8 @@ export function EffectsPanel() {
 
       <PresetsBar effects={effects} />
 
+      {layer.kind === 'layer' && layer.mediaType === 'shape' && <ShapeSection node={layer} />}
+
       <TransformSection node={layer} />
 
       {/* Solo aparece en capas de vídeo: dice qué trozo del material se usa. */}
@@ -308,6 +312,70 @@ export function EffectsPanel() {
  * colocarlos antes o después cambiaba algo — y no cambiaba nada, porque se
  * acumulaban de forma conmutativa.
  */
+/**
+ * Los mandos de una capa DIBUJADA.
+ *
+ * Va encima de la cadena de efectos y debajo de la colocación, que es el orden
+ * en que se piensa: qué es esta capa, dónde está, y qué le hacemos encima.
+ *
+ * No lleva la clase `.effect-card`: no es un efecto y no se arrastra. Es la
+ * misma regla que ya se anotó con el bloque «Colocación» y con las tarjetas de
+ * LFO — lo que no es un efecto no lleva esa clase, solo comparte el aspecto por
+ * CSS. Saltársela costó tres tests del lab la última vez.
+ */
+function ShapeSection({ node }: { node: Layer }) {
+  const setShapeBase = useStore((s) => s.setShapeBase)
+  const setShapeAmount = useStore((s) => s.setShapeAmount)
+  const setShapeBand = useStore((s) => s.setShapeBand)
+  const setShapeShape = useStore((s) => s.setShapeShape)
+  const setShapeSource = useStore((s) => s.setShapeSource)
+  const [open, setOpen] = useState(true)
+
+  const def = node.shape ? SHAPE_MAP[node.shape.kind] : undefined
+  if (!node.shape || !def) return null
+
+  return (
+    <div className="node-transform">
+      <div className="effect-head">
+        <button className="effect-name-btn" onClick={() => setOpen((v) => !v)}>
+          <span className="chev">{open ? '▾' : '▸'}</span>
+          {def.label}
+        </button>
+      </div>
+
+      {open && (
+        <div className="effect-body">
+          <p className="hint no-margin">
+            Esta capa se dibuja, no viene de un fichero. Sus mandos reaccionan al
+            audio como los de cualquier efecto.
+          </p>
+          {def.params.map((d) => {
+            const state = node.shape?.params[d.key]
+            if (!state) return null
+            return (
+              <ParamControls
+                key={d.key}
+                // El motor publica las señales de la forma bajo `sh:<nodo>`,
+                // separadas de las de la colocación (`tr:`) y las de los
+                // efectos: un nodo tiene las tres cosas a la vez.
+                effectId={shapeOwner(node.id)}
+                def={d}
+                state={state}
+                showName
+                onBase={(v) => setShapeBase(d.key, v)}
+                onAmount={(v) => setShapeAmount(d.key, v)}
+                onBand={(b, c) => setShapeBand(d.key, b, c)}
+                onShape={(p, c) => setShapeShape(d.key, p, c)}
+                onSource={(src) => setShapeSource(d.key, src)}
+              />
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function TransformSection({ node }: { node: LayerNode }) {
   const setTransformBase = useStore((s) => s.setTransformBase)
   const setTransformAmount = useStore((s) => s.setTransformAmount)
@@ -773,6 +841,36 @@ function ParamControls({
   const { mod } = state
   // Cada mando publica su señal bajo la clave efecto+parámetro.
   const key = signalKey(effectId, def.key)
+
+  /*
+    Una elección DISCRETA se pinta como una lista, no como un deslizador de tres
+    posiciones: en un deslizador hay que adivinar cuál es cuál, y el valor
+    guardado (un índice) no significa nada a la vista. Sin bloque de audio, por
+    el mismo motivo que el color — saltar entre casos que no tienen nada que ver
+    al ritmo del bombo no es un mando, es un fallo.
+  */
+  if (def.control === 'options') {
+    return (
+      <div className={showName ? 'param-block' : undefined}>
+        <div className="effect-param">
+          <div className="slider-row">
+            <span>{def.label}</span>
+            <select
+              className="source-select"
+              value={String(Math.round(state.base))}
+              onChange={(e) => onBase(Number(e.target.value))}
+            >
+              {(def.options ?? []).map((label, i) => (
+                <option key={label} value={i}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   // Un mando de color se pinta con un pozo de color y SIN el bloque de audio:
   // el valor sigue siendo un número (0xRRGGBB), pero interpolar un color con la

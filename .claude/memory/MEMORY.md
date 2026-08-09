@@ -15,6 +15,7 @@
 - [Roadmap y por dónde seguir](project_audioreactive_roadmap.md) — el plan vive en `ROADMAP.md`; se entra por la Fase 0-mínima.
 - [Encargos pendientes de Hugo](project_audioreactive_encargos_pendientes.md) — mapa de degradado, Bolas con carácter, editor visual de LFO, LFO suavizado y el «Blop» sin aclarar. Cada uno con su bloqueo.
 - [Posicionamiento y decisiones de producto](project_audioreactive_posicionamiento.md) — para quién es, editor antes que directo, copyleft, +80 h/mes.
+- [El paquete que se le da a terceros](project_audioreactive_paquete_distribuible.md) — vive en `~/Desktop/audioreactive`, cómo regenerarlo y el primer usuario externo.
 
 ## Cómo trabajar
 

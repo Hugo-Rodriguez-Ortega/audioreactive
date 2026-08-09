@@ -439,12 +439,44 @@ export interface VideoClip {
 
 export const DEFAULT_CLIP = (): VideoClip => ({ start: 0, length: 2, unit: 'bars' })
 
+/** Las primitivas que sabe dibujar una capa de forma. */
+export const SHAPE_KINDS = ['rect', 'ellipse', 'polygon', 'star'] as const
+export type ShapeKind = (typeof SHAPE_KINDS)[number]
+
+/**
+ * Una capa que se DIBUJA en vez de venir de un fichero.
+ *
+ * Es la primera de su clase, y la diferencia con un efecto conviene tenerla
+ * clara: un efecto transforma píxeles que ya existen, esto los CREA. Por eso no
+ * es una entrada más del registro de efectos sino un tipo de capa.
+ *
+ * Sus mandos son `ParamState` como cualquier otro, así que heredan gratis todo
+ * lo montado desde la Fase 1: sensibilidad, banda, respuesta, LFO y compás. Un
+ * círculo que late con el bombo no cuesta nada nuevo una vez que la capa existe.
+ */
+export interface ShapeState {
+  kind: ShapeKind
+  /** Por clave de `ParamDef` del registro de formas (`src/shapes/`). */
+  params: Record<string, ParamState>
+}
+
 export interface Layer extends NodeBase {
   kind: 'layer'
   imageUrl: string | null
   imageName: string | null
-  /** Una capa puede ser una foto o un vídeo; el resto funciona igual. */
-  mediaType: 'image' | 'video'
+  /**
+   * Una capa puede ser una foto, un vídeo o una forma dibujada; el resto
+   * funciona igual — colocación, efectos, máscara y fusión no se enteran.
+   */
+  mediaType: 'image' | 'video' | 'shape'
+  /**
+   * Los mandos de la forma, o `null` si la capa viene de un fichero.
+   *
+   * Va en un campo aparte y no dentro de `imageUrl` porque no hay ningún
+   * fichero que apuntar: una forma no se carga, se dibuja en cada fotograma con
+   * los valores que le toquen.
+   */
+  shape: ShapeState | null
   /**
    * Sub-bucle del vídeo. `null` = se repite el clip entero, como siempre.
    *

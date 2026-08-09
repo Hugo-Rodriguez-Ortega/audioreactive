@@ -817,3 +817,70 @@ describe('v9 → v10 · mandos que no son números', () => {
     expect(num(out[0].params.strength).base).toBe(5)
   })
 })
+
+/**
+ * v10 → v11: una capa puede DIBUJARSE en vez de venir de un fichero.
+ *
+ * Lo que hay que vigilar no es el salto (no convierte nada: en la v10 no
+ * existían las formas) sino que los dos campos que la describen no puedan
+ * discrepar. Una capa que dice ser de forma pero llega sin `shape` no se podría
+ * dibujar, y una que trae `shape` sin decirlo no se dibujaría nunca: las dos
+ * saldrían en blanco sin ningún error.
+ */
+describe('v10 → v11 · capas dibujadas', () => {
+  const capa = (extra: Record<string, unknown>) => ({
+    version: 10,
+    formatId: '1:1',
+    canvasColor: '#000',
+    selectedLayerId: null,
+    audioName: null,
+    autoGain: true,
+    layers: [{ kind: 'layer', id: 'ly1', name: 'x', effects: [], ...extra }],
+  })
+
+  it('una capa normal sigue sin forma', () => {
+    const out = migrateDoc<{ layers: LayerNode[] }>(capa({ mediaType: 'image' }))!
+    const capa0 = out.layers[0]
+    expect(capa0.kind === 'layer' && capa0.shape).toBeNull()
+  })
+
+  it('una capa de forma conserva su tipo y sus mandos', () => {
+    const out = migrateDoc<{ layers: LayerNode[] }>(
+      capa({
+        mediaType: 'shape',
+        shape: { kind: 'star', params: { radius: { kind: 'number', base: 42 } } },
+      }),
+    )!
+    const capa0 = out.layers[0]
+    expect(capa0.kind === 'layer' && capa0.shape?.kind).toBe('star')
+    expect(
+      capa0.kind === 'layer' && num(capa0.shape!.params.radius).base,
+    ).toBe(42)
+    // Y su modulación queda completa, no a medias.
+    expect(capa0.kind === 'layer' && num(capa0.shape!.params.radius).mod.kind).toBe('audio')
+  })
+
+  it('«shape» sin `mediaType: shape` se descarta', () => {
+    // El campo que manda es `mediaType`. Dejar la forma colgando sería guardar
+    // un estado que nadie va a dibujar y que reaparecería el día que alguien
+    // cambiara el tipo de la capa.
+    const out = migrateDoc<{ layers: LayerNode[] }>(
+      capa({ mediaType: 'video', shape: { kind: 'rect', params: {} } }),
+    )!
+    const capa0 = out.layers[0]
+    expect(capa0.kind === 'layer' && capa0.shape).toBeNull()
+  })
+
+  it('una forma sin `shape` no se queda sin nada que dibujar', () => {
+    const out = migrateDoc<{ layers: LayerNode[] }>(capa({ mediaType: 'shape' }))!
+    const capa0 = out.layers[0]
+    // Se completa con la primitiva más simple en vez de dejar `null`, que
+    // dejaría la capa muerta en el panel sin decir por qué.
+    expect(capa0.kind === 'layer' && capa0.shape?.kind).toBe('rect')
+  })
+
+  it('sube la versión del documento', () => {
+    const out = migrateDoc<{ version: number }>(capa({ mediaType: 'image' }))!
+    expect(out.version).toBe(DOC_VERSION)
+  })
+})

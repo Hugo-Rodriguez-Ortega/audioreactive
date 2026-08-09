@@ -11,7 +11,9 @@ import {
   type DropPosition,
   type LayerNode,
   type MaskMode,
+  type ShapeKind,
 } from '../store/useStore'
+import { SHAPES } from '../shapes'
 import { rememberLayerImage, forgetLayerImage } from '../store/useSession'
 import { adoptObjectUrl, layerUrlKey } from '../store/objectUrls'
 
@@ -68,6 +70,7 @@ export function LayersPanel() {
   const selectLayers = useStore((s) => s.selectLayers)
   const addLayer = useStore((s) => s.addLayer)
   const addGroup = useStore((s) => s.addGroup)
+  const addShape = useStore((s) => s.addShape)
   const groupSelected = useStore((s) => s.groupSelected)
   const moveNode = useStore((s) => s.moveNode)
   const clipboard = useStore((s) => s.clipboard)
@@ -175,6 +178,24 @@ export function LayersPanel() {
         <button className="add-effect-btn" onClick={() => addGroup()}>
           📁 Grupo
         </button>
+        {/* Una forma es un tipo de CAPA, no un efecto: crea contenido en vez de
+            transformar el que ya hay, así que su sitio es este panel. */}
+        <select
+          className="add-effect-btn shape-picker"
+          value=""
+          onChange={(e) => {
+            if (e.target.value) addShape(e.target.value as ShapeKind)
+            e.target.value = ''
+          }}
+          title="Crear una capa dibujada"
+        >
+          <option value="">◇ Forma</option>
+          {SHAPES.map((s) => (
+            <option key={s.kind} value={s.kind}>
+              {s.label}
+            </option>
+          ))}
+        </select>
         <button
           className="add-effect-btn"
           onClick={groupSelected}
@@ -456,7 +477,15 @@ function LayerRow({
               }}
               title="Doble clic para renombrar"
             >
-              {esMascara ? '◒ ' : group ? '📁 ' : node.mediaType === 'video' ? '🎬 ' : ''}
+              {esMascara
+              ? '◒ '
+              : group
+                ? '📁 '
+                : node.mediaType === 'video'
+                  ? '🎬 '
+                  : node.mediaType === 'shape'
+                    ? '◇ '
+                    : ''}
               {node.name}
             </span>
           )}

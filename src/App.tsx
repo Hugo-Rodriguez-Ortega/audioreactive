@@ -39,6 +39,8 @@ export default function App() {
   const selectEffects = useStore((s) => s.selectEffects)
 
   const glLost = useStore((s) => s.glLost)
+  const audioError = useStore((s) => s.audioError)
+  const setAudioError = useStore((s) => s.setAudioError)
   const autoGain = useStore((s) => s.autoGain)
   const setAutoGain = useStore((s) => s.setAutoGain)
   const trackLufs = useStore((s) => s.trackLufs)
@@ -132,14 +134,26 @@ export default function App() {
     selectEffects,
   ])
 
-  function onAudioFile(e: React.ChangeEvent<HTMLInputElement>) {
+  async function onAudioFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
-    audioEngine.loadFile(file)
-    setAudioName(file.name)
-    setPlaying(false)
-    rememberAudio(file)
     e.target.value = ''
+    setAudioError(null)
+    setPlaying(false)
+    // El nombre se pone YA: cargar un archivo largo tarda un momento y quedarse
+    // sin señal de que ha pasado algo es la misma sensación de avería que se
+    // quiere quitar de en medio.
+    setAudioName(file.name)
+    try {
+      // La pista se da por cargada cuando el navegador confirma que sabe leerla.
+      // Si no puede (AIFF, ALAC…), `loadFile` lo intenta rescatar y, si tampoco,
+      // lanza con el motivo ya escrito para enseñarlo.
+      await audioEngine.loadFile(file)
+      rememberAudio(file)
+    } catch (error) {
+      setAudioName(null)
+      setAudioError(error instanceof Error ? error.message : 'No se ha podido cargar el audio.')
+    }
   }
 
   return (
@@ -157,6 +171,27 @@ export default function App() {
           previsualización se ha detenido. Recarga la página para seguir: tu
           proyecto está guardado. Si pasa al exportar, prueba con menos calidad
           o un formato más pequeño.
+        </div>
+      )}
+
+      {/*
+        Todo fallo de sonido acaba aquí. Antes no acababa en ningún sitio: el
+        botón de reproducir se quedaba apagado y no había forma de saber que el
+        archivo era de un formato que este navegador no lee.
+      */}
+      {audioError && (
+        <div className="audio-error" role="alert">
+          <span>{audioError}</span>
+          <a href="/diagnostico.html" target="_blank" rel="noreferrer">
+            Comprobar el sonido
+          </a>
+          <button
+            className="icon-btn"
+            onClick={() => setAudioError(null)}
+            aria-label="Cerrar el aviso"
+          >
+            ✕
+          </button>
         </div>
       )}
       <header className="topbar">

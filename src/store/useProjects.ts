@@ -165,18 +165,31 @@ async function openRecord(record: ProjectRecord) {
   })
 
   if (audio) {
-    audioEngine.loadFile(audio.blob)
     useStore.setState({
       audioName: audio.name,
+      audioError: null,
       loopEnabled: false,
       loopStart: 0,
       loopEnd: null,
       duration: 0,
     })
+    // Un proyecto puede haberse guardado en un navegador que SÍ leía su pista
+    // (Safari abre AIFF y ALAC) y abrirse en otro que no: el proyecto se
+    // restaura igual, y lo que falla es sólo el sonido, dicho por su nombre.
+    try {
+      await audioEngine.loadFile(audio.blob)
+    } catch (error) {
+      useStore.setState({
+        audioName: null,
+        audioError:
+          error instanceof Error ? error.message : 'No se ha podido cargar el audio del proyecto.',
+      })
+    }
   } else {
     audioEngine.clear()
     useStore.setState({
       audioName: null,
+      audioError: null,
       loopEnabled: false,
       loopStart: 0,
       loopEnd: null,

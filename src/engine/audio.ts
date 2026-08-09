@@ -1,5 +1,47 @@
 import { FFT_SIZE, MIN_DB, MAX_DB } from './fft'
 import { energyOf, fluxOf } from './bands'
+import { detectarFormato, rescatarComoWav, type Formato } from './rescateAudio'
+
+/**
+ * El navegador no sabe leer el audio que se ha cargado.
+ *
+ * Existe porque el silencio era el peor de los avisos posibles: un AIFF (lo que
+ * exporta rekordbox y Logic) hacía que la duración se quedara en cero, y con
+ * ella el botón de reproducir deshabilitado PARA SIEMPRE, sin un solo mensaje.
+ * Desde fuera es indistinguible de una aplicación rota — y así se le quedó a la
+ * primera persona ajena que la usó.
+ *
+ * El mensaje se guarda ya redactado para quien lo va a leer: qué formato es y
+ * qué hacer con él. Quien lo muestra sólo tiene que pintar `message`.
+ */
+export class AudioIlegible extends Error {
+  readonly formato: Formato
+
+  constructor(formato: Formato) {
+    super(explicar(formato))
+    this.name = 'AudioIlegible'
+    this.formato = formato
+  }
+}
+
+function explicar(formato: Formato): string {
+  const convertir =
+    'Conviértelo a MP3 o WAV y vuelve a cargarlo (en Música: Archivo → Convertir; ' +
+    'en rekordbox, exporta como WAV).'
+  switch (formato) {
+    case 'ALAC':
+      return `Este archivo es un M4A con Apple Lossless (ALAC) y Chrome no sabe reproducirlo. ${convertir}`
+    case 'WMA':
+      return `Este archivo es un WMA de Windows Media y Chrome no sabe reproducirlo. ${convertir}`
+    case 'AIFF':
+    case 'CAF':
+      return `Este ${formato} viene comprimido con un códec que Chrome no trae. ${convertir}`
+    case 'desconocido':
+      return `No he podido leer este archivo: puede que no sea audio o que esté dañado. ${convertir}`
+    default:
+      return `Chrome no ha podido decodificar este ${formato}. ${convertir}`
+  }
+}
 
 /** Límites del espectro audible que dibujamos y sobre los que se selecciona. */
 export const FREQ_MIN = 20
@@ -101,7 +143,10 @@ class AudioEngine {
     this.freq = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount))
     this.prevFreq = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount))
     this.el = new Audio()
-    this.el.crossOrigin = 'anonymous'
+    // Sin `crossOrigin`: todo lo que suena aquí sale de un `blob:` creado en
+    // esta misma página, así que no hay ningún origen que negociar. Pedirlo
+    // igualmente no aporta nada y en algunos navegadores marca el elemento como
+    // de otro origen, que es una forma muy silenciosa de quedarse sin sonido.
   }
 
   /**
@@ -156,15 +201,32 @@ class AudioEngine {
     this.freqFresh = false
   }
 
-  /** Carga un audio (MP3, etc.): el File del usuario o el Blob restaurado. */
-  loadFile(file: File | Blob) {
+  /**
+   * Carga un audio (MP3, WAV, M4A…): el File del usuario o el Blob restaurado.
+   *
+   * ESPERA a que el navegador confirme que sabe leerlo, y sólo entonces da la
+   * pista por cargada. Antes se daba por buena en cuanto se asignaba el `src`,
+   * y un formato que Chrome no decodifica —AIFF, CAF, ALAC: lo que sale de
+   * rekordbox, de Logic y de Apple Music— dejaba la aplicación con el nombre
+   * del archivo puesto, la duración a cero y el botón de reproducir apagado sin
+   * decir una palabra.
+   *
+   * Si el navegador lo rechaza, se intenta rehacerlo como WAV (ver
+   * `rescateAudio.ts`): AIFF y CAF suelen ser PCM sin comprimir, o sea el mismo
+   * sonido con otra cabecera. Si tampoco así, lanza `AudioIlegible` con un
+   * mensaje ya redactado para enseñar en pantalla.
+   */
+  async loadFile(file: File | Blob): Promise<void> {
     // La url anterior se suelta SIEMPRE: mientras exista, el navegador retiene
     // el MP3 entero aunque ya no suene. Cambiar de pista diez veces sin esto
     // deja diez ficheros vivos en memoria hasta recargar la página.
     this.releaseUrl()
-    const url = URL.createObjectURL(file)
-    this.currentUrl = url
-    this.el.src = url
+    // La corrección de la pista ANTERIOR deja de valer aquí mismo, no cuando la
+    // nueva acabe de cargar: entre las dos cosas hay ahora una espera de verdad
+    // (el navegador tiene que confirmar que sabe leer el archivo), y durante ese
+    // rato los efectos estarían reaccionando con el ajuste de la canción de
+    // antes. Medir la nueva es lo que toca esperar; desajustarla, no.
+    this.setAutoGainDb(0)
     this.el.onended = () => this.endedCb?.()
     // El grafo de audio se cablea una sola vez.
     if (!this.source) {
@@ -177,7 +239,65 @@ class AudioEngine {
       this.analyser.connect(this.outputDelay)
       this.outputDelay.connect(this.ctx.destination)
     }
+
+    if (await this.intentarFuente(file)) {
+      this.avisarCambioDePista()
+      return
+    }
+
+    const wav = await rescatarComoWav(file)
+    if (wav && (await this.intentarFuente(wav))) {
+      this.avisarCambioDePista()
+      return
+    }
+
+    // No hay forma: se deja la aplicación SIN pista (mejor eso que con una que
+    // no suena) y se cuenta por qué.
+    const formato = detectarFormato(await file.slice(0, 65536).arrayBuffer())
+    this.releaseUrl()
+    this.el.removeAttribute('src')
+    this.el.load()
+    this.decoded = null
+    this.decodedFor = null
     this.avisarCambioDePista()
+    throw new AudioIlegible(formato)
+  }
+
+  /**
+   * Apunta el elemento a un blob y espera el veredicto del navegador:
+   * `true` si ha leído los metadatos, `false` si lo ha rechazado.
+   */
+  private intentarFuente(fuente: Blob): Promise<boolean> {
+    this.releaseUrl()
+    const url = URL.createObjectURL(fuente)
+    this.currentUrl = url
+    this.decoded = null
+    this.decodedFor = null
+    const el = this.el
+    el.src = url
+    el.load()
+    return new Promise((resolve) => {
+      const limpiar = () => {
+        el.removeEventListener('loadedmetadata', ok)
+        el.removeEventListener('error', mal)
+        clearTimeout(temporizador)
+      }
+      const ok = () => {
+        limpiar()
+        resolve(true)
+      }
+      const mal = () => {
+        limpiar()
+        resolve(false)
+      }
+      // Un archivo local no tarda en dar sus metadatos ni siendo largo: si a los
+      // veinte segundos no ha dicho nada, es que no va a decir nada. Sin este
+      // tope, un fichero que el navegador no rechaza pero tampoco abre dejaría
+      // la carga colgada para siempre y volveríamos al silencio de antes.
+      const temporizador = setTimeout(mal, 20000)
+      el.addEventListener('loadedmetadata', ok)
+      el.addEventListener('error', mal)
+    })
   }
 
   /**
@@ -295,14 +415,61 @@ class AudioEngine {
     this.endedCb = cb
   }
 
+  /**
+   * Arranca la reproducción.
+   *
+   * Lanza un error con un mensaje presentable si no se puede: el navegador
+   * rechaza `play()` en unos cuantos casos (la política de reproducción
+   * automática, un formato que no lee, el contexto de audio que no despierta) y
+   * la promesa rechazada se perdía sin que nadie la recogiera — el botón se
+   * quedaba en ▶ y no pasaba absolutamente nada.
+   */
   async play() {
-    await this.ctx.resume()
+    try {
+      await this.ctx.resume()
+    } catch {
+      // Un `resume` que falla no siempre impide reproducir; lo que decide es el
+      // estado en el que se queda el contexto, que se mira justo debajo.
+    }
+    if (this.ctx.state !== 'running') {
+      throw new Error(
+        'El navegador no ha dejado abrir la salida de sonido. Haz clic en la ' +
+          'página y vuelve a darle a reproducir; si sigue igual, comprueba que ' +
+          'esta pestaña no esté silenciada (clic derecho en la pestaña → Activar sonido).',
+      )
+    }
     // Con bucle activo, arrancar siempre DENTRO de la región seleccionada.
     const loop = this.loop
     if (loop && (this.el.currentTime < loop.start || this.el.currentTime >= loop.end - 0.01)) {
       this.el.currentTime = loop.start
     }
-    await this.el.play()
+    try {
+      await this.el.play()
+    } catch (error) {
+      const nombre = error instanceof Error ? error.name : ''
+      if (nombre === 'NotAllowedError') {
+        throw new Error(
+          'El navegador ha bloqueado la reproducción. Haz clic en cualquier ' +
+            'parte de la página y vuelve a pulsar reproducir.',
+        )
+      }
+      throw new Error(
+        'No se ha podido reproducir el audio cargado. Prueba a cargarlo de ' +
+          'nuevo, o conviértelo a MP3 o WAV.',
+      )
+    }
+  }
+
+  /**
+   * Estado de la salida de sonido, para el aviso y para la página de
+   * diagnóstico: lo que hay que mirar cuando alguien dice "no se oye nada".
+   */
+  get estadoSalida(): { contexto: AudioContextState; frecuencia: number; cableado: boolean } {
+    return {
+      contexto: this.ctx.state,
+      frecuencia: this.ctx.sampleRate,
+      cableado: this.source !== null,
+    }
   }
 
   pause() {

@@ -347,9 +347,17 @@ body {
 .layer-card.is-group {
   background: #1a1a24;
 }
+/* El selector de forma se disfraza de botón para que la fila de acciones del
+   panel de capas siga leyéndose como tres botones iguales. */
+.shape-picker {
+  appearance: none;
+  text-align: center;
+  text-align-last: center;
+  cursor: pointer;
+}
 .layer-actions {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
 }
 .chev-btn {
@@ -928,7 +936,7 @@ input[type='range'] {
   margin-bottom: 12px;
 }
 .container-selector.three {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
 }
 .container-btn {
   padding: 7px;
@@ -1514,6 +1522,30 @@ input[type='range'] {
   color: #ffe9e9;
   font-size: 13px;
   line-height: 1.45;
+}
+
+/* Aviso de audio: mismo peso visual que el de la tarjeta gráfica, con sitio
+   para el enlace al diagnóstico y para cerrarlo. */
+.audio-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: #7a4a10;
+  color: #ffeeda;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.audio-error span {
+  flex: 1;
+}
+
+.audio-error a {
+  flex: none;
+  color: #ffeeda;
+  text-decoration: underline;
+  white-space: nowrap;
 }
 
 /* Renombrar una capa en su sitio: el campo ocupa exactamente el hueco del

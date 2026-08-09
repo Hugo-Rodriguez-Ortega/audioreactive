@@ -27,6 +27,7 @@ import {
   type Modulation,
   normalizeStops,
   type NumberParam,
+  type ShapeState,
   type ParamState,
   type RampStop,
   type Tempo,
@@ -34,7 +35,7 @@ import {
 } from './tree'
 
 /** Versión que escribe esta build. Subir SIEMPRE que cambie la forma del doc. */
-export const DOC_VERSION = 10
+export const DOC_VERSION = 11
 
 /** Documento a medio migrar: aún no cumple el contrato de `SavedDoc`. */
 type AnyDoc = Record<string, unknown>
@@ -125,6 +126,7 @@ export function normalizeNodes(nodes: LayerNode[]): LayerNode[] {
       maskInvert,
       // Las sesiones anteriores al vídeo no traen `mediaType`.
       mediaType: node.mediaType ?? 'image',
+      shape: normalizeShape(node.shape, node.mediaType),
       clip: normalizeClip(node.clip),
     }
   })
@@ -210,6 +212,29 @@ function normalizeParam(raw: unknown): ParamState {
     base: typeof p.base === 'number' ? p.base : 0,
     mod: normalizeMod(p.mod),
   }
+}
+
+/**
+ * Completa la forma de una capa dibujada.
+ *
+ * Los dos campos tienen que cuadrar entre sí: una capa que dice ser de forma
+ * pero llega sin `shape` no se podría dibujar, y una que trae `shape` sin
+ * decirlo no se dibujaría nunca. Se resuelve mirando `mediaType`, que es el
+ * campo que manda, y se descarta lo que sobre en vez de intentar adivinar.
+ *
+ * NO se consulta el registro de formas: una migración no puede leer el código
+ * de hoy (la misma regla que `V1_PARAM_KEY`). Los mandos que le falten los
+ * completa `withRegistryDefaults` al hidratar, que sí puede.
+ */
+function normalizeShape(raw: unknown, mediaType: unknown): ShapeState | null {
+  if (mediaType !== 'shape') return null
+  const s = (raw ?? {}) as Record<string, unknown>
+  const kind = typeof s.kind === 'string' ? s.kind : 'rect'
+  const params: Record<string, ParamState> = {}
+  for (const [key, p] of Object.entries((s.params ?? {}) as Record<string, unknown>)) {
+    params[key] = normalizeParam(p)
+  }
+  return { kind: kind as ShapeState['kind'], params }
 }
 
 /** Completa cada parámetro para que el motor nunca calcule con `undefined`. */
@@ -375,6 +400,13 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
   //
   // Todo lo guardado hasta la v9 es, por construcción, numérico: es lo único
   // que el modelo permitía. La entrada existe para dejar constancia del salto.
+  (doc) => doc,
+
+  // 10 → 11: una capa puede DIBUJARSE en vez de venir de un fichero
+  // (`mediaType: 'shape'` + `shape`). Nada que convertir: ninguna capa de la
+  // v10 podía ser una forma —no existían—, así que todas siguen siendo imagen
+  // o vídeo y `normalizeShape` les pone `shape: null`. La entrada existe para
+  // dejar constancia del salto.
   (doc) => doc,
 ]
 

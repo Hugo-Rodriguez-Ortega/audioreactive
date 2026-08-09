@@ -55,7 +55,18 @@ export interface ParamDef {
    * numbers in disguise, and they are why `ParamState` became a discriminated
    * union in v10.
    */
-  control?: 'color' | 'ramp' | 'text'
+  control?: 'color' | 'ramp' | 'text' | 'options'
+  /**
+   * Etiquetas de un mando `'options'`. El valor guardado es el ÍNDICE.
+   *
+   * Es el mismo truco que el color: un control distinto sobre un valor que
+   * sigue siendo un número, así que no toca el esquema del documento ni pide
+   * migración. Sirve para las elecciones DISCRETAS que un deslizador no sabe
+   * expresar — «interior / centro / exterior» no es un recorrido, son tres
+   * casos, y con un deslizador de tres posiciones habría que explicar cuál es
+   * cuál.
+   */
+  options?: string[]
   /** Starting stops for a `'ramp'` knob. Ignored by any other control. */
   defaultStops?: RampStop[]
   /** Starting string for a `'text'` knob. Ignored by any other control. */
@@ -266,6 +277,32 @@ export function rampParam(key: string, label: string, stops: RampStop[]): ParamD
     amountMax: 100,
     control: 'ramp',
     defaultStops: stops,
+  }
+}
+
+/**
+ * A discrete choice, stored as the INDEX of the chosen option.
+ *
+ * Not modulated: jumping between unrelated cases with the kick is not a knob,
+ * it is a glitch. What belongs in a slider is a range; this is a decision.
+ */
+export function optionParam(
+  key: string,
+  label: string,
+  options: string[],
+  initial = 0,
+): ParamDef {
+  return {
+    key,
+    label,
+    min: 0,
+    max: options.length - 1,
+    step: 1,
+    default: initial,
+    amount: 0,
+    amountMax: 100,
+    control: 'options',
+    options,
   }
 }
 

@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Audio Reactive · comprobar el sonido</title>
+    <!--
+      Página SUELTA a propósito: no importa nada del programa y no pasa por el
+      empaquetado. Sirve justo para cuando la aplicación no funciona, así que no
+      puede depender de que la aplicación funcione.
+
+      Separa las dos cosas que se confunden cuando alguien dice "no se oye":
+      que no suene el ordenador (el pitido no se oye) o que no se pueda leer el
+      archivo (el pitido se oye, el archivo no).
+    -->
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        padding: 32px 20px 64px;
+        background: #111118;
+        color: #e8e2d0;
+        font: 15px/1.55 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      }
+      main {
+        max-width: 640px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 4px;
+      }
+      p.lead {
+        margin: 0 0 28px;
+        color: #9c968a;
+      }
+      section {
+        margin-bottom: 28px;
+        padding: 18px;
+        border: 1px solid #2a2a36;
+        border-radius: 8px;
+        background: #16161e;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 0 0 10px;
+      }
+      button {
+        padding: 9px 16px;
+        border: 0;
+        border-radius: 6px;
+        background: #6b6bff;
+        color: #fff;
+        font: inherit;
+        cursor: pointer;
+      }
+      button.suave {
+        background: #2a2a36;
+        color: #e8e2d0;
+      }
+      input[type='file'] {
+        font: inherit;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 4px 14px;
+        margin: 12px 0 0;
+        font-size: 13px;
+      }
+      dt {
+        color: #9c968a;
+      }
+      dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .ok {
+        color: #7fd48b;
+      }
+      .mal {
+        color: #ff9d7a;
+      }
+      pre {
+        margin: 12px 0 0;
+        padding: 12px;
+        border-radius: 6px;
+        background: #0d0d13;
+        color: #9c968a;
+        font-size: 12px;
+        white-space: pre-wrap;
+      }
+      a {
+        color: #9c9cff;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Comprobar el sonido</h1>
+      <p class="lead">
+        Dos pruebas, por orden. Si la primera falla, el problema es del navegador o
+        del Mac; si sólo falla la segunda, el problema es el archivo.
+      </p>
+
+      <section>
+        <h2>1 · ¿Suena este navegador?</h2>
+        <p>Sube el volumen y pulsa. Tienen que sonar dos segundos de pitido.</p>
+        <button id="pitido">Reproducir un pitido</button>
+        <dl id="estado-audio"></dl>
+      </section>
+
+      <section>
+        <h2>2 · ¿Se puede leer tu archivo?</h2>
+        <p>Elige el mismo archivo de música que no te funcionaba.</p>
+        <input type="file" id="fichero" accept="audio/*" />
+        <dl id="estado-fichero"></dl>
+      </section>
+
+      <section>
+        <h2>3 · Mandar el resultado</h2>
+        <button class="suave" id="copiar">Copiar el informe</button>
+        <pre id="informe">(haz las dos pruebas de arriba)</pre>
+      </section>
+    </main>
+
+    <script>
+      const $ = (id) => document.getElementById(id)
+      const informe = { navegador: navigator.userAgent }
+
+      function pintar(destino, filas) {
+        destino.innerHTML = ''
+        for (const [clave, valor, clase] of filas) {
+          const dt = document.createElement('dt')
+          dt.textContent = clave
+          const dd = document.createElement('dd')
+          dd.textContent = valor
+          if (clase) dd.className = clase
+          destino.append(dt, dd)
+        }
+        $('informe').textContent = JSON.stringify(informe, null, 2)
+      }
+
+      // --- 1. ¿Sale sonido de este navegador? ---------------------------------
+      $('pitido').addEventListener('click', async () => {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)()
+        await ctx.resume()
+        const osc = ctx.createOscillator()
+        const vol = ctx.createGain()
+        osc.frequency.value = 440
+        vol.gain.value = 0.15
+        osc.connect(vol).connect(ctx.destination)
+        osc.start()
+        osc.stop(ctx.currentTime + 2)
+
+        informe.contexto = ctx.state
+        informe.frecuencia = ctx.sampleRate
+        informe.salida = ctx.destination.maxChannelCount
+        pintar($('estado-audio'), [
+          ['Estado', ctx.state, ctx.state === 'running' ? 'ok' : 'mal'],
+          ['Frecuencia', ctx.sampleRate + ' Hz'],
+          ['Canales de salida', String(ctx.destination.maxChannelCount)],
+          [
+            'Veredicto',
+            ctx.state === 'running'
+              ? 'El navegador puede sonar. Si no has oído nada, mira el volumen del Mac, la salida de sonido elegida y que la pestaña no esté silenciada.'
+              : 'El navegador NO ha abierto la salida de sonido.',
+            ctx.state === 'running' ? 'ok' : 'mal',
+          ],
+        ])
+        setTimeout(() => ctx.close(), 2500)
+      })
+
+      // --- 2. ¿Sabe el navegador leer este archivo? --------------------------
+      // La misma lectura de los primeros bytes que hace el programa: la
+      // extensión miente (un .m4a puede ser AAC, que va, o ALAC, que no).
+      function formatoDe(buffer) {
+        const v = new DataView(buffer)
+        const txt = (p, n = 4) => {
+          let s = ''
+          for (let i = 0; i < n; i++) s += String.fromCharCode(v.getUint8(p + i))
+          return s
+        }
+        if (buffer.byteLength < 12) return 'desconocido'
+        const m = txt(0)
+        if (m === 'RIFF' && txt(8) === 'WAVE') return 'WAV'
+        if (m === 'FORM' && (txt(8) === 'AIFF' || txt(8) === 'AIFC')) return 'AIFF'
+        if (m === 'caff') return 'CAF'
+        if (m === 'fLaC') return 'FLAC'
+        if (m === 'OggS') return 'OGG'
+        if (m === 'ID3') return 'MP3'
+        if (v.getUint8(0) === 0xff && (v.getUint8(1) & 0xe0) === 0xe0) return 'MP3'
+        if (v.getUint32(0, false) === 0x3026b275) return 'WMA'
+        if (txt(4) === 'ftyp') {
+          const b = new Uint8Array(buffer)
+          for (let i = 0; i < b.length - 4; i++) {
+            if (b[i] === 0x61 && b[i + 1] === 0x6c && b[i + 2] === 0x61 && b[i + 3] === 0x63) {
+              return 'ALAC'
+            }
+          }
+          return 'MP4/M4A'
+        }
+        return 'desconocido'
+      }
+
+      $('fichero').addEventListener('change', async (e) => {
+        const file = e.target.files[0]
+        if (!file) return
+        const formato = formatoDe(await file.slice(0, 65536).arrayBuffer())
+        const url = URL.createObjectURL(file)
+        const el = new Audio()
+        el.src = url
+        const lectura = await new Promise((res) => {
+          el.onloadedmetadata = () => res({ ok: true, duracion: el.duration })
+          el.onerror = () => res({ ok: false, codigo: el.error && el.error.code })
+          setTimeout(() => res({ ok: false, codigo: 'sin respuesta' }), 15000)
+        })
+        URL.revokeObjectURL(url)
+
+        informe.archivo = {
+          nombre: file.name,
+          tipo: file.type || '(sin tipo)',
+          tamano: file.size,
+          formato,
+          lee: lectura.ok,
+          detalle: lectura.ok ? lectura.duracion : lectura.codigo,
+        }
+        pintar($('estado-fichero'), [
+          ['Nombre', file.name],
+          ['Formato real', formato],
+          ['Tamaño', (file.size / 1048576).toFixed(1) + ' MB'],
+          [
+            '¿Lo lee?',
+            lectura.ok
+              ? 'Sí · ' + lectura.duracion.toFixed(1) + ' s'
+              : 'No (código ' + lectura.codigo + ')',
+            lectura.ok ? 'ok' : 'mal',
+          ],
+          [
+            'Veredicto',
+            lectura.ok
+              ? 'Este archivo se puede usar en el programa.'
+              : formato === 'AIFF' || formato === 'CAF'
+                ? 'Este navegador no lee ' +
+                  formato +
+                  '. El programa intenta convertirlo solo; si tampoco, guárdalo como WAV o MP3.'
+                : 'Este navegador no sabe decodificar este archivo. Conviértelo a MP3 o WAV.',
+            lectura.ok ? 'ok' : 'mal',
+          ],
+        ])
+      })
+
+      $('copiar').addEventListener('click', async () => {
+        await navigator.clipboard.writeText($('informe').textContent)
+        $('copiar').textContent = 'Copiado ✓'
+        setTimeout(() => ($('copiar').textContent = 'Copiar el informe'), 1500)
+      })
+    </script>
+  </body>
+</html>

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { EFFECT_MAP } from '../effects/registry'
 import { defaultParamState } from '../effects/types'
+import { SHAPE_MAP } from '../shapes'
 import { randomChain, type EffectSpec } from '../effects/random'
 import {
   DEFAULT_LFO,
@@ -35,6 +36,7 @@ import {
   type ParamState,
   type RampStop,
   type Shape,
+  type ShapeKind,
   type Tempo,
   type VideoClip,
 } from './tree'
@@ -65,6 +67,8 @@ export type {
   MaskMode,
   VideoClip,
   FlatRow,
+  ShapeKind,
+  ShapeState,
   NumberParam,
   RampParam,
   TextParam,
@@ -185,7 +189,14 @@ const withRegistryDefaults = (nodes: LayerNode[]): LayerNode[] =>
     if (isGroup(node)) {
       return { ...node, effects, children: withRegistryDefaults(node.children) }
     }
-    return { ...node, effects }
+    // Lo mismo con la forma: si una versión nueva le añade un mando, el
+    // proyecto guardado no lo trae y entra ESTÁTICO en su valor neutro.
+    const shape = node.shape
+    if (!shape) return { ...node, effects }
+    const def = SHAPE_MAP[shape.kind]
+    if (!def) return { ...node, effects }
+    const base = Object.fromEntries(def.params.map((p) => [p.key, defaultParamState(p, true)]))
+    return { ...node, effects, shape: { ...shape, params: { ...base, ...shape.params } } }
   })
 
 /**
@@ -299,6 +310,14 @@ interface AppState extends Doc {
   // --- Estado de audio (no forma parte del historial) ---
   audioName: string | null
   isPlaying: boolean
+  /**
+   * Qué ha ido mal con el sonido, ya redactado para leerlo en pantalla.
+   *
+   * Sin esto, todo fallo de audio —un formato que el navegador no decodifica,
+   * un `play()` bloqueado— se manifestaba como que no pasaba nada al pulsar el
+   * botón. La primera persona ajena que usó la aplicación se quedó ahí.
+   */
+  audioError: string | null
 
   // Región de bucle en la línea de tiempo. `loopEnd: null` = hasta el final
   // (la duración no se conoce hasta que el navegador lee los metadatos).
@@ -344,6 +363,15 @@ interface AppState extends Doc {
 
   // --- Capas y grupos ---
   addLayer: (imageUrl: string, imageName: string, mediaType?: 'image' | 'video') => string
+  /** Crea una capa DIBUJADA (rectángulo, elipse…). Devuelve su id. */
+  addShape: (kind: ShapeKind) => string
+  // Los mandos de la FORMA del nodo seleccionado. Mismos controles que los de
+  // un efecto o un canal de colocación: valor, sensibilidad, banda y respuesta.
+  setShapeBase: (key: string, value: number) => void
+  setShapeAmount: (key: string, value: number) => void
+  setShapeBand: (key: string, band: Band, coalesce?: boolean) => void
+  setShapeShape: (key: string, patch: Partial<Shape>, coalesce?: boolean) => void
+  setShapeSource: (key: string, source: ModSource) => void
   addGroup: () => string
   /** Agrupa TODA la selección en un grupo nuevo, donde estaba la más alta. */
   groupSelected: () => void
@@ -459,7 +487,9 @@ interface AppState extends Doc {
   pasteClipboard: () => [string, string][]
 
   // --- Acciones de audio ---
-  setAudioName: (name: string) => void
+  // `null` al quitar la pista: un audio que el navegador no ha podido leer no
+  // debe dejar su nombre puesto, o la interfaz dice que hay pista cargada.
+  setAudioName: (name: string | null) => void
   setPlaying: (playing: boolean) => void
   setLoopEnabled: (enabled: boolean) => void
   setLoopRange: (start: number, end: number | null) => void
@@ -476,6 +506,7 @@ interface AppState extends Doc {
   setTrackLufs: (lufs: number | null) => void
   setExporting: (exporting: boolean) => void
   setGlLost: (lost: boolean) => void
+  setAudioError: (mensaje: string | null) => void
   setExportProgress: (progress: number) => void
 
   // --- Deshacer / rehacer ---
@@ -615,6 +646,34 @@ export const useStore = create<AppState>((set, get) => {
   }
 
   /** Cambia UN canal de la colocación del nodo seleccionado. */
+  /**
+   * Retoca UN mando de la forma del nodo seleccionado.
+   *
+   * Hermano de `patchTransform`: mismo trato, distinto sitio del nodo. No se
+   * pudo reutilizar `patchParam` porque ese busca dentro de la CADENA de
+   * efectos, y una forma no es un efecto.
+   */
+  const patchShape = (
+    key: string,
+    fn: (param: NumberParam) => NumberParam,
+    coalesceKey: string | null,
+  ) => {
+    const id = get().selectedLayerId
+    if (!id) return
+    const node = findNodeIn(get().layers, id)
+    if (!node || isGroup(node) || !node.shape) return
+    const actual = node.shape.params[key]
+    if (!actual || !isNumberParam(actual)) return
+    commit(
+      {
+        layers: patchNode(id, {
+          shape: { ...node.shape, params: { ...node.shape.params, [key]: fn(actual) } },
+        }),
+      },
+      coalesceKey,
+    )
+  }
+
   const patchTransform = (
     channel: keyof LayerTransform,
     // Un canal de colocación es siempre numérico (ver `LayerTransform`), así
@@ -674,6 +733,7 @@ export const useStore = create<AppState>((set, get) => {
 
     audioName: null,
     isPlaying: false,
+    audioError: null,
     loopEnabled: false,
     loopStart: 0,
     loopEnd: null,
@@ -707,6 +767,42 @@ export const useStore = create<AppState>((set, get) => {
       commit({ canvasColor }, coalesce ? 'canvasColor' : null),
 
     // --- Capas y grupos ---
+    addShape: (kind) => {
+      const def = SHAPE_MAP[kind]
+      if (!def) return ''
+      const layer: Layer = {
+        kind: 'layer',
+        mediaType: 'shape',
+        clip: null,
+        id: nextLayerId(),
+        // Serie propia: mezclarlas con «Capa N» haría que los números saltaran
+        // y no se entendería de dónde salen.
+        name: siguienteNombre(get().layers, 'Forma'),
+        imageUrl: null,
+        imageName: null,
+        shape: {
+          kind,
+          // Los mandos de una forma nacen ESTÁTICOS, al revés que los de un
+          // efecto: un efecto se añade para que reaccione, pero una forma se
+          // añade para que esté ahí — y si naciera latiendo, colocarla sería
+          // perseguir un blanco móvil.
+          params: Object.fromEntries(def.params.map((p) => [p.key, defaultParamState(p, true)])),
+        },
+        visible: true,
+        blend: 'normal',
+        transform: DEFAULT_TRANSFORM(),
+        effects: [],
+        maskMode: null,
+        maskInvert: false,
+      }
+      commit({
+        layers: [layer, ...get().layers],
+        selectedLayerId: layer.id,
+        selectedLayerIds: [layer.id],
+        selectedEffectIds: [],
+      })
+      return layer.id
+    },
     addLayer: (imageUrl, imageName, mediaType = 'image') => {
       // Nombre por defecto correlativo, no el del fichero. El del fichero suele
       // ser ruido ("IMG_4471", "export_final_v3") y no dice nada del montaje;
@@ -722,6 +818,7 @@ export const useStore = create<AppState>((set, get) => {
         name: siguienteNombre(get().layers, 'Capa'),
         imageUrl,
         imageName,
+        shape: null,
         visible: true,
         blend: 'normal',
         transform: DEFAULT_TRANSFORM(),
@@ -962,6 +1059,26 @@ export const useStore = create<AppState>((set, get) => {
       ),
     setParamSource: (id, key, source) =>
       patchParam(id, key, (p) => withSource(p, source), null),
+    setShapeBase: (key, base) =>
+      patchShape(key, (p) => ({ ...p, base }), `sh:${key}:base`),
+    setShapeAmount: (key, amount) =>
+      patchShape(key, (p) => ({ ...p, mod: { ...p.mod, amount } }), `sh:${key}:amount`),
+    setShapeBand: (key, band, coalesce = false) =>
+      patchShape(
+        key,
+        (p) => (p.mod.kind === 'audio' ? { ...p, mod: { ...p.mod, band } } : p),
+        coalesce ? `sh:${key}:band` : null,
+      ),
+    setShapeShape: (key, patch, coalesce = false) =>
+      patchShape(
+        key,
+        (p) =>
+          p.mod.kind === 'audio'
+            ? { ...p, mod: { ...p.mod, shape: { ...p.mod.shape, ...patch } } }
+            : p,
+        coalesce ? `sh:${key}:shape` : null,
+      ),
+    setShapeSource: (key, source) => patchShape(key, (p) => withSourceNum(p, source), null),
     setTransformBase: (channel, base) =>
       patchTransform(channel, (p) => ({ ...p, base }), `tr:${channel}:base`),
     setTransformAmount: (channel, amount) =>
@@ -1186,6 +1303,7 @@ export const useStore = create<AppState>((set, get) => {
 
     setExporting: (isExporting) => set({ isExporting }),
     setGlLost: (glLost) => set({ glLost }),
+    setAudioError: (audioError) => set({ audioError }),
     setTrackLufs: (trackLufs) => set({ trackLufs }),
     setExportProgress: (exportProgress) => set({ exportProgress }),
 

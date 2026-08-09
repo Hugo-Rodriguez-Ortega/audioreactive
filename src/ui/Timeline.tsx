@@ -68,9 +68,22 @@ export function Timeline() {
     if (isPlaying) {
       audioEngine.pause()
       setPlaying(false)
-    } else {
+      return
+    }
+    // Si el navegador no deja reproducir, `play()` lo cuenta en un mensaje que
+    // se puede enseñar. Sin este `catch`, la promesa rechazada se perdía y el
+    // botón se quedaba en ▶ sin que pasara nada ni se dijera nada.
+    try {
       await audioEngine.play()
+      useStore.getState().setAudioError(null)
       setPlaying(true)
+    } catch (error) {
+      setPlaying(false)
+      useStore
+        .getState()
+        .setAudioError(
+          error instanceof Error ? error.message : 'No se ha podido reproducir el audio.',
+        )
     }
   }
 
