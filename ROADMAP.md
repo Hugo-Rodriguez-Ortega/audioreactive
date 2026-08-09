@@ -7,15 +7,16 @@
 > local, mejorando poco a poco. El objetivo final sí es open source, descargable, con
 > muchos más efectos, animaciones y capas — pero nada de empaquetado open source todavía.
 >
-> **Dónde estamos (2026-08-09):** Fases 0 y 1 cerradas; **Fase 2 cerrada salvo la 2.12**
-> (el Echo). La 2.10 —el muro de los parámetros que no son números— cayó el 2026-08-08 y
-> con ella el mapa de degradado y las Bolas con carácter dejan de estar bloqueados.
-> 230 tests unitarios, 2 fotogramas de referencia y 23 scripts de extremo a extremo.
+> **Dónde estamos (2026-08-09):** **Fases 0, 1 y 2 CERRADAS del todo.** La 2.10 —el muro de
+> los parámetros que no son números— cayó el 2026-08-08, y con ella el mapa de degradado; el
+> Echo (2.12) cerró la fase el 2026-08-09. Lo único que sigue bloqueado son las Bolas con
+> carácter, y no por el modelo sino por la decisión sobre las fuentes.
+> 230 tests unitarios, 2 fotogramas de referencia y 25 scripts de extremo a extremo.
 > Versiones congeladas: `v0.01` (piloto), `v0.02` (motor de audio), `v0.03` (auto-gain y
 > robustez del export) y `v0.04` (antes de la migración v9 → v10). El **mapa de degradado**
 > —primer cliente de la 2.10— entró el mismo día. De los filtros de
-> `pixi-filters` se enchufaron doce, y las capas de FORMA entraron el 2026-08-09. Lo único
-> que le queda a la Fase 2 es el efecto **Echo**.
+> `pixi-filters` se enchufaron doce, y las capas de FORMA entraron el 2026-08-09.
+> **Lo siguiente ya es Fase 3.**
 >
 > **Encargos del 2026-08-08:** de ocho peticiones, seis ya estaban contempladas (renombrar
 > capas y sombra paralela HECHAS; editor visual de LFO, Blop, Bolas con carácter y mapa de
@@ -690,7 +691,7 @@ pulso); traducirlos pide cuidado, no una sustitución automática.
 | **2.9** | **Encargos rápidos**: renombrar capas con doble clic · efecto Sombra paralela | ✅ 2026-08-07 |
 | **2.10** | **Parámetros que no son números** — desbloquea el mapa de degradado y las Bolas con carácter | ✅ 2026-08-08 |
 | **2.11** | **Sacar una capa de un grupo arrastrándola** — encargo del 2026-08-08 | ✅ 2026-08-08 |
-| **2.12** | **Efecto Echo** (copias en instantes pasados, al estilo del de After Effects) — encargo del 2026-08-08 | ⬜ |
+| **2.12** | **Efecto Echo** (copias en instantes pasados, al estilo del de After Effects) — encargo del 2026-08-08 | ✅ 2026-08-09 |
 
 ### El motor de audio ✅ *(2026-08-07)*
 
@@ -1136,7 +1137,49 @@ prueba ES la coordenada — el `dragTo` de Playwright suelta en el CENTRO del de
 justo el punto en el que este arreglo no cambia nada. **Comprobado que falla al desactivar la
 resolución por nivel**, para que no acierte por accidente.
 
-#### 2.12 · Efecto Echo ⬜ — *nuevo*
+#### 2.12 · Efecto Echo ✅ *(hecho el 2026-08-09)*
+
+Hecho, y con él **la Fase 2 queda cerrada del todo**. `defs/trail.ts`, `kind: 'echo'` — vive con
+las estelas porque comparte familia (se acumula por nodo y su orden en la cadena no significa
+nada) pero hace lo contrario: la estela emborrona, el eco enseña la capa entera y nítida.
+
+**Sale barato, que era la duda que quedaba abierta.** No recompone el nodo N veces: se dibuja
+UNA vez a una textura con su cadena de efectos ya aplicada, y las copias son sprites de esa
+misma textura. Un render y N sprites, en vez de N cadenas de filtros — con el Difuminar medido
+en 37 ms en la 2.7, la otra opción multiplicaba por ocho un coste que ya no cabía.
+
+**Y sigue siendo función del tiempo de canción**, que era la propiedad en riesgo. No guarda los
+últimos fotogramas: recalcula dónde estaba la capa evaluando sus LFOs en el instante pasado,
+que es exacto porque el LFO no tiene estado (1.4). Un búfer de fotogramas habría hecho que
+exportar desde el segundo 30 diera algo distinto de la preview.
+
+**Los dos límites, declarados:**
+
+- **Con el sonido, el eco no describe el recorrido.** El analizador solo conoce el instante
+  actual y su envolvente es historia acumulada: no hay forma de preguntarle cuánta energía
+  había hace medio segundo. Las copias usan la señal de ahora, así que se apilan. Para que el
+  eco SIGA al movimiento, el movimiento tiene que venir de un LFO.
+- **El giro y la escala relativos pivotan sobre el centro de la MESA**, no sobre el de la capa,
+  porque la textura ya lleva la colocación de ahora dentro y a la copia se le aplica la
+  diferencia. Con la capa centrada es exacto; en una esquina y con un giro grande, las copias
+  describen un arco más abierto del que describió la capa.
+
+**El fallo que costó la tarde, y que ningún test habría explicado.** Las copias salían
+colocadas, con su alfa y su textura correctas, y **perfectamente invisibles**. El holder colgaba
+DENTRO del contenedor de la capa, y las copias muestran un render de ese mismo contenedor: un
+bucle de realimentación que WebGL resuelve devolviendo transparente. El holder es ahora HERMANO
+de la capa. Se encontró mirando la imagen y luego el estado interno del motor — el diagnóstico
+por inspección («¿tienen textura? ¿están visibles? ¿dónde caen?») fue lo que lo acotó.
+
+**Verificado:** 25 e2e, uno nuevo (`tests/e2e/echo.mjs`) que no comprueba «se ve distinto» sino
+las dos propiedades que lo hacen usable: que las copias **ocupen sitio propio con la capa en
+movimiento y caigan encima con la capa quieta** (un eco que dibujara copias en cualquier sitio
+pasaría un test de imagen-cambió), y que el mismo instante dé el mismo fotograma se llegue como
+se llegue. Más: que a 0 pasos vuelva a verse como sin efecto y que quitarlo no deje copias
+fantasma en el árbol. Los dos golden frames, intactos.
+
+<details>
+<summary>El análisis de antes de hacerlo</summary>
 
 El **Echo de After Effects**: N copias de la capa en instantes ANTERIORES, separadas por un
 paso fijo, cada una más apagada que la anterior. No es una estela: la estela acumula píxeles ya
@@ -1173,6 +1216,8 @@ Tres cosas que conviene decidir antes de escribir nada:
 
 Coste: bloque de motor, del tamaño de la velocidad de vídeo. **No depende de la 2.10** — todos
 sus mandos son números—, así que puede ir antes o después.
+
+</details>
 
 ### Efectos del catálogo + LFO con deriva ✅ *(2026-08-09)*
 
@@ -1336,12 +1381,10 @@ cambió:
 
 Para retomar esto en frío, en orden:
 
-1. **2.12 — Efecto Echo.** Bloque de motor (`kind` nuevo, un pase por copia). Es lo único que
-   queda de la Fase 2.
-2. **Decidir qué se hace con las FUENTES** (embeberlas o restringirse a unas pocas). Es un
+1. **Decidir qué se hace con las FUENTES** (embeberlas o restringirse a unas pocas). Es un
    bloque propio porque desbloquea DOS cosas a la vez: las Bolas con carácter y las capas de
    texto. Detrás caen las dos.
-3. **Fase 3** — texto y trazados, keyframes + editor visual de LFO, Tauri, open source.
+2. **Fase 3** — texto y trazados, keyframes + editor visual de LFO, Tauri, open source.
 
 **Lo que está esperando algo tuyo:** el efecto «Blop» necesita una referencia visual para poder
 estimarlo (ver el análisis de encargos), la cuantización a compás no se ha hecho porque no

@@ -51,8 +51,10 @@ import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
 import { EFFECT_MAP, seedFromId } from '../effects/registry'
 import { SHAPE_MAP } from '../shapes'
 import {
+  IDENTITY_ECHO,
   IDENTITY_TIME,
   IDENTITY_TRAIL,
+  type EchoDelta,
   type EffectDef,
   type ParamValues,
   type RenderContext,
@@ -147,6 +149,28 @@ const FILTER_AREA = new Rectangle(-1e5, -1e5, 2e5, 2e5)
  * puede acumular sobre una sola textura porque leerla y escribirla a la vez en
  * la misma pasada no está definido en WebGL.
  */
+/**
+ * Lo que hace falta para dibujar las copias del eco.
+ *
+ * `frame` guarda el nodo YA compuesto (con su cadena de efectos aplicada) de
+ * este fotograma; las copias son sprites de esa misma textura colocados donde
+ * el nodo estaba en cada instante pasado. Es lo que hace que el eco cueste UN
+ * render y N sprites en vez de N composiciones enteras del nodo — con la cadena
+ * de filtros medida en la 2.7, recomponer ocho veces multiplicaría por ocho un
+ * coste que ya no cabe en el presupuesto de un fotograma.
+ */
+/** Tope de copias. Doce ya son doce sprites por capa y por fotograma. */
+const MAX_ECHO_STEPS = 12
+
+interface EchoState {
+  frame: RenderTexture
+  copies: Sprite[]
+  /** Lo que se presenta en el árbol: las copias y el nodo, en orden. */
+  holder: Container
+  width: number
+  height: number
+}
+
 interface TrailState {
   a: RenderTexture // acumulador visible ahora
   b: RenderTexture // el que se está componiendo
@@ -181,6 +205,7 @@ interface LayerView {
   filters: Map<string, { type: string; filter: Filter }>
   chainKey: string // firma de la cadena activa, para no rehacerla cada fotograma
   trail: TrailState | null
+  echo: EchoState | null
   /**
    * Salida del nodo a una textura estable. Hace falta cuando el nodo es una
    * máscara o está enmascarado: el filtro de recorte necesita una textura que
@@ -395,9 +420,11 @@ export class VisualEngine {
         view.container.parent?.removeChild(view.container)
         view.present?.parent?.removeChild(view.present)
         view.trail?.sprite.parent?.removeChild(view.trail.sprite)
+        view.echo?.holder.parent?.removeChild(view.echo.holder)
       }
       for (const [id, view] of dead) {
         this.dropTrail(view)
+        this.dropEcho(view)
         this.dropOffscreen(view)
         view.present?.destroy()
         view.matte?.destroy()
@@ -617,6 +644,7 @@ export class VisualEngine {
       filters: new Map(),
       chainKey: '',
       trail: null,
+      echo: null,
       offscreen: null,
       offscreenSize: '',
       video: null,
@@ -664,6 +692,46 @@ export class VisualEngine {
   }
 
   /** Quita la estela y libera sus texturas. */
+  /**
+   * Deja listo el estado del eco, con la textura del tamaño de la mesa y tantos
+   * sprites como pasos puede haber.
+   *
+   * Se crean los 12 de una vez y los que sobran se ocultan, en vez de crear y
+   * destruir sprites cada vez que cambia el número de pasos: con el mando
+   * modulado por el audio, «Pasos» cambia varias veces por segundo y eso serían
+   * decenas de altas y bajas en el árbol de PixiJS por segundo.
+   */
+  private ensureEcho(view: LayerView, format: { width: number; height: number }): EchoState {
+    const igual =
+      view.echo && view.echo.width === format.width && view.echo.height === format.height
+    if (view.echo && igual) return view.echo
+    this.dropEcho(view)
+
+    const frame = RenderTexture.create({ width: format.width, height: format.height })
+    const holder = new Container()
+    holder.sortableChildren = true
+    const copies: Sprite[] = []
+    for (let i = 0; i < MAX_ECHO_STEPS; i++) {
+      const s = new Sprite(frame)
+      s.visible = false
+      holder.addChild(s)
+      copies.push(s)
+    }
+    view.echo = { frame, copies, holder, width: format.width, height: format.height }
+    return view.echo
+  }
+
+  private dropEcho(view: LayerView) {
+    const e = view.echo
+    if (!e) return
+    e.holder.parent?.removeChild(e.holder)
+    // Los sprites comparten la MISMA textura, así que se destruye una vez y
+    // aparte: pedírsela a cada sprite intentaría liberarla doce veces.
+    e.holder.destroy({ children: true })
+    e.frame.destroy(true)
+    view.echo = null
+  }
+
   private dropTrail(view: LayerView) {
     const t = view.trail
     if (!t) return
@@ -687,6 +755,115 @@ export class VisualEngine {
    * El 4 del exponente es a cuántas constantes de tiempo se considera apagado
    * (e⁻⁴ ≈ 2 % de lo que había).
    */
+  /**
+   * Coloca las copias del eco en los instantes pasados.
+   *
+   * **Cómo se sabe dónde estaba la capa hace un paso.** La colocación de un
+   * nodo es una función de sus mandos, y cada mando cuelga de una fuente:
+   *
+   *  - **Estático** (sensibilidad 0): valía lo mismo entonces que ahora. Exacto.
+   *  - **LFO**: la señal se calcula entera desde el instante de canción y no
+   *    tiene estado (ver `lfo.ts`), así que evaluarla en `songTime − n·paso` es
+   *    exacto y determinista. La preview coincide con el export.
+   *  - **Sonido**: aquí NO se puede. El analizador solo conoce el instante
+   *    actual y su envolvente es historia acumulada; no hay forma de preguntarle
+   *    "cuánta energía había hace medio segundo" en vivo. Las copias usan la
+   *    señal de AHORA, así que un movimiento que venga del audio sale con todas
+   *    las copias en el mismo sitio. Para que el eco SIGA al movimiento, el
+   *    movimiento tiene que venir de un LFO; con el audio, lo que se obtiene es
+   *    un apilado que sigue sirviendo para engordar la figura pero no describe
+   *    su recorrido.
+   *
+   * Lo que las copias NO retroceden es el CONTENIDO: la textura es la de este
+   * fotograma. Un vídeo no enseña el fotograma de hace un paso ni los efectos se
+   * recalculan. Es lo que mantiene el coste en un render y N sprites, y es
+   * también lo que se quiere ver — el eco es de movimiento, no de material.
+   */
+  private drawEcho(
+    view: LayerView,
+    node: LayerNode,
+    echo: EchoDelta,
+    placed: Record<keyof LayerTransform, number>,
+    format: { width: number; height: number },
+  ) {
+    const state = view.echo
+    if (!state) return
+    const pasos = Math.max(0, Math.min(MAX_ECHO_STEPS, Math.round(echo.steps)))
+
+    for (const [i, copia] of state.copies.entries()) {
+      if (i >= pasos) {
+        copia.visible = false
+        continue
+      }
+      const n = i + 1
+      const antes = this.transformAt(node, this.songTime - n * echo.spacing, placed)
+
+      /*
+        La textura ya lleva la colocación de AHORA dentro (es el nodo dibujado
+        tal como se ve). Así que a la copia no se le aplica la colocación
+        pasada, sino la diferencia entre entonces y ahora: dónde estaba MENOS
+        dónde está. Aplicarla entera la contaría dos veces.
+
+        La vuelta que da esto: el giro y la escala relativos pivotan sobre el
+        CENTRO DE LA MESA, no sobre el centro de la capa. Con la capa centrada
+        —el caso normal— es exacto; con la capa en una esquina y un giro grande,
+        las copias describen un arco más abierto del que describió la capa. Es
+        el precio de no recomponer el nodo N veces, y se nota poco justo porque
+        las copias van desvaneciéndose.
+      */
+      const dx = ((antes.x - placed.x) / 100) * format.width
+      const dy = ((antes.y - placed.y) / 100) * format.height
+      const escalaPaso = Math.pow(echo.scale, n)
+      const relX =
+        (antes.scale * antes.stretchX) / Math.max(1e-6, placed.scale * placed.stretchX)
+      const relY =
+        (antes.scale * antes.stretchY) / Math.max(1e-6, placed.scale * placed.stretchY)
+
+      copia.visible = true
+      copia.anchor.set(0.5)
+      copia.position.set(format.width / 2 + dx, format.height / 2 + dy)
+      copia.rotation = ((antes.rotation - placed.rotation + echo.spin * n) * Math.PI) / 180
+      copia.scale.set(relX * escalaPaso, relY * escalaPaso)
+      // El desvanecido se compone con la opacidad RELATIVA que tuviera
+      // entonces: la de ahora ya está dentro de la textura.
+      const opacidadRel =
+        placed.opacity > 0 ? Math.min(1, antes.opacity / placed.opacity) : 1
+      copia.alpha = Math.pow(echo.decay, n) * opacidadRel
+      copia.zIndex = echo.inFront ? n : -n
+    }
+    state.holder.sortableChildren = true
+  }
+
+  /**
+   * La colocación del nodo en un instante PASADO.
+   *
+   * Los canales que cuelgan del sonido se quedan con su valor de ahora (ver
+   * `drawEcho`): no se inventa una envolvente que no existe.
+   */
+  private transformAt(
+    node: LayerNode,
+    songTime: number,
+    ahora: Record<keyof LayerTransform, number>,
+  ): Record<keyof LayerTransform, number> {
+    const out = { ...ahora }
+    for (const { key, def } of TRANSFORM_PARAMS) {
+      const state = node.transform[key]
+      if (state.mod.amount === 0) {
+        out[key] = state.base
+        continue
+      }
+      if (state.mod.kind !== 'lfo') continue // sonido: se queda el de ahora
+      const lfo = findLfo(this.lfos, state.mod.lfoId)
+      if (!lfo) {
+        out[key] = state.base
+        continue
+      }
+      const signal = lfoSignal(lfo, this.tempo, songTime)
+      out[key] = modulate(state.base, signal, state.mod.amount, def.min, def.max)
+    }
+    return out
+  }
+
   private drawTrail(
     view: LayerView,
     seconds: number,
@@ -1411,6 +1588,7 @@ export class VisualEngine {
       }
 
       const trail = IDENTITY_TRAIL()
+      const echo = IDENTITY_ECHO()
       const timeFlow = IDENTITY_TIME()
 
       for (const fx of node.effects) {
@@ -1428,6 +1606,8 @@ export class VisualEngine {
           def.applyTrail(values, trail)
         } else if (def.kind === 'time') {
           def.applyTime(values, timeFlow)
+        } else if (def.kind === 'echo') {
+          def.applyEcho(values, echo)
         } else {
           const entry = view.filters.get(fx.id)
           if (entry) {
@@ -1483,6 +1663,42 @@ export class VisualEngine {
           // anterior.
           contenido.position.set(format.width / 2 + dx, format.height / 2 + dy)
         }
+      }
+
+      /*
+        El eco, DESPUÉS de colocar el contenido y ANTES de la estela.
+
+        El orden importa: la textura tiene que recoger el nodo ya colocado en
+        este fotograma, y la estela —si la hay— tiene que acumular el conjunto
+        con sus copias, no solo la capa suelta.
+      */
+      if (!isGroup(node) && echo.steps > 0) {
+        const state = this.ensureEcho(view, format)
+        /*
+          El holder de las copias es HERMANO de la capa, nunca hijo suyo.
+
+          Parece un detalle de dónde colgarlo y es la diferencia entre que
+          funcione y que no: las copias muestran `frame`, que es un render del
+          contenedor de la capa. Con el holder dentro, ese render tendría como
+          fuente la misma textura que está escribiendo — un bucle de
+          realimentación que WebGL resuelve devolviendo transparente. Las copias
+          salían perfectamente colocadas y perfectamente invisibles.
+        */
+        this.app.renderer.render({ container: view.container, target: state.frame, clear: true })
+        this.drawEcho(view, node, echo, placed, format)
+
+        const surface = view.surface ?? view.container
+        const padre = surface.parent
+        if (padre) {
+          // Se recoloca en cada fotograma porque «delante/detrás» es un mando y
+          // puede estar modulado. Se saca antes de leer el índice para que el
+          // propio holder no lo desplace.
+          if (state.holder.parent === padre) padre.removeChild(state.holder)
+          const i = padre.getChildIndex(surface)
+          padre.addChildAt(state.holder, echo.inFront ? i + 1 : i)
+        }
+      } else if (view.echo) {
+        this.dropEcho(view)
       }
 
       // La estela se compone DESPUÉS de mover el contenido: así el rastro

@@ -2,7 +2,7 @@ import type { EffectDef, ParamDef } from './types'
 import { COLOR_EFFECTS } from './defs/color'
 import { STYLE_EFFECTS } from './defs/style'
 import { DISTORT_EFFECTS } from './defs/distort'
-import { TRAIL_EFFECTS } from './defs/trail'
+import { TRAIL_EFFECTS, ECHO_EFFECTS } from './defs/trail'
 import { LENS_EFFECTS } from './defs/lens'
 import { PATTERN_EFFECTS } from './defs/pattern'
 import { BALL_EFFECTS } from './defs/balls'
@@ -23,6 +23,7 @@ export const EFFECTS: EffectDef[] = [
   ...PATTERN_EFFECTS,
   ...BALL_EFFECTS,
   ...TRAIL_EFFECTS,
+  ...ECHO_EFFECTS,
   ...TIME_EFFECTS,
 ]
 

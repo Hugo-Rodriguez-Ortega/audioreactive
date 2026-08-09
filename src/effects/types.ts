@@ -179,6 +179,44 @@ export interface TimeDelta {
 }
 
 /**
+ * Copies of the layer at PAST instants, accumulated per node.
+ *
+ * Not a filter and not a trail. A trail accumulates pixels already painted, so a
+ * moving layer smears into a continuous blur; an echo shows the whole layer,
+ * sharp, where it was one step ago, two steps ago — which is what makes it
+ * follow the movement instead of dissolving it.
+ */
+export interface EchoDelta {
+  /** How many past copies to draw. 0 = no echo at all. */
+  steps: number
+  /** Seconds between one copy and the next. */
+  spacing: number
+  /** Opacity multiplier applied per step (0.5 = each copy half the previous). */
+  decay: number
+  /** Extra scale applied per step, compounding. */
+  scale: number
+  /** Extra rotation in degrees applied per step, compounding. */
+  spin: number
+  /** Draw the copies BEHIND the layer (0) or in front of it (1). */
+  inFront: boolean
+}
+
+export interface EchoEffectDef extends EffectDefBase {
+  kind: 'echo'
+  applyEcho(values: ParamValues, delta: EchoDelta): void
+}
+
+/** Neutral echo: no copies. */
+export const IDENTITY_ECHO = (): EchoDelta => ({
+  steps: 0,
+  spacing: 0.2,
+  decay: 0.6,
+  scale: 1,
+  spin: 0,
+  inFront: false,
+})
+
+/**
  * Changes the flow of time for the node's video.
  *
  * The engine consumes this in TWO places, and both matter: `applyTime` with the
@@ -194,14 +232,18 @@ export interface TimeEffectDef extends EffectDefBase {
 }
 
 /**
- * Three kinds. Scale, rotation and position used to be a fourth one, but they
+ * Four kinds. Scale, rotation and position used to be another one, but they
  * are a property of the node now (see `store/transform.ts`): reordering them in
  * the chain never changed anything, because they accumulate commutatively.
  * What is left in the chain is exactly what the order DOES affect — plus the
  * per-node accumulators (trail, time), whose order doesn't matter and whose
  * cards simply don't pretend otherwise.
  */
-export type EffectDef = FilterEffectDef | TrailEffectDef | TimeEffectDef
+export type EffectDef =
+  | FilterEffectDef
+  | TrailEffectDef
+  | TimeEffectDef
+  | EchoEffectDef
 
 /** Neutral starting point, before any effect contributes. */
 export const IDENTITY_TRAIL = (): TrailDelta => ({
