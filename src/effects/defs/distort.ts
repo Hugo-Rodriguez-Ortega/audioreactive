@@ -1,5 +1,16 @@
 import { BlurFilter } from 'pixi.js'
-import { GlitchFilter, RGBSplitFilter, TwistFilter, ZoomBlurFilter } from 'pixi-filters'
+import {
+  GlitchFilter,
+  RGBSplitFilter,
+  TwistFilter,
+  ZoomBlurFilter,
+  MotionBlurFilter,
+  ReflectionFilter,
+  TiltShiftFilter,
+  SimplexNoiseFilter,
+  GodrayFilter,
+} from 'pixi-filters'
+import { Point } from 'pixi.js'
 import { makeShader, type ShaderFilter } from '../../engine/shader'
 import { param, type EffectDef } from '../types'
 
@@ -333,6 +344,153 @@ void main(void) {
       // 1): remolinos pequeños suben visiblemente igual que los grandes.
       s.set('uRise', (ctx.songTime * v.rise * 60) / size)
       s.set('uSeed', ctx.seed * 97)
+    },
+  },
+
+  /**
+   * Desenfoque de movimiento: la imagen se arrastra en UNA dirección.
+   *
+   * Va en fuerza + ángulo, no en desplazamiento X e Y — la misma decisión que
+   * ya se tomó con la Sombra paralela, y por el mismo motivo: un barrido se
+   * piensa como «hacia dónde», y con dos ejes hay que resolver a mano una
+   * trigonometría cada vez que quieres girarlo sin cambiar la fuerza.
+   */
+  {
+    type: 'motionBlur',
+    label: 'Desenfoque de movimiento',
+    category: 'Distorsión',
+    kind: 'filter',
+    params: [
+      param('strength', 'Fuerza', { min: 0, max: 80, step: 1, default: 20, amount: 70 }),
+      param('angle', 'Ángulo', { min: 0, max: 360, step: 1, default: 0, amount: 30 }),
+    ],
+    create: () => new MotionBlurFilter(),
+    apply: (f, v) => {
+      const s = f as MotionBlurFilter
+      const rad = (v.angle * Math.PI) / 180
+      s.velocityX = Math.cos(rad) * v.strength
+      s.velocityY = Math.sin(rad) * v.strength
+    },
+  },
+
+  /**
+   * Reflejo: la mitad de abajo se convierte en el reflejo ondulado de la de
+   * arriba, como el agua.
+   *
+   * El reloj es `songTime` y no el del motor, así que la onda es función pura
+   * del instante de la canción: la preview coincide con el export y un scrub la
+   * recoloca (la misma regla que «Calor» y «Película antigua»).
+   */
+  {
+    type: 'reflection',
+    label: 'Reflejo',
+    category: 'Distorsión',
+    kind: 'filter',
+    params: [
+      param('boundary', 'Horizonte', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 20 }),
+      param('amplitude', 'Onda', { min: 0, max: 60, step: 0.5, default: 12, amount: 60 }),
+      param('wavelength', 'Largo de onda', { min: 4, max: 200, step: 1, default: 40, amount: 30 }),
+      // A 1 el reflejo se dibuja del revés (un espejo de verdad); a 0 se repite
+      // la imagen tal cual, que sirve para bucles de tira.
+      param('mirror', 'Espejo', { min: 0, max: 1, step: 1, default: 1, amount: 0 }),
+    ],
+    create: () => new ReflectionFilter(),
+    apply: (f, v, ctx) => {
+      const s = f as ReflectionFilter
+      s.boundary = v.boundary
+      s.amplitude = [0, v.amplitude]
+      s.waveLength = [v.wavelength * 0.75, v.wavelength]
+      s.mirror = v.mirror >= 0.5
+      s.time = ctx.songTime
+    },
+  },
+
+  /**
+   * Maqueta (tilt-shift): una franja nítida y el resto desenfocado, que es lo
+   * que hace que una escena real parezca de juguete.
+   *
+   * La franja se describe con «Posición» y «Grosor» en vez de con los dos
+   * puntos que pide el filtro: los puntos van en píxeles del lienzo, así que
+   * cambiar de formato movería la franja de sitio. Aquí se recalculan contra el
+   * tamaño de la mesa en cada fotograma, como ya hacen los efectos anclados al
+   * centro.
+   */
+  {
+    type: 'tiltShift',
+    label: 'Maqueta',
+    category: 'Distorsión',
+    kind: 'filter',
+    params: [
+      param('blur', 'Desenfoque', { min: 0, max: 200, step: 1, default: 60, amount: 50 }),
+      param('position', 'Posición', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 40 }),
+      param('thickness', 'Grosor', { min: 0.01, max: 1, step: 0.01, default: 0.25, amount: 40 }),
+    ],
+    create: () => new TiltShiftFilter(),
+    apply: (f, v, ctx) => {
+      const s = f as TiltShiftFilter
+      s.blur = v.blur
+      const centro = v.position * ctx.height
+      const medio = (v.thickness * ctx.height) / 2
+      s.start = new Point(0, centro - medio)
+      s.end = new Point(ctx.width, centro + medio)
+    },
+  },
+
+  /**
+   * Ruido simplex: nubes orgánicas que empujan el color.
+   *
+   * `offsetZ` es la tercera dimensión del ruido: moverla con el instante de
+   * canción hace que las nubes se deformen sin desplazarse, que es lo que
+   * distingue esto de arrastrar una textura por la pantalla.
+   */
+  {
+    type: 'simplexNoise',
+    label: 'Ruido simplex',
+    category: 'Distorsión',
+    kind: 'filter',
+    params: [
+      param('strength', 'Fuerza', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 60 }),
+      param('scale', 'Tamaño', { min: 1, max: 60, step: 0.5, default: 10, amount: 40 }),
+      param('speed', 'Deriva', { min: 0, max: 4, step: 0.05, default: 0.5, amount: 20 }),
+    ],
+    create: () => new SimplexNoiseFilter(),
+    apply: (f, v, ctx) => {
+      const s = f as SimplexNoiseFilter
+      s.strength = v.strength
+      s.noiseScale = v.scale
+      // Igual que en «Calor»: la deriva entra ESTÁTICA de fábrica porque la
+      // fase es `t · v` y no la integral de `v` — modularla con el audio daría
+      // un salto de fase en cada golpe. El mando para el sonido es la fuerza.
+      s.offsetZ = ctx.songTime * v.speed
+    },
+  },
+
+  /**
+   * Rayos de sol atravesando la escena.
+   *
+   * `gain` y `lacunarity` son los dos que cambian el carácter: el primero,
+   * cuánta luz pasa; el segundo, si son pocos rayos anchos o muchos finos.
+   * Reloj de canción, como el resto de los animados.
+   */
+  {
+    type: 'godray',
+    label: 'Rayos de sol',
+    category: 'Distorsión',
+    kind: 'filter',
+    params: [
+      param('gain', 'Intensidad', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 70 }),
+      param('angle', 'Ángulo', { min: -60, max: 60, step: 1, default: 30, amount: 30 }),
+      param('detail', 'Detalle', { min: 1, max: 5, step: 0.05, default: 2.5, amount: 30 }),
+      param('alpha', 'Opacidad', { min: 0, max: 1, step: 0.01, default: 1, amount: 40 }),
+    ],
+    create: () => new GodrayFilter(),
+    apply: (f, v, ctx) => {
+      const s = f as GodrayFilter
+      s.gain = v.gain
+      s.angle = v.angle
+      s.lacunarity = v.detail
+      s.alpha = v.alpha
+      s.time = ctx.songTime
     },
   },
 ]

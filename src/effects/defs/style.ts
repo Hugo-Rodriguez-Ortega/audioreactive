@@ -1,5 +1,14 @@
 import { NoiseFilter } from 'pixi.js'
-import { PixelateFilter, DotFilter, DropShadowFilter } from 'pixi-filters'
+import {
+  PixelateFilter,
+  DotFilter,
+  DropShadowFilter,
+  AdvancedBloomFilter,
+  GlowFilter,
+  OldFilmFilter,
+  AsciiFilter,
+  KawaseBlurFilter,
+} from 'pixi-filters'
 import { makeShader, type ShaderFilter } from '../../engine/shader'
 import { colorParam, param, unpackRgb, type EffectDef } from '../types'
 
@@ -358,6 +367,152 @@ void main(void) {
       s.blur = v.size
       s.alpha = v.opacity / 100
       s.color = v.color
+    },
+  },
+
+  /**
+   * Bloom: las luces se desbordan y contagian a lo que tienen alrededor.
+   *
+   * El «Umbral» es el mando que hay que modular, y no la intensidad: mueve QUÉ
+   * partes de la imagen cuentan como luz, así que con el bombo el resplandor
+   * brota de los sitios que ya estaban brillando en vez de subir el brillo de
+   * todo por igual — que es lo que hace que parezca luz y no una subida de
+   * exposición.
+   */
+  {
+    type: 'bloom',
+    label: 'Bloom',
+    category: 'Estilo',
+    kind: 'filter',
+    params: [
+      param('threshold', 'Umbral', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 60 }),
+      param('intensity', 'Intensidad', { min: 0, max: 3, step: 0.01, default: 1, amount: 40 }),
+      param('radius', 'Radio', { min: 1, max: 20, step: 0.5, default: 8, amount: 30 }),
+    ],
+    create: () => new AdvancedBloomFilter(),
+    apply: (f, v) => {
+      const s = f as AdvancedBloomFilter
+      s.threshold = v.threshold
+      s.bloomScale = v.intensity
+      s.blur = v.radius
+    },
+  },
+
+  /**
+   * Resplandor: un halo alrededor de la SILUETA, no de las luces.
+   *
+   * Es lo que lo distingue del Bloom, y por eso están los dos: el bloom mira el
+   * brillo de cada píxel; esto mira el borde del alfa. Sobre un vídeo opaco no
+   * hay silueta que rodear —el rectángulo entero es la figura—, así que va
+   * encima de un «Quitar blancos/negros», igual que la Sombra paralela.
+   *
+   * El «Alcance» NO es un mando: `GlowFilter` lo cuece en el shader y cambiarlo
+   * obliga a recompilar el programa, o sea que modularlo recompilaría sesenta
+   * veces por segundo. Se fija generoso al crear y lo que se mueve es la fuerza.
+   */
+  {
+    type: 'glow',
+    label: 'Resplandor',
+    category: 'Estilo',
+    kind: 'filter',
+    params: [
+      param('outer', 'Fuera', { min: 0, max: 10, step: 0.1, default: 3, amount: 70 }),
+      param('inner', 'Dentro', { min: 0, max: 10, step: 0.1, default: 0, amount: 30 }),
+      colorParam('color', 'Color', 0xffffff),
+    ],
+    create: () => new GlowFilter({ distance: 20, quality: 0.2 }),
+    apply: (f, v) => {
+      const s = f as GlowFilter
+      s.outerStrength = v.outer
+      s.innerStrength = v.inner
+      s.color = v.color
+    },
+  },
+
+  /**
+   * Película antigua: grano, arañazos, sepia y viñeta.
+   *
+   * Dos cosas que lo hacen reproducible, y las dos son reglas del proyecto ya
+   * escritas: la semilla sale del id del efecto (`ctx.seed`) y no de
+   * `Math.random()`, y el reloj es `songTime` — el mismo de los LFOs—, así que
+   * el arañazo cae en el mismo fotograma en la preview y en el export, y
+   * exportar dos veces da el mismo fichero. El precio, el de siempre: en pausa
+   * el grano se congela.
+   */
+  {
+    type: 'oldFilm',
+    label: 'Película antigua',
+    category: 'Estilo',
+    kind: 'filter',
+    params: [
+      param('noise', 'Grano', { min: 0, max: 1, step: 0.01, default: 0.3, amount: 40 }),
+      param('scratch', 'Arañazos', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 50 }),
+      param('sepia', 'Sepia', { min: 0, max: 1, step: 0.01, default: 0.3, amount: 20 }),
+      param('vignette', 'Viñeta', { min: 0, max: 1, step: 0.01, default: 0.3, amount: 20 }),
+    ],
+    create: () => new OldFilmFilter(),
+    apply: (f, v, ctx) => {
+      const s = f as OldFilmFilter
+      s.noise = v.noise
+      s.scratch = v.scratch * 2 - 1
+      s.sepia = v.sepia
+      s.vignetting = v.vignette
+      // El arañazo se recoloca con la semilla; avanzarla con el instante de
+      // canción es lo que lo hace saltar de fotograma en fotograma.
+      s.seed = ctx.seed + ctx.songTime
+    },
+  },
+
+  /**
+   * ASCII: la imagen redibujada con caracteres.
+   *
+   * Ojo con lo que se le puede pedir: el juego de caracteres es FIJO y se elige
+   * por brillo. No deja poner el tuyo — para eso está el encargo de las Bolas
+   * con carácter, que es otra cosa y necesita rasterizar un glifo.
+   */
+  {
+    type: 'ascii',
+    label: 'ASCII',
+    category: 'Estilo',
+    kind: 'filter',
+    params: [
+      param('size', 'Tamaño', { min: 2, max: 40, step: 1, default: 10, amount: 50 }),
+      colorParam('color', 'Color', 0xffffff),
+      // A 0 cada carácter conserva el color del trozo de imagen que sustituye;
+      // a 1 se pintan todos del color elegido.
+      param('tint', 'Teñir', { min: 0, max: 1, step: 1, default: 0, amount: 0 }),
+    ],
+    create: () => new AsciiFilter(),
+    apply: (f, v) => {
+      const s = f as AsciiFilter
+      s.size = v.size
+      s.color = v.color
+      s.replaceColor = v.tint >= 0.5
+    },
+  },
+
+  /**
+   * Desenfoque rápido (Kawase): el mismo aspecto que «Difuminar» por una
+   * fracción del coste.
+   *
+   * No es un capricho de purista. El banco de pruebas de la 2.7 midió el
+   * Difuminar en **37 ms por fotograma a 1080×1080** — más del doble del
+   * presupuesto entero de un fotograma a 60 fps —, así que una capa con un
+   * difuminado ya se come la tasa de refresco. Kawase aproxima el gaussiano con
+   * varias pasadas baratas: cuando lo que se quiere es "que esto esté borroso",
+   * es el que hay que usar.
+   */
+  {
+    type: 'fastBlur',
+    label: 'Desenfoque rápido',
+    category: 'Estilo',
+    kind: 'filter',
+    params: [
+      param('strength', 'Fuerza', { min: 0, max: 30, step: 0.5, default: 4, amount: 60 }),
+    ],
+    create: () => new KawaseBlurFilter(),
+    apply: (f, v) => {
+      ;(f as KawaseBlurFilter).strength = v.strength
     },
   },
 ]

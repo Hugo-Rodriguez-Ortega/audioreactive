@@ -19,6 +19,7 @@ export const WAVE_LABELS: Record<LfoWave, string> = {
   saw: 'Baja y salta',
   square: 'Encendido / apagado',
   random: 'Al azar',
+  drift: 'Deriva al azar',
 }
 
 /**
@@ -33,4 +34,5 @@ export const WAVE_HELP: Record<LfoWave, string> = {
   saw: 'Cae poco a poco y salta arriba de golpe. Es la anterior del revés.',
   square: 'Solo dos valores: arriba media onda, abajo la otra media. Corta.',
   random: 'Un valor nuevo al azar en cada ciclo, sostenido hasta el siguiente.',
+  drift: 'Como la anterior pero SIN saltos: deambula entre valor y valor. Para lo orgánico.',
 }

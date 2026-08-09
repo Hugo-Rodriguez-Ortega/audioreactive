@@ -1,4 +1,4 @@
-import { AdjustmentFilter } from 'pixi-filters'
+import { AdjustmentFilter, HslAdjustmentFilter, ColorReplaceFilter } from 'pixi-filters'
 import { makeShader, type ShaderFilter } from '../../engine/shader'
 import { RampLut } from '../../engine/rampLut'
 import { colorParam, param, rampParam, unpackRgb, type EffectDef } from '../types'
@@ -349,6 +349,68 @@ void main(void) {
       s.set('uMix', v.mix)
       s.set('uOffset', v.offset)
       s.set('uContrast', v.contrast)
+    },
+  },
+
+  /**
+   * Tono, saturación y luminosidad — el HSL de toda la vida.
+   *
+   * El mando que justifica el efecto es el TONO: gira la rueda de color entera
+   * conservando la relación entre los colores de la imagen, así que con un LFO
+   * lento la paleta viaja sin que nada se despinte. No había forma de hacer eso
+   * hasta ahora — «Saturación» y «Brillo» van sobre el mismo `AdjustmentFilter`
+   * pero ninguno toca el tono.
+   *
+   * Va en GRADOS (−180..180), que es lo que el filtro pide y además lo que se
+   * lee solo: una vuelta entera en radianes hay que explicarla.
+   */
+  {
+    type: 'hsl',
+    label: 'Tono y color',
+    category: 'Color',
+    kind: 'filter',
+    params: [
+      param('hue', 'Tono', { min: -180, max: 180, step: 1, default: 0, amount: 70 }),
+      param('saturation', 'Saturación', { min: -1, max: 1, step: 0.01, default: 0, amount: 40 }),
+      param('lightness', 'Luminosidad', { min: -1, max: 1, step: 0.01, default: 0, amount: 30 }),
+    ],
+    create: () => new HslAdjustmentFilter(),
+    apply: (f, v) => {
+      const s = f as HslAdjustmentFilter
+      s.hue = v.hue
+      s.saturation = v.saturation
+      s.lightness = v.lightness
+    },
+  },
+
+  /**
+   * Reemplazar un color por otro.
+   *
+   * Es la tercera cosa que el mapa de degradado dejaba a tiro (con el tinte y
+   * el duotono) y la más quirúrgica de las tres: en vez de remapear la imagen
+   * entera, cambia UN color y deja el resto como está.
+   *
+   * La «Tolerancia» es el mando de verdad: a 0 solo caza el color exacto —o sea
+   * casi nada, porque una foto no tiene dos píxeles iguales— y subiéndola se va
+   * comiendo a los vecinos. Es también el que merece la pena modular: con el
+   * bombo, el color se derrama por la imagen y vuelve.
+   */
+  {
+    type: 'colorReplace',
+    label: 'Reemplazar color',
+    category: 'Color',
+    kind: 'filter',
+    params: [
+      colorParam('from', 'De este color', 0xff0000),
+      colorParam('to', 'A este', 0x00ffff),
+      param('tolerance', 'Tolerancia', { min: 0, max: 1, step: 0.01, default: 0.25, amount: 60 }),
+    ],
+    create: () => new ColorReplaceFilter(),
+    apply: (f, v) => {
+      const s = f as ColorReplaceFilter
+      s.originalColor = v.from
+      s.targetColor = v.to
+      s.tolerance = v.tolerance
     },
   },
 ]

@@ -150,6 +150,40 @@ describe('lfoSignal', () => {
     expect(otro).not.toBe(a)
   })
 
+  it('«drift» pasa por los MISMOS valores que «random», sin sostenerlos', () => {
+    // Comparten semilla a propósito: cambiar de una onda a otra conserva por
+    // dónde va el movimiento y solo cambia cómo llega.
+    const t = tempo({ bpm: 120 }) // compás = 2 s
+    const azar = lfo({ wave: 'random', division: 1 })
+    const deriva = lfo({ wave: 'drift', division: 1 })
+    // Al FINAL de un ciclo, la deriva ha llegado al valor que el azar sostendrá
+    // durante el siguiente.
+    expect(lfoSignal(deriva, t, 1.9999)).toBeCloseTo(lfoSignal(azar, t, 2.1), 3)
+    // Y al principio, al de este.
+    expect(lfoSignal(deriva, t, 0.0001)).toBeCloseTo(lfoSignal(azar, t, 0.1), 3)
+  })
+
+  it('«drift» no da tirones: entra y sale de cada valor con velocidad cero', () => {
+    // Es lo que la separa de una interpolación lineal, que cambia de velocidad
+    // de golpe en cada compás y deja un pico visible justo donde se quería
+    // quitar. Se mide comparando el avance en el borde del ciclo con el del
+    // centro: en el borde tiene que ser mucho menor.
+    const t = tempo({ bpm: 120 })
+    const l = lfo({ wave: 'drift', division: 1 })
+    const paso = 0.01
+    const enBorde = Math.abs(lfoSignal(l, t, 2 + paso) - lfoSignal(l, t, 2))
+    const enCentro = Math.abs(lfoSignal(l, t, 3 + paso) - lfoSignal(l, t, 3))
+    expect(enBorde).toBeLessThan(enCentro / 5)
+  })
+
+  it('«drift» sigue siendo función del tiempo, como todas', () => {
+    const t = tempo({ bpm: 128 })
+    const l = lfo({ wave: 'drift' })
+    expect(lfoSignal(l, t, 7.35)).toBe(lfoSignal(l, t, 7.35))
+    // Y se mueve de verdad: no es una constante disfrazada.
+    expect(lfoSignal(l, t, 0.3)).not.toBe(lfoSignal(l, t, 0.9))
+  })
+
   it('cambiar el BPM reescala el movimiento, no lo desplaza', () => {
     // A la mitad de tempo, el mismo punto de la onda llega al doble de tarde.
     const l = lfo({ wave: 'triangle', division: 1 })

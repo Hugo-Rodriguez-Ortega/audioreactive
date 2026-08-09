@@ -88,6 +88,27 @@ function waveAt(lfo: Lfo, phase: number, cycle: number): number {
     case 'random':
       // Un valor por ciclo, sostenido: el salto cae justo en el golpe.
       return hash(seedOf(lfo.id), cycle)
+    case 'drift': {
+      /*
+        El mismo ruido, pero INTERPOLADO entre el valor de este ciclo y el del
+        siguiente en vez de saltar. Es la diferencia entre un mando que pega
+        tirones al compás y uno que deambula: sirve para lo orgánico —una
+        cámara que respira, un color que va y viene— donde `random` resulta
+        mecánico.
+
+        La curva suavizada (`3t² − 2t³`, el smoothstep de toda la vida) importa
+        más de lo que parece: con interpolación lineal, la VELOCIDAD salta en
+        cada cambio de ciclo y se ve un pico en cada compás, justo lo que se
+        quería quitar. Así llega y sale de cada valor con velocidad cero.
+
+        Sigue sin tener estado, como el resto: se calcula entero desde el
+        instante de la canción, así que pausar no lo desincroniza y el export
+        coincide con la preview.
+      */
+      const semilla = seedOf(lfo.id)
+      const t = phase * phase * (3 - 2 * phase)
+      return hash(semilla, cycle) * (1 - t) + hash(semilla, cycle + 1) * t
+    }
   }
 }
 

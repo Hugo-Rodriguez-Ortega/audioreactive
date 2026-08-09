@@ -7,14 +7,14 @@
 > local, mejorando poco a poco. El objetivo final sí es open source, descargable, con
 > muchos más efectos, animaciones y capas — pero nada de empaquetado open source todavía.
 >
-> **Dónde estamos (2026-08-08):** Fases 0 y 1 cerradas; **Fase 2 cerrada salvo la 2.12**
+> **Dónde estamos (2026-08-09):** Fases 0 y 1 cerradas; **Fase 2 cerrada salvo la 2.12**
 > (el Echo). La 2.10 —el muro de los parámetros que no son números— cayó el 2026-08-08 y
 > con ella el mapa de degradado y las Bolas con carácter dejan de estar bloqueados.
-> 215 tests unitarios, 2 fotogramas de referencia y 21 scripts de extremo a extremo.
+> 218 tests unitarios, 2 fotogramas de referencia y 22 scripts de extremo a extremo.
 > Versiones congeladas: `v0.01` (piloto), `v0.02` (motor de audio), `v0.03` (auto-gain y
 > robustez del export) y `v0.04` (antes de la migración v9 → v10). El **mapa de degradado**
-> —primer cliente de la 2.10— entró el mismo día. Lo siguiente son los ~30 filtros de
-> `pixi-filters` que siguen sin enchufar, y detrás las capas de FORMA.
+> —primer cliente de la 2.10— entró el mismo día. De los filtros de
+> `pixi-filters` se enchufaron doce el 2026-08-09; lo siguiente son las capas de FORMA.
 >
 > **Encargos del 2026-08-08:** de ocho peticiones, seis ya estaban contempladas (renombrar
 > capas y sombra paralela HECHAS; editor visual de LFO, Blop, Bolas con carácter y mapa de
@@ -1173,6 +1173,61 @@ Tres cosas que conviene decidir antes de escribir nada:
 Coste: bloque de motor, del tamaño de la velocidad de vídeo. **No depende de la 2.10** — todos
 sus mandos son números—, así que puede ir antes o después.
 
+### Efectos del catálogo + LFO con deriva ✅ *(2026-08-09)*
+
+`pixi-filters` traía 38 filtros y se usaban 13. Ahora se usan 25, y la lista de «instalados y
+sin enchufar» del apartado «Lo que NO conviene hacer ahora» queda saldada.
+
+**Estilo:** Bloom · Resplandor · Película antigua · ASCII · Desenfoque rápido.
+**Distorsión:** Desenfoque de movimiento · Reflejo · Maqueta (tilt-shift) · Ruido simplex ·
+Rayos de sol.
+**Color:** Tono y color (HSL) · Reemplazar color.
+
+**Los que se dejaron fuera, y por qué** — para no volver a mirarlos: `Emboss` y `Bloom` simple
+duplican el Relieve y el Bloom avanzado que ya hay; `ColorOverlay` es el «Relleno» propio;
+`Grayscale` y `CrossHatch` no tienen ningún mando que modular (y sin mando, un efecto aquí no
+tiene dónde engancharse); `ColorMap`, `SimpleLightmap` y `BackdropBlur` necesitan una textura
+o un fondo que hay que traer de fuera; `Convolution` pide una matriz 3×3 a mano, que no es un
+control que se pueda ofrecer; `TiltShiftAxis` es la pieza interna del tilt-shift.
+
+**Decisiones que conviene no deshacer:**
+
+- **El «Alcance» del Resplandor NO es un mando.** `GlowFilter` lo cuece en el shader y
+  cambiarlo obliga a recompilar el programa: modularlo recompilaría sesenta veces por segundo.
+  Se fija generoso al crear y lo que se mueve es la fuerza.
+- **Los cuatro efectos animados usan `songTime`**, no el reloj del motor: Película antigua,
+  Reflejo, Ruido simplex y Rayos de sol. Es la misma regla que estrenó «Calor» — la preview
+  coincide con el export, un scrub los recoloca y exportar dos veces da el mismo fichero. Y la
+  semilla de Película antigua sale de `ctx.seed`, no de `Math.random()`.
+- **Maqueta va en «Posición» y «Grosor», no en los dos puntos** que pide el filtro: los puntos
+  van en píxeles del lienzo, así que cambiar de formato movería la franja de sitio. Se
+  recalculan contra el tamaño de la mesa en cada fotograma.
+- **Desenfoque de movimiento va en fuerza + ángulo**, igual que la Sombra paralela y por el
+  mismo motivo.
+- **«Desenfoque rápido» (Kawase) existe por la medida de la 2.7:** el Difuminar cuesta 37 ms
+  por fotograma a 1080×1080, más del doble del presupuesto entero a 60 fps. Cuando lo que se
+  quiere es "que esto esté borroso", este es el que hay que usar.
+
+**El LFO gana la onda `drift`** — la variante suavizada que ya estaba anotada como pendiente y
+barata. Es el mismo ruido de `random` pero INTERPOLADO entre el valor de un ciclo y el del
+siguiente en vez de saltar: la diferencia entre un mando que pega tirones al compás y uno que
+deambula. Comparten semilla a propósito, así que cambiar de una a otra conserva por dónde va el
+movimiento y solo cambia cómo llega. La interpolación es un smoothstep y no lineal: con lineal,
+la VELOCIDAD salta en cada cambio de ciclo y se ve un pico en cada compás — justo lo que se
+quería quitar. Sigue sin tener estado, como todas.
+
+**Verificado:** `pnpm check` (218 tests, 3 nuevos de la onda `drift`), los **dos golden frames
+sin tocar** (los efectos nuevos no entran en la escena de referencia: ya los cubre el e2e, y
+meter doce más ahí la volvería frágil sin ganar nada) y 22 e2e, uno nuevo
+(`tests/e2e/catalogo.mjs`).
+
+**Por qué ese e2e y no confiar en que compile:** enchufar un filtro cuesta hoy ~20 líneas, así
+que el riesgo no es que sea difícil — es que el efecto **no haga nada**. Una propiedad mal
+escrita (`s.strenght`) no da error en JavaScript, el filtro se aplica igual y la imagen sale
+idéntica: un efecto muerto en el panel que nadie detecta hasta que alguien lo usa. El test
+comprueba, para cada uno, que mueva píxeles y que su mando principal cambie el resultado; se
+verificó que **falla al desactivar un mando a propósito**.
+
 ## Fase 3 — Producto
 
 **Capas generativas** (formas → texto → trazados; ver arriba: es el bloque más grande de todo
@@ -1192,9 +1247,9 @@ cambió:
 
 - ~~**Añadir efectos nuevos.** Cada uno cuesta ~4 archivos hoy y habrá que reescribirlo entero
   en la Fase 1.~~ **Ya no.** La Fase 1 está hecha: un efecto es un objeto autocontenido de
-  ~20 líneas en `defs/`, y `pixi-filters` trae **~30 filtros instalados y sin usar** (Bloom,
-  Resplandor, ASCII, Rayos de sol, Ruido simplex…). Añadir efectos pasó de trabajo de valor
-  negativo a ser de lo más barato que hay.
+  ~20 líneas en `defs/`. Añadir efectos pasó de trabajo de valor negativo a ser de lo más
+  barato que hay, y el 2026-08-09 se enchufaron doce de los que quedaban sin usar (Bloom,
+  Resplandor, ASCII, Rayos de sol, Ruido simplex…): de 38 filtros instalados se usan 25.
 - ~~**Pulir la usabilidad de los paneles** que la Fase 1 va a reestructurar.~~ **Ya no**: la
   reestructuración pasó. De hecho el panel de capas ya ganó el renombrado con doble clic.
 - **Empaquetado open source.** ✅ Sigue vigente: cero valor durante meses. Lo único que se ha
@@ -1203,22 +1258,19 @@ cambió:
 
 ---
 
-## Por dónde seguir *(2026-08-08)*
+## Por dónde seguir *(2026-08-09)*
 
 Para retomar esto en frío, en orden:
 
-1. **Efectos del catálogo sin usar.** Media sesión y multiplica lo que se puede hacer con lo
-   que ya existe: quedan ~30 filtros instalados en `pixi-filters` sin enchufar. Aquí cabe
-   también la **variante suavizada del LFO aleatorio**, que es igual de barata.
-2. **Capas de FORMA** (rectángulo, elipse, polígono). Salen del bloque de capas generativas a
+1. **Capas de FORMA** (rectángulo, elipse, polígono). Salen del bloque de capas generativas a
    propósito: no necesitan la 2.10 (sus mandos son números y color, que ya tiene control), ni
    fuentes, ni editar en el lienzo. Lo caro de ese bloque es el TEXTO, no las formas.
-3. **2.12 — Efecto Echo.** Bloque de motor (`kind` nuevo, un pase por copia). No depende de la
-   2.10, así que puede adelantarse si pesa más que el mapa de degradado.
-4. **Decidir qué se hace con las FUENTES** (embeberlas o restringirse a unas pocas). Es un
+2. **2.12 — Efecto Echo.** Bloque de motor (`kind` nuevo, un pase por copia). Es lo único que
+   queda de la Fase 2.
+3. **Decidir qué se hace con las FUENTES** (embeberlas o restringirse a unas pocas). Es un
    bloque propio porque desbloquea DOS cosas a la vez: las Bolas con carácter y las capas de
    texto. Detrás caen las dos.
-5. **Fase 3** — texto y trazados, keyframes + editor visual de LFO, Tauri, open source.
+4. **Fase 3** — texto y trazados, keyframes + editor visual de LFO, Tauri, open source.
 
 **Lo que está esperando algo tuyo:** el efecto «Blop» necesita una referencia visual para poder
 estimarlo (ver el análisis de encargos), la cuantización a compás no se ha hecho porque no

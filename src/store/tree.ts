@@ -103,8 +103,13 @@ export const DEFAULT_MODULATION = (amount: number): AudioModulation => ({
  * el siguiente. No se sortea con `Math.random()` sino a partir del id del LFO y
  * del número de ciclo, como la semilla del granulado: si no, el mismo proyecto
  * se vería distinto en cada carga y no habría test visual que valiera.
+ *
+ * `drift` es ESE MISMO ruido interpolado en vez de sostenido: la diferencia
+ * entre un mando que pega tirones al compás y uno que deambula. Comparten
+ * semilla a propósito, así que cambiar de una a otra conserva por dónde va el
+ * movimiento y solo cambia cómo llega.
  */
-export const LFO_WAVES = ['sine', 'triangle', 'ramp', 'saw', 'square', 'random'] as const
+export const LFO_WAVES = ['sine', 'triangle', 'ramp', 'saw', 'square', 'random', 'drift'] as const
 export type LfoWave = (typeof LFO_WAVES)[number]
 
 /**
