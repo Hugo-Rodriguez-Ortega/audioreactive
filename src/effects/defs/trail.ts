@@ -74,17 +74,18 @@ export const TRAIL_EFFECTS: EffectDef[] = [
 ]
 
 /**
- * Echo: copias de la capa en instantes ANTERIORES.
+ * Echo: la capa entera, RETARDADA.
  *
  * Vive con las estelas porque comparte familia —se acumula por nodo y su
  * posición en la cadena no significa nada— pero hace lo contrario: la estela
  * acumula píxeles ya pintados, así que una capa en movimiento se emborrona en
- * un rastro continuo; el eco enseña la capa ENTERA y nítida donde estaba hace un
- * paso, dos pasos, tres. Por eso sigue el movimiento en vez de disolverlo.
+ * un rastro continuo; el eco enseña la capa entera y nítida TAL COMO ERA hace un
+ * paso, dos pasos, tres.
  *
- * Sale barato porque no recompone el nodo N veces: se dibuja UNA vez con su
- * cadena de efectos y las copias son ese mismo dibujo colocado con la
- * transformación que el nodo tenía entonces.
+ * Y «tal como era» es literal: no solo dónde estaba, sino con los efectos que
+ * tenía entonces —el pixelado que le tocaba en ese golpe— y, si es un vídeo, con
+ * el fotograma que estaba enseñando. Cada copia hace, con retraso, exactamente
+ * lo que hizo la capa.
  */
 export const ECHO_EFFECTS: EffectDef[] = [
   {
@@ -108,10 +109,10 @@ export const ECHO_EFFECTS: EffectDef[] = [
       // así que con 4 pasos y 0.6 la última está al 13 %: se desvanece de
       // verdad en vez de cortarse de golpe.
       param('decay', 'Desvanecido', { min: 0.05, max: 1, step: 0.01, default: 0.6, amount: 30 }),
-      // Escala y giro POR PASO, que es lo que convierte una fila de copias en
-      // una espiral o un túnel. 1 y 0 = las copias solo siguen al movimiento.
+      // El único adorno que queda: encoger (o agrandar) cada copia respecto de
+      // la anterior, que es lo que convierte la fila en un túnel. A 1, las
+      // copias son exactamente lo que fue la capa, sin añadidos.
       param('scale', 'Escala por paso', { min: 0.5, max: 1.5, step: 0.01, default: 1, amount: 25 }),
-      param('spin', 'Giro por paso', { min: -45, max: 45, step: 0.5, default: 0, amount: 25 }),
       // Delante o detrás. Detrás es lo natural (el pasado queda debajo); pero
       // delante, con desvanecido corto, da el arrastre "hacia donde va".
       optionParam('order', 'Las copias van', ['Detrás', 'Delante'], 0),
@@ -121,7 +122,6 @@ export const ECHO_EFFECTS: EffectDef[] = [
       d.spacing = v.spacing
       d.decay = v.decay
       d.scale = v.scale
-      d.spin = v.spin
       d.inFront = Math.round(v.order) === 1
     },
   },

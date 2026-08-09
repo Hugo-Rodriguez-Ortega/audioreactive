@@ -1,17 +1,15 @@
 /**
- * Efecto Echo: copias de la capa en instantes anteriores.
+ * Efecto Echo: la capa entera, RETARDADA.
  *
- * Lo que se vigila aquí no es «se ve distinto» sino las dos propiedades que lo
- * hacen usable:
+ * Cada copia es lo que la capa fue hace N pasos — no solo dónde estaba, sino
+ * con los efectos que tenía entonces y el fotograma de vídeo que enseñaba. El
+ * eco no recalcula el pasado: lo archiva.
  *
- *  1. Que las copias SIGAN AL MOVIMIENTO — con la capa quieta caen todas en el
- *     mismo sitio y el efecto no debería notarse apenas; con la capa moviéndose
- *     se separan. Un eco que dibujara copias en sitios arbitrarios pasaría un
- *     test de "cambió la imagen" y no serviría para nada.
- *  2. Que siga siendo FUNCIÓN del tiempo de canción. El eco mira al pasado, que
- *     es justo lo que suele romper esa garantía; aquí no la rompe porque no
- *     guarda historia — recalcula dónde estaba la capa evaluando sus LFOs en el
- *     instante pasado.
+ * Eso cambia una garantía respecto del resto del motor, y conviene tenerlo
+ * escrito: el eco SÍ es historia acumulada. Un instante suelto no basta para
+ * saber qué debe verse; hace falta haber reproducido el rato anterior. Por eso
+ * este test dibuja secuencias completas en vez de fotogramas sueltos, y por eso
+ * el exportador rellena el eco antes de empezar (ver `preRollEcho`).
  *
  *   pnpm dev --port 5199 --strictPort
  *   node tests/e2e/echo.mjs 5199
@@ -41,26 +39,34 @@ pagina.on('console', (m) => {
   }
 })
 
-/** Dibuja en un instante concreto de la canción. */
-const pintar = (songTime) =>
-  pagina.evaluate((songTime) => {
+/**
+ * Reproduce `segundos` desde el principio y devuelve el último fotograma.
+ * El eco necesita que el tiempo haya PASADO: pedir un instante suelto lo
+ * pillaría vacío, que es justo lo que hay que entender de este efecto.
+ */
+const reproducir = (segundos = 1.5) =>
+  pagina.evaluate((segundos) => {
     const engine = window.__engine
-    engine.beginOffline(1, songTime)
+    engine.beginOffline(1, 0)
     try {
-      for (let i = 0; i < 3; i++) engine.renderFrame(1 / 30, songTime)
+      const dt = 1 / 60
+      const n = Math.round(segundos / dt)
+      for (let i = 0; i < n; i++) engine.renderFrame(dt, i * dt)
       return engine.app.canvas.toDataURL('image/png')
     } finally {
       engine.endOffline()
     }
-  }, songTime)
+  }, segundos)
 
-/** Cuántos píxeles no son fondo: mide cuánta figura hay en la mesa. */
-const cuerpo = () =>
-  pagina.evaluate(() => {
+/** Cuántos píxeles no son fondo, y cuántos TONOS distintos hay entre ellos. */
+const analizar = (segundos = 1.5) =>
+  pagina.evaluate((segundos) => {
     const engine = window.__engine
-    engine.beginOffline(1, 0.6)
+    engine.beginOffline(1, 0)
     try {
-      for (let i = 0; i < 3; i++) engine.renderFrame(1 / 30, 0.6)
+      const dt = 1 / 60
+      const n = Math.round(segundos / dt)
+      for (let i = 0; i < n; i++) engine.renderFrame(dt, i * dt)
     } finally {
       engine.endOffline()
     }
@@ -71,18 +77,23 @@ const cuerpo = () =>
     const ctx = copia.getContext('2d')
     ctx.drawImage(origen, 0, 0)
     const d = ctx.getImageData(0, 0, copia.width, copia.height).data
-    let n = 0
+    let cuerpo = 0
+    const tonos = new Set()
     for (let i = 0; i < d.length; i += 4) {
-      if (!(d[i] < 40 && d[i + 1] < 40 && d[i + 2] < 60)) n++
+      const [R, G, B] = [d[i], d[i + 1], d[i + 2]]
+      if (R < 40 && G < 40 && B < 60) continue
+      cuerpo++
+      // Se cuantiza para que el antialias de los bordes no invente tonos.
+      tonos.add(`${R >> 5}:${G >> 5}:${B >> 5}`)
     }
-    return n
-  })
+    return { cuerpo, tonos: tonos.size }
+  }, segundos)
 
 const mando = (key, valor) =>
   pagina.evaluate(
     ({ key, valor }) => {
       const s = () => window.__store.getState()
-      const fx = s().layers[0].effects[0]
+      const fx = s().layers[0].effects.find((e) => e.type === 'echo')
       s().setParamBase(fx.id, key, valor)
       s().setParamAmount(fx.id, key, 0)
     },
@@ -96,12 +107,7 @@ try {
     timeout: 15000,
   })
 
-  // --- Escena: un círculo pequeño que se mueve con un LFO -----------------
-  // Pequeño y con recorrido moderado a propósito: con una figura grande las
-  // copias se solapan del todo y no se puede medir si se separan, y con
-  // demasiado recorrido la capa se sale de la mesa (que fue justo lo que
-  // despistó al montar esto la primera vez: parecía que el eco no hacía nada y
-  // lo que pasaba es que no había nada en pantalla).
+  // --- Escena: un círculo pequeño que se mueve en X con un LFO ------------
   await pagina.evaluate(() => {
     const s = () => window.__store.getState()
     s().layers.slice().forEach((n) => s().removeNode(n.id))
@@ -110,19 +116,19 @@ try {
       canvasColor: '#111118',
     })
     s().addShape('ellipse')
-    s().setShapeBase('width', 16)
-    s().setShapeBase('height', 16)
+    s().setShapeBase('width', 14)
+    s().setShapeBase('height', 14)
     s().setShapeBase('fill', 0x22ddff)
     s().setLfo(s().lfos[0].id, { wave: 'sine', division: 2, sync: true, bipolar: true })
     s().setTransformSource('x', { kind: 'lfo', lfoId: s().lfos[0].id })
-    s().setTransformAmount('x', 15)
+    s().setTransformAmount('x', 20)
   })
   await pagina.waitForTimeout(400)
-  const sinEco = await pintar(0.6)
-  const cuerpoSinEco = await cuerpo()
-  check('la capa se ve antes de empezar', cuerpoSinEco > 200, `${cuerpoSinEco} px`)
+  const sinEco = await reproducir()
+  const soloCapa = await analizar()
+  check('la capa se ve antes de empezar', soloCapa.cuerpo > 100, `${soloCapa.cuerpo} px`)
 
-  // --- 1· El efecto existe y se añade -------------------------------------
+  // --- 1· El efecto existe -------------------------------------------------
   const tipo = await pagina.evaluate(() => {
     const s = () => window.__store.getState()
     s().addEffect('echo')
@@ -130,100 +136,110 @@ try {
   })
   check('«Echo» está en el catálogo', tipo === 'echo')
 
-  await mando('steps', 6)
-  await mando('spacing', 0.2)
-  await mando('decay', 0.78)
+  await mando('steps', 7)
+  await mando('spacing', 0.09)
+  await mando('decay', 0.85)
   await mando('scale', 1)
-  await mando('spin', 0)
   await pagina.waitForTimeout(400)
 
-  const conEco = await pintar(0.6)
-  check('el eco cambia la imagen', conEco !== sinEco)
+  check('el eco cambia la imagen', (await reproducir()) !== sinEco)
 
-  // --- 2· Las copias SIGUEN al movimiento ---------------------------------
-  // Con la capa en marcha hay más figura en pantalla que sin eco: las copias
-  // caen en sitios distintos. Es la comprobación que separa un eco de verdad de
-  // uno que dibuje copias encima.
-  const cuerpoConEco = await cuerpo()
+  // --- 2· Las copias siguen el recorrido -----------------------------------
+  // La fila de pasos ocupa mucho más sitio que la capa sola. Es la comprobación
+  // que separa un eco de un efecto que dibuje copias encima.
+  const conEco = await analizar()
   check(
-    'con la capa en movimiento, las copias ocupan sitio propio',
-    cuerpoConEco > cuerpoSinEco * 1.3,
-    `${cuerpoSinEco} px sin eco → ${cuerpoConEco} px con eco`,
+    'las copias dejan una fila detrás de la capa',
+    conEco.cuerpo > soloCapa.cuerpo * 2.5,
+    `${soloCapa.cuerpo} px de capa → ${conEco.cuerpo} px con eco`,
   )
 
-  // Y con la capa QUIETA las copias caen todas encima: la figura ocupa
-  // prácticamente lo mismo que sin eco.
+  // --- 3· LO QUE PEDÍA EL ENCARGO: los EFECTOS también se retardan ---------
+  /*
+    Es la diferencia entre este eco y uno que solo recoloque la capa. Se monta
+    un tono que gira con un LFO y se mira cuántos tonos distintos hay en pantalla:
+    si cada copia lleva el color que la capa tenía en SU instante, salen muchos;
+    si todas llevan el color de ahora, sale uno.
+  */
   await pagina.evaluate(() => {
     const s = () => window.__store.getState()
-    s().setTransformSource('x', { kind: 'audio' })
-    s().setTransformAmount('x', 0)
+    s().addEffect('hsl')
+    const hsl = s().layers[0].effects.find((e) => e.type === 'hsl')
+    s().setParamSource(hsl.id, 'hue', { kind: 'lfo', lfoId: s().lfos[0].id })
+    s().setParamAmount(hsl.id, 'hue', 100)
   })
   await pagina.waitForTimeout(400)
-  const cuerpoQuieta = await cuerpo()
+  const conTono = await analizar()
   check(
-    'con la capa quieta, las copias caen encima y no engordan la figura',
-    cuerpoQuieta < cuerpoSinEco * 1.15,
-    `${cuerpoQuieta} px frente a ${cuerpoSinEco} px`,
+    'cada copia lleva el efecto que la capa tenía ENTONCES, no el de ahora',
+    conTono.tonos >= 5,
+    `solo ${conTono.tonos} tonos distintos en pantalla`,
   )
 
-  // Se devuelve el movimiento para el resto del test.
+  /*
+    Y aprovechando que las copias tienen colores DISTINTOS, se comprueba aquí
+    delante/detrás. Tiene que ser aquí y no con la figura de un color plano:
+    componer dos capas del mismo color da exactamente el mismo resultado en
+    cualquier orden —sale de la propia fórmula del alfa, no es una casualidad de
+    esta escena—, así que el test parecía fallar cuando el efecto funcionaba.
+  */
+  const tonoDetras = await reproducir()
   await pagina.evaluate(() => {
     const s = () => window.__store.getState()
-    s().setTransformSource('x', { kind: 'lfo', lfoId: s().lfos[0].id })
-    s().setTransformAmount('x', 15)
+    const fx = s().layers[0].effects.find((e) => e.type === 'echo')
+    s().setParamBase(fx.id, 'order', 1)
   })
-  await pagina.waitForTimeout(350)
+  await pagina.waitForTimeout(320)
+  check('poner las copias delante cambia el resultado', (await reproducir()) !== tonoDetras)
+  await pagina.evaluate(() => {
+    const s = () => window.__store.getState()
+    const fx = s().layers[0].effects.find((e) => e.type === 'echo')
+    s().setParamBase(fx.id, 'order', 0)
+    const hsl = s().layers[0].effects.find((e) => e.type === 'hsl')
+    s().removeEffect(hsl.id)
+  })
+  await pagina.waitForTimeout(300)
 
-  // --- 3· Los mandos llegan ------------------------------------------------
-  const seisPasos = await pintar(0.6)
+  // --- 4· Los mandos llegan ------------------------------------------------
+  const sieteParos = await reproducir()
   await mando('steps', 2)
   await pagina.waitForTimeout(320)
-  check('el número de pasos cambia el resultado', (await pintar(0.6)) !== seisPasos)
+  const dosPasos = await analizar()
+  check('menos pasos, menos fila', dosPasos.cuerpo < conEco.cuerpo)
 
-  await mando('steps', 6)
-  await mando('spacing', 0.05)
+  await mando('steps', 7)
+  await mando('spacing', 0.03)
   await pagina.waitForTimeout(320)
-  check('la separación cambia el resultado', (await pintar(0.6)) !== seisPasos)
+  check('la separación cambia el resultado', (await reproducir()) !== sieteParos)
 
-  await mando('spacing', 0.2)
+  await mando('spacing', 0.09)
   await mando('scale', 0.85)
   await pagina.waitForTimeout(320)
-  const conEscala = await pintar(0.6)
-  check('la escala por paso cambia el resultado', conEscala !== seisPasos)
-
+  check('la escala por paso cambia el resultado', (await reproducir()) !== sieteParos)
   await mando('scale', 1)
-  await mando('order', 1)
-  await pagina.waitForTimeout(320)
-  check('poner las copias delante cambia el resultado', (await pintar(0.6)) !== seisPasos)
-  await mando('order', 0)
 
-  // --- 4· A cero pasos, el efecto no hace nada ----------------------------
+  // --- 5· A cero pasos, el efecto no hace nada ----------------------------
   await mando('steps', 0)
   await pagina.waitForTimeout(350)
-  check('con 0 pasos vuelve a verse como sin eco', (await pintar(0.6)) === sinEco)
+  check('con 0 pasos vuelve a verse como sin eco', (await reproducir()) === sinEco)
 
-  // --- 5· Sigue siendo función del tiempo de canción -----------------------
-  // Es LA propiedad en riesgo: un eco que guardara los últimos fotogramas
-  // dependería del camino recorrido, y entonces exportar desde el segundo 30
-  // daría algo distinto de la vista previa. Aquí se comprueba que el mismo
-  // instante da el mismo fotograma aunque se llegue desde otro sitio.
-  await mando('steps', 6)
+  // --- 6· Reproducir lo mismo da lo mismo ---------------------------------
+  // El eco es historia, así que ya NO vale «el mismo instante da el mismo
+  // fotograma». Lo que sí tiene que cumplirse —y es lo que hace reproducible un
+  // export— es que la misma SECUENCIA dé el mismo resultado.
+  await mando('steps', 7)
   await pagina.waitForTimeout(350)
-  const enUnSitio = await pintar(0.6)
-  await pintar(4.2)
-  await pintar(0.1)
-  check('el mismo instante da el mismo fotograma, se llegue como se llegue', (await pintar(0.6)) === enUnSitio)
-  check('y dos instantes distintos dan fotogramas distintos', (await pintar(1.4)) !== enUnSitio)
+  const unaVez = await reproducir(1.5)
+  check('reproducir la misma secuencia da el mismo fotograma', (await reproducir(1.5)) === unaVez)
+  check('y una secuencia más larga da otro', (await reproducir(1.9)) !== unaVez)
 
-  // --- 6· Quitar el efecto lo deja todo como estaba ------------------------
-  // Si el holder de las copias se quedara en el árbol, la capa seguiría
-  // enseñando ecos fantasma sin ninguna tarjeta que los explicara.
+  // --- 7· Quitar el efecto lo deja todo como estaba ------------------------
   await pagina.evaluate(() => {
     const s = () => window.__store.getState()
     s().layers[0].effects.slice().forEach((e) => s().removeEffect(e.id))
   })
   await pagina.waitForTimeout(400)
-  check('al quitar el efecto no quedan copias sueltas', (await pintar(0.6)) === sinEco)
+  check('al quitar el efecto no quedan copias sueltas', (await reproducir()) === sinEco)
 
   check('ningún error de consola', erroresConsola.length === 0)
 
@@ -239,4 +255,4 @@ if (fallos.length) {
   console.error(`\nFAIL  ${fallos.length} comprobación(es)`)
   process.exit(1)
 }
-console.log('\nPASS  el eco sigue al movimiento y sigue siendo función del tiempo')
+console.log('\nPASS  el eco retarda la capa entera, efectos incluidos')

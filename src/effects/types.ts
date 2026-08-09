@@ -183,8 +183,9 @@ export interface TimeDelta {
  *
  * Not a filter and not a trail. A trail accumulates pixels already painted, so a
  * moving layer smears into a continuous blur; an echo shows the whole layer,
- * sharp, where it was one step ago, two steps ago — which is what makes it
- * follow the movement instead of dissolving it.
+ * sharp, as it WAS one step ago, two steps ago — everything about it, not just
+ * where it stood: its effects as they were modulated then, and the video frame
+ * that was showing then.
  */
 export interface EchoDelta {
   /** How many past copies to draw. 0 = no echo at all. */
@@ -193,10 +194,8 @@ export interface EchoDelta {
   spacing: number
   /** Opacity multiplier applied per step (0.5 = each copy half the previous). */
   decay: number
-  /** Extra scale applied per step, compounding. */
+  /** Extra scale applied per step, compounding. The one ornament kept. */
   scale: number
-  /** Extra rotation in degrees applied per step, compounding. */
-  spin: number
   /** Draw the copies BEHIND the layer (0) or in front of it (1). */
   inFront: boolean
 }
@@ -212,7 +211,6 @@ export const IDENTITY_ECHO = (): EchoDelta => ({
   spacing: 0.2,
   decay: 0.6,
   scale: 1,
-  spin: 0,
   inFront: false,
 })
 

@@ -159,16 +159,49 @@ const FILTER_AREA = new Rectangle(-1e5, -1e5, 2e5, 2e5)
  * de filtros medida en la 2.7, recomponer ocho veces multiplicaría por ocho un
  * coste que ya no cabe en el presupuesto de un fotograma.
  */
-/** Tope de copias. Doce ya son doce sprites por capa y por fotograma. */
+/**
+ * Tope de copias. Cada una es una textura del tamaño de la mesa viva a la vez,
+ * así que el tope no es de dibujo sino de MEMORIA: a 1080×1080 son ~4,6 MB cada
+ * una. Se crean solo las que hagan falta (ver `ensureEcho`), de modo que un eco
+ * de tres pasos paga tres, no doce.
+ */
 const MAX_ECHO_STEPS = 12
 
+/** Una instantánea de la capa: cómo quedó, y en qué instante de la canción. */
+interface EchoSlot {
+  texture: RenderTexture
+  /** Instante de canción en que se tomó. `NaN` = ranura todavía sin llenar. */
+  songTime: number
+}
+
+/**
+ * El eco no recalcula el pasado: lo GUARDA.
+ *
+ * Cada `spacing` segundos se archiva cómo quedó la capa —ya compuesta, con su
+ * cadena de efectos aplicada y con el fotograma de vídeo que estuviera
+ * enseñando— y cada copia dibuja la instantánea que le toca. Eso es lo que hace
+ * que el eco reproduzca CON RETRASO todo lo que hizo la capa, y no solo por
+ * dónde pasó: los efectos modulados por el audio salen en las copias tal como
+ * sonaron, sin ningún caso especial, porque nadie los está recalculando.
+ *
+ * El precio es que esto sí es historia acumulada, con lo que eso implica: tras
+ * un salto de la cabeza lectora el eco tarda `pasos · spacing` en rellenarse, y
+ * al exportar un fragmento que empieza tarde hay que dibujar en silencio ese
+ * mismo rato antes (ver `echoPreRoll`).
+ */
 interface EchoState {
-  frame: RenderTexture
+  slots: EchoSlot[]
   copies: Sprite[]
-  /** Lo que se presenta en el árbol: las copias y el nodo, en orden. */
+  /** Lo que se presenta en el árbol: las copias, hermanas de la capa. */
   holder: Container
   width: number
   height: number
+  /** Cuándo se archivó la última instantánea. */
+  lastCapture: number
+  /** Siguiente ranura a escribir (el anillo avanza en círculo). */
+  next: number
+  /** Con qué separación se llenó: si cambia, lo guardado ya no vale. */
+  spacing: number
 }
 
 interface TrailState {
@@ -693,31 +726,62 @@ export class VisualEngine {
 
   /** Quita la estela y libera sus texturas. */
   /**
-   * Deja listo el estado del eco, con la textura del tamaño de la mesa y tantos
-   * sprites como pasos puede haber.
+   * Deja listo el anillo del eco para el número de pasos que hagan falta.
    *
-   * Se crean los 12 de una vez y los que sobran se ocultan, en vez de crear y
-   * destruir sprites cada vez que cambia el número de pasos: con el mando
-   * modulado por el audio, «Pasos» cambia varias veces por segundo y eso serían
-   * decenas de altas y bajas en el árbol de PixiJS por segundo.
+   * El anillo CRECE pero no encoge: «Pasos» puede estar modulado por el audio y
+   * cambiar varias veces por segundo, y destruir y recrear texturas a ese ritmo
+   * sería peor que quedarse con alguna de más. Solo se rehace del todo si cambia
+   * el formato de la mesa.
    */
-  private ensureEcho(view: LayerView, format: { width: number; height: number }): EchoState {
-    const igual =
-      view.echo && view.echo.width === format.width && view.echo.height === format.height
-    if (view.echo && igual) return view.echo
-    this.dropEcho(view)
+  private ensureEcho(
+    view: LayerView,
+    format: { width: number; height: number },
+    pasos: number,
+  ): EchoState {
+    const quiere = Math.min(MAX_ECHO_STEPS, Math.max(1, pasos)) + 1
+    const state = view.echo
+    if (state && state.width === format.width && state.height === format.height) {
+      while (state.slots.length < quiere) {
+        state.slots.push({
+          texture: RenderTexture.create({ width: format.width, height: format.height }),
+          songTime: Number.NaN,
+        })
+      }
+      while (state.copies.length < quiere - 1) {
+        const s = new Sprite()
+        s.visible = false
+        state.holder.addChild(s)
+        state.copies.push(s)
+      }
+      return state
+    }
 
-    const frame = RenderTexture.create({ width: format.width, height: format.height })
+    this.dropEcho(view)
     const holder = new Container()
-    holder.sortableChildren = true
+    const slots: EchoSlot[] = []
     const copies: Sprite[] = []
-    for (let i = 0; i < MAX_ECHO_STEPS; i++) {
-      const s = new Sprite(frame)
+    for (let i = 0; i < quiere; i++) {
+      slots.push({
+        texture: RenderTexture.create({ width: format.width, height: format.height }),
+        songTime: Number.NaN,
+      })
+    }
+    for (let i = 0; i < quiere - 1; i++) {
+      const s = new Sprite()
       s.visible = false
       holder.addChild(s)
       copies.push(s)
     }
-    view.echo = { frame, copies, holder, width: format.width, height: format.height }
+    view.echo = {
+      slots,
+      copies,
+      holder,
+      width: format.width,
+      height: format.height,
+      lastCapture: Number.NaN,
+      next: 0,
+      spacing: Number.NaN,
+    }
     return view.echo
   }
 
@@ -725,11 +789,110 @@ export class VisualEngine {
     const e = view.echo
     if (!e) return
     e.holder.parent?.removeChild(e.holder)
-    // Los sprites comparten la MISMA textura, así que se destruye una vez y
-    // aparte: pedírsela a cada sprite intentaría liberarla doce veces.
+    // Los sprites NO son dueños de su textura (la comparten con el anillo), así
+    // que se destruyen sin ella y las texturas se sueltan aparte.
     e.holder.destroy({ children: true })
-    e.frame.destroy(true)
+    for (const slot of e.slots) slot.texture.destroy(true)
     view.echo = null
+  }
+
+  /** Olvida lo archivado: lo de antes ya no encadena con lo de ahora. */
+  private resetEcho(state: EchoState, spacing: number) {
+    for (const slot of state.slots) slot.songTime = Number.NaN
+    state.lastCapture = Number.NaN
+    state.next = 0
+    state.spacing = spacing
+  }
+
+  /**
+   * Archiva la capa si toca, y coloca las copias.
+   *
+   * Las copias NO se recolocan: la instantánea ya lleva dentro dónde estaba la
+   * capa, cómo estaban sus efectos y qué fotograma enseñaba. Se dibujan tal
+   * cual, centradas, y lo único que se les aplica es el desvanecido y —si se
+   * pide— la escala por paso, que es el único adorno que queda.
+   */
+  private drawEcho(
+    view: LayerView,
+    echo: EchoDelta,
+    format: { width: number; height: number },
+  ) {
+    const pasos = Math.max(0, Math.min(MAX_ECHO_STEPS, Math.round(echo.steps)))
+    const state = this.ensureEcho(view, format, pasos)
+    const ahora = this.songTime
+    const spacing = Math.max(0.01, echo.spacing)
+
+    // Lo archivado deja de valer si cambia la separación (las instantáneas
+    // estarían a destiempo) o si el reloj ha dado un salto: un scrub, o el
+    // arranque de un render offline en mitad del tema.
+    const salto =
+      !Number.isFinite(state.lastCapture) ||
+      ahora < state.lastCapture ||
+      ahora - state.lastCapture > spacing * (pasos + 2)
+    if (state.spacing !== spacing || salto) this.resetEcho(state, spacing)
+
+    if (!Number.isFinite(state.lastCapture) || ahora - state.lastCapture >= spacing) {
+      const slot = state.slots[state.next]
+      this.app.renderer.render({ container: view.container, target: slot.texture, clear: true })
+      slot.songTime = ahora
+      state.next = (state.next + 1) % state.slots.length
+      state.lastCapture = ahora
+    }
+
+    for (const [i, copia] of state.copies.entries()) {
+      const n = i + 1
+      if (n > pasos) {
+        copia.visible = false
+        continue
+      }
+      // La instantánea de hace `n` pasos: se retrocede por el anillo desde la
+      // última escrita. Si todavía no se ha llenado (el eco acaba de empezar o
+      // hubo un salto), esa copia simplemente no se dibuja — mejor que enseñar
+      // una instantánea de otro momento.
+      const idx = (state.next - 1 - n + state.slots.length * 2) % state.slots.length
+      const slot = state.slots[idx]
+      if (!Number.isFinite(slot.songTime)) {
+        copia.visible = false
+        continue
+      }
+      copia.visible = true
+      copia.texture = slot.texture
+      copia.anchor.set(0.5)
+      copia.position.set(format.width / 2, format.height / 2)
+      const escala = Math.pow(echo.scale, n)
+      copia.scale.set(escala, escala)
+      copia.alpha = Math.pow(echo.decay, n)
+    }
+  }
+
+  /**
+   * Cuántos segundos de pasado necesita el eco para estar lleno.
+   *
+   * El exportador lo usa para dibujar en silencio ese rato ANTES del primer
+   * fotograma del rango: sin eso, exportar desde el minuto 2 empezaría con el
+   * eco vacío y se iría llenando a la vista, que no es lo que se ve en la
+   * previsualización.
+   */
+  echoPreRoll(): number {
+    let max = 0
+    const walk = (nodes: LayerNode[]) => {
+      for (const node of nodes) {
+        if (isGroup(node)) {
+          walk(node.children)
+          continue
+        }
+        for (const fx of node.effects) {
+          if (!fx.enabled || EFFECT_MAP[fx.type]?.kind !== 'echo') continue
+          const pasos = fx.params.steps
+          const sep = fx.params.spacing
+          const n = pasos && isNumberParam(pasos) ? pasos.base : 0
+          const s = sep && isNumberParam(sep) ? sep.base : 0
+          max = Math.max(max, Math.min(MAX_ECHO_STEPS, n) * s)
+        }
+      }
+    }
+    walk(useStore.getState().layers)
+    return max
   }
 
   private dropTrail(view: LayerView) {
@@ -755,115 +918,6 @@ export class VisualEngine {
    * El 4 del exponente es a cuántas constantes de tiempo se considera apagado
    * (e⁻⁴ ≈ 2 % de lo que había).
    */
-  /**
-   * Coloca las copias del eco en los instantes pasados.
-   *
-   * **Cómo se sabe dónde estaba la capa hace un paso.** La colocación de un
-   * nodo es una función de sus mandos, y cada mando cuelga de una fuente:
-   *
-   *  - **Estático** (sensibilidad 0): valía lo mismo entonces que ahora. Exacto.
-   *  - **LFO**: la señal se calcula entera desde el instante de canción y no
-   *    tiene estado (ver `lfo.ts`), así que evaluarla en `songTime − n·paso` es
-   *    exacto y determinista. La preview coincide con el export.
-   *  - **Sonido**: aquí NO se puede. El analizador solo conoce el instante
-   *    actual y su envolvente es historia acumulada; no hay forma de preguntarle
-   *    "cuánta energía había hace medio segundo" en vivo. Las copias usan la
-   *    señal de AHORA, así que un movimiento que venga del audio sale con todas
-   *    las copias en el mismo sitio. Para que el eco SIGA al movimiento, el
-   *    movimiento tiene que venir de un LFO; con el audio, lo que se obtiene es
-   *    un apilado que sigue sirviendo para engordar la figura pero no describe
-   *    su recorrido.
-   *
-   * Lo que las copias NO retroceden es el CONTENIDO: la textura es la de este
-   * fotograma. Un vídeo no enseña el fotograma de hace un paso ni los efectos se
-   * recalculan. Es lo que mantiene el coste en un render y N sprites, y es
-   * también lo que se quiere ver — el eco es de movimiento, no de material.
-   */
-  private drawEcho(
-    view: LayerView,
-    node: LayerNode,
-    echo: EchoDelta,
-    placed: Record<keyof LayerTransform, number>,
-    format: { width: number; height: number },
-  ) {
-    const state = view.echo
-    if (!state) return
-    const pasos = Math.max(0, Math.min(MAX_ECHO_STEPS, Math.round(echo.steps)))
-
-    for (const [i, copia] of state.copies.entries()) {
-      if (i >= pasos) {
-        copia.visible = false
-        continue
-      }
-      const n = i + 1
-      const antes = this.transformAt(node, this.songTime - n * echo.spacing, placed)
-
-      /*
-        La textura ya lleva la colocación de AHORA dentro (es el nodo dibujado
-        tal como se ve). Así que a la copia no se le aplica la colocación
-        pasada, sino la diferencia entre entonces y ahora: dónde estaba MENOS
-        dónde está. Aplicarla entera la contaría dos veces.
-
-        La vuelta que da esto: el giro y la escala relativos pivotan sobre el
-        CENTRO DE LA MESA, no sobre el centro de la capa. Con la capa centrada
-        —el caso normal— es exacto; con la capa en una esquina y un giro grande,
-        las copias describen un arco más abierto del que describió la capa. Es
-        el precio de no recomponer el nodo N veces, y se nota poco justo porque
-        las copias van desvaneciéndose.
-      */
-      const dx = ((antes.x - placed.x) / 100) * format.width
-      const dy = ((antes.y - placed.y) / 100) * format.height
-      const escalaPaso = Math.pow(echo.scale, n)
-      const relX =
-        (antes.scale * antes.stretchX) / Math.max(1e-6, placed.scale * placed.stretchX)
-      const relY =
-        (antes.scale * antes.stretchY) / Math.max(1e-6, placed.scale * placed.stretchY)
-
-      copia.visible = true
-      copia.anchor.set(0.5)
-      copia.position.set(format.width / 2 + dx, format.height / 2 + dy)
-      copia.rotation = ((antes.rotation - placed.rotation + echo.spin * n) * Math.PI) / 180
-      copia.scale.set(relX * escalaPaso, relY * escalaPaso)
-      // El desvanecido se compone con la opacidad RELATIVA que tuviera
-      // entonces: la de ahora ya está dentro de la textura.
-      const opacidadRel =
-        placed.opacity > 0 ? Math.min(1, antes.opacity / placed.opacity) : 1
-      copia.alpha = Math.pow(echo.decay, n) * opacidadRel
-      copia.zIndex = echo.inFront ? n : -n
-    }
-    state.holder.sortableChildren = true
-  }
-
-  /**
-   * La colocación del nodo en un instante PASADO.
-   *
-   * Los canales que cuelgan del sonido se quedan con su valor de ahora (ver
-   * `drawEcho`): no se inventa una envolvente que no existe.
-   */
-  private transformAt(
-    node: LayerNode,
-    songTime: number,
-    ahora: Record<keyof LayerTransform, number>,
-  ): Record<keyof LayerTransform, number> {
-    const out = { ...ahora }
-    for (const { key, def } of TRANSFORM_PARAMS) {
-      const state = node.transform[key]
-      if (state.mod.amount === 0) {
-        out[key] = state.base
-        continue
-      }
-      if (state.mod.kind !== 'lfo') continue // sonido: se queda el de ahora
-      const lfo = findLfo(this.lfos, state.mod.lfoId)
-      if (!lfo) {
-        out[key] = state.base
-        continue
-      }
-      const signal = lfoSignal(lfo, this.tempo, songTime)
-      out[key] = modulate(state.base, signal, state.mod.amount, def.min, def.max)
-    }
-    return out
-  }
-
   private drawTrail(
     view: LayerView,
     seconds: number,
@@ -1673,29 +1727,33 @@ export class VisualEngine {
         con sus copias, no solo la capa suelta.
       */
       if (!isGroup(node) && echo.steps > 0) {
-        const state = this.ensureEcho(view, format)
+        this.drawEcho(view, echo, format)
         /*
           El holder de las copias es HERMANO de la capa, nunca hijo suyo.
 
           Parece un detalle de dónde colgarlo y es la diferencia entre que
-          funcione y que no: las copias muestran `frame`, que es un render del
-          contenedor de la capa. Con el holder dentro, ese render tendría como
-          fuente la misma textura que está escribiendo — un bucle de
-          realimentación que WebGL resuelve devolviendo transparente. Las copias
-          salían perfectamente colocadas y perfectamente invisibles.
+          funcione y que no: las copias muestran instantáneas del contenedor de
+          la capa, y archivar una nueva mientras el holder cuelga dentro pondría
+          como fuente del render la misma textura que se está escribiendo. Es un
+          bucle de realimentación, y WebGL lo resuelve devolviendo transparente:
+          las copias salían perfectamente colocadas y perfectamente invisibles.
         */
-        this.app.renderer.render({ container: view.container, target: state.frame, clear: true })
-        this.drawEcho(view, node, echo, placed, format)
-
+        const state = view.echo!
         const surface = view.surface ?? view.container
         const padre = surface.parent
         if (padre) {
-          // Se recoloca en cada fotograma porque «delante/detrás» es un mando y
-          // puede estar modulado. Se saca antes de leer el índice para que el
-          // propio holder no lo desplace.
-          if (state.holder.parent === padre) padre.removeChild(state.holder)
-          const i = padre.getChildIndex(surface)
-          padre.addChildAt(state.holder, echo.inFront ? i + 1 : i)
+          if (state.holder.parent !== padre) padre.addChild(state.holder)
+          /*
+            El orden se fija por zIndex, NO por el índice en el padre: la pila de
+            capas se ordena así (`surface.zIndex = nodes.length - i`) y el padre
+            tiene `sortableChildren`, de modo que colocar el holder por índice no
+            servía de nada — se reordenaba solo y acababa con zIndex 0, o sea al
+            fondo de TODAS las capas, no detrás de la suya.
+
+            Media unidad arriba o abajo lo deja pegado a su capa sin invadir el
+            hueco de la vecina, que está a una unidad entera.
+          */
+          state.holder.zIndex = surface.zIndex + (echo.inFront ? 0.5 : -0.5)
         }
       } else if (view.echo) {
         this.dropEcho(view)

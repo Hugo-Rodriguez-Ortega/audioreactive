@@ -1,6 +1,6 @@
 import { audioEngine } from './audio'
 import { useStore } from '../store/useStore'
-import { downscale, engineRef } from './VisualEngine'
+import { downscale, engineRef, type VisualEngine } from './VisualEngine'
 import { spectrogramClient } from './spectrogramClient'
 import type { SequenceTarget } from './saveTarget'
 
@@ -366,6 +366,7 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
     // nueva, y ese corte quedaría grabado en el fichero.
     await engine.timeMapsReady()
     engine.warmUp()
+    await preRollEcho(engine, start, 1 / opts.fps)
 
     const dt = 1 / opts.fps
     for (let i = 0; i < spectrogram.length; i++) {
@@ -397,6 +398,34 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
 }
 
 /** Recorta el trozo de audio del fragmento exportado. */
+/**
+ * Llena el eco antes de empezar a contar fotogramas.
+ *
+ * El eco no recalcula el pasado, lo archiva (ver `EchoState`), así que exportar
+ * un fragmento que empieza en el minuto 2 arrancaría con las copias vacías y se
+ * irían llenando a la vista — algo que en la previsualización no pasa, porque
+ * allí la reproducción ya venía de antes. Aquí se dibujan en silencio los
+ * segundos que el eco necesita, sin emitirlos a ningún sitio.
+ *
+ * **La aproximación, declarada:** estos fotogramas se dibujan con el espectro
+ * del PRIMER instante del rango, no con el que de verdad sonaba entonces. El
+ * espectrograma se calcula solo para el trozo que se exporta, y alargarlo hacia
+ * atrás obligaría a reindexar el bucle entero. El desajuste dura lo que tarda el
+ * eco en renovarse (pasos × separación, décimas de segundo) y solo afecta a
+ * exportar un fragmento suelto; exportar desde el principio no lo toca, porque
+ * ahí tampoco hay pasado que recordar.
+ */
+async function preRollEcho(engine: VisualEngine, start: number, dt: number) {
+  const segundos = engine.echoPreRoll()
+  if (segundos <= 0) return
+  const pasos = Math.ceil(segundos / dt)
+  for (let i = pasos; i > 0; i--) {
+    const instante = Math.max(0, start - i * dt)
+    await engine.seekVideos(instante)
+    engine.renderFrame(dt, instante)
+  }
+}
+
 function sliceBuffer(buffer: AudioBuffer, start: number, end: number): AudioBuffer {
   const rate = buffer.sampleRate
   const from = Math.max(0, Math.floor(start * rate))
@@ -481,6 +510,7 @@ export async function exportPngSequence(opts: SequenceOptions): Promise<number |
     audioEngine.setFrozenSpectrum(spectrogram[0], buffer.sampleRate)
     await engine.timeMapsReady()
     engine.warmUp()
+    await preRollEcho(engine, start, 1 / opts.fps)
 
     const dt = 1 / opts.fps
     for (let i = 0; i < spectrogram.length; i++) {

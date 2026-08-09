@@ -1137,6 +1137,243 @@ prueba ES la coordenada — el `dragTo` de Playwright suelta en el CENTRO del de
 justo el punto en el que este arreglo no cambia nada. **Comprobado que falla al desactivar la
 resolución por nivel**, para que no acierte por accidente.
 
+#### 2.12 · Efecto Echo ✅ *(hecho el 2026-08-09, rehecho el mismo día)*
+
+Cierra la Fase 2. `defs/trail.ts`, `kind: 'echo'` — vive con las estelas porque comparte
+familia (se acumula por nodo y su orden en la cadena no significa nada) pero hace lo contrario:
+la estela emborrona, el eco enseña la capa entera y nítida.
+
+**Se hizo dos veces, y la primera estaba mal.** La versión inicial recolocaba la textura de
+AHORA donde la capa ESTUVO: solo retrocedía la colocación, y solo si el movimiento venía de un
+LFO. Con el audio las copias se apilaban, los efectos no retrocedían y un vídeo enseñaba el
+mismo fotograma en todas. Yo mismo había reducido el alcance a la colocación en el análisis
+previo, lo escribí aquí como «lo mínimo útil» y no lo volví a consultar. Lo pedido era otra
+cosa: **cada copia es lo que la capa FUE**, con sus efectos como estaban modulados entonces y
+el fotograma de vídeo que enseñaba.
+
+**Cómo funciona ahora: no recalcula el pasado, lo ARCHIVA.** Cada `spacing` segundos se guarda
+en un anillo cómo quedó la capa ya compuesta, y cada copia dibuja la instantánea que le toca.
+Eso hace que el eco reproduzca con retraso *todo* lo que hizo la capa sin ningún caso especial
+— la reactividad al audio sale gratis justamente porque nadie la está recalculando.
+
+**El precio, que es real:** esto sí es historia acumulada, y rompe la regla de «el mismo
+instante da el mismo fotograma» que cumple el resto del motor. Tras un salto de la cabeza
+lectora el eco tarda `pasos · spacing` en rellenarse, y al exportar un fragmento que empieza
+tarde hay que dibujar en silencio ese mismo rato antes (`preRollEcho`). Lo que sí se mantiene
+—y es lo que hace reproducible un export— es que la misma SECUENCIA dé el mismo resultado. El
+pre-roll usa el espectro del primer instante del rango en vez del que sonaba entonces: alargar
+el espectrograma hacia atrás obligaba a reindexar el bucle de export entero, y el desajuste dura
+décimas de segundo.
+
+En memoria cuesta una textura del tamaño de la mesa por paso (~4,6 MB a 1080×1080), y se crean
+solo las que se usan: un eco de tres pasos paga tres, no doce.
+
+**Tres fallos por el camino, los tres invisibles para un test de «cambió la imagen»:**
+
+- **Las copias salían perfectamente colocadas y perfectamente invisibles.** El holder colgaba
+  DENTRO del contenedor de la capa, y las copias muestran instantáneas de ese mismo contenedor:
+  archivar una nueva ponía como fuente la textura que se estaba escribiendo. Bucle de
+  realimentación, y WebGL lo resuelve devolviendo transparente. El holder es ahora hermano.
+- **El eco se dibujaba detrás de TODAS las capas, no detrás de la suya.** La pila se ordena por
+  `zIndex` (`nodes.length - i`) y no por el índice en el padre, así que colocar el holder con
+  `addChildAt` no servía de nada: acababa con zIndex 0, al fondo. Ahora va a media unidad de su
+  capa.
+- **Y un fallo del TEST que no era un fallo del código:** «poner las copias delante» no cambiaba
+  ni un píxel. No era el orden: componer dos figuras del MISMO color plano da exactamente el
+  mismo resultado en cualquier orden — sale de la propia fórmula del alfa. Se comprueba ahora
+  con las copias teñidas, que es cuando el orden es observable.
+
+**El giro por paso se quitó** (pedido): era un adorno, no retardo. La escala por paso se queda,
+para el túnel.
+
+**Verificado:** 25 e2e, uno nuevo (`tests/e2e/echo.mjs`) que dibuja SECUENCIAS y no fotogramas
+sueltos —porque un instante suelto ya no basta para saber qué debe verse— y que comprueba lo
+que de verdad define este efecto: que las copias dejen una fila siguiendo el recorrido, y que
+**cada una lleve el efecto que la capa tenía entonces** (se monta un tono girando con un LFO y
+se cuentan los tonos en pantalla: uno solo significaría que las copias llevan el color de
+ahora). Los dos golden frames, intactos.
+
+<details>
+<summary>El análisis de antes de hacerlo</summary>
+
+Ya estaba en «Aplazado a propósito» como pedido explícitamente. Sigue siendo el candidato
+número uno de los seis, porque **no es un efecto más: es el que obliga a tirar el muro**.
+
+Comprobado: `ColorGradientFilter` está instalado pero **NO sirve** — pinta un degradado
+posicional (lineal/radial/cónico) sobre la imagen, no mapea el BRILLO de cada píxel a una
+rampa. El mapa de degradado hay que escribirlo, sobre la fábrica de shaders de la Fase 1.
+
+Lo que hay que decidir antes: **qué significa modular una rampa**. La propuesta que ya está
+escrita en el documento sigue valiendo — los colores no se modulan; sí la mezcla y las
+posiciones de las paradas.
+
+</details>
+
+### Cierre de la Fase 2 ✅ *(2026-08-07)*
+
+**Golpes por flujo espectral (2.4).** El modo golpe miraba la energía contra su media, y eso
+confunde un ataque con un pasaje fuerte: un pad que entra y se sostiene disparaba igual que
+una caja, y dentro de un pasaje ya alto los golpes dejaban de destacar. Ahora mira cuánta
+energía APARECE respecto al instante anterior. El e2e prueba los tres casos que separan un
+criterio del otro, incluido el que el viejo perdía: un golpe dentro de un pasaje ya fuerte.
+
+La **cuantización a compás** queda pendiente y sin fecha: es un ajuste nuevo en el documento
+(con su migración y su control) y lo que estaba roto era la detección, no el encaje rítmico.
+
+**Coste por efecto (2.7).** Se mide APAGANDO, no cronometrando: la GPU es asíncrona, así que
+un `performance.now()` alrededor de cada filtro mediría lo que cuesta encolar el trabajo, no
+hacerlo. Se dibuja la cadena entera, se redibuja sin un efecto, y la diferencia es su coste;
+cada tanda acaba leyendo un píxel, que obliga a la GPU a terminar. Medido en 1080×1080:
+Difuminar 37 ms, Bolas 7,3, Granulado 3,9, Pixelar 3,2 — suman los ~51 ms que explican los
+17 fps del contador, y que las dos medidas cuadren es la señal de que el método mide lo que
+dice.
+
+**Códecs (2.6).** No hay lista fija: se le pregunta al navegador con `isConfigSupported` y se
+ofrece lo que conteste. En esta máquina salen **H.264 (MP4), VP9 y AV1 (WebM)**; HEVC no, y
+ProRes tampoco — que es exactamente por lo que no se podían prometer. El contenedor arrastra
+el códec de audio (AAC no va en WebM; ahí, Opus) y la extensión del fichero. Cada códec
+ofrecido se exporta de verdad en el test y se comprueba la firma del contenedor: una respuesta
+afirmativa del codificador no garantiza que el camino entero funcione.
+
+**Vídeo con alfa ❌ — y no por falta de trabajo.** El alfa en WebM va como un flujo VP9 aparte
+y el codificador de Chrome rechaza `alpha: 'keep'`. Se comprueba en tiempo de ejecución (para
+que el día que lo admita aparezca solo) y, mientras tanto, la interfaz remite a la **secuencia
+PNG**, que lleva transparencia de serie y es lo que piden After Effects y Resolve. O sea que la
+necesidad está cubierta; lo que no está es esa casilla concreta.
+
+### 2.10 — Parámetros que no son números ✅ *(hecho el 2026-08-08)*
+
+Tres de los seis encargos chocan aquí: el mapa de degradado necesita una **rampa** (una
+estructura, no un número), las Bolas con carácter necesitan un **texto**, y el editor visual de
+LFO necesita guardar una **curva**. Hoy `ParamState` es `{ base: number, mod }` y de ahí cuelgan
+la persistencia, las migraciones y toda la modulación.
+
+La Fase 1 ya salvó el primer escalón: `ParamDef` admite `control: 'color'` y el panel dibuja un
+pozo de color, pero el valor **sigue siendo un número** (`0xRRGGBB`), así que ni el esquema ni
+las migraciones se enteraron. Ese truco no estira a una rampa ni a un texto.
+
+Hacer este trabajo UNA vez convierte los encargos 5 y 6 en efectos normales. Hacerlo dentro de
+cada uno significaría hacerlo dos veces y mal.
+
+**Cómo quedó.** `ParamState` es ahora una unión DISCRIMINADA —`NumberParam | RampParam |
+TextParam`—, igual que `Modulation` desde la 1.4 y por el mismo motivo: el cuarto tipo (una
+curva dibujada, para el editor visual de LFO) entra por el mismo hueco sin volver a migrar el
+documento. **Migración v9 → v10.**
+
+**Ni las rampas ni los textos se modulan, y es una decisión.** Qué significa que un COLOR siga
+al bombo no tiene una respuesta buena. Lo que sí se modula es todo lo que RODEA a la rampa —la
+mezcla, el desplazamiento, el contraste— y eso son mandos numéricos normales. O sea que
+«modular un degradado» no ha necesitado nada nuevo: se hace con números, como siempre.
+
+**Tres decisiones que conviene no deshacer:**
+
+- **`ParamValues` sigue siendo solo de números, y lo que no lo es llega por un CUARTO
+  argumento** (`apply(filter, values, ctx, statics)`). Ensanchar `ParamValues` a una unión
+  habría obligado a los ~35 efectos existentes a estrechar un tipo solo para leer un
+  deslizador; con el argumento de más, una función puede ignorar los parámetros del final y el
+  coste para los efectos que ya existían fue **cero ediciones**. `StaticParams` es una fachada
+  con métodos (`ramp(key)`, `text(key)`) y no el objeto en crudo, para que el efecto reciba
+  siempre una rampa usable y no tenga que tratar el caso «no está».
+- **Los canales de colocación se tipan como `NumberParam`, no como `ParamState`.** Una posición
+  o una opacidad no van a ser nunca una rampa, y declararlo evita que el motor entero compruebe
+  el tipo de algo que solo puede ser un número.
+- **El discriminante lo pone `normalizeParam`, que corre en CADA carga, no la migración.** Un
+  `.arproj` traído de otra máquina puede decir ser de la v10 y llegar sin él. Escribirlo en los
+  dos sitios sería la misma regla dos veces, y la copia de la migración es la que se quedaría
+  vieja.
+
+**Lo que cazó el fotograma de referencia, que es justo para lo que está.** Al principio un
+mando no numérico se SALTABA en `paramValues`, así que la clave desaparecía del mapa y el
+filtro recibía `undefined` — un fallo que no da ningún error y solo se ve en la imagen. El
+golden lo enseñó de inmediato porque monta su escena escribiendo en el store A MANO, saltándose
+la normalización. Dos arreglos, y los dos hacían falta: el motor rellena ahora con el valor
+neutro en vez de dejar el hueco (que es también la red para un `.arproj` mal formado), y los
+tests que escriben params a su aire (`golden-frame`, `golden-shaders`, `video-speed`, `lfo`,
+`golpes`, `capas-sombra`) llevan el discriminante puesto. **El código de la aplicación no
+estaba afectado** — todo lo que construye params pasa por `defaultParamState` o por las
+migraciones—, pero la red se queda.
+
+**Verificado:** `pnpm check` (215 tests, 12 nuevos entre `normalizeStops`, `cloneParam` y el
+salto v9 → v10), los **dos golden frames con el mismo hash de siempre** (`511a1cc1…` y
+`b488d654…`: la unión discriminada no mueve un píxel) y los 20 e2e. El e2e de migración
+comprueba además que un proyecto de la v1 se **reguarda** con el tipo puesto en cada mando y en
+cada canal de colocación: si saliera sin él, el fichero quedaría a medio camino y la carga
+siguiente tendría que adivinarlo.
+
+**Todavía no se ve nada.** Es infraestructura: el primer cliente es el mapa de degradado, que
+es además quien dirá si el contrato está bien planteado.
+
+### Encargos pedidos el 2026-08-08 · qué estaba hecho y qué entra nuevo
+
+Ocho peticiones. **Seis ya estaban contempladas** (dos hechas, cuatro en el plan) y **dos son
+nuevas**, que entran arriba como 2.11 y 2.12. Se anota también lo que ya estaba hecho, porque
+lo que hace falta ahí no es construir sino enseñar dónde está.
+
+**Ya hecho — no hay trabajo pendiente:**
+
+- **Renombrar capas con doble clic**, con nombres por defecto «Capa 1, Capa 2…» ✅ (2.9,
+  2026-08-07). Ver el análisis del 2026-08-07 más arriba.
+- **Sombra paralela** con opacidad, color, distancia y tamaño ✅ (2.9, 2026-08-07). Lleva
+  además **ángulo**, y va en ángulo + distancia en vez de desplazamiento X/Y a propósito.
+- **LFO aleatorio** ✅ (1.4). `wave: 'random'` da un valor por ciclo, sostenido, con el salto
+  justo en el golpe, y sale de un hash sembrado con el id del LFO — no de `Math.random()`—,
+  así que el proyecto se ve igual en cada carga. Lo único que sigue faltando ahí es la
+  **variante suavizada** (interpolar entre los valores del hash para tener deriva orgánica en
+  vez de saltos secos): es barata y no depende de nada.
+
+**Ya en el plan, sin cambios:** el **editor visual de LFO** (Fase 3, junto a los keyframes: es
+la misma maquinaria de dibujar y arrastrar curvas, y construirla dos veces sería el error
+caro), el **mapa de degradado** y las **Bolas con carácter** (los dos detrás de la 2.10), y el
+**Blop de TouchDesigner**, que sigue esperando una referencia visual para poder estimarse.
+
+#### 2.11 · Sacar una capa de un grupo arrastrándola ✅ *(hecho el 2026-08-08)*
+
+**Estaba medio hecho, y eso cambió el tamaño del trabajo.** `moveNode` extrae e inserta en
+cualquier punto del árbol desde la Fase 0; lo que faltaba estaba entero en la interfaz.
+
+**La ambigüedad del final del grupo.** Debajo de la última fila de un grupo hay UN hueco de
+pantalla que significa varios sitios distintos del árbol —dentro del grupo, dentro del abuelo,
+en la raíz— y sin poder elegir entre ellos, todo destino de esa lista volvía a caer dentro.
+Se resuelve como en cualquier árbol con arrastre: **con la posición horizontal**. La sangría a
+la que sueltas elige el nivel y el objetivo pasa a ser el ANCESTRO que vive en ese nivel
+(`resolveDropLevel`, en `tree.ts` y con sus tests: es función pura de las filas y no necesita
+navegador). El nivel se recorta al rango posible, así que el ratón puede salirse de la lista
+sin que el destino deje de ser válido.
+
+**El detalle de maquetación que era el problema de verdad:** la fila llevaba el sangrado como
+`marginLeft` propio, así que el trozo de la izquierda —justo por donde hay que arrastrar para
+sacar la capa— **no le pertenecía a nadie** y no recibía el `dragover`. El único nivel que no
+se podía señalar era exactamente al que se quiere ir. Ahora la fila es una banda de ancho
+completo (`.layer-row`) y el sangrado se lo queda la caja de dentro.
+
+**Dos decisiones que conviene no deshacer:**
+
+- **La guía se pinta en la fila del RATÓN, no en la del destino.** Al sacar una capa el
+  destino sube al abuelo, pero el cursor sigue abajo; llevarse la línea allí arriba se lee
+  como que el panel ha dejado de responder. La línea se corre a la izquierda (`--drop-shift`)
+  con un punto en su extremo, que es lo que enseña el nivel.
+- **El destino se descarta por el nodo RESUELTO, no por la fila.** Antes se ignoraba el
+  `dragover` de la fila que se estaba moviendo, y eso volvía imposible el gesto natural: pasar
+  el cursor por el hueco de la propia capa, corrido a la izquierda, es justo como se la saca.
+
+**La franja del final de la lista** (`.layer-drop-root`) significa siempre «abajo del todo, en
+la raíz». Apunta al último nodo raíz con `after` — **no** a `targetId: null` como se había
+anotado aquí, porque eso inserta ARRIBA de la pila y la franja está abajo. Solo existe mientras
+se arrastra: el resto del tiempo sería un hueco muerto.
+
+**Y una afirmación de este documento que era falsa:** se dijo que con un solo grupo en la pila
+un hijo suyo «no tiene ningún objetivo válido y no puede salir». Sí lo tenía — el cuarto
+inferior de la fila del propio grupo—, solo que era una franja de pocos píxeles que además
+comparte sitio con «dentro, abajo». La franja no arregla un imposible, arregla que fuera
+imposible de ENCONTRAR.
+
+**Verificado:** `pnpm check` (203 tests, 6 nuevos de `resolveDropLevel` y `lastRootId`), los
+dos golden frames con el mismo hash (no se toca el motor) y los 20 e2e, uno nuevo
+(`tests/e2e/sacar-de-grupo.mjs`) que despacha los eventos de arrastre a mano porque lo que se
+prueba ES la coordenada — el `dragTo` de Playwright suelta en el CENTRO del destino, que es
+justo el punto en el que este arreglo no cambia nada. **Comprobado que falla al desactivar la
+resolución por nivel**, para que no acierte por accidente.
+
 #### 2.12 · Efecto Echo ✅ *(hecho el 2026-08-09)*
 
 Hecho, y con él **la Fase 2 queda cerrada del todo**. `defs/trail.ts`, `kind: 'echo'` — vive con
