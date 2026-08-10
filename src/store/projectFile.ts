@@ -1,7 +1,14 @@
 /**
  * Fichero de proyecto `.arproj`: exportar e importar proyectos completos
- * (documento + imágenes/vídeos + audio) para llevarlos a otro ordenador o
- * guardar copia fuera del navegador.
+ * (documento + imágenes/vídeos + audio + fuentes) para llevarlos a otro
+ * ordenador o guardar copia fuera del navegador.
+ *
+ * **Las fuentes viajan dentro, y eso tiene una consecuencia que conviene decir
+ * en voz alta.** Es lo que hace que el proyecto se vea igual en la otra máquina
+ * —y lo que hace reproducible el export— pero también significa que mandar un
+ * `.arproj` con una fuente comercial dentro es REDISTRIBUIRLA. Las cinco de
+ * fábrica son libres (SIL OFL 1.1) y no viajan siquiera: las trae la propia
+ * aplicación. Las que se cogen del sistema, sí.
  *
  * Formato contenedor propio, sin dependencias:
  *
@@ -19,6 +26,7 @@ import {
   deleteProject,
   layerKey,
   audioKey,
+  fontKey,
   listProjectFileKeys,
   loadFileBlob,
   loadProject,
@@ -134,7 +142,9 @@ export async function importProjectFile(file: File | Blob): Promise<ProjectRecor
           ? audioKey(record.id)
           : entry.key.startsWith('layer:')
             ? layerKey(record.id, entry.key.slice('layer:'.length))
-            : null
+            : entry.key.startsWith('font:')
+              ? fontKey(record.id, entry.key.slice('font:'.length))
+              : null
       if (key) await saveFileBlob(key, { blob, name: entry.name })
     }
   } catch (error) {

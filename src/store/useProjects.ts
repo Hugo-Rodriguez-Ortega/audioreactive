@@ -22,6 +22,7 @@ import {
 } from './persist'
 import { exportProjectFile, importProjectFile, projectFileName } from './projectFile'
 import { migrateDoc, DOC_VERSION } from './migrations'
+import { forgetFonts } from '../fonts'
 import {
   LAYER_URL_PREFIX,
   adoptObjectUrl,
@@ -80,6 +81,7 @@ export function currentDoc(): SavedDoc {
     audioName: s.audioName,
     tempo: s.tempo,
     lfos: s.lfos,
+    fonts: s.fonts,
   }
 }
 
@@ -127,6 +129,11 @@ async function openRecord(record: ProjectRecord) {
   // al cambiar de proyecto, en cambio, el historial se tira entero.
   releaseObjectUrls(LAYER_URL_PREFIX)
 
+  // Y las fuentes registradas: los ids son DEL PROYECTO, así que dos proyectos
+  // pueden usar el mismo id para fuentes distintas. Quedarse con las del
+  // anterior enseñaría el texto con la letra equivocada, sin ningún error.
+  forgetFonts()
+
   // El documento guardado puede venir de una versión anterior: se sube a la
   // actual ANTES de tocar nada. Si no es reconocible se abre vacío en vez de
   // reventar al arrancar.
@@ -162,6 +169,8 @@ async function openRecord(record: ProjectRecord) {
     // anterior a la v7), así que aquí basta con pasarlos tal cual.
     tempo: doc?.tempo,
     lfos: doc?.lfos,
+    // Sin fuentes si el proyecto es anterior a la v12; `hydrate` las sanea.
+    fonts: doc?.fonts,
   })
 
   if (audio) {

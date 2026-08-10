@@ -24,13 +24,15 @@ import {
   type EffectDef,
   type ParamDef,
 } from '../effects/registry'
-import { effectLevels, shapeOwner, signalKey } from '../engine/levels'
+import { effectLevels, shapeOwner, signalKey, textOwner } from '../engine/levels'
 import { Spectrum } from './Spectrum'
 import { ResponseScope } from './ResponseScope'
 import { PresetsBar } from './PresetsBar'
 import { NumberValue } from './NumberValue'
 import { ClipSection } from './ClipSection'
 import { SHAPE_MAP } from '../shapes'
+import { TEXT_PARAMS } from '../text'
+import { FontPicker } from './FontPicker'
 
 const fmtHz = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${Math.round(n)}`
@@ -209,6 +211,7 @@ export function EffectsPanel() {
       <PresetsBar effects={effects} />
 
       {layer.kind === 'layer' && layer.mediaType === 'shape' && <ShapeSection node={layer} />}
+      {layer.kind === 'layer' && layer.mediaType === 'text' && <TextSection node={layer} />}
 
       <TransformSection node={layer} />
 
@@ -367,6 +370,67 @@ function ShapeSection({ node }: { node: Layer }) {
                 onBand={(b, c) => setShapeBand(d.key, b, c)}
                 onShape={(p, c) => setShapeShape(d.key, p, c)}
                 onSource={(src) => setShapeSource(d.key, src)}
+              />
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Los mandos de una capa de TEXTO: la fuente y todo lo demás.
+ *
+ * Hermana de `ShapeSection` y, como ella, sin la clase `.effect-card`: no es un
+ * efecto y no se arrastra.
+ *
+ * La fuente va ARRIBA y separada de los mandos a propósito. No es un mando —no
+ * se modula, no se copia con la capa y se comparte entre capas— sino una
+ * referencia a un recurso del proyecto, igual que la imagen de una capa de foto.
+ */
+function TextSection({ node }: { node: Layer }) {
+  const setTextBase = useStore((s) => s.setTextBase)
+  const setTextAmount = useStore((s) => s.setTextAmount)
+  const setTextBand = useStore((s) => s.setTextBand)
+  const setTextShape = useStore((s) => s.setTextShape)
+  const setTextSource = useStore((s) => s.setTextSource)
+  const setTextContent = useStore((s) => s.setTextContent)
+  const [open, setOpen] = useState(true)
+
+  if (!node.text) return null
+  const estado = node.text
+
+  return (
+    <div className="node-transform">
+      <div className="effect-head">
+        <button className="effect-name-btn" onClick={() => setOpen((v) => !v)}>
+          <span className="chev">{open ? '▾' : '▸'}</span>
+          Texto
+        </button>
+      </div>
+
+      {open && (
+        <div className="effect-body">
+          <FontPicker fontId={estado.fontId} />
+          {TEXT_PARAMS.map((d) => {
+            const state = estado.params[d.key]
+            if (!state) return null
+            return (
+              <ParamControls
+                key={d.key}
+                // Las señales del texto se publican bajo `tx:<nodo>`, separadas
+                // de las de la colocación (`tr:`) y las de los efectos.
+                effectId={textOwner(node.id)}
+                def={d}
+                state={state}
+                showName
+                onBase={(v) => setTextBase(d.key, v)}
+                onAmount={(v) => setTextAmount(d.key, v)}
+                onBand={(b, c) => setTextBand(d.key, b, c)}
+                onShape={(p, c) => setTextShape(d.key, p, c)}
+                onSource={(src) => setTextSource(d.key, src)}
+                onText={setTextContent}
               />
             )
           })}
@@ -824,15 +888,33 @@ function ParamControls({
     return (
       <div className={showName ? 'param-block' : undefined}>
         <div className="effect-param">
-          <div className="slider-row">
-            <span>{def.label}</span>
-            <input
-              className="text-param"
-              type="text"
-              value={state.value}
-              onChange={(e) => onText?.(e.target.value)}
-            />
-          </div>
+          {/*
+            Un mando de texto de VARIAS líneas (el cuerpo de una capa escrita) y
+            uno de una sola (el carácter que sella una bola) son el mismo dato
+            pero no el mismo acto de editar: en el segundo, pulsar Intro no debe
+            meter nada. De ahí el área en un caso y el campo en el otro.
+          */}
+          {def.multiline ? (
+            <>
+              <span className="param-name">{def.label}</span>
+              <textarea
+                className="text-param text-area-param"
+                rows={3}
+                value={state.value}
+                onChange={(e) => onText?.(e.target.value)}
+              />
+            </>
+          ) : (
+            <div className="slider-row">
+              <span>{def.label}</span>
+              <input
+                className="text-param"
+                type="text"
+                value={state.value}
+                onChange={(e) => onText?.(e.target.value)}
+              />
+            </div>
+          )}
         </div>
       </div>
     )

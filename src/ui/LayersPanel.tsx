@@ -71,6 +71,7 @@ export function LayersPanel() {
   const addLayer = useStore((s) => s.addLayer)
   const addGroup = useStore((s) => s.addGroup)
   const addShape = useStore((s) => s.addShape)
+  const addText = useStore((s) => s.addText)
   const groupSelected = useStore((s) => s.groupSelected)
   const moveNode = useStore((s) => s.moveNode)
   const clipboard = useStore((s) => s.clipboard)
@@ -196,6 +197,10 @@ export function LayersPanel() {
             </option>
           ))}
         </select>
+        {/* Un texto es otro tipo de capa dibujada: mismo sitio que las formas. */}
+        <button className="add-effect-btn" onClick={() => addText()} title="Crear una capa de texto">
+          T Texto
+        </button>
         <button
           className="add-effect-btn"
           onClick={groupSelected}

@@ -37,11 +37,14 @@ import {
   type RampStop,
   type Shape,
   type ShapeKind,
+  type ProjectFont,
   type Tempo,
   type VideoClip,
 } from './tree'
 import { siguienteNombre } from './tree'
-import { normalizeLfos, normalizeNodes, normalizeTempo } from './migrations'
+import { normalizeFonts, normalizeLfos, normalizeNodes, normalizeTempo } from './migrations'
+import { TEXT_PARAMS } from '../text'
+import { bundledProjectFont, DEFAULT_BUNDLED_ID } from '../fonts'
 
 // El modelo de datos del documento (nodos y efectos) vive entero en `tree.ts`,
 // que no depende de nadie: así el módulo de migraciones puede leerlo sin
@@ -69,6 +72,8 @@ export type {
   FlatRow,
   ShapeKind,
   ShapeState,
+  TextState,
+  ProjectFont,
   NumberParam,
   RampParam,
   TextParam,
@@ -189,6 +194,14 @@ const withRegistryDefaults = (nodes: LayerNode[]): LayerNode[] =>
     if (isGroup(node)) {
       return { ...node, effects, children: withRegistryDefaults(node.children) }
     }
+    // Lo mismo con el texto: los mandos que una versión nueva añada entran
+    // ESTÁTICOS y en su valor neutro, para que el proyecto se vea igual.
+    if (node.text) {
+      const base = Object.fromEntries(
+        TEXT_PARAMS.map((p) => [p.key, defaultParamState(p, true)]),
+      )
+      return { ...node, effects, text: { ...node.text, params: { ...base, ...node.text.params } } }
+    }
     // Lo mismo con la forma: si una versión nueva le añade un mando, el
     // proyecto guardado no lo trae y entra ESTÁTICO en su valor neutro.
     const shape = node.shape
@@ -292,6 +305,15 @@ interface Doc {
    * mueve a las dos.
    */
   lfos: Lfo[]
+  /**
+   * Las fuentes que usa el proyecto.
+   *
+   * Van en el documento, con el montaje, y no en una lista global de la
+   * aplicación: es lo que hace que mandar el proyecto a otro sitio se vea igual.
+   * Los BYTES de las embebidas no están aquí sino en el almacén de ficheros
+   * (`fontKey`), igual que la imagen de una capa.
+   */
+  fonts: ProjectFont[]
 }
 
 /**
@@ -372,6 +394,27 @@ interface AppState extends Doc {
   setShapeBand: (key: string, band: Band, coalesce?: boolean) => void
   setShapeShape: (key: string, patch: Partial<Shape>, coalesce?: boolean) => void
   setShapeSource: (key: string, source: ModSource) => void
+  /**
+   * Crea una capa de TEXTO con la fuente indicada (o la primera de fábrica).
+   * Devuelve su id.
+   */
+  addText: (fontId?: string) => string
+  // Los mandos del TEXTO del nodo seleccionado. Mismos controles que los de una
+  // forma: tamaño, grosor, interletraje… todos modulables.
+  setTextBase: (key: string, value: number) => void
+  setTextAmount: (key: string, value: number) => void
+  setTextBand: (key: string, band: Band, coalesce?: boolean) => void
+  setTextShape: (key: string, patch: Partial<Shape>, coalesce?: boolean) => void
+  setTextSource: (key: string, source: ModSource) => void
+  /** El contenido escrito (mando de texto: no se modula). */
+  setTextContent: (value: string) => void
+  /** Cambia a qué fuente del proyecto apunta la capa seleccionada. */
+  setTextFont: (fontId: string) => void
+  /**
+   * Da de alta una fuente en el proyecto. Idempotente por id: dos capas que
+   * elijan la misma fuente comparten una sola entrada (y un solo fichero).
+   */
+  addProjectFont: (font: ProjectFont) => void
   addGroup: () => string
   /** Agrupa TODA la selección en un grupo nuevo, donde estaba la más alta. */
   groupSelected: () => void
@@ -578,12 +621,12 @@ export const selectedLayer = (s: AppState): LayerNode | null =>
 
 export const useStore = create<AppState>((set, get) => {
   const snapshot = (): Doc => {
-    const { format, canvasColor, autoGain, layers, selectedLayerId, selectedLayerIds, tempo, lfos } =
+    const { format, canvasColor, autoGain, layers, selectedLayerId, selectedLayerIds, tempo, lfos, fonts } =
       get()
     // El pulso y los LFOs entran en el historial como todo lo demás: cambiar la
     // división de un LFO mueve la pieza entera, y no poder deshacerlo sería la
     // única edición del documento sin marcha atrás.
-    return { format, canvasColor, autoGain, layers, selectedLayerId, selectedLayerIds, tempo, lfos }
+    return { format, canvasColor, autoGain, layers, selectedLayerId, selectedLayerIds, tempo, lfos, fonts }
   }
 
   /**
@@ -674,6 +717,42 @@ export const useStore = create<AppState>((set, get) => {
     )
   }
 
+  /**
+   * Toca UN mando del texto del nodo seleccionado.
+   *
+   * A diferencia de `patchShape`, este acepta mandos de cualquier tipo: el
+   * contenido es un `TextParam` y todo lo demás son números. Estrechar aquí a
+   * `NumberParam` —como hace la forma, cuyos mandos son todos numéricos—
+   * dejaría el contenido sin forma de editarse.
+   */
+  const patchText = (
+    key: string,
+    fn: (param: ParamState) => ParamState,
+    coalesceKey: string | null,
+  ) => {
+    const id = get().selectedLayerId
+    if (!id) return
+    const node = findNodeIn(get().layers, id)
+    if (!node || isGroup(node) || !node.text) return
+    const actual = node.text.params[key]
+    if (!actual) return
+    commit(
+      {
+        layers: patchNode(id, {
+          text: { ...node.text, params: { ...node.text.params, [key]: fn(actual) } },
+        }),
+      },
+      coalesceKey,
+    )
+  }
+
+  /** Lo mismo, pero solo para los mandos numéricos (que son casi todos). */
+  const patchTextNum = (
+    key: string,
+    fn: (param: NumberParam) => NumberParam,
+    coalesceKey: string | null,
+  ) => patchText(key, (p) => (isNumberParam(p) ? fn(p) : p), coalesceKey)
+
   const patchTransform = (
     channel: keyof LayerTransform,
     // Un canal de colocación es siempre numérico (ver `LayerTransform`), así
@@ -727,6 +806,9 @@ export const useStore = create<AppState>((set, get) => {
     // a la interfaz a tener un estado más ("todavía no hay LFOs") y al usuario a
     // crear uno antes de poder probar nada; uno que no usa nadie no hace nada.
     lfos: [DEFAULT_LFO('lfo1', 'LFO 1')],
+    // Vacía: un proyecto sin texto no arrastra ninguna fuente. La primera entra
+    // sola al crear la primera capa de texto.
+    fonts: [],
 
     past: [],
     future: [],
@@ -780,6 +862,7 @@ export const useStore = create<AppState>((set, get) => {
         name: siguienteNombre(get().layers, 'Forma'),
         imageUrl: null,
         imageName: null,
+        text: null,
         shape: {
           kind,
           // Los mandos de una forma nacen ESTÁTICOS, al revés que los de un
@@ -803,6 +886,58 @@ export const useStore = create<AppState>((set, get) => {
       })
       return layer.id
     },
+    addText: (fontId) => {
+      /*
+        La fuente entra en el documento AQUÍ, al crear la capa, y no al
+        arrancar la aplicación. Es lo que mantiene `doc.fonts` como la lista de
+        lo que el proyecto USA —no un catálogo de lo disponible— y por tanto lo
+        que hace que el `.arproj` lleve dentro exactamente las fuentes que hacen
+        falta para verlo, ni una más.
+      */
+      const elegida = fontId
+        ? get().fonts.find((f) => f.id === fontId)
+        : undefined
+      const font = elegida ?? bundledProjectFont(DEFAULT_BUNDLED_ID)
+      const fonts = get().fonts.some((f) => f.id === font.id)
+        ? get().fonts
+        : [...get().fonts, font]
+
+      const layer: Layer = {
+        kind: 'layer',
+        mediaType: 'text',
+        clip: null,
+        id: nextLayerId(),
+        // Serie propia, como las formas: mezclar los números de tres clases de
+        // capa haría que saltaran sin que se entienda de dónde salen.
+        name: siguienteNombre(get().layers, 'Texto'),
+        imageUrl: null,
+        imageName: null,
+        shape: null,
+        text: {
+          fontId: font.id,
+          // Estáticos, por el mismo motivo que los de una forma: un texto se
+          // añade para colocarlo, y si naciera latiendo, colocarlo sería
+          // perseguir un blanco móvil.
+          params: Object.fromEntries(
+            TEXT_PARAMS.map((p) => [p.key, defaultParamState(p, true)]),
+          ),
+        },
+        visible: true,
+        blend: 'normal',
+        transform: DEFAULT_TRANSFORM(),
+        effects: [],
+        maskMode: null,
+        maskInvert: false,
+      }
+      commit({
+        layers: [layer, ...get().layers],
+        fonts,
+        selectedLayerId: layer.id,
+        selectedLayerIds: [layer.id],
+        selectedEffectIds: [],
+      })
+      return layer.id
+    },
     addLayer: (imageUrl, imageName, mediaType = 'image') => {
       // Nombre por defecto correlativo, no el del fichero. El del fichero suele
       // ser ruido ("IMG_4471", "export_final_v3") y no dice nada del montaje;
@@ -819,6 +954,7 @@ export const useStore = create<AppState>((set, get) => {
         imageUrl,
         imageName,
         shape: null,
+        text: null,
         visible: true,
         blend: 'normal',
         transform: DEFAULT_TRANSFORM(),
@@ -1079,6 +1215,44 @@ export const useStore = create<AppState>((set, get) => {
         coalesce ? `sh:${key}:shape` : null,
       ),
     setShapeSource: (key, source) => patchShape(key, (p) => withSourceNum(p, source), null),
+    setTextBase: (key, base) => patchTextNum(key, (p) => ({ ...p, base }), `tx:${key}:base`),
+    setTextAmount: (key, amount) =>
+      patchTextNum(key, (p) => ({ ...p, mod: { ...p.mod, amount } }), `tx:${key}:amount`),
+    setTextBand: (key, band, coalesce = false) =>
+      patchTextNum(
+        key,
+        (p) => (p.mod.kind === 'audio' ? { ...p, mod: { ...p.mod, band } } : p),
+        coalesce ? `tx:${key}:band` : null,
+      ),
+    setTextShape: (key, patch, coalesce = false) =>
+      patchTextNum(
+        key,
+        (p) =>
+          p.mod.kind === 'audio'
+            ? { ...p, mod: { ...p.mod, shape: { ...p.mod.shape, ...patch } } }
+            : p,
+        coalesce ? `tx:${key}:shape` : null,
+      ),
+    setTextSource: (key, source) => patchTextNum(key, (p) => withSourceNum(p, source), null),
+    // Escribir en el área de texto dispara un cambio por tecla: se coalescen en
+    // una sola entrada del historial, como el arrastre de un deslizador. Sin
+    // esto, deshacer un titular sería deshacerlo letra a letra.
+    setTextContent: (value) =>
+      patchText('content', (p) => (p.kind === 'text' ? { kind: 'text', value } : p), 'tx:content'),
+    setTextFont: (fontId) => {
+      const id = get().selectedLayerId
+      if (!id) return
+      const node = findNodeIn(get().layers, id)
+      if (!node || isGroup(node) || !node.text) return
+      commit({ layers: patchNode(id, { text: { ...node.text, fontId } }) })
+    },
+    addProjectFont: (font) => {
+      const fonts = get().fonts
+      // Ya estaba: no se duplica la ficha ni se pisa la que hay. Dos capas con
+      // la misma fuente comparten entrada Y fichero.
+      if (fonts.some((f) => f.id === font.id)) return
+      commit({ fonts: [...fonts, font] })
+    },
     setTransformBase: (channel, base) =>
       patchTransform(channel, (p) => ({ ...p, base }), `tr:${channel}:base`),
     setTransformAmount: (channel, amount) =>
@@ -1336,6 +1510,7 @@ export const useStore = create<AppState>((set, get) => {
         // `.arproj` de otra máquina puede traerlas con cualquier valor.
         tempo: normalizeTempo(doc.tempo),
         lfos: normalizeLfos(doc.lfos),
+        fonts: normalizeFonts(doc.fonts),
         past: [],
         future: [],
         selectedEffectIds: [],

@@ -460,15 +460,65 @@ export interface ShapeState {
   params: Record<string, ParamState>
 }
 
+/**
+ * Una fuente que el proyecto usa.
+ *
+ * Vive en el DOCUMENTO y no en una lista global de la aplicación, y esa es la
+ * decisión que hace que un proyecto sea portátil: la capa apunta a un id de esta
+ * lista, y la lista dice si la fuente viaja dentro del proyecto o la trae el
+ * programa. Con una lista global, mandarle el proyecto a otro se vería con otra
+ * letra —o con ninguna— según lo que esa máquina tuviera instalado.
+ */
+export interface ProjectFont {
+  /** Id dentro del proyecto. Es lo que apunta la capa. */
+  id: string
+  /** Cómo se llama para quien la usa: «Inter», «Helvetica Neue». */
+  label: string
+  /** Rango del eje de peso, tal como lo quiere `FontFace`: '100 900'. */
+  weight: string
+  /**
+   * Sus bytes están guardados en el proyecto (IndexedDB, y dentro del
+   * `.arproj`). Es lo que se hace con cualquier fuente que venga de fuera —del
+   * sistema o de un fichero—, y lo que garantiza que el proyecto se vea igual en
+   * otra máquina y que el export sea reproducible.
+   *
+   * Las de fábrica van a `false`: no hay que copiarlas a ningún sitio porque
+   * viajan dentro de la propia aplicación.
+   */
+  embedded: boolean
+  /** Cuál de las de fábrica es. Solo cuando `embedded` es `false`. */
+  bundledId?: string
+}
+
+/**
+ * Una capa de TEXTO: se dibuja, como una forma, pero con una tipografía.
+ *
+ * Sus mandos son `ParamState` como los de todo lo demás, así que el tamaño, el
+ * grosor, el interletraje o el grosor del contorno reaccionan al sonido y a los
+ * LFOs sin escribir nada específico. El contenido es un mando de texto
+ * (`TextParam`), que ya existía desde la v10.
+ *
+ * La fuente NO es un mando, es una referencia a un recurso del proyecto — como
+ * la imagen de una capa de foto. Por eso vive aquí y no en `params`: un mando se
+ * modula y se copia con la capa, y una fuente ni se modula ni se duplica, se
+ * comparte.
+ */
+export interface TextState {
+  /** A qué entrada de `doc.fonts` apunta. */
+  fontId: string
+  /** Por clave de `ParamDef` del registro de texto (`src/text/`). */
+  params: Record<string, ParamState>
+}
+
 export interface Layer extends NodeBase {
   kind: 'layer'
   imageUrl: string | null
   imageName: string | null
   /**
-   * Una capa puede ser una foto, un vídeo o una forma dibujada; el resto
-   * funciona igual — colocación, efectos, máscara y fusión no se enteran.
+   * Una capa puede ser una foto, un vídeo, una forma dibujada o un texto; el
+   * resto funciona igual — colocación, efectos, máscara y fusión no se enteran.
    */
-  mediaType: 'image' | 'video' | 'shape'
+  mediaType: 'image' | 'video' | 'shape' | 'text'
   /**
    * Los mandos de la forma, o `null` si la capa viene de un fichero.
    *
@@ -477,6 +527,8 @@ export interface Layer extends NodeBase {
    * los valores que le toquen.
    */
   shape: ShapeState | null
+  /** Los mandos del texto, o `null` si la capa no es de texto. */
+  text: TextState | null
   /**
    * Sub-bucle del vídeo. `null` = se repite el clip entero, como siempre.
    *

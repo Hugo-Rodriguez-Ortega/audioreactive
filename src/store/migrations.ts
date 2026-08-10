@@ -27,15 +27,17 @@ import {
   type Modulation,
   normalizeStops,
   type NumberParam,
+  type ProjectFont,
   type ShapeState,
   type ParamState,
   type RampStop,
   type Tempo,
+  type TextState,
   type VideoClip,
 } from './tree'
 
 /** Versión que escribe esta build. Subir SIEMPRE que cambie la forma del doc. */
-export const DOC_VERSION = 11
+export const DOC_VERSION = 12
 
 /** Documento a medio migrar: aún no cumple el contrato de `SavedDoc`. */
 type AnyDoc = Record<string, unknown>
@@ -127,6 +129,7 @@ export function normalizeNodes(nodes: LayerNode[]): LayerNode[] {
       // Las sesiones anteriores al vídeo no traen `mediaType`.
       mediaType: node.mediaType ?? 'image',
       shape: normalizeShape(node.shape, node.mediaType),
+      text: normalizeText(node.text, node.mediaType),
       clip: normalizeClip(node.clip),
     }
   })
@@ -235,6 +238,45 @@ function normalizeShape(raw: unknown, mediaType: unknown): ShapeState | null {
     params[key] = normalizeParam(p)
   }
   return { kind: kind as ShapeState['kind'], params }
+}
+
+/**
+ * Completa el texto de una capa escrita. Mismo trato que `normalizeShape`: los
+ * dos campos tienen que cuadrar, manda `mediaType` y lo que sobre se descarta.
+ */
+function normalizeText(raw: unknown, mediaType: unknown): TextState | null {
+  if (mediaType !== 'text') return null
+  const t = (raw ?? {}) as Record<string, unknown>
+  const params: Record<string, ParamState> = {}
+  for (const [key, p] of Object.entries((t.params ?? {}) as Record<string, unknown>)) {
+    params[key] = normalizeParam(p)
+  }
+  // Un `fontId` vacío es una capa que apunta a ninguna fuente: se dibuja con la
+  // de repuesto y el panel deja elegir. Inventarle una aquí sería escribir en el
+  // documento algo que el usuario no eligió.
+  return { fontId: typeof t.fontId === 'string' ? t.fontId : '', params }
+}
+
+/**
+ * Completa la lista de fuentes del proyecto.
+ *
+ * Se filtra en vez de rellenar: una entrada sin id o sin saber si está embebida
+ * no es una fuente incompleta, es una entrada que ninguna capa puede usar y que
+ * al intentar cargarse daría un error por fotograma. Las capas que apuntaran a
+ * ella caen a la de repuesto, que es visible y se arregla eligiendo otra.
+ */
+export function normalizeFonts(raw: unknown): ProjectFont[] {
+  const lista = Array.isArray(raw) ? raw : []
+  return lista
+    .filter((f): f is Record<string, unknown> => typeof f === 'object' && f !== null)
+    .filter((f) => typeof f.id === 'string' && f.id.length > 0)
+    .map((f): ProjectFont => ({
+      id: f.id as string,
+      label: typeof f.label === 'string' ? f.label : (f.id as string),
+      weight: typeof f.weight === 'string' ? f.weight : '400',
+      embedded: f.embedded === true,
+      ...(typeof f.bundledId === 'string' ? { bundledId: f.bundledId } : {}),
+    }))
 }
 
 /** Completa cada parámetro para que el motor nunca calcule con `undefined`. */
@@ -407,6 +449,15 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
   // v10 podía ser una forma —no existían—, así que todas siguen siendo imagen
   // o vídeo y `normalizeShape` les pone `shape: null`. La entrada existe para
   // dejar constancia del salto.
+  (doc) => doc,
+
+  // 11 → 12: una capa puede ser un TEXTO (`mediaType: 'text'` + `text`), y el
+  // documento gana la lista de fuentes que usa (`fonts`).
+  //
+  // Nada que convertir, por el mismo motivo de siempre: ninguna capa de la v11
+  // podía ser un texto y ningún proyecto de la v11 usaba una fuente, así que
+  // `normalizeText` deja `text: null` y `normalizeFonts` una lista vacía. La
+  // entrada existe para dejar constancia del salto.
   (doc) => doc,
 ]
 
@@ -651,6 +702,7 @@ export function migrateDoc<T>(raw: unknown): T | null {
     layers: normalizeNodes((doc.layers ?? []) as LayerNode[]),
     tempo: normalizeTempo(doc.tempo),
     lfos: normalizeLfos(doc.lfos),
+    fonts: normalizeFonts(doc.fonts),
     // Un proyecto anterior a la v9 no lo trae: activado, como los nuevos.
     autoGain: doc.autoGain !== false,
     version: Math.max(version, DOC_VERSION),

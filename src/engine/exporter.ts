@@ -1,3 +1,4 @@
+import { fontsReady } from '../fonts'
 import { audioEngine } from './audio'
 import { useStore } from '../store/useStore'
 import { downscale, engineRef, type VisualEngine } from './VisualEngine'
@@ -365,6 +366,9 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
     // saldrían con la tabla vieja (o a velocidad natural) y el resto con la
     // nueva, y ese corte quedaría grabado en el fichero.
     await engine.timeMapsReady()
+    // Y las fuentes: si una terminara de cargar a mitad del render, el salto de
+    // la letra de repuesto a la de verdad quedaría grabado dentro del fichero.
+    await fontsReady()
     engine.warmUp()
     await preRollEcho(engine, start, 1 / opts.fps)
 
@@ -509,6 +513,9 @@ export async function exportPngSequence(opts: SequenceOptions): Promise<number |
     opts.onStage('renderizando')
     audioEngine.setFrozenSpectrum(spectrogram[0], buffer.sampleRate)
     await engine.timeMapsReady()
+    // Y las fuentes: si una terminara de cargar a mitad del render, el salto de
+    // la letra de repuesto a la de verdad quedaría grabado dentro del fichero.
+    await fontsReady()
     engine.warmUp()
     await preRollEcho(engine, start, 1 / opts.fps)
 

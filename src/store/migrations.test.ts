@@ -884,3 +884,98 @@ describe('v10 → v11 · capas dibujadas', () => {
     expect(out.version).toBe(DOC_VERSION)
   })
 })
+
+/**
+ * v11 → v12: una capa puede ser un TEXTO, y el documento gana la lista de
+ * fuentes que usa.
+ *
+ * Como con las formas, el salto no convierte nada (en la v11 no había textos).
+ * Lo que hay que vigilar es lo mismo —que `mediaType` y `text` no discrepen— más
+ * una cosa nueva: la lista de fuentes. Una entrada rota ahí no deja una capa en
+ * blanco, deja un texto con la letra equivocada, que es más difícil de atribuir.
+ */
+describe('v11 → v12 · capas de texto y fuentes del proyecto', () => {
+  const doc = (extra: Record<string, unknown>, fonts?: unknown) => ({
+    version: 11,
+    formatId: '1:1',
+    canvasColor: '#000',
+    selectedLayerId: null,
+    audioName: null,
+    autoGain: true,
+    ...(fonts === undefined ? {} : { fonts }),
+    layers: [{ kind: 'layer', id: 'ly1', name: 'x', effects: [], ...extra }],
+  })
+
+  it('una capa normal sigue sin texto', () => {
+    const out = migrateDoc<{ layers: LayerNode[] }>(doc({ mediaType: 'image' }))!
+    const capa0 = out.layers[0]
+    expect(capa0.kind === 'layer' && capa0.text).toBeNull()
+  })
+
+  it('una capa de texto conserva su fuente y sus mandos', () => {
+    const out = migrateDoc<{ layers: LayerNode[] }>(
+      doc({
+        mediaType: 'text',
+        text: {
+          fontId: 'b-anton',
+          params: {
+            content: { kind: 'text', value: 'HOLA' },
+            size: { kind: 'number', base: 30 },
+          },
+        },
+      }),
+    )!
+    const capa0 = out.layers[0]
+    expect(capa0.kind === 'layer' && capa0.text?.fontId).toBe('b-anton')
+    expect(capa0.kind === 'layer' && capa0.text!.params.content).toEqual({
+      kind: 'text',
+      value: 'HOLA',
+    })
+    expect(capa0.kind === 'layer' && num(capa0.text!.params.size).base).toBe(30)
+    // Y su modulación queda completa, no a medias.
+    expect(capa0.kind === 'layer' && num(capa0.text!.params.size).mod.kind).toBe('audio')
+  })
+
+  it('«text» sin `mediaType: text` se descarta', () => {
+    const out = migrateDoc<{ layers: LayerNode[] }>(
+      doc({ mediaType: 'image', text: { fontId: 'b-inter', params: {} } }),
+    )!
+    const capa0 = out.layers[0]
+    expect(capa0.kind === 'layer' && capa0.text).toBeNull()
+  })
+
+  it('un texto sin fuente apunta a ninguna en vez de inventarse una', () => {
+    // La de repuesto la pone el motor al dibujar. Escribir aquí una fuente que
+    // el usuario no eligió dejaría en el documento una decisión que no tomó.
+    const out = migrateDoc<{ layers: LayerNode[] }>(doc({ mediaType: 'text' }))!
+    const capa0 = out.layers[0]
+    expect(capa0.kind === 'layer' && capa0.text?.fontId).toBe('')
+  })
+
+  it('un proyecto anterior a la v12 no trae fuentes', () => {
+    const out = migrateDoc<{ fonts: unknown[] }>(doc({ mediaType: 'image' }))!
+    expect(out.fonts).toEqual([])
+  })
+
+  it('las fuentes se sanean y las inservibles se caen', () => {
+    const out = migrateDoc<{ fonts: Array<Record<string, unknown>> }>(
+      doc({ mediaType: 'image' }, [
+        { id: 'b-inter', label: 'Inter', weight: '100 900', embedded: false, bundledId: 'inter' },
+        // Sin id no hay forma de que ninguna capa la apunte ni de encontrar sus
+        // bytes: se cae en vez de quedarse dando error por fotograma.
+        { label: 'Rota' },
+        // Sin nombre ni peso: se completa, que sí tiene arreglo.
+        { id: 'l-x', embedded: true },
+      ]),
+    )!
+    expect(out.fonts.map((f) => f.id)).toEqual(['b-inter', 'l-x'])
+    expect(out.fonts[1]).toMatchObject({ label: 'l-x', weight: '400', embedded: true })
+    // Una fuente embebida NO se marca como de fábrica por descuido.
+    expect(out.fonts[1].bundledId).toBeUndefined()
+  })
+
+  it('sube la versión del documento', () => {
+    const out = migrateDoc<{ version: number }>(doc({ mediaType: 'image' }))!
+    expect(out.version).toBe(DOC_VERSION)
+  })
+})

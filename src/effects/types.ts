@@ -71,6 +71,15 @@ export interface ParamDef {
   defaultStops?: RampStop[]
   /** Starting string for a `'text'` knob. Ignored by any other control. */
   defaultText?: string
+  /**
+   * A `'text'` knob whose value may contain line breaks: the panel draws a
+   * text AREA instead of a single-line field.
+   *
+   * The distinction is not cosmetic. A stamp knob (one character on a ball) and
+   * the body of a text layer are the same kind of value but not the same act of
+   * editing: pressing Enter in the first one should not insert anything.
+   */
+  multiline?: boolean
 }
 
 /**
@@ -347,7 +356,12 @@ export function optionParam(
 }
 
 /** A text knob — one or more characters, used as a stamp. Never modulated. */
-export function textParam(key: string, label: string, initial: string): ParamDef {
+export function textParam(
+  key: string,
+  label: string,
+  initial: string,
+  multiline = false,
+): ParamDef {
   return {
     key,
     label,
@@ -359,6 +373,7 @@ export function textParam(key: string, label: string, initial: string): ParamDef
     amountMax: 100,
     control: 'text',
     defaultText: initial,
+    multiline,
   }
 }
 

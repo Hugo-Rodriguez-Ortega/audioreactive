@@ -4,6 +4,7 @@ import {
   Sprite,
   Graphics,
   Rectangle,
+  Text,
   RenderTexture,
   Texture,
   VideoSource,
@@ -50,6 +51,8 @@ import { clipRange, positiveMod, videoTimeAt } from './videoTime'
 import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
 import { EFFECT_MAP, seedFromId } from '../effects/registry'
 import { SHAPE_MAP } from '../shapes'
+import { TEXT_PARAMS, buildTextStyle, textSignature } from '../text'
+import { familyStack, fontGeneration } from '../fonts'
 import {
   IDENTITY_ECHO,
   IDENTITY_TIME,
@@ -63,7 +66,7 @@ import {
 import { TRANSFORM_PARAMS } from '../store/transform'
 import { spectrogramClient } from './spectrogramClient'
 import { MatteFilter } from './customFilters'
-import { effectLevels, effectRaw, shapeOwner, signalKey } from './levels'
+import { effectLevels, effectRaw, shapeOwner, signalKey, textOwner } from './levels'
 import {
   decayStep,
   envelopeStep,
@@ -233,6 +236,22 @@ interface LayerView {
    * justo cuando hace falta.
    */
   shapeKey: string
+  /**
+   * El texto rasterizado de una capa escrita. Excluyente con `sprite` y con
+   * `graphics`, por el mismo motivo: una capa es de una clase.
+   */
+  text: Text | null
+  /**
+   * Firma de lo último que se rasterizó en `text`.
+   *
+   * Aquí importa más que en las formas. Rasterizar un texto es dibujarlo en un
+   * lienzo 2D con la tipografía y subir el resultado a la GPU: cuesta bastante
+   * más que rehacer una geometría, y hacerlo «por si acaso» en cada fotograma
+   * se notaría en los fps con dos o tres capas de texto en pantalla. La firma la
+   * calcula `textSignature`, que además cuantiza los valores para que el temblor
+   * de un mando modulado no dispare un re-rasterizado invisible por fotograma.
+   */
+  textKey: string
   loadedUrl: string | null // qué imagen tiene cargada ahora mismo
   baseScale: number // escala para "contener" la imagen en el formato
   filters: Map<string, { type: string; filter: Filter }>
@@ -573,18 +592,26 @@ export class VisualEngine {
         this.syncLevel(node.children, view.container)
       } else {
         view.clip = node.clip
+        /*
+          Una capa es de UNA clase: fichero, forma o texto. Cambiar de clase
+          tiene que soltar lo de la clase anterior — si no, el `Graphics` de una
+          forma convertida en texto se quedaría dibujado debajo, vivo y sin que
+          nadie lo apunte, y ni el panel ni el árbol dirían nada.
+        */
         if (node.mediaType === 'shape') {
           // Una forma no tiene fichero que cargar. Si la capa VENÍA de uno hay
           // que soltarlo igualmente: `loadMedia(null)` destruye sprite, textura
           // y vídeo, que si no se quedarían vivos sin que nadie los apunte.
           if (view.loadedUrl !== null) this.loadMedia(view, null)
+          this.dropText(view)
           this.syncShape(view)
+        } else if (node.mediaType === 'text') {
+          if (view.loadedUrl !== null) this.loadMedia(view, null)
+          this.dropShape(view)
+          this.syncText(view)
         } else {
-          if (view.graphics) {
-            view.graphics.destroy()
-            view.graphics = null
-            view.shapeKey = ''
-          }
+          this.dropShape(view)
+          this.dropText(view)
           if (node.imageUrl !== view.loadedUrl) {
             this.loadMedia(view, node.imageUrl, node.mediaType)
           }
@@ -672,6 +699,8 @@ export class VisualEngine {
       sprite: null,
       graphics: null,
       shapeKey: '',
+      text: null,
+      textKey: '',
       loadedUrl: null,
       baseScale: 1,
       filters: new Map(),
@@ -1046,6 +1075,94 @@ export class VisualEngine {
 
     g.clear()
     def.draw(g, values, { width: format.width, height: format.height })
+  }
+
+  /** Suelta el dibujo de una forma (la capa ha dejado de serlo). */
+  private dropShape(view: LayerView) {
+    if (!view.graphics) return
+    view.graphics.destroy()
+    view.graphics = null
+    view.shapeKey = ''
+  }
+
+  /** Suelta el texto rasterizado (la capa ha dejado de ser de texto). */
+  private dropText(view: LayerView) {
+    if (!view.text) return
+    // Con `destroy()` a secas se tira el objeto pero NO la textura que el
+    // rasterizado subió a la GPU, que es lo caro. Es el mismo cuidado que ya se
+    // tiene con el sprite de una imagen.
+    view.text.destroy({ texture: true, textureSource: true })
+    view.text = null
+    view.textKey = ''
+  }
+
+  /**
+   * Deja lista la superficie de una capa de texto.
+   *
+   * Como con las formas, aquí solo se crea el objeto: lo que dice y con qué
+   * pinta lo decide `drawText` en cada fotograma, porque depende de valores ya
+   * modulados que al reconciliar todavía no se conocen.
+   */
+  private syncText(view: LayerView) {
+    if (view.text) return
+    const t = new Text({ text: '' })
+    // Anclado en su centro, igual que el sprite de una imagen: quien lo coloca
+    // es el bloque «Colocación» del nodo, y girar o escalar tiene que hacerlo
+    // alrededor del centro del texto, no de su esquina.
+    t.anchor.set(0.5)
+    const { format } = useStore.getState()
+    t.position.set(format.width / 2, format.height / 2)
+    view.container.addChild(t)
+    view.text = t
+    view.textKey = ''
+  }
+
+  /**
+   * Re-rasteriza el texto de una capa si algo ha cambiado.
+   *
+   * Hermano de `drawShape` y con la misma estructura: se modulan los mandos
+   * numéricos, se compone la firma y solo se trabaja si la firma cambió. La
+   * diferencia es que aquí entran dos cosas más en juego — el contenido, que es
+   * un mando de texto y no se modula, y la fuente, que puede terminar de cargar
+   * DESPUÉS del primer dibujo (de ahí la generación en la firma).
+   */
+  private drawText(view: LayerView, node: Layer, dt: number, frozen: boolean) {
+    const t = view.text
+    const estado = node.text
+    if (!t || !estado) return
+
+    const { format, fonts } = useStore.getState()
+    const values: Record<string, number> = {}
+    let content = ''
+    for (const p of TEXT_PARAMS) {
+      const state = estado.params[p.key]
+      if (p.control === 'text') {
+        content = state?.kind === 'text' ? state.value : (p.defaultText ?? '')
+        continue
+      }
+      // Igual que en los efectos y en las formas: un mando que el proyecto no
+      // traiga (o que no sea del tipo esperado) cae a su valor neutro.
+      if (!state || !isNumberParam(state)) {
+        values[p.key] = p.default
+        continue
+      }
+      const signal = this.signalOf(signalKey(textOwner(node.id), p.key), state.mod, dt, frozen)
+      values[p.key] = modulate(state.base, signal, state.mod.amount, p.min, p.max)
+    }
+
+    // La fuente puede no estar en la lista (proyecto a medio migrar, o una
+    // entrada borrada a mano): se dibuja con la de repuesto en vez de no
+    // dibujar nada. Verlo con otra letra es un fallo que se explica solo; no
+    // ver el texto parece que la capa está rota.
+    const font = fonts.find((f) => f.id === estado.fontId)
+    const family = familyStack(font?.id ?? 'none')
+    const ctx = { width: format.width, height: format.height }
+    const key = textSignature(content, values, family, ctx, fontGeneration())
+    if (key === view.textKey) return
+    view.textKey = key
+
+    t.text = content
+    t.style = buildTextStyle(values, family, ctx)
   }
 
   /** Carga (o quita) el medio de una capa. Asíncrono: la textura tarda. */
@@ -1681,6 +1798,11 @@ export class VisualEngine {
         this.drawShape(view, node, dt, frozen)
       }
 
+      // Y el texto, por lo mismo: sus mandos se modulan como cualquier otro.
+      if (!isGroup(node) && node.mediaType === 'text') {
+        this.drawText(view, node, dt, frozen)
+      }
+
       // Se publica la velocidad instantánea, acotada a lo que un elemento de
       // vídeo sabe reproducir. La posición NO sale de aquí sino del mapa de
       // tiempo; esto solo pone el playbackRate en su sitio (ver LayerView).
@@ -1702,12 +1824,19 @@ export class VisualEngine {
         view.container.position.set(format.width / 2 + dx, format.height / 2 + dy)
         this.animate(node.children, dt, format, frozen)
       } else {
-        // El contenido de la capa: la imagen cargada o la forma dibujada. Las
-        // dos se colocan igual — son `Container` — y la única diferencia es la
-        // escala de partida: una imagen se encoge para CABER en el formato
-        // (`baseScale`), mientras que una forma ya se dibuja en unidades de la
-        // mesa y parte de 1.
-        const contenido = view.sprite ?? view.graphics
+        /*
+          El contenido de la capa: la imagen cargada, la forma dibujada o el
+          texto rasterizado. Los tres se colocan igual —son `Container`— y la
+          única diferencia es la escala de partida: una imagen se encoge para
+          CABER en el formato (`baseScale`), mientras que una forma y un texto
+          ya se dibujan en unidades de la mesa y parten de 1.
+
+          Este bloque decía `else if (view.sprite)` cuando llegaron las formas, y
+          el resultado fue una forma perfecta clavada en el centro, sin posición,
+          ni escala, ni giro, y sin ningún error por ninguna parte. Por eso lo
+          que se coloca es «el contenido», no un tipo concreto.
+        */
+        const contenido = view.sprite ?? view.graphics ?? view.text
         if (contenido) {
           const base = view.sprite ? view.baseScale : 1
           contenido.scale.set(base * sx, base * sy)

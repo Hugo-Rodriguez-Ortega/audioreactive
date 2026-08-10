@@ -8,6 +8,7 @@ import {
   loadFileBlob,
   saveFileBlob,
 } from './persist'
+import { watchProjectFonts } from '../fonts/project'
 
 const SAVE_DELAY = 400 // ms de calma antes de guardar (arrastrar un slider dispara muchos cambios)
 const THUMB_EVERY = 5000 // ms mínimos entre capturas de miniatura (toBlob no es gratis)
@@ -38,6 +39,19 @@ export function useSession(): boolean {
       cancelled = true
     }
   }, [])
+
+  /*
+    Las fuentes que el documento dice usar se cargan solas, aquí.
+
+    Va junto al autoguardado y no en un componente porque es lo mismo que hace
+    este módulo: sostener lo que el documento necesita de fuera del documento.
+    Cubre las tres entradas de una fuente —abrir un proyecto, crear una capa de
+    texto y elegir una fuente nueva— con una sola suscripción.
+  */
+  useEffect(() => {
+    if (!restored) return
+    return watchProjectFonts()
+  }, [restored])
 
   // Autoguardado del documento (con espera, para no escribir en cada fotograma).
   useEffect(() => {

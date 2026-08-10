@@ -13,7 +13,7 @@
  * "Sin título" sin perder nada.
  */
 
-import type { Format, LayerNode, Lfo, Tempo } from './useStore'
+import type { Format, LayerNode, Lfo, ProjectFont, Tempo } from './useStore'
 import { migrateEffectChain } from './migrations'
 
 const DB_NAME = 'audioreactive'
@@ -59,6 +59,14 @@ export interface SavedDoc {
   lfos?: Lfo[]
   /** Auto-gain por sonoridad (desde la v9). Opcional: los viejos no lo traen. */
   autoGain?: boolean
+  /**
+   * Las fuentes que usa el proyecto (desde la v12).
+   *
+   * Aquí va solo la FICHA de cada una (nombre, peso, si está embebida); los
+   * bytes de las embebidas viven en el almacén de ficheros con `fontKey`, igual
+   * que la imagen de una capa vive fuera del documento y no dentro de él.
+   */
+  fonts?: ProjectFont[]
 }
 
 export interface ProjectMeta {
@@ -174,11 +182,24 @@ async function withStore<T>(
 // --- Ficheros (almacén `files`) ---
 
 /** Claves con el prefijo del proyecto dueño. */
-export type FileKey = `p:${string}:audio` | `p:${string}:layer:${string}`
+export type FileKey =
+  | `p:${string}:audio`
+  | `p:${string}:layer:${string}`
+  | `p:${string}:font:${string}`
 
 export const audioKey = (projectId: string): FileKey => `p:${projectId}:audio`
 export const layerKey = (projectId: string, layerId: string): FileKey =>
   `p:${projectId}:layer:${layerId}`
+/**
+ * Los bytes de una fuente embebida.
+ *
+ * Van al mismo almacén que las imágenes y el audio, y no a uno aparte, porque
+ * son exactamente lo mismo: un fichero del usuario que pertenece a ESTE
+ * proyecto. Con la misma clave prefijada se llevan gratis lo que ya funciona —
+ * borrar el proyecto los borra, duplicarlo los copia y el `.arproj` los empaqueta.
+ */
+export const fontKey = (projectId: string, fontId: string): FileKey =>
+  `p:${projectId}:font:${fontId}`
 
 export function saveFileBlob(key: FileKey, file: SavedFile) {
   return withStore(FILES, 'readwrite', (s) => s.put(file, key))

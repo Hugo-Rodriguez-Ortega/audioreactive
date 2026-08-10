@@ -250,6 +250,38 @@ body {
   padding: 3px 6px;
   font-size: 13px;
 }
+/*
+  El cuerpo de una capa de texto: de ancho completo y en varias líneas, al revés
+  que el mando de un carácter suelto. Escribir un titular en una caja de 70 px
+  centrada sería teclear a ciegas.
+*/
+.text-area-param {
+  width: 100%;
+  text-align: left;
+  margin-top: 4px;
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.35;
+}
+
+/* --- Elegir la fuente de una capa de texto --- */
+.font-picker {
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.font-picker-actions {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0;
+}
+.font-picker-actions .add-effect-btn {
+  flex: 1;
+}
+/* El desplegable de fuentes instaladas puede traer cientos de entradas. */
+.font-picker .source-select {
+  max-width: 60%;
+}
 
 /*
   La banda de una fila, de ancho completo. El sangrado va en la caja de dentro,

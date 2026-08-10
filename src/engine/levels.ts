@@ -21,10 +21,12 @@ export const signalKey = (effectId: string, paramKey: string) => `${effectId}:${
 /**
  * Dueños que no son un efecto.
  *
- * Las señales se indexan por «quién es el dueño del mando», y hay tres clases:
- * un efecto (su propio id), la COLOCACIÓN de un nodo y la FORMA de un nodo. Los
- * dos últimos llevan prefijo para que no puedan chocar con el id de un efecto
- * ni entre ellos — un nodo tiene las dos cosas a la vez.
+ * Las señales se indexan por «quién es el dueño del mando», y hay cuatro
+ * clases: un efecto (su propio id), la COLOCACIÓN de un nodo, la FORMA de un
+ * nodo y su TEXTO. Los tres últimos llevan prefijo para que no puedan chocar
+ * con el id de un efecto ni entre ellos — un nodo tiene colocación siempre, y
+ * además forma o texto.
  */
 export const transformOwner = (nodeId: string) => `tr:${nodeId}`
 export const shapeOwner = (nodeId: string) => `sh:${nodeId}`
+export const textOwner = (nodeId: string) => `tx:${nodeId}`

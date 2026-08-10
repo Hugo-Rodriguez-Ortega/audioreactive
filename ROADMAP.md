@@ -7,16 +7,22 @@
 > local, mejorando poco a poco. El objetivo final sí es open source, descargable, con
 > muchos más efectos, animaciones y capas — pero nada de empaquetado open source todavía.
 >
-> **Dónde estamos (2026-08-09):** **Fases 0, 1 y 2 CERRADAS del todo.** La 2.10 —el muro de
+> **Dónde estamos (2026-08-10):** **Fases 0, 1 y 2 CERRADAS del todo, y la Fase 3 abierta:**
+> el 2026-08-10 entraron las **fuentes** (cinco libres de fábrica + las instaladas en la
+> máquina, embebidas en el proyecto) y las **capas de TEXTO**. Con eso cae el último bloqueo
+> que quedaba: las **Bolas con carácter** ya solo esperan a que alguien las escriba.
+> 248 tests unitarios, 2 fotogramas de referencia y 26 scripts de extremo a extremo.
+>
+> *Foto del 2026-08-09, que explica cómo se llegó hasta aquí:* **Fases 0, 1 y 2 CERRADAS.** La 2.10 —el muro de
 > los parámetros que no son números— cayó el 2026-08-08, y con ella el mapa de degradado; el
-> Echo (2.12) cerró la fase el 2026-08-09. Lo único que sigue bloqueado son las Bolas con
+> Echo (2.12) cerró la fase el 2026-08-09. Lo único que seguía bloqueado eran las Bolas con
 > carácter, y no por el modelo sino por la decisión sobre las fuentes.
 > 230 tests unitarios, 2 fotogramas de referencia y 25 scripts de extremo a extremo.
 > Versiones congeladas: `v0.01` (piloto), `v0.02` (motor de audio), `v0.03` (auto-gain y
-> robustez del export) y `v0.04` (antes de la migración v9 → v10). El **mapa de degradado**
+> robustez del export), `v0.04` (antes de la migración v9 → v10) y `v0.05` (antes de las
+> fuentes y la migración v11 → v12). El **mapa de degradado**
 > —primer cliente de la 2.10— entró el mismo día. De los filtros de
 > `pixi-filters` se enchufaron doce, y las capas de FORMA entraron el 2026-08-09.
-> **Lo siguiente ya es Fase 3.**
 >
 > **Encargos del 2026-08-08:** de ocho peticiones, seis ya estaban contempladas (renombrar
 > capas y sombra paralela HECHAS; editor visual de LFO, Blop, Bolas con carácter y mapa de
@@ -367,7 +373,12 @@ es justo el balanceo que con la señal del sonido —que solo empuja hacia un la
 expresar. Verificado a ojo en 16:9 y 9:16 (reposo, 45°, perspectiva 0/50/100, los dos ejes a la
 vez, canto a 90° y dorso a 135°) y añadido al golden de shaders propios.
 
-### Capas generativas: tipografías, formas y trazados ⬜ *(propuesto el 2026-07-29)*
+### Capas generativas: tipografías, formas y trazados 🟡 *(propuesto el 2026-07-29)*
+
+> **Al día de hoy: las FORMAS están hechas** (2026-08-09, ver «Capas de FORMA» más abajo).
+> Quedan **texto** y **trazados**. De la lista de abajo, el punto de «el juego de primitivas»
+> está resuelto para las formas y sigue abierto para los trazados; los otros tres son todos
+> del texto.
 
 **No son efectos, y confundirlos es el error que hay que evitar.** Un efecto transforma píxeles
 que ya existen; esto los CREA. Hoy `Layer.mediaType` es `'image' | 'video'` y el contenido
@@ -1193,269 +1204,6 @@ que de verdad define este efecto: que las copias dejen una fila siguiendo el rec
 se cuentan los tonos en pantalla: uno solo significaría que las copias llevan el color de
 ahora). Los dos golden frames, intactos.
 
-<details>
-<summary>El análisis de antes de hacerlo</summary>
-
-Ya estaba en «Aplazado a propósito» como pedido explícitamente. Sigue siendo el candidato
-número uno de los seis, porque **no es un efecto más: es el que obliga a tirar el muro**.
-
-Comprobado: `ColorGradientFilter` está instalado pero **NO sirve** — pinta un degradado
-posicional (lineal/radial/cónico) sobre la imagen, no mapea el BRILLO de cada píxel a una
-rampa. El mapa de degradado hay que escribirlo, sobre la fábrica de shaders de la Fase 1.
-
-Lo que hay que decidir antes: **qué significa modular una rampa**. La propuesta que ya está
-escrita en el documento sigue valiendo — los colores no se modulan; sí la mezcla y las
-posiciones de las paradas.
-
-</details>
-
-### Cierre de la Fase 2 ✅ *(2026-08-07)*
-
-**Golpes por flujo espectral (2.4).** El modo golpe miraba la energía contra su media, y eso
-confunde un ataque con un pasaje fuerte: un pad que entra y se sostiene disparaba igual que
-una caja, y dentro de un pasaje ya alto los golpes dejaban de destacar. Ahora mira cuánta
-energía APARECE respecto al instante anterior. El e2e prueba los tres casos que separan un
-criterio del otro, incluido el que el viejo perdía: un golpe dentro de un pasaje ya fuerte.
-
-La **cuantización a compás** queda pendiente y sin fecha: es un ajuste nuevo en el documento
-(con su migración y su control) y lo que estaba roto era la detección, no el encaje rítmico.
-
-**Coste por efecto (2.7).** Se mide APAGANDO, no cronometrando: la GPU es asíncrona, así que
-un `performance.now()` alrededor de cada filtro mediría lo que cuesta encolar el trabajo, no
-hacerlo. Se dibuja la cadena entera, se redibuja sin un efecto, y la diferencia es su coste;
-cada tanda acaba leyendo un píxel, que obliga a la GPU a terminar. Medido en 1080×1080:
-Difuminar 37 ms, Bolas 7,3, Granulado 3,9, Pixelar 3,2 — suman los ~51 ms que explican los
-17 fps del contador, y que las dos medidas cuadren es la señal de que el método mide lo que
-dice.
-
-**Códecs (2.6).** No hay lista fija: se le pregunta al navegador con `isConfigSupported` y se
-ofrece lo que conteste. En esta máquina salen **H.264 (MP4), VP9 y AV1 (WebM)**; HEVC no, y
-ProRes tampoco — que es exactamente por lo que no se podían prometer. El contenedor arrastra
-el códec de audio (AAC no va en WebM; ahí, Opus) y la extensión del fichero. Cada códec
-ofrecido se exporta de verdad en el test y se comprueba la firma del contenedor: una respuesta
-afirmativa del codificador no garantiza que el camino entero funcione.
-
-**Vídeo con alfa ❌ — y no por falta de trabajo.** El alfa en WebM va como un flujo VP9 aparte
-y el codificador de Chrome rechaza `alpha: 'keep'`. Se comprueba en tiempo de ejecución (para
-que el día que lo admita aparezca solo) y, mientras tanto, la interfaz remite a la **secuencia
-PNG**, que lleva transparencia de serie y es lo que piden After Effects y Resolve. O sea que la
-necesidad está cubierta; lo que no está es esa casilla concreta.
-
-### 2.10 — Parámetros que no son números ✅ *(hecho el 2026-08-08)*
-
-Tres de los seis encargos chocan aquí: el mapa de degradado necesita una **rampa** (una
-estructura, no un número), las Bolas con carácter necesitan un **texto**, y el editor visual de
-LFO necesita guardar una **curva**. Hoy `ParamState` es `{ base: number, mod }` y de ahí cuelgan
-la persistencia, las migraciones y toda la modulación.
-
-La Fase 1 ya salvó el primer escalón: `ParamDef` admite `control: 'color'` y el panel dibuja un
-pozo de color, pero el valor **sigue siendo un número** (`0xRRGGBB`), así que ni el esquema ni
-las migraciones se enteraron. Ese truco no estira a una rampa ni a un texto.
-
-Hacer este trabajo UNA vez convierte los encargos 5 y 6 en efectos normales. Hacerlo dentro de
-cada uno significaría hacerlo dos veces y mal.
-
-**Cómo quedó.** `ParamState` es ahora una unión DISCRIMINADA —`NumberParam | RampParam |
-TextParam`—, igual que `Modulation` desde la 1.4 y por el mismo motivo: el cuarto tipo (una
-curva dibujada, para el editor visual de LFO) entra por el mismo hueco sin volver a migrar el
-documento. **Migración v9 → v10.**
-
-**Ni las rampas ni los textos se modulan, y es una decisión.** Qué significa que un COLOR siga
-al bombo no tiene una respuesta buena. Lo que sí se modula es todo lo que RODEA a la rampa —la
-mezcla, el desplazamiento, el contraste— y eso son mandos numéricos normales. O sea que
-«modular un degradado» no ha necesitado nada nuevo: se hace con números, como siempre.
-
-**Tres decisiones que conviene no deshacer:**
-
-- **`ParamValues` sigue siendo solo de números, y lo que no lo es llega por un CUARTO
-  argumento** (`apply(filter, values, ctx, statics)`). Ensanchar `ParamValues` a una unión
-  habría obligado a los ~35 efectos existentes a estrechar un tipo solo para leer un
-  deslizador; con el argumento de más, una función puede ignorar los parámetros del final y el
-  coste para los efectos que ya existían fue **cero ediciones**. `StaticParams` es una fachada
-  con métodos (`ramp(key)`, `text(key)`) y no el objeto en crudo, para que el efecto reciba
-  siempre una rampa usable y no tenga que tratar el caso «no está».
-- **Los canales de colocación se tipan como `NumberParam`, no como `ParamState`.** Una posición
-  o una opacidad no van a ser nunca una rampa, y declararlo evita que el motor entero compruebe
-  el tipo de algo que solo puede ser un número.
-- **El discriminante lo pone `normalizeParam`, que corre en CADA carga, no la migración.** Un
-  `.arproj` traído de otra máquina puede decir ser de la v10 y llegar sin él. Escribirlo en los
-  dos sitios sería la misma regla dos veces, y la copia de la migración es la que se quedaría
-  vieja.
-
-**Lo que cazó el fotograma de referencia, que es justo para lo que está.** Al principio un
-mando no numérico se SALTABA en `paramValues`, así que la clave desaparecía del mapa y el
-filtro recibía `undefined` — un fallo que no da ningún error y solo se ve en la imagen. El
-golden lo enseñó de inmediato porque monta su escena escribiendo en el store A MANO, saltándose
-la normalización. Dos arreglos, y los dos hacían falta: el motor rellena ahora con el valor
-neutro en vez de dejar el hueco (que es también la red para un `.arproj` mal formado), y los
-tests que escriben params a su aire (`golden-frame`, `golden-shaders`, `video-speed`, `lfo`,
-`golpes`, `capas-sombra`) llevan el discriminante puesto. **El código de la aplicación no
-estaba afectado** — todo lo que construye params pasa por `defaultParamState` o por las
-migraciones—, pero la red se queda.
-
-**Verificado:** `pnpm check` (215 tests, 12 nuevos entre `normalizeStops`, `cloneParam` y el
-salto v9 → v10), los **dos golden frames con el mismo hash de siempre** (`511a1cc1…` y
-`b488d654…`: la unión discriminada no mueve un píxel) y los 20 e2e. El e2e de migración
-comprueba además que un proyecto de la v1 se **reguarda** con el tipo puesto en cada mando y en
-cada canal de colocación: si saliera sin él, el fichero quedaría a medio camino y la carga
-siguiente tendría que adivinarlo.
-
-**Todavía no se ve nada.** Es infraestructura: el primer cliente es el mapa de degradado, que
-es además quien dirá si el contrato está bien planteado.
-
-### Encargos pedidos el 2026-08-08 · qué estaba hecho y qué entra nuevo
-
-Ocho peticiones. **Seis ya estaban contempladas** (dos hechas, cuatro en el plan) y **dos son
-nuevas**, que entran arriba como 2.11 y 2.12. Se anota también lo que ya estaba hecho, porque
-lo que hace falta ahí no es construir sino enseñar dónde está.
-
-**Ya hecho — no hay trabajo pendiente:**
-
-- **Renombrar capas con doble clic**, con nombres por defecto «Capa 1, Capa 2…» ✅ (2.9,
-  2026-08-07). Ver el análisis del 2026-08-07 más arriba.
-- **Sombra paralela** con opacidad, color, distancia y tamaño ✅ (2.9, 2026-08-07). Lleva
-  además **ángulo**, y va en ángulo + distancia en vez de desplazamiento X/Y a propósito.
-- **LFO aleatorio** ✅ (1.4). `wave: 'random'` da un valor por ciclo, sostenido, con el salto
-  justo en el golpe, y sale de un hash sembrado con el id del LFO — no de `Math.random()`—,
-  así que el proyecto se ve igual en cada carga. Lo único que sigue faltando ahí es la
-  **variante suavizada** (interpolar entre los valores del hash para tener deriva orgánica en
-  vez de saltos secos): es barata y no depende de nada.
-
-**Ya en el plan, sin cambios:** el **editor visual de LFO** (Fase 3, junto a los keyframes: es
-la misma maquinaria de dibujar y arrastrar curvas, y construirla dos veces sería el error
-caro), el **mapa de degradado** y las **Bolas con carácter** (los dos detrás de la 2.10), y el
-**Blop de TouchDesigner**, que sigue esperando una referencia visual para poder estimarse.
-
-#### 2.11 · Sacar una capa de un grupo arrastrándola ✅ *(hecho el 2026-08-08)*
-
-**Estaba medio hecho, y eso cambió el tamaño del trabajo.** `moveNode` extrae e inserta en
-cualquier punto del árbol desde la Fase 0; lo que faltaba estaba entero en la interfaz.
-
-**La ambigüedad del final del grupo.** Debajo de la última fila de un grupo hay UN hueco de
-pantalla que significa varios sitios distintos del árbol —dentro del grupo, dentro del abuelo,
-en la raíz— y sin poder elegir entre ellos, todo destino de esa lista volvía a caer dentro.
-Se resuelve como en cualquier árbol con arrastre: **con la posición horizontal**. La sangría a
-la que sueltas elige el nivel y el objetivo pasa a ser el ANCESTRO que vive en ese nivel
-(`resolveDropLevel`, en `tree.ts` y con sus tests: es función pura de las filas y no necesita
-navegador). El nivel se recorta al rango posible, así que el ratón puede salirse de la lista
-sin que el destino deje de ser válido.
-
-**El detalle de maquetación que era el problema de verdad:** la fila llevaba el sangrado como
-`marginLeft` propio, así que el trozo de la izquierda —justo por donde hay que arrastrar para
-sacar la capa— **no le pertenecía a nadie** y no recibía el `dragover`. El único nivel que no
-se podía señalar era exactamente al que se quiere ir. Ahora la fila es una banda de ancho
-completo (`.layer-row`) y el sangrado se lo queda la caja de dentro.
-
-**Dos decisiones que conviene no deshacer:**
-
-- **La guía se pinta en la fila del RATÓN, no en la del destino.** Al sacar una capa el
-  destino sube al abuelo, pero el cursor sigue abajo; llevarse la línea allí arriba se lee
-  como que el panel ha dejado de responder. La línea se corre a la izquierda (`--drop-shift`)
-  con un punto en su extremo, que es lo que enseña el nivel.
-- **El destino se descarta por el nodo RESUELTO, no por la fila.** Antes se ignoraba el
-  `dragover` de la fila que se estaba moviendo, y eso volvía imposible el gesto natural: pasar
-  el cursor por el hueco de la propia capa, corrido a la izquierda, es justo como se la saca.
-
-**La franja del final de la lista** (`.layer-drop-root`) significa siempre «abajo del todo, en
-la raíz». Apunta al último nodo raíz con `after` — **no** a `targetId: null` como se había
-anotado aquí, porque eso inserta ARRIBA de la pila y la franja está abajo. Solo existe mientras
-se arrastra: el resto del tiempo sería un hueco muerto.
-
-**Y una afirmación de este documento que era falsa:** se dijo que con un solo grupo en la pila
-un hijo suyo «no tiene ningún objetivo válido y no puede salir». Sí lo tenía — el cuarto
-inferior de la fila del propio grupo—, solo que era una franja de pocos píxeles que además
-comparte sitio con «dentro, abajo». La franja no arregla un imposible, arregla que fuera
-imposible de ENCONTRAR.
-
-**Verificado:** `pnpm check` (203 tests, 6 nuevos de `resolveDropLevel` y `lastRootId`), los
-dos golden frames con el mismo hash (no se toca el motor) y los 20 e2e, uno nuevo
-(`tests/e2e/sacar-de-grupo.mjs`) que despacha los eventos de arrastre a mano porque lo que se
-prueba ES la coordenada — el `dragTo` de Playwright suelta en el CENTRO del destino, que es
-justo el punto en el que este arreglo no cambia nada. **Comprobado que falla al desactivar la
-resolución por nivel**, para que no acierte por accidente.
-
-#### 2.12 · Efecto Echo ✅ *(hecho el 2026-08-09)*
-
-Hecho, y con él **la Fase 2 queda cerrada del todo**. `defs/trail.ts`, `kind: 'echo'` — vive con
-las estelas porque comparte familia (se acumula por nodo y su orden en la cadena no significa
-nada) pero hace lo contrario: la estela emborrona, el eco enseña la capa entera y nítida.
-
-**Sale barato, que era la duda que quedaba abierta.** No recompone el nodo N veces: se dibuja
-UNA vez a una textura con su cadena de efectos ya aplicada, y las copias son sprites de esa
-misma textura. Un render y N sprites, en vez de N cadenas de filtros — con el Difuminar medido
-en 37 ms en la 2.7, la otra opción multiplicaba por ocho un coste que ya no cabía.
-
-**Y sigue siendo función del tiempo de canción**, que era la propiedad en riesgo. No guarda los
-últimos fotogramas: recalcula dónde estaba la capa evaluando sus LFOs en el instante pasado,
-que es exacto porque el LFO no tiene estado (1.4). Un búfer de fotogramas habría hecho que
-exportar desde el segundo 30 diera algo distinto de la preview.
-
-**Los dos límites, declarados:**
-
-- **Con el sonido, el eco no describe el recorrido.** El analizador solo conoce el instante
-  actual y su envolvente es historia acumulada: no hay forma de preguntarle cuánta energía
-  había hace medio segundo. Las copias usan la señal de ahora, así que se apilan. Para que el
-  eco SIGA al movimiento, el movimiento tiene que venir de un LFO.
-- **El giro y la escala relativos pivotan sobre el centro de la MESA**, no sobre el de la capa,
-  porque la textura ya lleva la colocación de ahora dentro y a la copia se le aplica la
-  diferencia. Con la capa centrada es exacto; en una esquina y con un giro grande, las copias
-  describen un arco más abierto del que describió la capa.
-
-**El fallo que costó la tarde, y que ningún test habría explicado.** Las copias salían
-colocadas, con su alfa y su textura correctas, y **perfectamente invisibles**. El holder colgaba
-DENTRO del contenedor de la capa, y las copias muestran un render de ese mismo contenedor: un
-bucle de realimentación que WebGL resuelve devolviendo transparente. El holder es ahora HERMANO
-de la capa. Se encontró mirando la imagen y luego el estado interno del motor — el diagnóstico
-por inspección («¿tienen textura? ¿están visibles? ¿dónde caen?») fue lo que lo acotó.
-
-**Verificado:** 25 e2e, uno nuevo (`tests/e2e/echo.mjs`) que no comprueba «se ve distinto» sino
-las dos propiedades que lo hacen usable: que las copias **ocupen sitio propio con la capa en
-movimiento y caigan encima con la capa quieta** (un eco que dibujara copias en cualquier sitio
-pasaría un test de imagen-cambió), y que el mismo instante dé el mismo fotograma se llegue como
-se llegue. Más: que a 0 pasos vuelva a verse como sin efecto y que quitarlo no deje copias
-fantasma en el árbol. Los dos golden frames, intactos.
-
-<details>
-<summary>El análisis de antes de hacerlo</summary>
-
-El **Echo de After Effects**: N copias de la capa en instantes ANTERIORES, separadas por un
-paso fijo, cada una más apagada que la anterior. No es una estela: la estela acumula píxeles ya
-pintados, así que si la capa se mueve deja un rastro continuo y borroso; el eco enseña la capa
-**entera y nítida** donde estaba hace un paso, dos pasos, tres — y por eso sigue el movimiento.
-Mandos: número de pasos, separación entre pasos (en segundos o en divisiones del compás),
-decaimiento por paso y modo de mezcla.
-
-**Es viable de verdad, y por un motivo concreto:** en este proyecto casi todo es **función del
-tiempo de canción**, no historia acumulada. Los LFOs no tienen estado (1.4), la colocación se
-resuelve por fotograma y la velocidad del vídeo se consulta en el mapa de tiempo (`timeMap`).
-Evaluar la capa «como estaba hace 0,25 s» es entonces una consulta, no un recuerdo — y de ahí
-salen gratis las mismas cuatro garantías de siempre: pausar no lo desincroniza, un scrub lo
-recoloca, y el export coincide con la preview.
-
-**Pero no es un filtro de ~20 líneas: es trabajo de MOTOR.** Un filtro solo ve la textura ya
-pintada del nodo. Para dibujar la copia de hace un paso hay que volver a componer el nodo con
-otro `songTime`, o sea un `kind` nuevo (como `trail` y como `time`), con su pase por copia.
-Tres cosas que conviene decidir antes de escribir nada:
-
-- **El coste crece con los pasos.** Cada eco es una composición entera del nodo, no una lectura
-  de textura más. Con la medida de la 2.7 en la mano (un Difuminar solo se come 37 ms de los
-  ~16 del presupuesto), ocho ecos sobre una capa con cadena larga son ocho veces esa cadena.
-  Hay que decidir si el eco redibuja de verdad o si recicla la textura del nodo cacheada por
-  paso — que es la misma discusión de caché de capas del apartado 3.
-- **La modulación por audio EN VIVO no es función del tiempo.** El analizador solo conoce el
-  instante actual, así que la copia de hace 0,5 s no puede preguntarle. La salida ya existe: el
-  **espectrograma offline** con su caché (`specCache`), que es exactamente lo que hace el mapa
-  de tiempo para lo mismo. Sin eso, los ecos de un mando enganchado al sonido se dibujarían
-  todos con la energía de AHORA y el eco dejaría de seguir al movimiento.
-- **Qué cuenta como "la capa hace un paso".** Lo mínimo útil es la **colocación** (posición,
-  escala, giro, opacidad), que es donde vive el movimiento. Que los mandos de los efectos
-  también retrocedan es más caro y probablemente no es lo que se quiere ver.
-
-Coste: bloque de motor, del tamaño de la velocidad de vídeo. **No depende de la 2.10** — todos
-sus mandos son números—, así que puede ir antes o después.
-
-</details>
-
 ### Efectos del catálogo + LFO con deriva ✅ *(2026-08-09)*
 
 `pixi-filters` traía 38 filtros y se usaban 13. Ahora se usan 25, y la lista de «instalados y
@@ -1584,11 +1332,95 @@ se pinte un rectángulo sino que una capa dibujada sea una capa **normal**: la c
 mueve, admite efectos, un LFO la anima, y se guarda y vuelve entera con su fuente de modulación
 incluida.
 
+### Fuentes y capas de TEXTO ✅ *(2026-08-10)*
+
+El bloque que llevaba desde el 2026-07-29 bloqueando dos cosas a la vez. **No estaba
+bloqueado por el modelo sino por una decisión**: qué pasa cuando un proyecto usa una fuente
+que la otra máquina no tiene. Decidido el 2026-08-10: **de fábrica van cinco libres, las del
+sistema se cogen solas, y todo lo que venga de fuera se EMBEBE en el proyecto.**
+
+**Las cinco de fábrica** (`src/assets/fonts/`, SIL OFL 1.1 con su licencia al lado): Inter ·
+Anton · Space Grotesk · Playfair Display · JetBrains Mono. **176 KB las cinco**, no 1,5 MB
+como se estimó: los subconjuntos latinos variables pesan mucho menos de lo que parece. Cuatro
+son VARIABLES a propósito — con eje de peso continuo, engordar un titular con el bombo es un
+deslizador más; con ficheros de peso fijo sería parpadear entre dos.
+
+**Las del sistema** salen de `queryLocalFonts` (Chrome), y **el permiso se pide al abrir el
+selector, no al arrancar**. No es cosmético: un permiso que salta nada más entrar, sin que se
+vea para qué, se deniega — y una vez denegado el navegador no vuelve a preguntar. Sin API
+(Firefox, Safari) o sin permiso quedan las de fábrica y **cargar un fichero suelto**, que no
+pide permiso a nadie y es la única vía en esos navegadores.
+
+**Decisiones que conviene no deshacer:**
+
+- **Lo que viene de fuera se embebe AL ELEGIRLO, no al guardar.** Al guardar habría que
+  pedirle los bytes al sistema otra vez, y en ese momento la fuente puede estar desinstalada o
+  el permiso revocado: el proyecto se guardaría cojo sin que nadie se enterara. El precio está
+  declarado en la interfaz y en `projectFile.ts`: **mandar un `.arproj` con una fuente
+  comercial dentro es redistribuirla**. Las de fábrica no viajan siquiera — las trae la
+  aplicación, así que basta con apuntar cuál.
+- **El `family` que se registra es `ar-<id>`, un nombre inventado.** Si se registrara "Inter"
+  y la máquina tuviera además una Inter instalada, cuál gana lo decidiría el navegador y el
+  mismo proyecto se vería distinto según lo que cada uno tenga puesto — que es exactamente el
+  fallo del que iba todo esto.
+- **Una fuente de fuera se declara con rango de peso `1 1000`.** Si es variable, eso deja su
+  eje entero disponible y el mando de grosor la mueve de verdad; si es de un peso, el navegador
+  la usa para cualquier grosor pedido y el mando no hace nada. Sin ese rango, pedir un peso que
+  la fuente no declara haría que el navegador se inventara una **negrita sintética**. Leer los
+  ejes de verdad exigiría parsear la tabla `fvar` y no cambiaría el resultado.
+- **`doc.fonts` es lo que el proyecto USA, no un catálogo de lo disponible.** Una fuente entra
+  al crear la capa o al elegirla, nunca al arrancar. Es lo que hace que el `.arproj` lleve
+  dentro exactamente las fuentes necesarias, ni una más.
+- **El motor NO carga fuentes.** Dibuja con lo que hay en `document.fonts` y mira la
+  generación. Cargar una embebida es leer un blob de IndexedDB, y meter eso en `VisualEngine`
+  lo ataría a la base de datos — que hoy no lo está, y por eso los tests visuales pueden montar
+  escenas sin proyecto. La carga vive en UNA suscripción al store (`fonts/project.ts`), que
+  cubre las tres entradas de una fuente: abrir un proyecto, crear una capa y elegir una nueva.
+- **La generación de fuentes entra en la firma del rasterizado.** Es el fallo silencioso más
+  feo de todo esto: la fuente tarda en cargar, el texto se rasteriza con la letra de repuesto y
+  sin esto se queda así **para siempre**. Sin error, sin excepción; solo un titular con otra
+  tipografía. Lo mismo por lo que el exportador espera `fontsReady()` antes del primer
+  fotograma, igual que ya esperaba a los mapas de tiempo.
+
+**La capa de texto** (`src/text/`, `mediaType: 'text'`, **migración v11 → v12**) es hermana de
+la de forma y hereda gratis lo de siempre: sus once mandos son `ParamState`, así que tamaño,
+grosor, interletraje, interlineado, ancho de caja, color y contorno reaccionan al sonido y a
+los LFOs sin escribir nada específico. Los tamaños van en **% del lado corto** como en las
+formas (mismo motivo: 16:9 y 9:16 significan lo mismo, y exportar a 4K no adelgaza el
+contorno); el interletraje va en % del TAMAÑO, para que abrir el espaciado se sienta igual en
+un titular grande que en uno pequeño.
+
+**El contenido se edita en el PANEL, no en el lienzo.** Es un área de texto multilínea, y el
+contrato de parámetros ganó `multiline` para distinguirla del mando de un carácter suelto (en
+ese, pulsar Intro no debe meter nada). **El cursor en el lienzo — selección, métricas,
+hit-testing — sigue pendiente y es un bloque aparte**: es la partida grande que el análisis del
+2026-07-29 ya señalaba, y no bloquea nada de lo de arriba.
+
+**Lo que se rasteriza y cuándo.** Un texto se dibuja en un lienzo 2D y se sube a la GPU: cuesta
+bastante más que rehacer la geometría de una forma. La firma cuantiza los valores a propósito
+(el tamaño a una décima) para que el temblor de un mando modulado no dispare un re-rasterizado
+por fotograma que en pantalla no se distingue. Hay un e2e que exige que diez fotogramas quietos
+no rehagan nada.
+
+**Verificado:** `pnpm check` (248 tests, 18 nuevos), los **dos golden frames con el mismo
+hash** —el salto de esquema no movió un píxel— y 26 e2e, uno nuevo (`tests/e2e/texto.mjs`, 25
+comprobaciones). Lo que ese test comprueba de verdad no es que se pinte una palabra: es que
+**dos fuentes distintas den píxeles distintos** (si el `family` no llegara al rasterizado, las
+dos saldrían con la letra de repuesto y un test de «se pinta algo» lo daría por bueno), y que
+una fuente cargada de fichero **siga viéndose igual tras RECARGAR la página**, que es la única
+prueba de que sus bytes se guardaron de verdad.
+
+**Un gotcha del propio test, que no era del código:** «un texto vacío no dibuja nada» falló al
+compararlo con el lienzo sin capas — que **no está en blanco**, porque el motor pinta ahí su
+marcador de «no hay capas». La referencia buena es la misma capa oculta.
+
 ## Fase 3 — Producto
 
-**Capas generativas**: las FORMAS entraron el 2026-08-09; quedan texto y trazados, que es
-donde está el trabajo de verdad (fuentes embebidas y editar en el lienzo) · keyframes y timeline de verdad (encima de 1.4) **+ el editor visual de LFO, que
-comparte con ellos toda la maquinaria de dibujar y arrastrar curvas** · i18n activo · empaquetado Tauri (da disco
+**Capas generativas**: las FORMAS entraron el 2026-08-09 y el TEXTO el 2026-08-10 (con las
+fuentes); quedan los **trazados** (curvas Bézier con sus manejadores: otro editor) y **editar
+el texto en el lienzo**, que es la partida grande de interfaz · keyframes y timeline de verdad
+(encima de 1.4) **+ el editor visual de LFO, que comparte con ellos toda la maquinaria de
+dibujar y arrastrar curvas** · i18n activo · empaquetado Tauri (da disco
 real: render a carpeta, secuencias de imágenes, y quita los límites de MediaRecorder) ·
 presets como archivos versionables en vez de solo localStorage · docs de contribución de
 efectos · galería de presets · LICENSE / CONTRIBUTING / CI.
@@ -1614,20 +1446,23 @@ cambió:
 
 ---
 
-## Por dónde seguir *(2026-08-09)*
+## Por dónde seguir *(2026-08-10)*
 
 Para retomar esto en frío, en orden:
 
-1. **Decidir qué se hace con las FUENTES** (embeberlas o restringirse a unas pocas). Es un
-   bloque propio porque desbloquea DOS cosas a la vez: las Bolas con carácter y las capas de
-   texto. Detrás caen las dos.
-2. **Fase 3** — texto y trazados, keyframes + editor visual de LFO, Tauri, open source.
+1. **Bolas con carácter** — el único encargo que seguía bloqueado, y ya no lo está: las
+   fuentes entraron el 2026-08-10 y era lo único que le faltaba. Ahora es un efecto que sella
+   un glifo en vez de una esfera, con el registro de fuentes ya montado detrás.
+2. **Fase 3** — trazados y editar texto en el lienzo, keyframes + editor visual de LFO, Tauri,
+   open source.
+
+*(Lo de «decidir qué se hace con las FUENTES», que era el punto 1 desde el 2026-07-29, se
+decidió y se construyó el 2026-08-10 — ver el bloque de arriba.)*
 
 **Lo que está esperando algo tuyo:** el efecto «Blop» necesita una referencia visual para poder
-estimarlo (ver el análisis de encargos), la cuantización a compás no se ha hecho porque no
-estaba claro que hiciera falta, y del Echo hay que decidir si los ecos redibujan la cadena
-entera o reciclan una textura cacheada por paso — es lo que separa un efecto usable de uno que
-divide los fps entre ocho.
+estimarlo (ver el análisis de encargos) y la cuantización a compás no se ha hecho porque no
+estaba claro que hiciera falta. *(La duda del Echo —redibujar la cadena o reciclar textura— se
+resolvió al hacerlo: archiva instantáneas en un anillo, no recalcula.)*
 
 **Los tres avisos que no conviene olvidar:**
 
