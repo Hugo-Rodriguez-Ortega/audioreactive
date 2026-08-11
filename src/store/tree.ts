@@ -569,6 +569,29 @@ export function findNode(nodes: LayerNode[], id: string): LayerNode | null {
   return null
 }
 
+/**
+ * Los grupos de los que cuelga un nodo, del más externo al más cercano.
+ *
+ * Se necesita para traducir un gesto de pantalla en movimiento del nodo: sus
+ * padres pueden estar girados o escalados, y entonces arrastrar «a la derecha»
+ * no es sumarle a su X. Vacío si el nodo está en la raíz o no existe.
+ */
+export function ancestorsOf(nodes: LayerNode[], id: string): Group[] {
+  const camino: Group[] = []
+  const walk = (list: LayerNode[]): boolean => {
+    for (const node of list) {
+      if (node.id === id) return true
+      if (isGroup(node)) {
+        camino.push(node)
+        if (walk(node.children)) return true
+        camino.pop()
+      }
+    }
+    return false
+  }
+  return walk(nodes) ? camino : []
+}
+
 /** Devuelve el árbol con el nodo `id` transformado por `fn` (inmutable). */
 export function mapNode(
   nodes: LayerNode[],

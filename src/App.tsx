@@ -5,6 +5,7 @@ import { EffectsPanel } from './ui/EffectsPanel'
 import { ExportPanel } from './ui/ExportPanel'
 import { LayersPanel } from './ui/LayersPanel'
 import { audioEngine } from './engine/audio'
+import { FLECHAS, nudgeSelection } from './engine/canvasDrag'
 import { autoGainDb } from './engine/loudness'
 import { useStore, FORMATS, MAX_CANVAS, MIN_CANVAS } from './store/useStore'
 import {
@@ -85,6 +86,13 @@ export default function App() {
       // Esc: soltar la selección de efectos (⌘C vuelve a copiar capas).
       if (e.key === 'Escape') {
         selectEffects([])
+        return
+      }
+
+      // Flechas: empujar la selección por la mesa, lo mismo que arrastrarla.
+      const flecha = FLECHAS[e.key]
+      if (flecha && !e.metaKey && !e.ctrlKey) {
+        if (nudgeSelection(flecha, e.shiftKey, e.altKey)) e.preventDefault()
         return
       }
 

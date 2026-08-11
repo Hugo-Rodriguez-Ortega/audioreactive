@@ -42,6 +42,7 @@ import {
   type VideoClip,
 } from './tree'
 import { siguienteNombre } from './tree'
+import { TRANSFORM_PARAM_MAP } from './transform'
 import { normalizeFonts, normalizeLfos, normalizeNodes, normalizeTempo } from './migrations'
 import { TEXT_PARAMS } from '../text'
 import { bundledProjectFont, DEFAULT_BUNDLED_ID } from '../fonts'
@@ -485,6 +486,19 @@ interface AppState extends Doc {
     coalesce?: boolean,
   ) => void
   setTransformSource: (channel: keyof LayerTransform, source: ModSource) => void
+  /**
+   * Mueve LO SELECCIONADO por el lienzo: un delta por nodo, en % de mesa.
+   *
+   * Recibe un delta por nodo y no uno solo para todos porque cada uno puede
+   * colgar de un grupo distinto —girado o escalado— y entonces el mismo gesto
+   * del ratón significa un número distinto para cada uno. Quién hace esa cuenta
+   * es el motor, que es el único que sabe cómo se dibujó el fotograma; aquí solo
+   * se escribe.
+   */
+  moveNodes: (
+    deltas: ReadonlyArray<{ id: string; dx: number; dy: number }>,
+    coalesceKey?: string | null,
+  ) => void
   /** Devuelve el nodo seleccionado a su sitio de fábrica. */
   resetTransform: () => void
 
@@ -1278,6 +1292,51 @@ export const useStore = create<AppState>((set, get) => {
       ),
     setTransformSource: (channel, source) =>
       patchTransform(channel, (p) => withSourceNum(p, source), null),
+    moveNodes: (deltas, coalesceKey = null) => {
+      if (deltas.length === 0) return
+      const layers = get().layers
+      /*
+        Selección EFECTIVA, igual que en agrupar, duplicar o borrar: si están
+        marcados un grupo y un hijo suyo, el hijo ya viaja dentro del grupo y
+        moverlo además por su cuenta lo desplazaría el doble. Se filtra aquí y no
+        en quien llama para que ningún camino futuro pueda saltárselo.
+      */
+      const permitidos = new Set(topLevelIds(layers, new Set(deltas.map((d) => d.id))))
+      const porId = new Map(deltas.filter((d) => permitidos.has(d.id)).map((d) => [d.id, d]))
+      if (porId.size === 0) return
+
+      const { x: defX, y: defY } = TRANSFORM_PARAM_MAP
+      // El tope es el del propio mando (±100% de la mesa): arrastrar no puede
+      // llevar una capa a un sitio al que el deslizador no llega, o el número
+      // del panel y lo que se ve dejarían de ser lo mismo.
+      const acotar = (v: number, def: { min: number; max: number }) =>
+        Math.max(def.min, Math.min(def.max, v))
+
+      const aplicar = (nodes: LayerNode[]): LayerNode[] =>
+        nodes.map((node) => {
+          const d = porId.get(node.id)
+          const movido = d
+            ? ({
+                ...node,
+                transform: {
+                  ...node.transform,
+                  // Se mueve la BASE, no el valor pintado: si X o Y cuelgan del
+                  // audio, la capa se queda latiendo alrededor del sitio nuevo
+                  // en vez de perder su reacción por haberla arrastrado.
+                  x: { ...node.transform.x, base: acotar(node.transform.x.base + d.dx, defX) },
+                  y: { ...node.transform.y, base: acotar(node.transform.y.base + d.dy, defY) },
+                },
+              } as LayerNode)
+            : node
+          // Un grupo movido arrastra a sus hijos por sí solo (su contenedor los
+          // lleva), así que no hay que bajar a tocarlos.
+          return isGroup(movido) && !d
+            ? { ...movido, children: aplicar(movido.children) }
+            : movido
+        })
+
+      commit({ layers: aplicar(layers) }, coalesceKey)
+    },
     resetTransform: () => {
       const id = get().selectedLayerId
       if (!id) return

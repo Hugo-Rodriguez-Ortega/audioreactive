@@ -6,6 +6,7 @@ import {
   normalizeStops,
   allLayers,
   allNodes,
+  ancestorsOf,
   extractNode,
   extractNodes,
   findNode,
@@ -178,6 +179,24 @@ describe('topLevelIds', () => {
 
   it('devuelve en orden de documento, no en el de selección', () => {
     expect(topLevelIds(tree(), new Set(['d', 'a']))).toEqual(['a', 'd'])
+  })
+})
+
+describe('ancestorsOf', () => {
+  it('devuelve los grupos del más externo al más cercano', () => {
+    expect(ids(ancestorsOf(tree(), 'c'))).toEqual(['G', 'H'])
+  })
+
+  it('un nodo de la raíz no cuelga de nadie', () => {
+    expect(ancestorsOf(tree(), 'a')).toEqual([])
+  })
+
+  it('el grupo no se cuenta a sí mismo', () => {
+    expect(ids(ancestorsOf(tree(), 'H'))).toEqual(['G'])
+  })
+
+  it('un id que no existe no deja el camino a medias', () => {
+    expect(ancestorsOf(tree(), 'zzz')).toEqual([])
   })
 })
 

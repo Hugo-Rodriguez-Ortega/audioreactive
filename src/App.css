@@ -1051,6 +1051,17 @@ input[type='range'] {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  /* Arrastrar la selección: sin esto, el gesto selecciona texto de la interfaz
+     y, en trackpad, el navegador se queda el desplazamiento antes que nosotros. */
+  touch-action: none;
+  user-select: none;
+}
+/* El cursor solo promete arrastre cuando hay algo seleccionado que mover. */
+.pixi-host.arrastrable {
+  cursor: grab;
+}
+.pixi-host.arrastrando {
+  cursor: grabbing;
 }
 .pixi-host canvas {
   border-radius: 8px;

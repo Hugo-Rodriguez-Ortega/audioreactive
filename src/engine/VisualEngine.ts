@@ -13,7 +13,13 @@ import {
 } from 'pixi.js'
 import { audioEngine, energyOf } from './audio'
 import { fluxOf } from './bands'
-import { findNode as findNodeIn, isNumberParam, mapNode, normalizeStops } from '../store/tree'
+import {
+  ancestorsOf,
+  findNode as findNodeIn,
+  isNumberParam,
+  mapNode,
+  normalizeStops,
+} from '../store/tree'
 
 /**
  * Lee un píxel del lienzo para OBLIGAR a la GPU a terminar lo pendiente.
@@ -286,6 +292,19 @@ interface LayerView {
   /** Sprite que se muestra en el árbol cuando el nodo va recortado. */
   present: Sprite | null
   matte: MatteFilter | null
+  /**
+   * La colocación YA MODULADA de este nodo en el último fotograma dibujado.
+   *
+   * Se guarda porque hay una pregunta que solo se puede contestar mirando lo que
+   * de verdad se pintó: cuánto hay que mover un nodo para que siga al ratón. Si
+   * el nodo cuelga de un grupo girado o escalado, un píxel de pantalla no es un
+   * píxel suyo, y la conversión necesita la rotación y la escala EFECTIVAS de
+   * sus padres — que pueden venir del audio y no del documento.
+   *
+   * Es una foto del fotograma anterior, no del actual, y da igual: a 60 fps la
+   * diferencia es menor que el temblor de la mano.
+   */
+  placed: Record<keyof LayerTransform, number> | null
   /**
    * Qué objeto de PixiJS representa AHORA al nodo: su contenedor, el sprite de
    * la estela o el del recorte. Lo decide `syncLevel` según lo que haya, y lo
@@ -715,6 +734,7 @@ export class VisualEngine {
       present: null,
       matte: null,
       surface: null,
+      placed: null,
     }
     this.views.set(id, view)
     return view
@@ -1748,6 +1768,9 @@ export class VisualEngine {
       // La colocación es del NODO, no de la cadena: existe siempre y no depende
       // de que haya efectos.
       const placed = this.transformValues(node, dt, frozen)
+      // Se guarda para quien tenga que convertir píxeles de pantalla en
+      // movimiento de este nodo (el arrastre en el lienzo). Ver `LayerView`.
+      view.placed = placed
 
       // La opacidad es un canal más de la colocación, así que se aplica aquí y
       // no al reconciliar: puede venir modulada por el audio y cambiar en cada
@@ -2417,6 +2440,78 @@ export class VisualEngine {
   videoDuration(nodeId: string): number {
     const d = this.views.get(nodeId)?.video?.duration
     return typeof d === 'number' && Number.isFinite(d) ? d : 0
+  }
+
+  /** A qué escala se ve el lienzo en pantalla: lo que cabe × el zoom del usuario. */
+  viewScale() {
+    return this.fitScale * this.viewZoom
+  }
+
+  /**
+   * Traduce un gesto del ratón en el movimiento de UN nodo, en % de mesa.
+   *
+   * Dos conversiones, y ninguna es opcional:
+   *
+   * 1. **Pantalla → mesa.** El lienzo se enseña escalado por CSS (lo que cabe en
+   *    el hueco, por el zoom del pellizco). Sin dividir por esa escala, un
+   *    arrastre con el zoom al 200% movería la capa el doble de lo que se ve.
+   * 2. **Mesa → espacio del padre.** La posición de un nodo se escribe en las
+   *    coordenadas de SU grupo, no en las de la mesa. Si ese grupo está girado
+   *    45°, arrastrar en horizontal tiene que repartirse entre su X y su Y o la
+   *    capa se va en diagonal. Se deshacen los grupos del más externo al más
+   *    interno, que es la inversa exacta del orden en que `animate` los compuso.
+   *
+   * La rotación y la escala que se deshacen son las YA MODULADAS del último
+   * fotograma (`view.placed`), no las del documento: si un grupo está girando
+   * con la música, el ratón tiene que seguir al grupo que se ve.
+   */
+  dragDelta(nodeId: string, dxScreen: number, dyScreen: number): { dx: number; dy: number } {
+    const escala = this.viewScale() || 1
+    return this.toParentSpace(nodeId, dxScreen / escala, dyScreen / escala)
+  }
+
+  /**
+   * Lo mismo para un empujón de teclado, que ya viene en % de mesa.
+   *
+   * Se pasa por la misma inversión y no se escribe directo en el canal porque
+   * las flechas se leen en PANTALLA: «izquierda» tiene que llevar la capa a la
+   * izquierda de la mesa aunque su grupo esté girado 90°.
+   */
+  nudgeDelta(nodeId: string, dxPct: number, dyPct: number): { dx: number; dy: number } {
+    const { format } = useStore.getState()
+    return this.toParentSpace(
+      nodeId,
+      (dxPct / 100) * format.width,
+      (dyPct / 100) * format.height,
+    )
+  }
+
+  /** De píxeles de mesa a % en el espacio del grupo del que cuelga el nodo. */
+  private toParentSpace(nodeId: string, px: number, py: number): { dx: number; dy: number } {
+    const { format, layers } = useStore.getState()
+    let x = px
+    let y = py
+
+    for (const grupo of ancestorsOf(layers, nodeId)) {
+      // Sin fotograma dibujado todavía no hay nada que deshacer: se deja pasar
+      // el gesto tal cual en vez de descartarlo.
+      const p = this.views.get(grupo.id)?.placed
+      if (!p) continue
+      const rad = (-p.rotation * Math.PI) / 180
+      const cos = Math.cos(rad)
+      const sin = Math.sin(rad)
+      const rx = x * cos - y * sin
+      const ry = x * sin + y * cos
+      // El estirado por eje multiplica a la escala uniforme, igual que al pintar.
+      const sx = p.scale * p.stretchX
+      const sy = p.scale * p.stretchY
+      // Un grupo aplastado a cero no tiene inversa; se deja el gesto sin escalar
+      // en vez de devolver infinito y mandar la capa a ninguna parte.
+      x = Math.abs(sx) > 1e-6 ? rx / sx : rx
+      y = Math.abs(sy) > 1e-6 ? ry / sy : ry
+    }
+
+    return { dx: (x / format.width) * 100, dy: (y / format.height) * 100 }
   }
 
   /** Zoom por pellizco: multiplica el zoom actual (acotado). */
