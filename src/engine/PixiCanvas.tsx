@@ -3,6 +3,7 @@ import { VisualEngine, engineRef, notifyEngineChanged } from './VisualEngine'
 import { useStore } from '../store/useStore'
 import { structuralKey } from '../store/tree'
 import { seleccionMovible } from './canvasDrag'
+import { SelectionFrame } from '../ui/SelectionFrame'
 
 export function PixiCanvas() {
   const hostRef = useRef<HTMLDivElement>(null)
@@ -105,6 +106,15 @@ export function PixiCanvas() {
     const onPointerDown = (e: PointerEvent) => {
       // Solo el botón principal. Con Ctrl, macOS emula el botón derecho.
       if (e.button !== 0 || e.ctrlKey) return
+      /*
+        Un asa del marco no arrastra la capa además de escalarla.
+
+        No basta con que el asa llame a `stopPropagation`: React engancha sus
+        manejadores en la RAÍZ de la aplicación, que está por encima de este
+        hueco, así que este listener nativo se dispara ANTES de que el asa se
+        entere de nada. Hay que mirar de dónde viene el gesto.
+      */
+      if (e.target instanceof Element && e.target.closest('.selection-frame')) return
       if (seleccionMovible().length === 0) return
       gesto = {
         pointerId: e.pointerId,
@@ -207,6 +217,10 @@ export function PixiCanvas() {
   }, [canvasColor])
 
   return (
-    <div className={`pixi-host${haySeleccion ? ' arrastrable' : ''}`} ref={hostRef} />
+    <div className={`pixi-host${haySeleccion ? ' arrastrable' : ''}`} ref={hostRef}>
+      {/* El marco va DENTRO del hueco del lienzo para poder situarse en sus
+          coordenadas, pero fuera del render: nunca entra en un export. */}
+      <SelectionFrame />
+    </div>
   )
 }

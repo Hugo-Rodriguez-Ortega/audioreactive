@@ -1051,6 +1051,8 @@ input[type='range'] {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  /* El marco de selección se sitúa dentro de este hueco. */
+  position: relative;
   /* Arrastrar la selección: sin esto, el gesto selecciona texto de la interfaz
      y, en trackpad, el navegador se queda el desplazamiento antes que nosotros. */
   touch-action: none;
@@ -1066,6 +1068,48 @@ input[type='range'] {
 .pixi-host canvas {
   border-radius: 8px;
   box-shadow: 0 6px 30px rgba(0, 0, 0, 0.25);
+}
+
+/* --- Marco de la selección, encima del lienzo (nunca dentro del render) --- */
+.selection-frame {
+  position: absolute;
+  inset: 0;
+  /* Transparente al ratón: el lienzo tiene que seguir recibiendo el arrastre.
+     Solo las asas vuelven a escuchar. */
+  pointer-events: none;
+  overflow: visible;
+}
+.selection-frame .marco {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 45%, transparent);
+  stroke-width: 1;
+  /* Un contorno claro por debajo hace que el marco se vea igual sobre una capa
+     blanca y sobre una negra, sin tener que medir el fondo. */
+  paint-order: stroke;
+}
+.selection-frame .marco.activo {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.selection-frame .asa {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  pointer-events: all;
+}
+.selection-frame .asa-esquina {
+  cursor: nwse-resize;
+}
+.selection-frame .asa-lado {
+  cursor: move;
+}
+/* La zona de girar: por fuera de cada esquina y sin dibujo propio, para no
+   tapar capas pequeñas con un tirador que casi nunca se usa. */
+.selection-frame .asa-girar {
+  fill: transparent;
+  stroke: none;
+  cursor: crosshair;
+  pointer-events: all;
 }
 
 /* Tamaño de mesa a mano */

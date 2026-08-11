@@ -2514,6 +2514,65 @@ export class VisualEngine {
     return { dx: (x / format.width) * 100, dy: (y / format.height) * 100 }
   }
 
+  /**
+   * La caja de cada nodo pedido, en píxeles de PANTALLA relativos al hueco del
+   * lienzo, lista para dibujar un marco encima.
+   *
+   * Son cuatro esquinas y no un rectángulo porque un nodo girado no tiene lados
+   * horizontales: devolver `{x,y,ancho,alto}` obligaría a quien dibuja a
+   * reconstruir el giro, y el marco de un grupo girado 30° saldría recto.
+   *
+   * Se mide sobre lo que de verdad se pintó (`worldTransform`), así que la caja
+   * recoge la colocación YA MODULADA y también la de todos sus padres. Un nodo
+   * cuyo grupo late con el bombo tiene un marco que late con él.
+   */
+  selectionQuads(ids: readonly string[]): { id: string; points: { x: number; y: number }[] }[] {
+    const escala = this.viewScale()
+    const lienzo = this.app.canvas as HTMLCanvasElement
+    const host = lienzo.parentElement
+    if (!host) return []
+    // El lienzo va centrado dentro de su hueco: sin este desplazamiento, el
+    // marco saldría pegado a la esquina superior izquierda del panel.
+    const cajaLienzo = lienzo.getBoundingClientRect()
+    const cajaHost = host.getBoundingClientRect()
+    const offX = cajaLienzo.left - cajaHost.left
+    const offY = cajaLienzo.top - cajaHost.top
+
+    const out: { id: string; points: { x: number; y: number }[] }[] = []
+    for (const id of ids) {
+      const view = this.views.get(id)
+      if (!view) continue
+      /*
+        Qué objeto mide la caja: en un grupo, su contenedor (que envuelve a los
+        hijos); en una capa, su contenido —imagen, forma o texto—, que es quien
+        lleva la colocación. Medir el contenedor de una capa daría la caja de la
+        mesa entera cuando la capa tiene estela, porque su acumulador ocupa todo.
+      */
+      const nodo = findNodeIn(useStore.getState().layers, id)
+      const obj = nodo && isGroup(nodo) ? view.container : (view.sprite ?? view.graphics ?? view.text)
+      if (!obj) continue
+      const b = obj.getLocalBounds()
+      // Un nodo sin nada dentro (un grupo recién creado y vacío) no tiene caja
+      // que enseñar; devolver una de tamaño cero pondría cuatro asas juntas.
+      if (!(b.maxX > b.minX) || !(b.maxY > b.minY)) continue
+      const m = obj.worldTransform
+      const esquinas: [number, number][] = [
+        [b.minX, b.minY],
+        [b.maxX, b.minY],
+        [b.maxX, b.maxY],
+        [b.minX, b.maxY],
+      ]
+      out.push({
+        id,
+        points: esquinas.map(([x, y]) => ({
+          x: (m.a * x + m.c * y + m.tx) * escala + offX,
+          y: (m.b * x + m.d * y + m.ty) * escala + offY,
+        })),
+      })
+    }
+    return out
+  }
+
   /** Zoom por pellizco: multiplica el zoom actual (acotado). */
   zoomBy(factor: number) {
     this.viewZoom = Math.max(0.15, Math.min(this.viewZoom * factor, 10))
