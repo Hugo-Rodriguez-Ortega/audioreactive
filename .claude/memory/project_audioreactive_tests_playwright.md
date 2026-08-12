@@ -22,6 +22,9 @@ scripts reutilizables en `~/Claude/playwright-lab/audioreactive-*.js`.
 | `audioreactive-multiselect.js` | Selección múltiple: ⇧ rango, ⌘C/⌘V/⌘D/⌫, agrupar, mover bloque, pegar efectos en varias capas. |
 | `audioreactive-projects.js` | Proyectos: migración legado, autoguardado+recarga, cambiar/duplicar/borrar. |
 | `audioreactive-arproj.js` | Export/import `.arproj` completo + rechazo de fichero corrupto. |
+| `audioreactive-drag.js` | Arrastrar la selección por el lienzo: delta con zoom, ⇧/⌥, flechas, multiselección, hijo de grupo girado, grupo+hijo sin doble movimiento, tope ±100 y deshacer de un paso. |
+| `audioreactive-handles.js` | Marco de selección y asas: escalar por esquina, estirar por lado, girar por fuera (⇧ a 15°), el marco remidiéndose cada fotograma y fuera del lienzo. |
+| `audioreactive-fonts.js` | Fuentes: que las de fábrica, un fichero suelto y una del sistema (simulada) cambian de verdad la letra dibujada. |
 
 Desde la Fase 0 hay además tests **dentro del repo**: `pnpm test` (65 tests de Vitest sobre
 lógica pura, ~200 ms) y `pnpm test:visual` (golden-frame: monta una escena fija, dibuja un

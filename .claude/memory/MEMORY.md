@@ -10,10 +10,12 @@
 ## Proyecto
 
 - [Qué es y cómo se arranca](project_audioreactive_stack.md) — stack, comandos, estructura de `src/`; proyectos en IndexedDB y `.arproj`.
-- [Suite de tests Playwright](project_audioreactive_tests_playwright.md) — 6 scripts en `~/Claude/playwright-lab/`, correrlos tras tocar motor/store.
+- [Suite de tests Playwright](project_audioreactive_tests_playwright.md) — 9 scripts en `~/Claude/playwright-lab/`, correrlos tras tocar motor/store.
 - [Prioridades y calendario](project_audioreactive_prioridades.md) — calidad y local ahora; open source, a meses vista.
 - [Roadmap y por dónde seguir](project_audioreactive_roadmap.md) — el plan vive en `ROADMAP.md`; se entra por la Fase 0-mínima.
-- [Encargos pendientes de Hugo](project_audioreactive_encargos_pendientes.md) — mapa de degradado, Bolas con carácter, editor visual de LFO, LFO suavizado y el «Blop» sin aclarar. Cada uno con su bloqueo.
+- [Cómo se resuelven las fuentes](project_audioreactive_fuentes.md) — cinco libres de fábrica + las del sistema, embebidas en el proyecto; invariantes que fallan en silencio (incluido el trozo `latin-ext` sin A–Z).
+- [Colocar capas en el lienzo](project_audioreactive_lienzo_directo.md) — arrastrar la selección y el marco con asas; qué eligió Hugo y qué no se puede romper.
+- [Encargos pendientes de Hugo](project_audioreactive_encargos_pendientes.md) — Bolas con carácter (ya desbloqueada), editor visual de LFO, LFO suavizado y el «Blop» sin aclarar.
 - [Posicionamiento y decisiones de producto](project_audioreactive_posicionamiento.md) — para quién es, editor antes que directo, copyleft, +80 h/mes.
 - [El paquete que se le da a terceros](project_audioreactive_paquete_distribuible.md) — vive en `~/Desktop/audioreactive`, cómo regenerarlo y el primer usuario externo.
 
