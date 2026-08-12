@@ -11,6 +11,9 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    // También los de `tests/`, que miran el DISCO en vez del documento (que las
+    // fuentes de fábrica sean el trozo que dicen ser). Viven fuera de `src`
+    // porque necesitan los tipos de Node.
+    include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
   },
 })

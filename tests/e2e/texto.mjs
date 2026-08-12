@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
-const FUENTE_SUELTA = resolve(aqui, '../../src/assets/fonts/JetBrainsMono-wght.woff2')
+const FUENTE_SUELTA = resolve(aqui, '../../src/assets/fonts/JetBrainsMono-latin.woff2')
 
 const puerto = process.argv.slice(2).find((a) => /^\d+$/.test(a)) ?? '5199'
 const URL = `http://localhost:${puerto}/`

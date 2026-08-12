@@ -19,5 +19,8 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts"]
+  /* Los tests que miran el DISCO (no el navegador) viven aquí y no en `src`:
+     necesitan los tipos de Node, que la configuración de la aplicación no
+     carga a propósito. */
+  "include": ["vite.config.ts", "tests/**/*.test.ts"]
 }

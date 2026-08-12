@@ -1,5 +1,6 @@
 import {
   Application,
+  CanvasTextMetrics,
   Container,
   Sprite,
   Graphics,
@@ -376,6 +377,8 @@ export class VisualEngine {
   /** Pulso y osciladores del documento, releídos en cada fotograma. */
   private tempo: Tempo = DEFAULT_TEMPO()
   private lfos: readonly Lfo[] = []
+  /** Última generación de fuentes vista, para saber cuándo tirar las métricas. */
+  private generacionFuentes = -1
   private fitScale = 1 // escala para "caber" en el hueco
   private viewZoom = 1 // zoom del usuario (pellizco) sobre el ajuste
   /**
@@ -1370,6 +1373,28 @@ export class VisualEngine {
      * la imagen congelada.
      */
     const frozen = !this.offline && !isPlaying
+
+    /*
+      Una fuente que acaba de cargar obliga a tirar las MÉTRICAS cacheadas.
+
+      PixiJS mide una vez por cadena de familias (`500 83px "ar-x", sans-serif`)
+      y se guarda el ascenso y el descenso para siempre. Si esa medida se tomó
+      antes de que la fuente estuviera disponible, se quedó con las del
+      repuesto — y a partir de ahí el texto se dibuja con la letra BUENA pero
+      centrado con las medidas de otra. La diferencia es de un par de píxeles:
+      no se ve mirando, se ve al comparar el mismo proyecto recién abierto con
+      el que llevaba un rato abierto, y entonces el export no coincide con la
+      previsualización.
+
+      La generación ya se recalcula en cada carga (es lo que fuerza el
+      re-rasterizado); basta con vaciar la caché en el mismo momento, y antes de
+      que ningún texto se rehaga este fotograma.
+    */
+    const generacion = fontGeneration()
+    if (generacion !== this.generacionFuentes) {
+      this.generacionFuentes = generacion
+      CanvasTextMetrics.clearMetrics()
+    }
 
     this.animate(layers, dt, format, frozen)
 

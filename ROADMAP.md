@@ -1340,8 +1340,12 @@ que la otra máquina no tiene. Decidido el 2026-08-10: **de fábrica van cinco l
 sistema se cogen solas, y todo lo que venga de fuera se EMBEBE en el proyecto.**
 
 **Las cinco de fábrica** (`src/assets/fonts/`, SIL OFL 1.1 con su licencia al lado): Inter ·
-Anton · Space Grotesk · Playfair Display · JetBrains Mono. **176 KB las cinco**, no 1,5 MB
-como se estimó: los subconjuntos latinos variables pesan mucho menos de lo que parece. Cuatro
+Anton · Space Grotesk · Playfair Display · JetBrains Mono. **332 KB las cinco**, no 1,5 MB
+como se estimó: los subconjuntos latinos variables pesan mucho menos de lo que parece. Cada
+una viaja en DOS trozos (`-latin` y `-latin-ext`) que se registran como dos caras con el
+mismo nombre y distinto `unicode-range`. No es opcional: el trozo `latin-ext` empieza en
+U+0100 y NO trae la A–Z, así que una fuente que solo traiga ese trozo carga sin error y no
+se usa para ninguna palabra normal. Cuatro
 son VARIABLES a propósito — con eje de peso continuo, engordar un titular con el bombo es un
 deslizador más; con ficheros de peso fijo sería parpadear entre dos.
 
