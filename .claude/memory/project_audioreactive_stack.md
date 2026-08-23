@@ -12,7 +12,8 @@ metadata:
 imágenes y vídeo (los outputs que van a `~/Downloads` siguen el patrón
 `audioreactive-<W>x<H>[-<fps>fps].{png,jpg,mp4,webm}`: 1080x1080, 1080x1350, 1080x1920, 2000x2000).
 
-Vive en `~/Projects/clients/audioreactive/`. Atajo de terminal: **`audio`** (o `op` → `audio`).
+Vive en `~/Desktop/UDIT/01_Asignaturas/Trabajo_Fin_de_Grado/audioreactive/` (repo Git propio,
+aparte del repo UDIT). Atajo de terminal: **`tfg`**.
 
 ## Stack
 
