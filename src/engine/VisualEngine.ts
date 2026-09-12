@@ -61,6 +61,7 @@ import { SHAPE_MAP } from '../shapes'
 import { TEXT_PARAMS, buildTextStyle, textSignature } from '../text'
 import { familyStack, fontGeneration } from '../fonts'
 import { clampPan, clampZoom, zoomAt as zoomAtPoint, type ViewState } from './viewport'
+import { songClock } from './songClock'
 import {
   IDENTITY_ECHO,
   IDENTITY_TIME,
@@ -1351,36 +1352,40 @@ export class VisualEngine {
     const { format, layers, isPlaying, tempo, lfos } = useStore.getState()
     this.tempo = tempo
     this.lfos = lfos
-    // El tiempo de CANCIÓN, que es lo que leen los LFOs. En vivo lo dice el
-    // reproductor (y por eso pausar los para, y un scrub los recoloca); en el
-    // render offline no hay nada sonando y lo dicta el exportador.
-    //
-    // En vivo se le resta la latencia del análisis: el instante que el usuario
-    // está OYENDO en este momento no es la posición del reproductor, sino esa
-    // menos el retardo de salida que iguala sonido e imagen (ver
-    // `visualLatency`). Con esto, el fotograma etiquetado como el instante `t`
-    // mide el sonido de `t` y se ve cuando suena `t` — la misma regla que sigue
-    // el render offline al centrar su ventana. Sin la resta, los LFOs de la
-    // preview irían 46 ms por delante de los del vídeo exportado.
-    this.songTime = this.offline
-      ? this.offlineTime
-      : Math.max(0, audioEngine.currentTime - audioEngine.visualLatency)
-    // Offline manda el exportador: aquí no se toca ningún vídeo.
-    if (!this.offline) {
-      // El vídeo también va al instante que se OYE, no a la posición del
-      // reproductor: si no, la imagen del vídeo se adelantaría a su sonido.
-      this.syncVideos(this.songTime, isPlaying)
-    }
+    /*
+      El tiempo de CANCIÓN, que es lo que leen los LFOs, y si las señales corren.
+      La tabla entera está en `songClock`:
 
-    /**
-     * CONGELADO: con el audio en pausa (y fuera del render offline), las
-     * señales se quedan en su último valor y las estelas dejan de componerse.
-     * Sin esto, al pausar el analizador cae a cero, todos los efectos vuelven
-     * a su base y el fotograma que ves ya no es el que exportarías. Se sigue
-     * dibujando cada fotograma: mover un deslizador se ve al instante, sobre
-     * la imagen congelada.
-     */
-    const frozen = !this.offline && !isPlaying
+      - Con fichero lo dice el reproductor (pausar los para, un scrub los
+        recoloca), MENOS la latencia del análisis: el instante que se está
+        OYENDO no es la posición del reproductor sino esa menos el retardo de
+        salida que iguala sonido e imagen. Sin la resta, los LFOs de la preview
+        irían 46 ms por delante de los del vídeo exportado.
+      - En el render offline lo dicta el exportador.
+      - En directo avanza siempre, desde que se activó la entrada.
+
+      CONGELADO: con el fichero en pausa, las señales se quedan en su último
+      valor y las estelas dejan de componerse. Sin esto, al pausar el analizador
+      cae a cero, todos los efectos vuelven a su base y el fotograma que ves ya
+      no es el que exportarías. Se sigue dibujando cada fotograma: mover un
+      deslizador se ve al instante, sobre la imagen congelada.
+    */
+    const reloj = songClock({
+      offline: this.offline,
+      offlineTime: this.offlineTime,
+      live: audioEngine.liveActive,
+      liveElapsed: audioEngine.liveElapsed,
+      playing: isPlaying,
+      fileTime: audioEngine.currentTime,
+      latency: audioEngine.visualLatency,
+    })
+    this.songTime = reloj.songTime
+    // El vídeo también va al instante que se OYE, no a la posición del
+    // reproductor: si no, la imagen del vídeo se adelantaría a su sonido.
+    // Offline manda el exportador: aquí no se toca ningún vídeo.
+    if (reloj.videos === 'file') this.syncVideos(this.songTime, isPlaying)
+    else if (reloj.videos === 'live') this.syncVideosLive()
+    const frozen = reloj.frozen
 
     /*
       Una fuente que acaba de cargar obliga a tirar las MÉTRICAS cacheadas.
@@ -1488,6 +1493,39 @@ export class VisualEngine {
   }
 
   /**
+   * Los vídeos con la entrada en directo: corren solos.
+   *
+   * Con fichero, la posición de un vídeo es una función del tiempo de canción,
+   * para que la preview y el export coincidan fotograma a fotograma. En directo
+   * no hay export que igualar ni posición a la que volver, así que corregir la
+   * deriva contra un reloj sería dar tirones para nada: el vídeo se deja correr,
+   * a la velocidad que diga su efecto «Velocidad» (que puede seguir al sonido en
+   * directo), y solo se vuelve a meter en su tramo cuando se sale.
+   */
+  private syncVideosLive() {
+    const { tempo } = useStore.getState()
+    for (const view of this.views.values()) {
+      const video = view.video
+      if (!video?.duration) continue
+      if (video.paused) void video.play().catch(() => {})
+      const tramo = clipRange(view.clip, tempo, video.duration)
+      if (
+        video.currentTime < tramo.start - 0.05 ||
+        video.currentTime > tramo.start + tramo.length + 0.05
+      ) {
+        video.currentTime = tramo.start
+      }
+      const ritmo = Math.max(0.0625, Math.min(16, view.speedNow))
+      if (video.playbackRate !== ritmo) video.playbackRate = ritmo
+    }
+  }
+
+  /** El tiempo de canción del último fotograma (lo miran los tests). */
+  get currentSongTime(): number {
+    return this.songTime
+  }
+
+  /**
    * Coloca los vídeos en un instante EXACTO y espera a que estén ahí.
    *
    * Lo usa el render offline: como no se reproduce nada, hay que buscar el
@@ -1540,7 +1578,9 @@ export class VisualEngine {
    * adivinando dónde pausar.
    */
   async previewAt(time: number) {
-    if (useStore.getState().isPlaying || this.offline) return
+    // En directo no hay canción entera que analizar, y el espectro impuesto
+    // taparía al analizador que está escuchando la entrada.
+    if (useStore.getState().isPlaying || this.offline || audioEngine.liveActive) return
     if (this.previewBusy) {
       this.previewQueued = time
       return

@@ -62,6 +62,14 @@ export interface LoopRange {
   end: number
 }
 
+/** Qué entrada en directo está conectada, para enseñarlo y para recordarlo. */
+export interface LiveInfo {
+  /** Pestaña, ventana o pantalla (`getDisplayMedia`), o un dispositivo de entrada. */
+  kind: 'display' | 'device'
+  label: string
+  deviceId: string | null
+}
+
 class AudioEngine {
   private ctx: AudioContext
   private analyser: AnalyserNode
@@ -73,7 +81,26 @@ class AudioEngine {
    * La pista de grabación del export tampoco pasa por aquí — allí el sonido lo
    * pone el fichero y tiene que quedar pegado a la línea de tiempo.
    */
-  private outputDelay: DelayNode | null = null
+  private outputDelay: DelayNode
+  /**
+   * Las dos entradas al analizador: el fichero y el directo.
+   *
+   * Nunca suenan las dos: cambiar de fuente es poner una a 1 y la otra a 0. Con
+   * ganancias y no conectando y desconectando nodos porque es idempotente —
+   * `disconnect` lanza si el nodo no estaba conectado— y porque así el grafo
+   * tiene siempre la misma forma, pase lo que pase con los ficheros.
+   */
+  private fileInput: GainNode
+  private liveInput: GainNode
+  /**
+   * Lo que llega a los altavoces. A 0 en directo, siempre.
+   *
+   * El directo ya suena por su cuenta: la pestaña de YouTube la oye quien la
+   * reproduce, y un micrófono sacado por los altavoces se realimenta. Pero el
+   * analizador tiene que seguir colgando del destino, o el navegador deja de
+   * procesarlo: por eso se silencia al final y no se corta antes.
+   */
+  private monitor: GainNode
   /**
    * Corrección de sonoridad de la pista, en dB (ver `loudness.ts`).
    *
@@ -91,6 +118,34 @@ class AudioEngine {
   private loop: LoopRange | null = null
   private loopRaf = 0
   private recDest: MediaStreamAudioDestinationNode | null = null
+  /**
+   * Retardo de la pista de GRABACIÓN.
+   *
+   * Con fichero es 0: el sonido lo pone el propio fichero y va pegado a la línea
+   * de tiempo. En directo, la imagen va por detrás del sonido lo que tarda el
+   * análisis (no hay forma de retrasar la sala), así que se retrasa el sonido
+   * GRABADO lo mismo para que en el vídeo el golpe y el destello coincidan.
+   */
+  private recDelay: DelayNode | null = null
+  /**
+   * Un generador de ceros enchufado a la grabación.
+   *
+   * `MediaRecorder` deja de escribir vídeo cuando a su pista de audio no le
+   * llegan muestras: con un silencio largo (o una entrada que aún no suena),
+   * 2,5 s de grabación salían como 0,23 s. Una fuente constante a 0 no añade
+   * nada que se oiga y mantiene la pista viva.
+   */
+  private keepAlive: ConstantSourceNode | null = null
+  /** Entrada en directo activa, si la hay. */
+  private liveStream: MediaStream | null = null
+  private liveNode: MediaStreamAudioSourceNode | null = null
+  private liveStartedAt = 0
+  private info: LiveInfo | null = null
+  private liveCbs = new Set<() => void>()
+  private liveEndedCbs = new Set<() => void>()
+  /** «Sensibilidad» del directo, en dB: su equivalente al auto-gain del fichero. */
+  private liveTrim = 0
+  private timeBuf: Float32Array<ArrayBuffer>
   // Espectro impuesto desde fuera (render offline): mientras esté puesto, la
   // energía sale de aquí y no de lo que suene por los altavoces.
   private frozenSpectrum: Uint8Array | null = null
@@ -142,6 +197,30 @@ class AudioEngine {
     this.analyser.maxDecibels = MAX_DB
     this.freq = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount))
     this.prevFreq = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount))
+    this.timeBuf = new Float32Array(new ArrayBuffer(this.analyser.fftSize * 4))
+
+    /*
+      El grafo, salvo el elemento del fichero (ver `ensureGraph`):
+
+        fichero → fileInput ┐
+                            ├→ analyser → outputDelay → monitor → altavoces
+        directo → liveInput ┘
+
+      El retardo se calcula con la frecuencia REAL del contexto, que no tiene por
+      qué ser 44,1 kHz: a 48 kHz media ventana son 42,7 ms, no 46.
+    */
+    this.fileInput = this.ctx.createGain()
+    this.liveInput = this.ctx.createGain()
+    this.liveInput.gain.value = 0
+    this.monitor = this.ctx.createGain()
+    this.outputDelay = this.ctx.createDelay(1)
+    this.outputDelay.delayTime.value = FFT_SIZE / 2 / this.ctx.sampleRate
+    this.fileInput.connect(this.analyser)
+    this.liveInput.connect(this.analyser)
+    this.analyser.connect(this.outputDelay)
+    this.outputDelay.connect(this.monitor)
+    this.monitor.connect(this.ctx.destination)
+
     this.el = new Audio()
     // Sin `crossOrigin`: todo lo que suena aquí sale de un `blob:` creado en
     // esta misma página, así que no hay ningún origen que negociar. Pedirlo
@@ -228,17 +307,7 @@ class AudioEngine {
     // antes. Medir la nueva es lo que toca esperar; desajustarla, no.
     this.setAutoGainDb(0)
     this.el.onended = () => this.endedCb?.()
-    // El grafo de audio se cablea una sola vez.
-    if (!this.source) {
-      this.source = this.ctx.createMediaElementSource(this.el)
-      this.source.connect(this.analyser)
-      // El retardo se calcula con la frecuencia REAL del contexto, que no tiene
-      // por qué ser 44,1 kHz: a 48 kHz media ventana son 42,7 ms, no 46.
-      this.outputDelay = this.ctx.createDelay(1)
-      this.outputDelay.delayTime.value = FFT_SIZE / 2 / this.ctx.sampleRate
-      this.analyser.connect(this.outputDelay)
-      this.outputDelay.connect(this.ctx.destination)
-    }
+    this.ensureGraph()
 
     if (await this.intentarFuente(file)) {
       this.avisarCambioDePista()
@@ -328,14 +397,37 @@ class AudioEngine {
 
   setAutoGainDb(db: number) {
     this.autoGain = Number.isFinite(db) ? db : 0
-    // La corrección se aplica MOVIENDO la ventana de decibelios del analizador,
-    // no retocando lo que devuelve. Los valores 0..255 están recortados por los
-    // dos extremos: en un tema fuerte los graves ya saturan, así que sumarles la
-    // corrección después no sube nada mientras que en el tema flojo sí — y las
-    // dos pistas acababan MÁS separadas que sin corregir. Bajando la ventana,
-    // una pista floja se mide en el tramo donde de verdad vive.
-    this.analyser.minDecibels = MIN_DB - this.autoGain
-    this.analyser.maxDecibels = MAX_DB - this.autoGain
+    this.applyDbWindow()
+  }
+
+  /** «Sensibilidad» de la entrada en directo, en dB (positivo = reacciona más). */
+  get liveTrimDb(): number {
+    return this.liveTrim
+  }
+
+  setLiveTrimDb(db: number) {
+    this.liveTrim = Number.isFinite(db) ? db : 0
+    this.applyDbWindow()
+  }
+
+  /**
+   * Coloca la ventana de decibelios del analizador según la fuente activa.
+   *
+   * La corrección se aplica MOVIENDO la ventana, no retocando lo que devuelve.
+   * Los valores 0..255 están recortados por los dos extremos: en un tema fuerte
+   * los graves ya saturan, así que sumarles la corrección después no sube nada
+   * mientras que en el tema flojo sí — y las dos pistas acababan MÁS separadas
+   * que sin corregir. Bajando la ventana, una señal floja se mide en el tramo
+   * donde de verdad vive.
+   *
+   * Fichero y directo guardan su número POR SEPARADO: cargar la pista de otro
+   * proyecto pone el auto-gain a 0 mientras la mide, y con un solo número eso
+   * borraba la sensibilidad que se había ajustado para el directo.
+   */
+  private applyDbWindow() {
+    const db = this.liveActive ? this.liveTrim : this.autoGain
+    this.analyser.minDecibels = MIN_DB - db
+    this.analyser.maxDecibels = MAX_DB - db
   }
 
   /** Quita el audio cargado (al abrir un proyecto sin pista). */
@@ -393,9 +485,133 @@ class AudioEngine {
   recordingStream(): MediaStream {
     if (!this.recDest) {
       this.recDest = this.ctx.createMediaStreamDestination()
-      this.analyser.connect(this.recDest)
+      this.recDelay = this.ctx.createDelay(1)
+      this.recDelay.delayTime.value = this.liveActive ? FFT_SIZE / 2 / this.ctx.sampleRate : 0
+      this.analyser.connect(this.recDelay)
+      this.recDelay.connect(this.recDest)
+      this.keepAlive = this.ctx.createConstantSource()
+      this.keepAlive.offset.value = 0
+      this.keepAlive.connect(this.recDest)
+      this.keepAlive.start()
     }
     return this.recDest.stream
+  }
+
+  /**
+   * Cablea el elemento del fichero. Una sola vez: `createMediaElementSource` no
+   * se puede llamar dos veces sobre el mismo elemento. Se deja para la primera
+   * carga (y no para el constructor) porque desde ese momento el sonido del
+   * elemento ya solo sale a través del contexto de audio.
+   */
+  private ensureGraph() {
+    if (this.source) return
+    this.source = this.ctx.createMediaElementSource(this.el)
+    this.source.connect(this.fileInput)
+  }
+
+  // --- Entrada en directo -----------------------------------------------------
+
+  /**
+   * Conecta una entrada en directo (pestaña, sistema o dispositivo) al análisis.
+   *
+   * La abre quien llama (`mediaDevices.ts`): aquí solo se engancha. El fichero
+   * se pausa y se silencia su entrada, los altavoces dejan de recibir nada, la
+   * latencia visual deja de restarse y el reloj del directo empieza a contar.
+   */
+  startLive(stream: MediaStream, info: LiveInfo) {
+    this.stopLive(false)
+    this.el.pause()
+    this.liveStream = stream
+    this.liveNode = this.ctx.createMediaStreamSource(stream)
+    this.liveNode.connect(this.liveInput)
+    this.fileInput.gain.value = 0
+    this.liveInput.gain.value = 1
+    this.monitor.gain.value = 0
+    if (this.recDelay) this.recDelay.delayTime.value = FFT_SIZE / 2 / this.ctx.sampleRate
+    this.info = info
+    this.liveStartedAt = this.ctx.currentTime
+    for (const pista of stream.getAudioTracks()) pista.addEventListener('ended', this.pistaTerminada)
+    // Se activa desde un clic, que es justo lo que el navegador pide para
+    // despertar el contexto.
+    void this.ctx.resume()
+    this.applyDbWindow()
+    for (const cb of this.liveCbs) cb()
+  }
+
+  /**
+   * Desconecta el directo y deja el fichero como estaba. `avisar` en falso
+   * cuando se llama solo para limpiar antes de conectar otra entrada.
+   */
+  stopLive(avisar = true) {
+    const stream = this.liveStream
+    if (!stream) return
+    for (const pista of stream.getAudioTracks()) pista.removeEventListener('ended', this.pistaTerminada)
+    for (const pista of stream.getTracks()) pista.stop()
+    this.liveNode?.disconnect()
+    this.liveNode = null
+    this.liveStream = null
+    this.info = null
+    this.liveInput.gain.value = 0
+    this.fileInput.gain.value = 1
+    this.monitor.gain.value = 1
+    if (this.recDelay) this.recDelay.delayTime.value = 0
+    this.applyDbWindow()
+    if (avisar) for (const cb of this.liveCbs) cb()
+  }
+
+  /**
+   * La pista se ha cortado sola: se desenchufó el dispositivo o se pulsó
+   * «Dejar de compartir». Se desconecta todo y se avisa aparte, para que la
+   * interfaz pueda contar qué ha pasado en vez de volver a «parado» sin más.
+   */
+  private pistaTerminada = () => {
+    this.stopLive()
+    for (const cb of this.liveEndedCbs) cb()
+  }
+
+  get liveActive(): boolean {
+    return this.liveStream !== null
+  }
+
+  get liveInfo(): LiveInfo | null {
+    return this.info
+  }
+
+  /**
+   * Segundos desde que se activó el directo.
+   *
+   * Por el reloj del contexto de audio y no por `performance.now()`: es el que
+   * marca las muestras que se analizan, y no se detiene ni se acelera con los
+   * saltos de `requestAnimationFrame`.
+   */
+  get liveElapsed(): number {
+    return this.liveStream ? Math.max(0, this.ctx.currentTime - this.liveStartedAt) : 0
+  }
+
+  /** Avisa al activar o desactivar el directo. Devuelve cómo dejar de escuchar. */
+  onLiveChanged(cb: () => void): () => void {
+    this.liveCbs.add(cb)
+    return () => this.liveCbs.delete(cb)
+  }
+
+  /** Avisa cuando la entrada en directo se corta sola. */
+  onLiveEnded(cb: () => void): () => void {
+    this.liveEndedCbs.add(cb)
+    return () => this.liveEndedCbs.delete(cb)
+  }
+
+  /**
+   * Nivel de lo que entra ahora mismo (RMS, 0..1), para el medidor.
+   *
+   * De la forma de onda y no del espectro: es lo que un medidor de nivel
+   * enseña, y no depende de la ventana de decibelios que mueve la sensibilidad.
+   */
+  readLevel(): number {
+    const buf = this.timeBuf.subarray(0, this.analyser.fftSize)
+    this.analyser.getFloatTimeDomainData(buf)
+    let suma = 0
+    for (let i = 0; i < buf.length; i++) suma += buf[i] * buf[i]
+    return Math.sqrt(suma / buf.length)
   }
 
   private watchLoop = () => {
@@ -425,6 +641,11 @@ class AudioEngine {
    * quedaba en ▶ y no pasaba absolutamente nada.
    */
   async play() {
+    // En directo el fichero no suena: su entrada está a 0 y los altavoces
+    // también. Reproducirlo sería mover una posición que nadie oye.
+    if (this.liveActive) {
+      throw new Error('Con la entrada en directo activa no se reproduce el fichero.')
+    }
     try {
       await this.ctx.resume()
     } catch {
@@ -464,11 +685,19 @@ class AudioEngine {
    * Estado de la salida de sonido, para el aviso y para la página de
    * diagnóstico: lo que hay que mirar cuando alguien dice "no se oye nada".
    */
-  get estadoSalida(): { contexto: AudioContextState; frecuencia: number; cableado: boolean } {
+  get estadoSalida(): {
+    contexto: AudioContextState
+    frecuencia: number
+    cableado: boolean
+    fuente: 'file' | 'live'
+    monitor: number
+  } {
     return {
       contexto: this.ctx.state,
       frecuencia: this.ctx.sampleRate,
       cableado: this.source !== null,
+      fuente: this.liveActive ? 'live' : 'file',
+      monitor: this.monitor.gain.value,
     }
   }
 
@@ -511,7 +740,9 @@ class AudioEngine {
    * 48 kHz media ventana son 42,7 ms, no 46.
    */
   get visualLatency(): number {
-    return FFT_SIZE / 2 / this.ctx.sampleRate
+    // En directo no hay retardo de salida que compensar: el sonido no pasa por
+    // aquí, suena en la sala (ver `songClock`).
+    return this.liveActive ? 0 : FFT_SIZE / 2 / this.ctx.sampleRate
   }
 
   /**
