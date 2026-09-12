@@ -15,9 +15,11 @@
 - [Roadmap y por dónde seguir](project_audioreactive_roadmap.md) — el plan vive en `ROADMAP.md`; se entra por la Fase 0-mínima.
 - [Cómo se resuelven las fuentes](project_audioreactive_fuentes.md) — cinco libres de fábrica + las del sistema, embebidas en el proyecto; invariantes que fallan en silencio (incluido el trozo `latin-ext` sin A–Z).
 - [Colocar capas en el lienzo](project_audioreactive_lienzo_directo.md) — arrastrar la selección y el marco con asas; qué eligió Hugo y qué no se puede romper.
-- [Encargos pendientes de Hugo](project_audioreactive_encargos_pendientes.md) — Bolas con carácter (ya desbloqueada), editor visual de LFO, LFO suavizado y el «Blop» sin aclarar.
+- [Encargos pendientes de Hugo](project_audioreactive_encargos_pendientes.md) — Bolas con carácter (ya desbloqueada), editor visual de LFO y el «Blop» sin aclarar.
+- [Cómo se lleva el TFG](project_audioreactive_tfg_decisiones.md) — excelencia, 12 h/semana, de momento solo software; checkpoints y tutorías en la base Entregas de Notion.
 - [Posicionamiento y decisiones de producto](project_audioreactive_posicionamiento.md) — para quién es, editor antes que directo, copyleft, +80 h/mes.
 - [El paquete que se le da a terceros](project_audioreactive_paquete_distribuible.md) — vive en `~/Desktop/audioreactive`, cómo regenerarlo y el primer usuario externo.
+- [Trabajo en dos ordenadores](project_audioreactive_dos_ordenadores.md) — el traspaso de agosto de 2026 y el protocolo de ida y vuelta entre los dos Macs.
 
 ## Cómo trabajar
 

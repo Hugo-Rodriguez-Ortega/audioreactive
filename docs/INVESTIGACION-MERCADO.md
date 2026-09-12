@@ -3,6 +3,11 @@
 > **Estado: en curso.** Bloques 1-3 y parte del 6 hechos. Encargo en
 > `BRIEF-INVESTIGACION-MERCADO.md`. Fecha de las consultas: **2026-07-27**.
 > Etiquetas: `[V]` verificado con fuente · `[I]` inferido · `[?]` no verificado.
+>
+> **Revisión del 2026-09-06 — leer el Bloque 10 antes que nada.** Aparece un competidor,
+> **Ladybug**, que ocupa exactamente el hueco que los Bloques 3 y 5 daban por vacío. Las
+> conclusiones de esos dos bloques quedan corregidas; se dejan escritas tal cual estaban, con
+> el aviso al lado, porque la equivocación forma parte del recorrido y se cuenta en la memoria.
 
 ---
 
@@ -161,8 +166,13 @@ Fuente: [Neural Frames](https://www.neuralframes.com/pricing) ·
 1. **Nadie combina profundidad de composición sobre material propio con export offline.** Lo
    gratuito son visualizadores de barras/escenas cerradas; lo profundo es nodos o código; lo de
    calidad visual (Synesthesia) no exporta. `[I, sólido]`
+   > ⚠️ **CORREGIDO el 2026-09-06.** Falso. **Ladybug** lo combina: navegador, capas, keyframes,
+   > timeline, efectos sobre material propio, cualquier control atado al audio, y export 4K con
+   > alfa y secuencia PNG por 12 $/mes. Ver Bloque 10.
 2. **La franja intermedia existe y está vacía**: entre el visualizador de plantilla y el grafo de
    nodos. Es donde cae la apuesta de Hugo.
+   > ⚠️ **CORREGIDO el 2026-09-06.** La franja existe, pero **ya no está vacía**. Está ocupada
+   > por Ladybug y, con el mismo discurso, por Sketch Tools. Ver Bloque 10.
 3. **El diferencial no es "fácil", es "tus imágenes, movidas por tu música, con control real"**.
 
 ### Deuda de paridad — tickets de entrada del segmento C `[V]`
@@ -267,6 +277,11 @@ percibido. Ableton Link ya sería un paso más — trabajo real, pero acotado.
 ## Bloque 5 — Tres posicionamientos posibles, cada uno con su contra
 
 ### H1 · El compositor audio-reactivo — **recomendado**
+
+> ⚠️ **REVISADO el 2026-09-06.** H1 sigue siendo el posicionamiento correcto, pero **ya no es
+> terreno libre**: la frase de abajo describe a Ladybug con la misma exactitud que a Audio
+> Reactive. Lo que cambia no es la apuesta, es que ahora hay que ganarla contra alguien.
+> Ver Bloque 10.
 
 > *"Tus imágenes y tus vídeos, movidos por tu música, con control real y sin programar."*
 
@@ -450,3 +465,200 @@ posterior.
 2. **¿Cuántas escenas son "suficientes" para enseñar la app?** De ahí sale si la biblioteca es
    un mes de trabajo o seis.
 3. **La frase del punto 1 del plan de ataque.** Nadie la puede escribir por él.
+
+---
+
+## Bloque 10 — Revisión de competidores (2026-09-06)
+
+> Origen: siete notas de Hugo en Notion ("Ideas rápidas", 6 de septiembre) más los cinco enlaces
+> que llevaban desde el 16 de agosto en la página **Competidores | Directos** sin analizar.
+> Fecha de las consultas: **2026-09-06**. Mismas etiquetas: `[V]` `[I]` `[?]`.
+
+### El criterio, por fin escrito
+
+Hasta ahora "directo" e "indirecto" eran una intuición. Queda fijado así — es directo solo quien
+cumple **los tres** filtros:
+
+1. **Mismo trabajo** — el usuario trae su material (fotos, vídeos) y sale movido por su música,
+   con fichero de salida.
+2. **Misma puerta de entrada** — capas y parámetros. **No** nodos, **no** programar.
+3. **Misma fricción** — gratis o barato, y accesible hoy.
+
+Falla el 2 → *frontera nodal*: puede ser mucho más potente y aun así no quitar usuarios, porque
+es justo el paradigma que expulsó a Hugo del mercado. Falla el 1 o el 3 → indirecto.
+
+La base de datos con las fichas vive en Notion:
+`UDIT / Asignaturas / Trabajo Fin de Grado / TFG / Branding / Competidores / Competidores directos`.
+
+### 10.1 · Ladybug — el hallazgo que cambia el documento `[V]`
+
+[theladybug.app](https://theladybug.app/) · [studio](https://app.theladybug.app/home/) ·
+[pricing](https://theladybug.app/pricing/)
+
+| | |
+|---|---|
+| Qué es | "Live studio for designers and animators": vídeo, imagen fija y webcam → efectos, animación, composición por capas, motion tracking, export listo para producción |
+| Dónde | **Navegador**, optimizado para Chrome. **Local-only**: *"nothing uploads · your media never leaves this computer"* |
+| Cómo se maneja | Capas (medios + efectos + máscaras), **keyframes sobre timeline real**, parámetros. Sin nodos |
+| Efectos | ASCII, halftone, dither, glass, glitch, contour mapping, kinetic trace, glyph matrices, depth map y un **3D Lab** para montar escenas con tipografía, formas o modelos importados |
+| Audio | *"Every part of the visual can answer to the music"* — cualquier control es bindable a la señal; *"the look moves with the kick, snare, bass, or highs"* |
+| Precio | Gratis: **720p ilimitado y sin marca de agua**, con todos los efectos y controles. Pro **12 $/mes** |
+| Export Pro | HD y **4K**, **SVG**, **secuencia PNG**, **vídeo transparente**, presets guardados con sincronización |
+
+**Lo que esto derriba.** El Bloque 3 afirmaba que *"nadie combina profundidad de composición
+sobre material propio con export offline"* y que *"la franja intermedia existe y está vacía"*.
+Las dos frases son falsas desde hoy. Ladybug **es H1 construido, en producción y monetizado**, y
+además con las tres cosas que la "deuda de paridad" del Bloque 3 marcaba como pendientes en
+Audio Reactive: 4K, canal alfa y secuencia de imágenes.
+
+**Lo que no derriba.** Tres diferencias reales, y conviene no inflarlas:
+
+- **Licencia y techo.** Ladybug es propietaria y freemium: gratis significa 720p y dos exports
+  Pro al mes. Audio Reactive es copyleft, sin techo, y el que se lo descarga se lo queda. Es la
+  diferencia más sólida porque no es una casilla que Ladybug pueda rellenar en una release —
+  tendría que cambiar de modelo de negocio.
+- **Escritorio y encoder nativo.** Ladybug vive en el navegador. El plan de Audio Reactive
+  (Tauri + Rust/FFmpeg, Bloque 6) desbloquea ProRes y control del contenedor, que es lo que pide
+  quien monta la pieza en After Effects o Resolve — el "export versátil" que Hugo fijó como
+  decisión de producto el 2026-07-27.
+- **Profundidad de modulación.** "Bind any control to the signal" no es lo mismo que una matriz
+  de modulación legible con curvas, retardo y moduladores encadenables (LFO con deriva, BPM),
+  que es lo que Audio Reactive ya tiene construido en las fases 1 y 2. **Pero esto es `[?]`**:
+  no se ha probado Ladybug de primera mano y la web no lo detalla.
+
+**Acción, y es la única urgente de este bloque:** usar Ladybug de verdad, una tarde, con material
+propio, y volver aquí a escribir qué hace mejor y qué no hace. Sin eso, la tercera diferencia es
+una suposición, y las otras dos no bastan para "escribir la frase" del plan de ataque.
+
+**Señales de pre-mortem activadas:** la **#4** ("acabó siendo uno más del montón gratuito" —
+señal temprana: *no sabes decir en una frase por qué no es Vizzy*; ahora tampoco por qué no es
+Ladybug) y la **#5** ("un competidor con equipo lo hizo igual").
+
+### 10.2 · Sketch Tools — el mismo discurso, palabra por palabra `[?]`
+
+[sketchdesign.club](https://sketchdesign.club/) · [tools.sketchdesign.club](https://tools.sketchdesign.club/) ·
+[Ko-fi](https://ko-fi.com/sketchdesign)
+
+Estudio de diseño que publica herramientas online. Su producto se anuncia como *"design motion
+and audio-reactive visuals right in your browser"* y se define como *"the design tool for audio
+lovers"*. Mismo trabajo, mismo sitio, mismo público, mismo canal (Instagram) y aparentemente el
+mismo modelo de sostenibilidad que Hugo tiene en mente, con Ko-fi en vez de donaciones.
+
+La web es una SPA que no devuelve contenido a un lector automático: **catálogo, límites de
+export y precio están sin verificar**. Es la segunda verificación pendiente, después de Ladybug.
+
+### 10.3 · Infinite — el techo de lo que hace un autor solo `[V]`
+
+[n1m21n.github.io/Infinite](https://n1m21n.github.io/Infinite/) ·
+[github.com/n1m21n/Infinite](https://github.com/n1m21n/Infinite)
+
+Workstation audiovisual **nodal** de escritorio (macOS y Windows). C++ y Objective-C++, OpenGL
+3.2 Core, CoreAudio/WASAPI, CMake. 140-160 nodos entre vídeo, efectos, 3D, síntesis y MIDI.
+Hospeda plugins **AU y VST3**. Síntesis wavetable, resonadores modales, granular, PaulStretch,
+secuenciador de batería, slicer con detección de onsets. Render PBR (Cook-Torrance GGX + ACES +
+HDRI de 32 bits), 31 modos de fusión, reacción-difusión, física de telas y cuerpos blandos,
+eliminación de fondo con ML en el dispositivo. **Syphon/Spout**. Modulación cruzada universal:
+cualquier parámetro de shader, transform 3D o control de sintetizador, movido por LFO, CV o
+análisis de audio (FFT de 8 bandas + onsets). **Exporta H.264/MOV con audio sincronizado.**
+Lenguaje embebido "Field" que compila kernels al backend que toque. **MIT** (GPLv3 si se activa
+el hosting VST3). **67 estrellas, 6 forks, 647+ commits.**
+
+**Frontera nodal, no competidor** — falla el filtro 2. Su valor es otro, y es incómodo:
+es la prueba de que **un autor solo puede construir en abierto la Fase 3 entera de Audio
+Reactive y más**, incluido lo que el roadmap tiene aparcado (Syphon/Spout, VST, directo). Con 67
+estrellas y 647 commits, además, recalibra a la baja la referencia de tracción del Bloque 9
+(TiXL, 9.161 commits → 5.000 estrellas): la mayoría de estos proyectos no llegan ni cerca.
+
+### 10.4 · Noise Canvas — no compite, pero es el espejo del proyecto `[V]`
+
+[github.com/robclouth/noise-canvas](https://github.com/robclouth/noise-canvas)
+
+Diseño sonoro espectral: se pintan los efectos directamente sobre el espectrograma, *"kind of
+like Photoshop but for sound"*. Electron + TypeScript + React + Zustand + Mantine, React Three
+Fiber y shaders GLSL para la vista, DSP nativo con Gaborator (CQT), ffmpeg para decodificar,
+Tone.js para reproducir y **Ableton Link** para el tempo. Once efectos espectrales, sistema de
+modulación con macros y moduladores 2D, soporte de presión e inclinación de lápiz, historial
+ramificado, separación de stems. Extensión para **Ableton Live 12** (beta) que embebe el editor
+entero. **Gratis** en macOS, Windows y Linux. **AGPL-3.0.** 258 estrellas, 823 commits,
+**un solo desarrollador**.
+
+**No es competidor** — falla el filtro 1: la salida es audio, no vídeo. Se guarda porque aporta
+evidencia de primera mano a tres decisiones abiertas del proyecto:
+
+- **Licencia.** Es AGPL-3.0 en una app de escritorio, justo lo que el Bloque 7 desaconseja
+  ("la cláusula de red no se dispara en escritorio"). Merece mirar por qué su autor la eligió
+  igualmente antes de cerrar GPL-3.0 en Audio Reactive.
+- **Tracción de un autor solo.** 258 estrellas y 823 commits, con v1.0 marcada como primera
+  release "acabada". Es una referencia más realista que TiXL para calibrar expectativas.
+- **Integrarse en vez de vivir aparte.** Su mejor jugada de distribución no es la app: es la
+  extensión de Ableton Live 12, que mete la herramienta dentro del sitio donde ya está el
+  usuario. El Bloque 6 daba por barata la entrada de audio desde el DAW; esto sugiere que la
+  jugada fuerte no es *leer* el DAW sino *vivir dentro* de él. `[I]`
+
+### 10.5 · Los que rozan y no chocan
+
+- **Toolbox.Design** ([toolbox.isthishenry.com](https://toolbox.isthishenry.com/), de Is This
+  Henry Studio) — motion design por grafo de nodos. **Frontera nodal**, falla el filtro 2. Ya
+  clasificado por Hugo el 2026-08-27 y confirmado el 2026-09-06: *"muy complejo, junta After
+  Effects con TouchDesigner y va por nodos, pero es muy top, súper innovador y profesional,
+  aunque el diseño de interfaz no es demasiado bonito"*. Referencia de qué **no** hacer en
+  complejidad de interfaz. `[V]`
+- **MRKD / TOOLS INDEX** ([markdo27.github.io](https://markdo27.github.io/)) — índice de 16
+  microherramientas gratis de navegador: *"EVERYTHING RUNS IN YOUR BROWSER. NO INSTALL, NO
+  ACCOUNT, NO COST."* Solo dos tocan sonido (un step sequencer MIDI y un VJ Audio Visualizer con
+  webcam y gestos). **Indirecto**, falla el filtro 1: son juguetes de una función, no un editor.
+  Interesa el **formato de difusión**, no el producto. `[V]`
+- **Greyland Audio · Visual Lab** ([greylandaudio.com](https://www.greylandaudio.com/)) —
+  *"Made by Musicians"*, seis modos de visualización (Oscilloscope, Lava Lamp, Arcade,
+  Interstellar, Code, Basic Colors) con *"drag and drop your own images"*. Pasa los tres filtros,
+  pero son escenas cerradas parametrizadas, no composición por capas, y su público son músicos y
+  productores, no diseñadores con material propio. **Directo, amenaza media.** Precio y export
+  sin verificar. `[V]` / `[?]`
+- **Colin Reid** ([colinreid.me](http://colinreid.me/)) — **no es un producto.** Portfolio de
+  creative technologist: arte generativo, tipografía, ropa digital, visualización de datos,
+  piezas web (`blobSketch`, `echoDoodle`), NFTs. Sale de la lista de competidores y pasa a
+  inspiración. `[V]`
+
+### 10.6 · Visu.Haus cierra — y es el mejor material de toda la revisión `[V]`
+
+[visu.haus](https://visu.haus/) anuncia su cierre:
+
+> *"We've made the decision to phase out the current platform as we rethink what Visu.Haus could
+> become."*
+
+A partir del **10 de octubre de 2026** el acceso queda limitado y **se borran los datos de las
+cuentas**; piden a los usuarios que exporten su trabajo antes.
+
+Como competidor pasa a amenaza nula. Como argumento vale mucho más:
+
+1. Es un competidor directo del segmento que **no ha sobrevivido**. Permite hablar de mortalidad
+   de plataformas creativas pequeñas con un caso real y fechado, en vez de con los informes de
+   mercado de baja calidad que el Bloque 4 desaconseja usar.
+2. Es la **defensa del local-first**, que ya es la arquitectura de Audio Reactive (proyectos en
+   IndexedDB, `.arproj` con los assets en el disco del usuario). A los usuarios de Visu.Haus les
+   borran el trabajo con fecha; a los de Audio Reactive no puede pasarles porque su proyecto
+   nunca estuvo en un servidor ajeno.
+3. Es la **defensa del copyleft**: cuando el dueño apaga la luz, un producto propietario
+   desaparece; uno copyleft lo puede continuar otro.
+
+### 10.7 · Qué queda sin resolver
+
+- **`solartap.io`** — llegado desde un reel de Instagram. La web **no responde a ninguna
+  petición**. Sin clasificar. `[?]`
+- **Reel de Instagram `Dc6PjWHMk6P`** — la nota llegó **sin enlace de producto** e Instagram no es
+  accesible desde el agente. **Sin identificar: hace falta el nombre de la herramienta.** `[?]`
+- **Ladybug de primera mano** — lo más importante de esta lista. Sin probarlo, la ventaja de
+  "profundidad de modulación" es una suposición.
+- **Sketch Tools de primera mano** — catálogo, límites y precio.
+
+### 10.8 · Qué cambia en el plan
+
+No cambia la Fase 1 ni la Fase 2: el motor sigue siendo el cuello de botella y el trabajo hecho
+sigue siendo el correcto. Lo que cambia es el **punto 1 del plan de ataque** —"escribir la
+frase"— que pasa de ser un ejercicio a ser el problema:
+
+> Antes había que explicar en una línea por qué esto no es Vizzy ni TouchDesigner. Ahora hay que
+> explicar por qué no es **Ladybug**, que hace lo mismo, en el mismo sitio, mejor terminado y ya.
+
+Y añade una tarea que no estaba: **probar a los dos rivales que ocupan tu hueco** antes de
+escribir esa frase. Es media jornada y es lo que separa una frase defendible de una inventada.
