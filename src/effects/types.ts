@@ -55,7 +55,7 @@ export interface ParamDef {
    * numbers in disguise, and they are why `ParamState` became a discriminated
    * union in v10.
    */
-  control?: 'color' | 'ramp' | 'text' | 'options'
+  control?: 'color' | 'ramp' | 'text' | 'options' | 'font'
   /**
    * Etiquetas de un mando `'options'`. El valor guardado es el ÍNDICE.
    *
@@ -378,6 +378,33 @@ export function textParam(
 }
 
 /**
+ * Which project font an effect draws its characters with.
+ *
+ * Stored as a TEXT state holding the font id — the same `TextParam` that
+ * already exists — so it costs no schema change and no migration. Only the
+ * panel tells it apart: it draws the font picker instead of a text field.
+ *
+ * A text LAYER keeps its font outside `params` (`TextState.fontId`) because a
+ * layer owns a font the way it owns an image. An effect has no such slot, and
+ * the knob is the one place where a per-effect value already lives, is copied
+ * with the effect and travels inside presets.
+ */
+export function fontParam(key: string, label: string, initialFontId: string): ParamDef {
+  return {
+    key,
+    label,
+    min: 0,
+    max: 1,
+    step: 1,
+    default: 0,
+    amount: 0,
+    amountMax: 100,
+    control: 'font',
+    defaultText: initialFontId,
+  }
+}
+
+/**
  * The starting state of ONE knob, according to the kind of value it declares.
  *
  * The single place that translates from the effect contract (`ParamDef`) to the
@@ -391,7 +418,9 @@ export function textParam(
  */
 export function defaultParamState(p: ParamDef, inert = false): ParamState {
   if (p.control === 'ramp') return { kind: 'ramp', stops: normalizeStops(p.defaultStops) }
-  if (p.control === 'text') return { kind: 'text', value: p.defaultText ?? '' }
+  if (p.control === 'text' || p.control === 'font') {
+    return { kind: 'text', value: p.defaultText ?? '' }
+  }
   return {
     kind: 'number',
     base: p.default,

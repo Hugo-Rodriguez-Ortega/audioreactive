@@ -13,7 +13,8 @@ import {
 } from '../fonts/local'
 
 /**
- * Elegir la fuente de una capa de texto.
+ * Elegir una fuente del proyecto: la de una capa de texto o la de un efecto que
+ * sella caracteres (las Bolas). Quién la recibe lo decide `onChoose`.
  *
  * Tres orígenes, y el orden en que aparecen no es casual:
  *
@@ -44,9 +45,15 @@ const idDeSistema = (postscriptName: string) =>
 const idDeFichero = (file: File) =>
   `f-${file.name.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-${file.size}`
 
-export function FontPicker({ fontId }: { fontId: string }) {
+export function FontPicker({
+  fontId,
+  onChoose,
+}: {
+  fontId: string
+  /** Se llama con el id de la fuente ya dada de alta en el documento. */
+  onChoose: (fontId: string) => void
+}) {
   const fonts = useStore((s) => s.fonts)
-  const setTextFont = useStore((s) => s.setTextFont)
   const [estado, setEstado] = useState<Estado>({ kind: 'idle' })
   const [error, setError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -64,10 +71,10 @@ export function FontPicker({ fontId }: { fontId: string }) {
     if (id.startsWith('bundled:')) {
       const font = bundledProjectFont(id.slice('bundled:'.length))
       useStore.getState().addProjectFont(font)
-      setTextFont(font.id)
+      onChoose(font.id)
       return
     }
-    setTextFont(id)
+    onChoose(id)
   }
 
   const pedirLocales = async () => {
@@ -93,7 +100,7 @@ export function FontPicker({ fontId }: { fontId: string }) {
         `${data.postscriptName}.font`,
       )
       if (!ok) return setError('Esa fuente no se ha podido leer.')
-      setTextFont(id)
+      onChoose(id)
     } catch {
       // Leer el fichero de una fuente del sistema puede fallar (la fuente está
       // protegida, o el permiso se revocó entre la lista y el clic).
@@ -113,7 +120,7 @@ export function FontPicker({ fontId }: { fontId: string }) {
       file.name,
     )
     if (!ok) return setError('Ese fichero de fuente no se ha podido registrar.')
-    setTextFont(id)
+    onChoose(id)
   }
 
   const actual = fonts.find((f) => f.id === fontId)

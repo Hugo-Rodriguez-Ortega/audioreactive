@@ -17,6 +17,14 @@ import { Filter, GlProgram, type TextureSource } from 'pixi.js'
  * propio efecto genera (una tabla de consulta). No cubre las COMPARTIDAS — el
  * filtro de máscara (`MatteFilter`) muestrea la textura de otra capa, que no es
  * suya y no puede destruir, y por eso sigue escrito a mano.
+ *
+ * **Qué GLSL es de verdad.** Aunque el código se escriba con `in`, `out` y
+ * `texture()`, PixiJS solo compila en GLSL ES 3.00 si el fragment trae
+ * `#version 300 es`. Sin esa línea lo compila en ES 1.00 y traduce esas tres
+ * palabras con `#define`. Por eso aquí nunca ha habido `fwidth()`, ni indexar
+ * un array con un contador, ni `textureGrad`: son de ES 3.00. Un shader que los
+ * necesite lo pide con `es300` (ver `makeShader`); los demás siguen en ES 1.00,
+ * que es con lo que se fijaron sus fotogramas de referencia.
  */
 
 const VERTEX = `
@@ -139,6 +147,7 @@ export class ShaderFilter<K extends string = string> extends Filter {
     fragment: string,
     uniforms: Record<K, number>,
     textures: Record<string, TextureSource> = {},
+    es300 = false,
   ) {
     const recursos: Record<string, unknown> = {
       fx: Object.fromEntries(
@@ -157,7 +166,9 @@ export class ShaderFilter<K extends string = string> extends Filter {
     super({
       glProgram: GlProgram.from({
         vertex: VERTEX,
-        fragment: `${PRELUDE}\n${fragment}`,
+        // PixiJS busca esta cadena para decidir la versión: la quita y la vuelve
+        // a poner en la primera línea, y deja de meter los `#define` de ES 1.00.
+        fragment: `${es300 ? '#version 300 es\n' : ''}${PRELUDE}\n${fragment}`,
         name,
       }),
       resources: recursos,
@@ -185,12 +196,18 @@ export class ShaderFilter<K extends string = string> extends Filter {
  * `textures` son las que el efecto GENERA (una tabla de consulta, un glifo
  * rasterizado). El filtro se queda con ellas y las destruye al morir; no vale
  * para texturas compartidas con otro sitio.
+ *
+ * `es300` compila en GLSL ES 3.00 en vez de ES 1.00 (ver la cabecera). Solo
+ * para lo que no existe en ES 1.00: no conviene activarlo "por si acaso" en un
+ * shader que ya tiene fotograma de referencia, porque cambia el compilador que
+ * lo traduce.
  */
 export function makeShader<K extends string>(spec: {
   name: string
   fragment: string
   uniforms: Record<K, number>
   textures?: Record<string, TextureSource>
+  es300?: boolean
 }): ShaderFilter<K> {
-  return new ShaderFilter(spec.name, spec.fragment, spec.uniforms, spec.textures)
+  return new ShaderFilter(spec.name, spec.fragment, spec.uniforms, spec.textures, spec.es300)
 }

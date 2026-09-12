@@ -904,7 +904,7 @@ trigonometría cada vez que se quiere girar sin cambiar la distancia.
 porque el rectángulo entero es la figura. Se resuelve poniendo un «Quitar blancos/negros» por
 debajo, igual que con el efecto Relleno.
 
-#### 5 · Bolas con un carácter en vez de la esfera ⬜ — *depende de la 2.10*
+#### 5 · Bolas con un carácter en vez de la esfera ✅ *(hecho el 2026-09-12 — ver «Bolas con carácter» más abajo)*
 
 **Viable, y es la petición que más arrastra.** Hoy «Bolas» sombrea la esfera por
 procedimiento dentro del shader; poner un carácter exige rasterizar el glifo a un lienzo,
@@ -1418,6 +1418,93 @@ prueba de que sus bytes se guardaron de verdad.
 compararlo con el lienzo sin capas — que **no está en blanco**, porque el motor pinta ahí su
 marcador de «no hay capas». La referencia buena es la misma capa oculta.
 
+### Bolas con carácter ✅ *(2026-09-12)*
+
+El encargo del 2026-08-07 que más tiempo llevaba esperando. «Bolas» gana una **Forma**
+(Esfera / Carácter): con carácter, cada celda sella un carácter de una **cadena** en vez de la
+esfera, con el color de la imagen que tiene debajo y respondiendo igual que la esfera al tamaño
+por brillo, a la dispersión y al giro de la rejilla.
+
+Decisiones de Hugo, que no se deducen del código:
+
+- **Una cadena, no un carácter suelto** («AUDIO» repartido por la rejilla). Un carácter es una
+  cadena de uno.
+- **Mando «Reparto»: En orden / Al azar.** En orden lee la cadena por filas; al azar da a cada
+  celda un carácter fijo, que no tiembla por el mismo motivo que la dispersión.
+- **El Relieve no actúa con carácter.** El sombreado de una esfera no significa nada sobre una
+  letra; para darle volumen se pone el efecto «Relieve» encima, que trabaja con cualquier silueta.
+- **Grosor modulable**, con el mismo recorrido que el de una capa de texto: con una fuente variable
+  las letras engordan con el bombo.
+
+Cómo está hecho:
+
+- **La tira de glifos** (`engine/glyphAtlas.ts`, con las cuentas puras en
+  `engine/glyphLayout.ts`). El shader no puede dibujar texto, así que cada carácter distinto se
+  dibuja UNA vez en su hueco de 128 px y cada bola lee el suyo: da igual cuántas bolas haya. La
+  tira es cuadrada y potencia de dos (1, 2, 4 u 8 huecos por lado; tope de 64 caracteres, una
+  textura de 1024 px). Todos los caracteres van al mismo cuerpo —el que hace caber al más grande—
+  y cada uno se centra por su propia caja. Nace de 1 px: un Bolas en «Esfera» no dibuja texto ni
+  ocupa memoria.
+- **Se redibuja solo si cambia la firma**: caracteres, fuente, grosor redondeado a decenas y
+  generación de fuentes (por lo mismo que en las capas de texto: una fuente que carga tarde dejaría
+  la letra de repuesto para siempre).
+- **Mipmaps, con el nivel calculado a mano.** Una letra de 128 px leída en una bola de 20 px
+  parpadea sin niveles reducidos —por eso la tira es potencia de dos—. El shader calcula el nivel
+  él mismo (la derivada automática se dispara en el borde entre celdas, donde la coordenada salta
+  de un hueco a otro) y mezcla dos niveles con `textureLod`, así que el resultado es trilineal
+  aunque el sampler solo filtre dentro de cada nivel.
+- **Tres trampas de PixiJS que costaron lo suyo**, las tres silenciosas:
+  1. **Nuestros shaders compilan en GLSL ES 1.00**, no en 3.00. PixiJS solo usa ES 3.00 si el
+     fragment trae `#version 300 es`; sin esa línea traduce `in`, `out` y `texture()` con
+     `#define`. Es la razón de fondo de que nunca hubiera `fwidth()` ni se pudiera indexar un array
+     con un contador. `makeShader` ganó `es300: true` y **solo las Bolas lo usan**: los demás
+     shaders siguen en ES 1.00, con los que se fijaron sus fotogramas de referencia (el de las
+     Bolas en «Esfera» salió idéntico también en ES 3.00).
+  2. **PixiJS calcula los niveles de mipmap una sola vez**, en la primera subida de la textura, y
+     `resize` no los rehace. Una tira subida con 1 px se quedaba con un nivel para siempre. Por eso
+     `GlyphAtlas` fija `mipLevelCount` antes de redimensionar y la tira nace de 2 px, no de 1.
+  3. **En WebGL2 el sampler se cachea por la combinación de parámetros del estilo, no por
+     textura**, y su modo de mipmap lo fija la primera textura que lo crea. Con el estilo por
+     defecto (clamp + lineal) la tira compartía sampler con la tabla del degradado y las imágenes:
+     según el orden de carga, las letras salían sin mipmaps (finas y con dientes) o el modo se
+     contagiaba. Además, con `mipmapFilter: 'linear'` PixiJS no escribe el filtro de reducción y
+     queda el de WebGL por defecto. La tira usa `mipmapFilter: 'nearest'`: sampler propio y filtro
+     explícito. **Cualquier textura futura con mipmaps necesita lo mismo.**
+
+  Lo destapó el e2e al comparar la imagen antes y después de recargar: antes de recargar, la tira
+  nacía pequeña (sin mipmaps); después, nacía grande (con ellos).
+- **La fábrica de shaders ya admitía texturas propias** desde el Mapa de degradado. El comentario
+  de `customFilters.ts` que decía lo contrario se había quedado viejo y despistó al estimar esto;
+  está corregido.
+- **La fuente es un mando** (`fontParam`, `control: 'font'`), guardado como el `TextParam` que ya
+  existía con el id dentro: **sin migración**, y viaja con el efecto en presets y al pegar. Una capa
+  de texto la guarda fuera de `params` porque la capa es dueña de su fuente como de su imagen; un
+  efecto no tiene ese hueco. El panel pinta el mismo `FontPicker` que las capas de texto, que ahora
+  recibe `onChoose` en vez de escribir directamente en la capa.
+- **`withEffectFonts`, en `commit` y en `hydrate`.** Da de alta en `doc.fonts` las fuentes de
+  fábrica a las que apunta un mando de fuente. Sin esto las Bolas nacerían apuntando a Inter sin
+  que Inter se cargara nunca, y la letra de repuesto cambia de un ordenador a otro. Va en `commit`
+  y no en `addEffect` porque los mandos de fuente llegan por cinco caminos: añadir el efecto,
+  aplicar un preset, pegar una cadena, duplicar una capa y abrir un proyecto viejo.
+- **El dado ya no sortea las elecciones discretas ni las fuentes.** Sortearle una reacción al audio
+  a «Forma» la haría saltar de esfera a letra con cada golpe.
+- **Proyectos guardados:** los cinco mandos nuevos entran estáticos y en «Esfera», y el camino de la
+  esfera en el shader no cambió ni una operación.
+
+**Verificado:** `pnpm check` (277 tests, 13 nuevos en `glyphLayout.test.ts`), los **dos
+fotogramas de referencia con el mismo hash** (`b54c1c…` en los shaders: la esfera sigue idéntica,
+también compilada en ES 3.00) y los 27 e2e en verde, uno nuevo (`tests/e2e/bolas-caracter.mjs`, 21
+comprobaciones). Ese test no se conforma con «salen letras»: exige que dos fuentes den píxeles
+distintos, que cambiar los caracteres vuelva a subir la tira, que el grosor cambie el dibujo, que
+la tira tenga todos sus niveles de mipmap después de crecer y que el proyecto se vea **exactamente
+igual tras recargar** (la comprobación que destapó las trampas de arriba). En el playwright-lab, 6
+de 9 en verde; los otros tres (`arproj`, `multiselect`, `projects`) fallan igual en `v0.07`: están
+desfasados desde el nombrado «Capa N» del 2026-08-07, no rotos hoy.
+
+**Gotcha del propio test:** una imagen metida en el store como `data:` no vuelve tras recargar
+(ese atajo no pasa por el guardado de ficheros). Para comparar píxeles antes y después de recargar,
+una capa de FORMA.
+
 ## Fase 3 — Producto
 
 **Capas generativas**: las FORMAS entraron el 2026-08-09 y el TEXTO el 2026-08-10 (con las
@@ -1450,22 +1537,28 @@ cambió:
 
 ---
 
-## Por dónde seguir *(2026-08-10)*
+## Por dónde seguir *(2026-09-12)*
 
-Para retomar esto en frío, en orden:
+Para retomar esto en frío, en orden (orden fijado por Hugo el 2026-09-12):
 
-1. **Bolas con carácter** — el único encargo que seguía bloqueado, y ya no lo está: las
-   fuentes entraron el 2026-08-10 y era lo único que le faltaba. Ahora es un efecto que sella
-   un glifo en vez de una esfera, con el registro de fuentes ya montado detrás.
-2. **Fase 3** — trazados y editar texto en el lienzo, keyframes + editor visual de LFO, Tauri,
+1. **Moverse por el lienzo con Espacio, y zoom** — pedido en Notion. Hoy el escenario no tiene
+   paneo ni zoom: `.stage-area` es un flex centrado sin transformación. Encaja con la colocación
+   directa en el lienzo del 2026-08-12, que ya convierte píxeles de pantalla a mesa con
+   `viewScale()`.
+2. **Entrada de audio del navegador** (micrófono, o el DAW a través de BlackHole / VB-Cable) —
+   barata según la investigación de mercado: basta con elegir el dispositivo de entrada. Es la
+   primera puerta al directo, sin encarecer el editor.
+3. **Fase 3** — trazados y editar texto en el lienzo, keyframes + editor visual de LFO, Tauri,
    open source.
 
-*(Lo de «decidir qué se hace con las FUENTES», que era el punto 1 desde el 2026-07-29, se
-decidió y se construyó el 2026-08-10 — ver el bloque de arriba.)*
+*(Bolas con carácter, que era el punto 1 desde el 2026-08-10, se hizo el 2026-09-12 — ver su
+bloque arriba.)*
 
 **Lo que está esperando algo tuyo:** el efecto «Blop» necesita una referencia visual para poder
 estimarlo (ver el análisis de encargos) y la cuantización a compás no se ha hecho porque no
-estaba claro que hiciera falta. *(La duda del Echo —redibujar la cadena o reciclar textura— se
+estaba claro que hiciera falta. En Notion quedan además ideas sin estimar: retardo escalonado de
+las copias en «Duplicar», un randomizer por efecto enlazado a LFO o BPM, música generada con live
+coding y un sample pack libre para las demos. *(La duda del Echo —redibujar la cadena o reciclar textura— se
 resolvió al hacerlo: archiva instantáneas en un anillo, no recalcula.)*
 
 **Los tres avisos que no conviene olvidar:**

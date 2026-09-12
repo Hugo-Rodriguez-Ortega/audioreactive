@@ -34,6 +34,14 @@ fotograma determinista y compara el hash de píxeles). `pnpm check` corre tsc+li
 WAV/PNG sintetizados en memoria vía `setInputFiles` con buffer, y lectura de
 píxeles del canvas (necesita `preserveDrawingBuffer`, ya activo).
 
+**Tres scripts están DESFASADOS, no rotos por el código (comprobado el 2026-09-12):**
+`arproj` (1 fallo: «importar: capa»), `multiselect` (1: «mover bloque multi conserva el orden») y
+`projects` (3: capas tras recargar, cambiar y duplicar). Esperan que una capa se llame como su
+fichero («roja»), y desde el 2026-08-07 (`siguienteNombre`, commit `9ce4bf0`) las capas nacen
+«Capa N». Se verificó sacando un worktree en `v0.07` con otro dev server en el 5198: fallan
+exactamente igual. Mientras nadie los actualice, esos fallos son el punto de partida y NO una
+regresión; lo que hay que vigilar es que no aparezcan fallos NUEVOS.
+
 **Why:** cada mejora del visualizador se verificó con estos scripts; correrlos
 tras tocar motor/store evita regresiones sin QA manual.
 **How to apply:** antes de dar por buena una feature del motor o del store,

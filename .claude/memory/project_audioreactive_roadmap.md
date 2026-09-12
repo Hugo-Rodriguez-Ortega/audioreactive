@@ -193,6 +193,17 @@ Decisiones estructurales que NO hay que deshacer:
   efecto en `effects/defs/`. `customFilters.ts` solo guarda ya el de máscara (usa una segunda
   textura, que la fábrica no cubre). En el preámbulo hay `lumaOf`, `sampleAt`, `uvToCanvas`,
   `canvasToUv`, `hash21`, `rotate2d`, `pixelSize`. **`fwidth()` NO está disponible.**
+  El motivo (descubierto el 2026-09-12): PixiJS compila en **GLSL ES 1.00** todo fragment que no
+  traiga `#version 300 es`, traduciendo `in`/`out`/`texture()` con `#define`. `makeShader` admite
+  `es300: true` para lo que solo existe en ES 3.00 (`textureLod`, `textureSize`, `fwidth`…); hoy
+  solo lo usan las Bolas. No activarlo en un shader con fotograma de referencia sin re-comprobarlo.
+- **Texturas con mipmaps en PixiJS (2026-09-12), dos trampas silenciosas:** los niveles se calculan
+  UNA vez en la primera subida y `resize` no los rehace (fijar `mipLevelCount` antes de
+  redimensionar y no nacer de 1 px); y en WebGL2 **el sampler se cachea por combinación de
+  parámetros del estilo y se comparte entre texturas**, con el modo de mipmap que fijó la primera en
+  crearlo. Una textura con mipmaps necesita un estilo propio: `mipmapFilter: 'nearest'` (que además
+  obliga a Pixi a escribir el filtro de reducción) y la mezcla entre niveles en el shader. Ver
+  `engine/glyphAtlas.ts`.
 - **Ojo cuidado con las unidades de centro de pixi-filters**: `BulgePinchFilter` lo quiere
   NORMALIZADO (0..1); `TwistFilter`, `ZoomBlurFilter`, `RadialBlurFilter` y `ShockwaveFilter`
   lo quieren en PÍXELES. Comprobar siempre el `.d.ts` antes de dar por hecho.

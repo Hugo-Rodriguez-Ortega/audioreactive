@@ -45,7 +45,7 @@ import { siguienteNombre } from './tree'
 import { TRANSFORM_PARAM_MAP } from './transform'
 import { normalizeFonts, normalizeLfos, normalizeNodes, normalizeTempo } from './migrations'
 import { TEXT_PARAMS } from '../text'
-import { bundledProjectFont, DEFAULT_BUNDLED_ID } from '../fonts'
+import { BUNDLED_MAP, bundledProjectFont, DEFAULT_BUNDLED_ID } from '../fonts'
 
 // El modelo de datos del documento (nodos y efectos) vive entero en `tree.ts`,
 // que no depende de nadie: así el módulo de migraciones puede leerlo sin
@@ -169,6 +169,41 @@ const defaultParams = (
   const def = EFFECT_MAP[type]
   if (!def) return {}
   return Object.fromEntries(def.params.map((p) => [p.key, defaultParamState(p, inert)]))
+}
+
+/**
+ * Da de alta las fuentes DE FÁBRICA a las que apunta el mando de fuente de algún
+ * efecto y que el documento todavía no tiene.
+ *
+ * Una capa de texto da de alta su fuente al crearse (`addText`); un efecto no
+ * tiene ese momento propio, y le llegan mandos de fuente por muchos caminos:
+ * añadirlo, aplicar un preset, pegar una cadena, duplicar una capa o completar
+ * un proyecto guardado antes de que el mando existiera. Sin esto, las Bolas
+ * nacerían apuntando a Inter sin que Inter se cargara nunca, y las letras
+ * saldrían con la de repuesto — que cambia de un ordenador a otro.
+ *
+ * Solo las de fábrica: una fuente embebida necesita sus bytes, y esos entran al
+ * elegirla en el selector, que ya la da de alta. Devuelve la MISMA lista si no
+ * falta ninguna, para no despertar a quien vigila `fonts` por identidad.
+ */
+const withEffectFonts = (fonts: ProjectFont[], nodes: LayerNode[]): ProjectFont[] => {
+  let out = fonts
+  for (const node of allNodes(nodes)) {
+    for (const e of node.effects) {
+      const def = EFFECT_MAP[e.type]
+      if (!def) continue
+      for (const p of def.params) {
+        if (p.control !== 'font') continue
+        const state = e.params[p.key]
+        const id = state?.kind === 'text' ? state.value : ''
+        if (!id || out.some((f) => f.id === id)) continue
+        const bundledId = id.startsWith('b-') ? id.slice(2) : ''
+        if (!BUNDLED_MAP[bundledId]) continue
+        out = [...out, bundledProjectFont(bundledId)]
+      }
+    }
+  }
+  return out
 }
 
 /**
@@ -673,6 +708,13 @@ export const useStore = create<AppState>((set, get) => {
   // del documento (como la selección de efectos) que viajan en el mismo set.
   let lastCoalesce: string | null = null
   const commit = (partial: Partial<AppState>, coalesceKey: string | null = null) => {
+    // Todo cambio del árbol pasa por aquí, así que es el único sitio donde no se
+    // puede escapar un mando de fuente sin su fuente (ver `withEffectFonts`).
+    if (partial.layers) {
+      const base = partial.fonts ?? get().fonts
+      const fonts = withEffectFonts(base, partial.layers)
+      if (fonts !== base) partial = { ...partial, fonts }
+    }
     if (coalesceKey && coalesceKey === lastCoalesce) {
       set(partial)
       return
@@ -1569,7 +1611,9 @@ export const useStore = create<AppState>((set, get) => {
         // `.arproj` de otra máquina puede traerlas con cualquier valor.
         tempo: normalizeTempo(doc.tempo),
         lfos: normalizeLfos(doc.lfos),
-        fonts: normalizeFonts(doc.fonts),
+        // Un proyecto guardado antes de que las Bolas tuvieran fuente la
+        // estrena al completarse sus mandos: se da de alta aquí mismo.
+        fonts: withEffectFonts(normalizeFonts(doc.fonts), layers ?? get().layers),
         past: [],
         future: [],
         selectedEffectIds: [],

@@ -3,9 +3,10 @@ import { Filter, GlProgram, type TextureSource } from 'pixi.js'
 /**
  * Filtros propios que NO caben en la fábrica `shader.ts`.
  *
- * Ahora mismo solo uno: el de máscara, que muestrea una SEGUNDA textura. La
- * fábrica solo sabe de uniformes numéricos, y añadirle texturas por un único
- * caso complicaría la firma para todos los demás.
+ * Ahora mismo solo uno: el de máscara, que muestrea la textura de OTRA capa. La
+ * fábrica sí admite texturas, pero solo las que el efecto genera y destruye al
+ * morir (la tabla del mapa de degradado, la tira de glifos de las Bolas); una
+ * textura compartida no es suya y no puede soltarla.
  *
  * El resto de shaders propios (umbral, quitar blancos/negros, trazados, ojo de
  * pez, bolas…) viven junto a su efecto, en `src/effects/defs/`.

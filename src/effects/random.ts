@@ -84,7 +84,14 @@ function specDe(type: string): EffectSpec {
     // Lo que no es un número no se sortea: una rampa de colores al azar es
     // barro, y un carácter al azar no significa nada. Entran con lo que declara
     // el registro, que es lo que el efecto considera su punto de partida.
-    if (p.control === 'ramp' || p.control === 'text') {
+    // Una elección DISCRETA tampoco: sortearle una reacción al audio la haría
+    // saltar de un caso a otro con el bombo, que es un fallo y no un mando.
+    if (
+      p.control === 'ramp' ||
+      p.control === 'text' ||
+      p.control === 'font' ||
+      p.control === 'options'
+    ) {
       params[p.key] = defaultParamState(p)
       continue
     }

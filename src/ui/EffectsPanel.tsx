@@ -396,6 +396,7 @@ function TextSection({ node }: { node: Layer }) {
   const setTextShape = useStore((s) => s.setTextShape)
   const setTextSource = useStore((s) => s.setTextSource)
   const setTextContent = useStore((s) => s.setTextContent)
+  const setTextFont = useStore((s) => s.setTextFont)
   const [open, setOpen] = useState(true)
 
   if (!node.text) return null
@@ -412,7 +413,7 @@ function TextSection({ node }: { node: Layer }) {
 
       {open && (
         <div className="effect-body">
-          <FontPicker fontId={estado.fontId} />
+          <FontPicker fontId={estado.fontId} onChoose={setTextFont} />
           {TEXT_PARAMS.map((d) => {
             const state = estado.params[d.key]
             if (!state) return null
@@ -881,6 +882,17 @@ function ParamControls({
     return (
       <div className={showName ? 'param-block' : undefined}>
         <RampControl label={def.label} stops={state.stops} onChange={onRamp} />
+      </div>
+    )
+  }
+  // Una fuente se guarda como texto (su id), pero se elige con el mismo
+  // selector que la de una capa de texto, no tecleando el id.
+  if (state.kind === 'text' && def.control === 'font') {
+    return (
+      <div className={showName ? 'param-block' : undefined}>
+        <div className="effect-param">
+          <FontPicker fontId={state.value} onChoose={(id) => onText?.(id)} />
+        </div>
       </div>
     )
   }
