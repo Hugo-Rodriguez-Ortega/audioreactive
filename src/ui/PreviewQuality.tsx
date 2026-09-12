@@ -38,6 +38,33 @@ function Fps() {
 }
 
 /**
+ * A qué zoom se ve la mesa, y un clic para volver a ajustarla al hueco.
+ *
+ * Mismo trato que el contador de fps: el número cambia con cada pellizco, así
+ * que se escribe en el DOM desde el reloj central en vez de pasar por el estado
+ * de React. El 100 % es un píxel de mesa por píxel de pantalla.
+ */
+function ZoomPill() {
+  const salida = useRef<HTMLButtonElement>(null)
+
+  useTick(() => {
+    const pct = engineRef.current?.zoomPercent()
+    if (!salida.current || pct === undefined) return
+    const texto = `${pct} %`
+    if (salida.current.textContent !== texto) salida.current.textContent = texto
+  })
+
+  return (
+    <button
+      ref={salida}
+      className="icon-btn zoom-pill"
+      onClick={() => engineRef.current?.fitView()}
+      title="Zoom de la vista · clic para ajustar la mesa al hueco (⌘0)"
+    />
+  )
+}
+
+/**
  * Calidad de la previsualización, sobre el lienzo.
  *
  * Cada filtro es una pasada a pantalla completa a la resolución del formato POR
@@ -75,6 +102,7 @@ export function PreviewQuality() {
   return (
     <div className="preview-quality">
       <Fps />
+      <ZoomPill />
       <button
         className="icon-btn"
         onClick={medir}

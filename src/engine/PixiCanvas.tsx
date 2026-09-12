@@ -4,6 +4,7 @@ import { useStore } from '../store/useStore'
 import { structuralKey } from '../store/tree'
 import { seleccionMovible } from './canvasDrag'
 import { SelectionFrame } from '../ui/SelectionFrame'
+import { canTogglePlayback, togglePlayback } from '../ui/transport'
 
 export function PixiCanvas() {
   const hostRef = useRef<HTMLDivElement>(null)
@@ -66,16 +67,88 @@ export function PixiCanvas() {
     const onResize = () => localEngine.current?.resize()
     window.addEventListener('resize', onResize)
 
-    // Zoom por pellizco: en trackpad, el pellizco llega como 'wheel' con ctrlKey.
     const host = hostRef.current!
+
+    /*
+      Rueda y trackpad. Tres gestos llegan por el MISMO evento 'wheel' y se
+      distinguen por la tecla que los acompaña:
+
+      - Pellizco del trackpad: macOS lo manda como rueda con ctrlKey → zoom.
+      - ⌘ + rueda del ratón → zoom.
+      - Sin tecla: dos dedos en el trackpad, o la rueda del ratón → desplazar.
+
+      El zoom va hacia el cursor, no hacia el centro: lo que se quiere mirar de
+      cerca es lo que hay debajo del puntero.
+    */
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return
+      const engine = localEngine.current
+      if (!engine) return
       e.preventDefault()
-      localEngine.current?.zoomBy(Math.exp(-e.deltaY * 0.01))
+      // deltaMode 1 son líneas (Firefox con ratón) y 2 páginas: a píxeles.
+      const unidad = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? host.clientHeight : 1
+      if (e.ctrlKey || e.metaKey) {
+        // Un pellizco manda deltas de unos pocos píxeles y una muesca de rueda,
+        // unos cien: sin acotar, cada muesca multiplicaría el zoom por 2,7.
+        const paso = Math.max(-50, Math.min(50, e.deltaY * unidad))
+        engine.zoomAt(Math.exp(-paso * 0.01), e.clientX, e.clientY)
+      } else {
+        engine.panBy(-e.deltaX * unidad, -e.deltaY * unidad)
+      }
     }
-    const onDblClick = () => localEngine.current?.resetZoom()
+    const onDblClick = () => localEngine.current?.fitView()
     host.addEventListener('wheel', onWheel, { passive: false })
     host.addEventListener('dblclick', onDblClick)
+
+    /*
+      Espacio. Mantenido, el arrastre desplaza la vista en vez de mover la
+      selección (como Figma); un toque corto sin arrastrar reproduce o pausa
+      (como Ableton).
+
+      «Corto» tiene tope a propósito: quien mantiene Espacio para desplazarse y
+      se lo piensa antes de hacer clic no quiere que al soltar arranque la
+      música. Solo cuenta como toque si se suelta antes de `TOQUE_MS`.
+    */
+    const TOQUE_MS = 500
+    let espacio: { desde: number; usado: boolean } | null = null
+
+    const escribiendo = (el: EventTarget | null) =>
+      el instanceof HTMLElement &&
+      (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
+
+    const soltarEspacio = () => {
+      espacio = null
+      host.classList.remove('panear')
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || escribiendo(e.target)) return
+      // Si no, el navegador desplazaría la página o pulsaría el botón con el foco.
+      e.preventDefault()
+      if (e.repeat || espacio) return
+      espacio = { desde: performance.now(), usado: false }
+      host.classList.add('panear')
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || !espacio) return
+      e.preventDefault()
+      const toque = !espacio.usado && performance.now() - espacio.desde < TOQUE_MS
+      soltarEspacio()
+      if (toque && canTogglePlayback()) void togglePlayback()
+    }
+    // Cambiar de ventana con Espacio pulsado: el keyup no llega nunca, y el
+    // lienzo se quedaría para siempre en modo mano.
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', soltarEspacio)
+
+    // El botón central, en Windows y Linux, arranca el autodesplazamiento del
+    // navegador en `mousedown`; prevenirlo en `pointerdown` no basta.
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button === 1) e.preventDefault()
+    }
+    host.addEventListener('mousedown', onMouseDown)
+
+    /** Desplazamiento de la vista en curso (Espacio + arrastrar, o botón central). */
+    let paneo: { pointerId: number; lastX: number; lastY: number } | null = null
 
     /*
       Arrastrar la selección por el lienzo.
@@ -104,6 +177,19 @@ export function PixiCanvas() {
     } | null = null
 
     const onPointerDown = (e: PointerEvent) => {
+      // Desplazar la vista tiene prioridad sobre mover la selección.
+      if ((espacio && e.button === 0) || e.button === 1) {
+        // Con Espacio pulsado y un clic, soltar Espacio ya no es un toque.
+        if (espacio) espacio.usado = true
+        paneo = { pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY }
+        host.setPointerCapture(e.pointerId)
+        host.classList.add('panando')
+        e.preventDefault()
+        // Que no llegue a React: un asa del marco bajo el cursor escucharía el
+        // mismo gesto y escalaría la capa mientras se desplaza la vista.
+        e.stopPropagation()
+        return
+      }
       // Solo el botón principal. Con Ctrl, macOS emula el botón derecho.
       if (e.button !== 0 || e.ctrlKey) return
       /*
@@ -135,6 +221,12 @@ export function PixiCanvas() {
     }
 
     const onPointerMove = (e: PointerEvent) => {
+      if (paneo && e.pointerId === paneo.pointerId) {
+        localEngine.current?.panBy(e.clientX - paneo.lastX, e.clientY - paneo.lastY)
+        paneo.lastX = e.clientX
+        paneo.lastY = e.clientY
+        return
+      }
       const engine = localEngine.current
       if (!gesto || !engine || e.pointerId !== gesto.pointerId) return
 
@@ -167,6 +259,12 @@ export function PixiCanvas() {
     }
 
     const onPointerUp = (e: PointerEvent) => {
+      if (paneo && e.pointerId === paneo.pointerId) {
+        if (host.hasPointerCapture(e.pointerId)) host.releasePointerCapture(e.pointerId)
+        paneo = null
+        host.classList.remove('panando')
+        return
+      }
       if (!gesto || e.pointerId !== gesto.pointerId) return
       if (host.hasPointerCapture(e.pointerId)) host.releasePointerCapture(e.pointerId)
       gesto = null
@@ -183,6 +281,10 @@ export function PixiCanvas() {
       window.removeEventListener('resize', onResize)
       host.removeEventListener('wheel', onWheel)
       host.removeEventListener('dblclick', onDblClick)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', soltarEspacio)
+      host.removeEventListener('mousedown', onMouseDown)
       host.removeEventListener('pointerdown', onPointerDown)
       host.removeEventListener('pointermove', onPointerMove)
       host.removeEventListener('pointerup', onPointerUp)

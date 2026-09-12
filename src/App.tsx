@@ -6,6 +6,7 @@ import { ExportPanel } from './ui/ExportPanel'
 import { LayersPanel } from './ui/LayersPanel'
 import { audioEngine } from './engine/audio'
 import { FLECHAS, nudgeSelection } from './engine/canvasDrag'
+import { engineRef } from './engine/VisualEngine'
 import { autoGainDb } from './engine/loudness'
 import { useStore, FORMATS, MAX_CANVAS, MIN_CANVAS } from './store/useStore'
 import {
@@ -127,6 +128,15 @@ export default function App() {
         for (const [oldId, newId] of duplicateSelected()) {
           void duplicateLayerImage(oldId, newId)
         }
+      } else if (key === '=' || key === '+' || key === '-' || key === '0' || key === '1') {
+        // Zoom de la vista. Se le quitan al navegador, que haría zoom de la
+        // interfaz entera en vez del lienzo.
+        e.preventDefault()
+        const engine = engineRef.current
+        if (key === '-') engine?.zoomBy(0.8)
+        else if (key === '0') engine?.fitView()
+        else if (key === '1') engine?.zoomToActualPixels()
+        else engine?.zoomBy(1.25)
       }
     }
     window.addEventListener('keydown', onKey)

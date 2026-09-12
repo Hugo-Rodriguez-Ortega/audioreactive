@@ -1505,6 +1505,60 @@ desfasados desde el nombrado «Capa N» del 2026-08-07, no rotos hoy.
 (ese atajo no pasa por el guardado de ficheros). Para comparar píxeles antes y después de recargar,
 una capa de FORMA.
 
+### Moverse por el lienzo ✅ *(2026-09-12)*
+
+Pedido en Notion («Espacio → paneo por la mesa de trabajo»). Había zoom por pellizco, pero solo
+agrandaba el lienzo desde el centro de su hueco y no había forma de desplazarse: con zoom, las
+esquinas eran inalcanzables.
+
+Decisiones de Hugo:
+
+- **Desplazar con tres gestos:** Espacio + arrastrar (Figma), dos dedos en el trackpad (o la rueda
+  del ratón) y arrastrar con el botón central.
+- **Un toque de Espacio reproduce o pausa** (Ableton). Mantenerlo y arrastrar desplaza. Añadido al
+  hacerlo: solo cuenta como toque si se suelta **antes de medio segundo** y sin haber hecho clic;
+  quien mantiene Espacio para desplazarse y se lo piensa no quiere que al soltar arranque la música.
+- **Zoom hacia el cursor** (pellizco y ⌘ + rueda), con **⌘+ / ⌘− / ⌘0 / ⌘1** (acercar, alejar,
+  ajustar, 100 %).
+- **Píldora con el % de zoom** en la barra flotante de calidad; clic = ajustar. El 100 % es un
+  píxel de mesa por píxel de pantalla. Doble clic en el lienzo también ajusta y centra.
+
+Cómo está hecho:
+
+- **La vista es de la pantalla, no del proyecto.** Zoom y desplazamiento viven en el motor
+  (`viewZoom`, `viewPanX/Y`), no en el store: ni se guardan, ni entran en el historial, ni tocan el
+  export. Las cuentas puras están en `engine/viewport.ts`, con tests: `zoomAt` mantiene fijo el
+  punto bajo el cursor (el desplazamiento se multiplica por la misma razón que el zoom alrededor de
+  ese punto) y `clampPan` deja siempre **64 px del lienzo a la vista** en cada eje, para que un
+  deslizamiento con inercia no pierda la mesa fuera del hueco.
+- **El desplazamiento es un `translate` de CSS** sobre el sitio centrado que ya daba el hueco. El
+  marco de selección y sus asas miden el lienzo con `getBoundingClientRect`, así que lo siguen sin
+  saber que existe, y el arrastre de capas ya dividía por `viewScale()`: no hubo que tocar ninguno.
+- **Un solo evento `wheel`, tres gestos:** con `ctrlKey` es un pellizco (así lo manda macOS), con
+  `metaKey` es ⌘ + rueda, y sin tecla es desplazar. La rueda del ratón se acota por muesca (una
+  muesca son ~100 px de delta; sin tope, cada una multiplicaba el zoom por 2,7).
+- **Espacio va en `window`** con la misma guarda que los demás atajos (campos de texto, `SELECT`,
+  `contentEditable`), ignora la autorrepetición y se suelta solo al perder la ventana el foco: si
+  no, un ⌘⇥ con Espacio pulsado dejaba el lienzo en modo mano para siempre.
+- **El gesto de desplazar hace `stopPropagation`** en el listener nativo del hueco: React escucha en
+  la raíz, y un asa del marco bajo el cursor escalaría la capa a la vez que se desplaza la vista.
+  El CSS, además, quita el ratón a las asas mientras Espacio está pulsado.
+- **Botón central:** `preventDefault` en `mousedown`, no solo en `pointerdown`. En Windows y Linux el
+  autodesplazamiento del navegador arranca ahí.
+- **Reproducir/pausar salió de la línea de tiempo** a `ui/transport.ts` (`togglePlayback`), para
+  que el botón y Espacio no tengan dos copias de la lógica (y del `catch` que dice por qué no suena).
+- `resetZoom` queda como alias de `fitView`: los scripts del playwright-lab lo usan.
+
+**Verificado:** `pnpm check` (284 tests, 7 nuevos en `viewport.test.ts`), los dos fotogramas de
+referencia con el mismo hash, los 28 e2e en verde —uno nuevo, `tests/e2e/lienzo-vista.mjs`, con
+32 comprobaciones hechas con gestos reales de Playwright (teclado, ratón, rueda con Ctrl y ⌘)— y
+`audioreactive-drag.js` y `audioreactive-handles.js` del lab, que arrastran con zoom.
+
+**⌘1 probado a mano en Chrome (2026-09-12):** llega a la app y pone la mesa al 100 %. Hacía falta
+comprobarlo porque el e2e no lo demuestra —Playwright entrega la tecla a la página— y Chrome se
+reserva los atajos de pestaña; ⌘2 y siguientes sí cambian de pestaña, pero no son de la app.
+Hugo confirmó también el trackpad y el ratón.
+
 ## Fase 3 — Producto
 
 **Capas generativas**: las FORMAS entraron el 2026-08-09 y el TEXTO el 2026-08-10 (con las
@@ -1541,18 +1595,13 @@ cambió:
 
 Para retomar esto en frío, en orden (orden fijado por Hugo el 2026-09-12):
 
-1. **Moverse por el lienzo con Espacio, y zoom** — pedido en Notion. Hoy el escenario no tiene
-   paneo ni zoom: `.stage-area` es un flex centrado sin transformación. Encaja con la colocación
-   directa en el lienzo del 2026-08-12, que ya convierte píxeles de pantalla a mesa con
-   `viewScale()`.
-2. **Entrada de audio del navegador** (micrófono, o el DAW a través de BlackHole / VB-Cable) —
+1. **Entrada de audio del navegador** (micrófono, o el DAW a través de BlackHole / VB-Cable) —
    barata según la investigación de mercado: basta con elegir el dispositivo de entrada. Es la
    primera puerta al directo, sin encarecer el editor.
-3. **Fase 3** — trazados y editar texto en el lienzo, keyframes + editor visual de LFO, Tauri,
+2. **Fase 3** — trazados y editar texto en el lienzo, keyframes + editor visual de LFO, Tauri,
    open source.
 
-*(Bolas con carácter, que era el punto 1 desde el 2026-08-10, se hizo el 2026-09-12 — ver su
-bloque arriba.)*
+*(Bolas con carácter y moverse por el lienzo se hicieron el 2026-09-12 — ver sus bloques arriba.)*
 
 **Lo que está esperando algo tuyo:** el efecto «Blop» necesita una referencia visual para poder
 estimarlo (ver el análisis de encargos) y la cuantización a compás no se ha hecho porque no

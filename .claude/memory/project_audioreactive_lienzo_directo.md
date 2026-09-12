@@ -19,4 +19,12 @@ El **12 de agosto de 2026** Hugo pidió poder colocar las capas **sobre el lienz
 - Dos cosas que ya costaron y no hay que volver a romper: la **clave de React de cada asa es su sitio**, nunca sus coordenadas (si depende de la posición, mover el asa la recrea y se pierde la captura del puntero), y **`stopPropagation` en el asa no basta** — React engancha en la raíz, por encima del hueco del lienzo, así que el listener nativo del arrastre ignora explícitamente lo que venga de `.selection-frame`.
 - Se verifica con `audioreactive-drag.js` y `audioreactive-handles.js` (ver [[project_audioreactive_tests_playwright]]).
 
+**Moverse por la VISTA (2026-09-12).** Hugo eligió desplazar con Espacio + arrastrar, dos dedos y botón central; un toque de Espacio = reproducir/pausar; zoom hacia el cursor (pellizco y ⌘ + rueda) con ⌘+ ⌘− ⌘0 ⌘1; píldora de % junto a la calidad. Invariantes que no se ven en el código:
+
+- La vista (zoom y desplazamiento) es **estado del motor, no del store**: no se guarda ni entra en el historial. Cuentas puras en `engine/viewport.ts`.
+- El desplazamiento es un **`translate` de CSS**; por eso el marco y las asas, que miden con `getBoundingClientRect`, lo siguen solos. Si algún día se cambia a otra técnica (mover el stage de Pixi, scroll), el marco dejaría de cuadrar.
+- El gesto de desplazar **tiene prioridad** sobre mover la selección y hace `stopPropagation`: sin eso, un asa bajo el cursor escalaría la capa a la vez.
+- Espacio solo cuenta como toque (play/pausa) si se suelta **antes de 500 ms y sin clic**; se suelta solo en `blur` para no quedarse en modo mano.
+- Se verifica con `tests/e2e/lienzo-vista.mjs` (gestos reales de Playwright, no llamadas al motor).
+
 Relacionado: [[project_audioreactive_fuentes]], [[project_audioreactive_roadmap]], [[project_audioreactive_stack]].

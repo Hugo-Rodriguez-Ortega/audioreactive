@@ -60,6 +60,7 @@ import { EFFECT_MAP, seedFromId } from '../effects/registry'
 import { SHAPE_MAP } from '../shapes'
 import { TEXT_PARAMS, buildTextStyle, textSignature } from '../text'
 import { familyStack, fontGeneration } from '../fonts'
+import { clampPan, clampZoom, zoomAt as zoomAtPoint, type ViewState } from './viewport'
 import {
   IDENTITY_ECHO,
   IDENTITY_TIME,
@@ -380,7 +381,14 @@ export class VisualEngine {
   /** Última generación de fuentes vista, para saber cuándo tirar las métricas. */
   private generacionFuentes = -1
   private fitScale = 1 // escala para "caber" en el hueco
-  private viewZoom = 1 // zoom del usuario (pellizco) sobre el ajuste
+  private viewZoom = 1 // zoom del usuario sobre el ajuste
+  /**
+   * Desplazamiento de la vista, en píxeles de pantalla, del centro del hueco al
+   * centro del lienzo. Como el zoom, es de la pantalla y no del proyecto: ni se
+   * guarda ni entra en el historial. Las cuentas viven en `viewport.ts`.
+   */
+  private viewPanX = 0
+  private viewPanY = 0
   /**
    * Calidad de la PREVISUALIZACIÓN (1 = nativa, 0.5 = mitad, 0.25 = un cuarto).
    *
@@ -2003,12 +2011,33 @@ export class VisualEngine {
     this.applyCanvasSize()
   }
 
-  /** Tamaño del canvas en pantalla = ajuste-para-caber × zoom del usuario. */
+  /**
+   * Tamaño y sitio del canvas en pantalla: ajuste-para-caber × zoom, desplazado.
+   *
+   * El desplazamiento es un `translate` de CSS sobre el sitio centrado que ya da
+   * el hueco. Todo lo que mide el lienzo con `getBoundingClientRect` —el marco de
+   * selección y sus asas— lo recoge solo, sin saber que existe. Se acota aquí,
+   * en cada cambio, porque también cambia el tope cuando cambian el hueco
+   * (ventana), el formato o el zoom.
+   */
   private applyCanvasSize() {
     const { format } = useStore.getState()
+    const host = this.app.canvas.parentElement
+    if (host) {
+      const v = clampPan(this.vista, {
+        fit: this.fitScale,
+        formatW: format.width,
+        formatH: format.height,
+        hostW: host.clientWidth,
+        hostH: host.clientHeight,
+      })
+      this.viewPanX = v.panX
+      this.viewPanY = v.panY
+    }
     const s = this.fitScale * this.viewZoom
     this.app.canvas.style.width = `${format.width * s}px`
     this.app.canvas.style.height = `${format.height * s}px`
+    this.app.canvas.style.transform = `translate(${this.viewPanX}px, ${this.viewPanY}px)`
   }
 
   /**
@@ -2598,16 +2627,62 @@ export class VisualEngine {
     return out
   }
 
-  /** Zoom por pellizco: multiplica el zoom actual (acotado). */
-  zoomBy(factor: number) {
-    this.viewZoom = Math.max(0.15, Math.min(this.viewZoom * factor, 10))
+  /** La vista, en la forma que usan las cuentas de `viewport.ts`. */
+  private get vista(): ViewState {
+    return { zoom: this.viewZoom, panX: this.viewPanX, panY: this.viewPanY }
+  }
+
+  private aplicarVista(v: ViewState) {
+    this.viewZoom = v.zoom
+    this.viewPanX = v.panX
+    this.viewPanY = v.panY
     this.applyCanvasSize()
   }
 
-  /** Restablece el zoom al ajuste que cabe. */
+  /**
+   * Zoom alrededor de un punto de la ventana —el cursor—: lo que hay debajo se
+   * queda debajo. Es lo que hacen el pellizco y ⌘ + rueda.
+   */
+  zoomAt(factor: number, clientX: number, clientY: number) {
+    const host = this.app.canvas.parentElement
+    if (!host) return this.zoomBy(factor)
+    const caja = host.getBoundingClientRect()
+    this.aplicarVista(
+      zoomAtPoint(this.vista, factor, {
+        x: clientX - (caja.left + caja.width / 2),
+        y: clientY - (caja.top + caja.height / 2),
+      }),
+    )
+  }
+
+  /** Zoom alrededor del centro del hueco: lo usan los atajos de teclado. */
+  zoomBy(factor: number) {
+    this.aplicarVista(zoomAtPoint(this.vista, factor, { x: 0, y: 0 }))
+  }
+
+  /** Desplaza la vista, en píxeles de pantalla. */
+  panBy(dx: number, dy: number) {
+    this.aplicarVista({ zoom: this.viewZoom, panX: this.viewPanX + dx, panY: this.viewPanY + dy })
+  }
+
+  /** La mesa entera y centrada en el hueco. */
+  fitView() {
+    this.aplicarVista({ zoom: 1, panX: 0, panY: 0 })
+  }
+
+  /** Nombre antiguo de `fitView`; lo siguen usando los scripts del playwright-lab. */
   resetZoom() {
-    this.viewZoom = 1
-    this.applyCanvasSize()
+    this.fitView()
+  }
+
+  /** Un píxel de mesa por píxel de pantalla, alrededor del centro del hueco. */
+  zoomToActualPixels() {
+    this.zoomBy(clampZoom(1 / this.fitScale) / this.viewZoom)
+  }
+
+  /** El zoom de la vista en %: 100 es un píxel de mesa por píxel de pantalla. */
+  zoomPercent() {
+    return Math.round(this.viewScale() * 100)
   }
 
   destroy() {

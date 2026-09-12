@@ -3,6 +3,7 @@ import { audioEngine } from '../engine/audio'
 import { engineRef } from '../engine/VisualEngine'
 import { useStore } from '../store/useStore'
 import { useTick } from './clock'
+import { togglePlayback } from './transport'
 
 const HANDLE_HIT = 10 // margen de agarre de los corchetes (px)
 const MIN_LOOP = 0.15 // duración mínima de la región (s)
@@ -28,7 +29,6 @@ type DragMode = 'in' | 'out' | 'scrub' | null
 export function Timeline() {
   const audioName = useStore((s) => s.audioName)
   const isPlaying = useStore((s) => s.isPlaying)
-  const setPlaying = useStore((s) => s.setPlaying)
   const loopEnabled = useStore((s) => s.loopEnabled)
   const setLoopEnabled = useStore((s) => s.setLoopEnabled)
   const loopStart = useStore((s) => s.loopStart)
@@ -63,29 +63,6 @@ export function Timeline() {
         : null,
     )
   }, [loopEnabled, loopStart, loopEnd, duration])
-
-  async function togglePlay() {
-    if (isPlaying) {
-      audioEngine.pause()
-      setPlaying(false)
-      return
-    }
-    // Si el navegador no deja reproducir, `play()` lo cuenta en un mensaje que
-    // se puede enseñar. Sin este `catch`, la promesa rechazada se perdía y el
-    // botón se quedaba en ▶ sin que pasara nada ni se dijera nada.
-    try {
-      await audioEngine.play()
-      useStore.getState().setAudioError(null)
-      setPlaying(true)
-    } catch (error) {
-      setPlaying(false)
-      useStore
-        .getState()
-        .setAudioError(
-          error instanceof Error ? error.message : 'No se ha podido reproducir el audio.',
-        )
-    }
-  }
 
   // Durante el export manda el exportador: la barra queda en solo lectura.
   const disabled = !audioName || duration === 0 || isExporting
@@ -144,7 +121,7 @@ export function Timeline() {
     <footer className="transport">
       <button
         className="transport-play"
-        onClick={togglePlay}
+        onClick={() => void togglePlayback()}
         disabled={disabled}
         aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
       >
