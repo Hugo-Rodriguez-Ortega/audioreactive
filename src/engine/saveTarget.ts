@@ -22,6 +22,21 @@ export interface SaveTarget {
   /** `true` si el usuario eligió la carpeta; `false` si va a Descargas. */
   chosen: boolean
   write(blob: Blob): Promise<void>
+  /**
+   * Abre el fichero para escribirlo POR TROZOS, según se van produciendo.
+   *
+   * Solo existe con el selector de carpeta (en Descargas no se puede escribir a
+   * medias). Lo usa la grabación en directo: una hora de vídeo en memoria
+   * tumbaría la pestaña justo al pulsar parar.
+   */
+  openStream?: () => Promise<WritableSink>
+}
+
+/** Destino que se escribe por partes y se cierra (o se aborta) al final. */
+export interface WritableSink {
+  write(blob: Blob): Promise<void>
+  close(): Promise<void>
+  abort(): Promise<void>
 }
 
 interface PickOptions {
@@ -111,6 +126,17 @@ export async function pickSaveTarget(options: PickOptions): Promise<SaveTarget> 
           throw error
         }
         await writable.close()
+      },
+      async openStream() {
+        const writable = await handle.createWritable()
+        return {
+          write: (blob) => writable.write(blob),
+          close: () => writable.close(),
+          // Sin `abort` quedaría un fichero a medias en el disco.
+          abort: async () => {
+            await writable.abort?.()
+          },
+        }
       },
     }
   } catch (error) {

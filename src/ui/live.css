@@ -1,0 +1,81 @@
+/* --- Entrada en directo y grabación --- */
+
+.live-toggle.on {
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+/* Medidor de nivel de la entrada: la anchura la escribe el reloj central. */
+.live-meter {
+  height: 6px;
+  margin: 6px 0 2px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.live-meter-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #6ee7a8, #fbbf24 70%, #f87171);
+  transition: width 60ms linear;
+}
+
+.live-guide {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  opacity: 0.85;
+}
+.live-guide summary {
+  cursor: pointer;
+}
+.live-guide p {
+  margin: 6px 0 0;
+}
+
+/* Franja de la barra de transporte cuando la fuente es el directo. */
+.live-strip {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.7;
+}
+.live-strip.on {
+  opacity: 1;
+}
+.live-strip .live-dot {
+  color: #f87171;
+  margin-right: 4px;
+}
+.live-strip.error {
+  color: #fbbf24;
+}
+
+/* ⏺ Grabar, junto al play. */
+.record-btn {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.record-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.record-btn.on {
+  border-color: #f87171;
+  color: #fecaca;
+  background: rgba(248, 113, 113, 0.12);
+}

@@ -1559,6 +1559,72 @@ comprobarlo porque el e2e no lo demuestra —Playwright entrega la tecla a la p�
 reserva los atajos de pestaña; ⌘2 y siguientes sí cambian de pestaña, pero no son de la app.
 Hugo confirmó también el trackpad y el ratón.
 
+### Entrada de audio en directo y ⏺ Grabar ✅ *(2026-09-12 · Fase A)*
+
+Pedido de Hugo: que la escena se mueva con **lo que suena en el ordenador** (YouTube en otra
+pestaña, Spotify, Ableton) o con **un micrófono o interfaz**, y poder **grabar** lo que pasa. La
+cámara como capa es la Fase B (abajo). Tag previo: `v0.09`.
+
+Decisiones de Hugo:
+
+- **Fuente conmutable** en el panel Audio: «Fichero» o «En directo», nunca mezcladas.
+- **Tres fuentes en directo**: pestaña del navegador, todo el ordenador (Chrome 141+ en macOS
+  14.2+) y micrófono / interfaz / dispositivo virtual (BlackHole).
+- **Al recargar no se activa sola** (queda preseleccionada con «Activar»); **al cambiar de
+  proyecto sigue sonando**; **nunca sale por los altavoces**.
+- **⏺ Grabar en la barra de reproducción**: graba lo que se ve y lo que suena hasta parar. Con
+  fichero, reproduce y se para sola al final de la pista.
+
+Cómo está hecho:
+
+- **Grafo de audio con dos entradas** (`audio.ts`): `fileInput` y `liveInput` al mismo analizador,
+  movidas por ganancias, y un `monitor` a 0 en directo antes de los altavoces. La ventana de dB se
+  guarda por separado para el auto-gain del fichero y la «Sensibilidad» del directo. `FFT_SIZE` y el
+  suavizado no cambian: un preset reacciona igual con fichero que en directo.
+- **Reloj de canción puro** (`songClock.ts`): en directo avanza siempre, sin latencia y sin
+  congelar. Sin fichero, la posición del reproductor era 0 para siempre y los LFOs, los vídeos y los
+  shaders animados se quedaban quietos aunque entrara música. Los vídeos corren solos en directo.
+- **Dispositivos** (`mediaDevices.ts`): micro sin procesado de voz (el cancelador de eco aplana la
+  dinámica y obliga a mono); captura de pestaña/pantalla pidiendo vídeo —el navegador lo exige— y
+  parando esa pista al llegar; comprobación de que viene pista de audio. Mensajes en
+  `mediaErrors.ts` según la fuente, y `devicePick.ts` para reencontrar un dispositivo por nombre si
+  cambia su id.
+- **Estado** en el store fuera del documento, con la máquina de estados `ui/liveAudioState.ts` y el
+  orquestador `ui/liveAudio.ts`. Preferencia por máquina en `localStorage`.
+- **Grabación** (`exporter.startRealtimeRecording` + `ui/RecordButton.tsx`): `MediaRecorder` con
+  MP4 (`avc1` + `mp4a`) o WebM, trozos cada segundo escritos **al disco según salen** con el selector
+  de carpeta (`SaveTarget.openStream`). Un `ConstantSourceNode` a 0 mantiene viva la pista de audio:
+  sin él, con silencio, 2,5 s de grabación salían como 0,23 s. En directo, la pista grabada se
+  retrasa media ventana de análisis para que el golpe y el destello coincidan en el vídeo. Grabar
+  cuenta como export en curso, y así reutiliza sus guardas (proyecto, formato, fuente).
+- En directo: sin play ni scrub (la barra dice «● EN DIRECTO · tiempo · fuente»), Detectar BPM y el
+  export offline desactivados con explicación, y **Tap fija también la fase del compás**.
+- Corregido de paso el aviso de «Ritmo» que decía que los LFOs se movían sin audio (no era cierto;
+  ahora lo es en directo).
+
+**Verificado:** spikes previos en Chromium y en el Chrome 154 de Hugo (dispositivos falsos, MP4,
+atasco sin `keepAlive`, audio vivo tras parar el vídeo de `getDisplayMedia`), `pnpm check` (314
+tests, 48 nuevos), fotogramas de referencia con el mismo hash tras el refactor del grafo y del
+reloj, y dos e2e nuevos con dispositivos falsos: `directo-audio.mjs` (24 comprobaciones) y
+`grabar-directo.mjs` (13), y la batería e2e completa (30 scripts) en verde. **Ojo con la batería
+completa:** antes de esa pasada limpia, tres pasadas fallaron en tests distintos (`lfo`,
+`number-input`, `video-clip`) porque la página se recargó a mitad (`Execution context was
+destroyed`), con el Mac muy cargado (carga media ~17). Cada script pasa solo y una página testigo
+no vio ninguna recarga en la pasada buena. **La causa no está confirmada**; la sospecha es el cliente
+de Vite, que recarga la página cuando pierde la conexión con el servidor. **Pendiente a mano con Hugo:** una pestaña de YouTube real, el audio del
+sistema, BlackHole desde Ableton y abrir una grabación en QuickTime.
+
+### Capa de cámara ⬜ *(Fase B, plan aprobado el 2026-09-12)*
+
+La cámara del portátil, una externa o el iPhone (Continuity Camera) como capa. Decisiones de Hugo:
+se guarda en el proyecto y se reconecta al abrir (si falta, avisa y deja elegir otra), espejo
+activo por defecto, y con una cámara visible solo se graba en directo (export offline y secuencia
+desactivados). Diseño: `mediaType: 'camera'` con campo propio y migración v12→v13; el stream vive en
+campos nuevos de la vista y **nunca en `view.video`** (su `duration` es `Infinity` y rompería clip,
+Velocidad y export); un pool de streams con cuenta de referencias y margen antes de apagar la
+cámara; estado de conexión con «Activar» cuando falta permiso; espejo aplicado también en `animate`
+(reescribe la escala en cada fotograma). Tag previo: `v0.10`.
+
 ## Fase 3 — Producto
 
 **Capas generativas**: las FORMAS entraron el 2026-08-09 y el TEXTO el 2026-08-10 (con las
@@ -1595,13 +1661,14 @@ cambió:
 
 Para retomar esto en frío, en orden (orden fijado por Hugo el 2026-09-12):
 
-1. **Entrada de audio del navegador** (micrófono, o el DAW a través de BlackHole / VB-Cable) —
-   barata según la investigación de mercado: basta con elegir el dispositivo de entrada. Es la
-   primera puerta al directo, sin encarecer el editor.
-2. **Fase 3** — trazados y editar texto en el lienzo, keyframes + editor visual de LFO, Tauri,
+1. **Probar a mano la entrada en directo** con Hugo: pestaña de YouTube, audio del sistema,
+   BlackHole desde Ableton y una grabación abierta en QuickTime.
+2. **Capa de cámara (Fase B)** — plan aprobado, ver su bloque arriba. Tag `v0.10` antes.
+3. **Fase 3** — trazados y editar texto en el lienzo, keyframes + editor visual de LFO, Tauri,
    open source.
 
-*(Bolas con carácter y moverse por el lienzo se hicieron el 2026-09-12 — ver sus bloques arriba.)*
+*(Bolas con carácter, moverse por el lienzo y la entrada de audio en directo se hicieron el
+2026-09-12 — ver sus bloques arriba.)*
 
 **Lo que está esperando algo tuyo:** el efecto «Blop» necesita una referencia visual para poder
 estimarlo (ver el análisis de encargos) y la cuantización a compás no se ha hecho porque no

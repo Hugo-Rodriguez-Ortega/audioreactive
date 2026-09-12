@@ -21,6 +21,7 @@ export function TempoPanel() {
   const lfos = useStore((s) => s.lfos)
   const addLfo = useStore((s) => s.addLfo)
   const audioName = useStore((s) => s.audioName)
+  const enDirecto = useStore((s) => s.audioSource === 'live')
 
   const [analizando, setAnalizando] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -58,11 +59,18 @@ export function TempoPanel() {
     <section className="group">
       <h2>Ritmo</h2>
 
-      {!audioName && (
+      {enDirecto ? (
         <p className="hint no-margin">
-          Sin audio cargado no hay pulso que detectar, pero los LFOs funcionan
-          igual: escribe el tempo a mano y ya se mueven.
+          En directo no hay canción entera que analizar: marca el pulso con «Marcar» mientras
+          suena. El último toque fija también dónde cae el tiempo, para que los LFOs vayan a golpe.
         </p>
+      ) : (
+        !audioName && (
+          <p className="hint no-margin">
+            Sin audio cargado no hay pulso que detectar: escribe el tempo a mano o márcalo. Los LFOs
+            se mueven al reproducir una pista o con la entrada en directo.
+          </p>
+        )
       )}
 
       <div className="tempo-row">
@@ -94,10 +102,29 @@ export function TempoPanel() {
       </div>
 
       <div className="tempo-row">
-        <button className="load-btn small" onClick={detectar} disabled={!audioName || analizando}>
+        <button
+          className="load-btn small"
+          onClick={detectar}
+          disabled={enDirecto || !audioName || analizando}
+          title={enDirecto ? 'En directo no hay canción entera que analizar: usa Marcar' : undefined}
+        >
           {analizando ? 'Analizando…' : '⌁ Detectar'}
         </button>
-        <TapTempo onTempo={(bpm) => setTempo({ bpm, detected: false })} />
+        <TapTempo
+          onTempo={(bpm) => {
+            /*
+              En directo, el toque también dice DÓNDE cae el tiempo: se llama en
+              el mismo instante del último golpe, así que el reloj del directo en
+              ese momento, módulo el periodo, es la fase del pulso. Sin esto los
+              LFOs irían al tempo correcto pero descolocados respecto al bombo.
+            */
+            if (enDirecto && audioEngine.liveActive) {
+              setTempo({ bpm, offset: audioEngine.liveElapsed % (60 / bpm), detected: false })
+            } else {
+              setTempo({ bpm, detected: false })
+            }
+          }}
+        />
       </div>
 
       {aviso && <p className="hint no-margin warn-hint">{aviso}</p>}

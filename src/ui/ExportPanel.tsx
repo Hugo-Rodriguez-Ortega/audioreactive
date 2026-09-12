@@ -71,6 +71,7 @@ export function ExportPanel() {
   const setExporting = useStore((s) => s.setExporting)
   const setExportProgress = useStore((s) => s.setExportProgress)
   const setPlaying = useStore((s) => s.setPlaying)
+  const enDirecto = useStore((s) => s.audioSource === 'live')
 
   const [fps, setFps] = useState(30)
   const [target, setTarget] = useState<ExportFormat>(MP4_OK ? 'mp4' : 'png')
@@ -124,10 +125,12 @@ export function ExportPanel() {
   const baseName = `audioreactive-${format.width}x${format.height}`
   // La imagen no necesita audio: se puede exportar el fotograma sin cargar nada.
   const esSecuencia = IS_SEQUENCE[target]
+  // En directo no hay pista que recorrer: el vídeo y la secuencia se hacen con
+  // ⏺ Grabar. El fotograma suelto sí vale.
   const canExport = isVideo
-    ? !!audioName && secs > 0 && MP4_OK
+    ? !enDirecto && !!audioName && secs > 0 && MP4_OK
     : esSecuencia
-      ? !!audioName && secs > 0 && SEQ_OK
+      ? !enDirecto && !!audioName && secs > 0 && SEQ_OK
       : true
 
   async function onExport() {
@@ -435,7 +438,14 @@ export function ExportPanel() {
         </p>
       )}
 
-      {(isVideo || esSecuencia) && !audioName && (
+      {(isVideo || esSecuencia) && enDirecto && (
+        <p className="hint warn-hint">
+          Con el audio en directo no hay pista que recorrer fotograma a fotograma: usa ⏺ Grabar en
+          la barra de abajo para grabar lo que pasa.
+        </p>
+      )}
+
+      {(isVideo || esSecuencia) && !enDirecto && !audioName && (
         <p className="hint">
           Carga un MP3 para poder exportar {esSecuencia ? 'la secuencia' : 'vídeo'}: el fragmento
           y los tiempos salen de la pista.

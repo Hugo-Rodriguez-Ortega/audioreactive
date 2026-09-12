@@ -10,10 +10,13 @@ import { useStore } from '../store/useStore'
  * ▶ sin decir por qué no suena.
  */
 
-/** Si ahora se puede reproducir: hay audio con duración y no se está exportando. */
+/**
+ * Si ahora se puede reproducir: la fuente es el fichero, hay audio con duración
+ * y no se está exportando. En directo no hay nada que reproducir ni pausar.
+ */
 export function canTogglePlayback(): boolean {
   const s = useStore.getState()
-  return !!s.audioName && s.duration > 0 && !s.isExporting
+  return s.audioSource === 'file' && !!s.audioName && s.duration > 0 && !s.isExporting
 }
 
 export async function togglePlayback() {

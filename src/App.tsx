@@ -17,6 +17,7 @@ import {
 } from './store/useSession'
 import { ProjectsPanel } from './ui/ProjectsPanel'
 import { TempoPanel } from './ui/TempoPanel'
+import { AudioPanel } from './ui/AudioPanel'
 import { PreviewQuality } from './ui/PreviewQuality'
 import { useMaxTextureSize } from './ui/useMaxTextureSize'
 import './App.css'
@@ -26,7 +27,6 @@ export default function App() {
   const setFormat = useStore((s) => s.setFormat)
   const canvasColor = useStore((s) => s.canvasColor)
   const setCanvasColor = useStore((s) => s.setCanvasColor)
-  const audioName = useStore((s) => s.audioName)
   const setAudioName = useStore((s) => s.setAudioName)
   const setPlaying = useStore((s) => s.setPlaying)
   const undo = useStore((s) => s.undo)
@@ -44,7 +44,6 @@ export default function App() {
   const audioError = useStore((s) => s.audioError)
   const setAudioError = useStore((s) => s.setAudioError)
   const autoGain = useStore((s) => s.autoGain)
-  const setAutoGain = useStore((s) => s.setAutoGain)
   const trackLufs = useStore((s) => s.trackLufs)
   // Cuántos dB se están corrigiendo AHORA MISMO: 0 si está apagado o si la
   // pista todavía no se ha medido.
@@ -239,41 +238,7 @@ export default function App() {
         <aside className="panel">
           <ProjectsPanel />
 
-          <section className="group">
-            <h2>Audio</h2>
-            <button className="load-btn" onClick={() => audioInput.current?.click()}>
-              🎵 {audioName ? 'Cambiar audio' : 'Cargar MP3'}
-            </button>
-            {audioName && <p className="filename">{audioName}</p>}
-
-            {/*
-              El auto-gain estaba funcionando sin que se viera por ninguna parte:
-              corregía la reacción de todos los efectos y no había forma de saber
-              cuánto ni de apagarlo. Un ajuste que cambia el resultado y no se
-              puede ni ver ni desactivar es indistinguible de un fallo.
-            */}
-            <label className="check-row" title="Iguala cuánto reaccionan los efectos entre temas de volumen distinto. No cambia el volumen al que suena la música.">
-              <input
-                type="checkbox"
-                checked={autoGain}
-                onChange={(e) => setAutoGain(e.target.checked)}
-              />
-              <span>Igualar volumen entre temas</span>
-            </label>
-            {/* Basta con que haya pista o medida: colgarlo del nombre del
-                fichero dejaba el dato escondido cuando el audio se carga por
-                cualquier vía que no lo rellene. */}
-            {(audioName || trackLufs !== null) && (
-              <p className="hint no-margin">
-                {trackLufs === null
-                  ? 'Midiendo la sonoridad…'
-                  : autoGain
-                    ? `${trackLufs.toFixed(1)} LUFS · corrigiendo ${correccionDb >= 0 ? '+' : ''}${correccionDb.toFixed(1)} dB`
-                    : `${trackLufs.toFixed(1)} LUFS · sin corregir`}
-                {autoGain && Math.abs(correccionDb) >= 12 && ' (al tope)'}
-              </p>
-            )}
-          </section>
+          <AudioPanel onLoadFile={() => audioInput.current?.click()} />
 
           {/* Debajo del audio a propósito: el pulso es una propiedad de la
               canción, y ahí es donde se va a buscar. */}

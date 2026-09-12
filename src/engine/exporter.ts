@@ -3,7 +3,8 @@ import { audioEngine } from './audio'
 import { useStore } from '../store/useStore'
 import { downscale, engineRef, type VisualEngine } from './VisualEngine'
 import { spectrogramClient } from './spectrogramClient'
-import type { SequenceTarget } from './saveTarget'
+import type { SequenceTarget, WritableSink } from './saveTarget'
+import { pickRecordingFormat, type RecordingFormat } from './recordingFormat'
 
 /**
  * Export de vídeo.
@@ -74,10 +75,122 @@ export interface ExportOptions {
   isCancelled: () => boolean
 }
 
-/** Graba el fragmento indicado. Devuelve `null` si el usuario lo cancela. */
-export async function exportVideo(opts: ExportOptions): Promise<Blob | null> {
+/** Una grabación en tiempo real en marcha. */
+export interface RealtimeRecording {
+  /** Bytes producidos hasta ahora. */
+  readonly bytes: number
+  readonly format: RecordingFormat
+  /**
+   * Termina y devuelve el vídeo. Con `sink` ya está escrito en el disco y
+   * devuelve `null`.
+   */
+  stop(): Promise<Blob | null>
+  /** Termina sin quedarse nada (y borra lo escrito a medias en el `sink`). */
+  cancel(): Promise<void>
+}
+
+/**
+ * Empieza a grabar lo que se ve (y lo que suena) hasta que se llame a `stop`.
+ *
+ * No sabe nada de rangos ni de pistas: es la pieza común del export en tiempo
+ * real de un fragmento y del botón ⏺ Grabar del directo, que no tiene final.
+ *
+ * Los trozos salen cada segundo. Con `sink` se escriben en el disco según llegan
+ * —en orden, encadenados, porque juntos SON el fichero—; sin él se juntan en
+ * memoria.
+ */
+export function startRealtimeRecording(opts: {
+  fps: number
+  withAudio: boolean
+  format?: RecordingFormat
+  sink?: WritableSink
+}): RealtimeRecording {
   const engine = engineRef.current
   if (!engine) throw new Error('El motor visual todavía no está listo')
+
+  const format =
+    opts.format ??
+    (typeof MediaRecorder === 'undefined'
+      ? null
+      : pickRecordingFormat(opts.withAudio, (t) => MediaRecorder.isTypeSupported(t)))
+  if (!format) throw new Error('Este navegador no puede grabar vídeo. Prueba con Chrome actualizado.')
+
+  const stream = engine.beginExport(opts.fps)
+  if (opts.withAudio) {
+    for (const track of audioEngine.recordingStream().getAudioTracks()) {
+      stream.addTrack(track)
+    }
+  }
+
+  const recorder = new MediaRecorder(stream, {
+    mimeType: format.mimeType,
+    videoBitsPerSecond: 12_000_000,
+  })
+  const chunks: Blob[] = []
+  let bytes = 0
+  let escritura: Promise<void> = Promise.resolve()
+  let fallo: unknown = null
+  const sink = opts.sink
+
+  recorder.ondataavailable = (e) => {
+    if (e.data.size === 0) return
+    bytes += e.data.size
+    if (!sink) {
+      chunks.push(e.data)
+      return
+    }
+    const trozo = e.data
+    escritura = escritura
+      .then(() => (fallo ? undefined : sink.write(trozo)))
+      .catch((error: unknown) => {
+        fallo = error
+      })
+  }
+  const stopped = new Promise<void>((resolve) => {
+    recorder.onstop = () => resolve()
+  })
+  recorder.start(1000)
+
+  let cerrado = false
+  const terminar = async () => {
+    if (recorder.state !== 'inactive') recorder.stop()
+    await stopped
+    await escritura
+    if (cerrado) return
+    cerrado = true
+    // Solo la pista de vídeo: la de audio cuelga de un nodo permanente y
+    // detenerla dejaría mudas las grabaciones siguientes.
+    for (const track of stream.getVideoTracks()) track.stop()
+    engine.endExport()
+  }
+
+  return {
+    get bytes() {
+      return bytes
+    },
+    format,
+    async stop() {
+      await terminar()
+      if (sink) {
+        if (fallo) {
+          await sink.abort()
+          throw fallo
+        }
+        await sink.close()
+        return null
+      }
+      return new Blob(chunks, { type: format.mimeType })
+    },
+    async cancel() {
+      await terminar()
+      await sink?.abort()
+    },
+  }
+}
+
+/** Graba el fragmento indicado. Devuelve `null` si el usuario lo cancela. */
+export async function exportVideo(opts: ExportOptions): Promise<Blob | null> {
+  if (!engineRef.current) throw new Error('El motor visual todavía no está listo')
 
   const mimeType = pickMimeType(opts.withAudio)
   if (!mimeType) {
@@ -87,22 +200,6 @@ export async function exportVideo(opts: ExportOptions): Promise<Blob | null> {
   const { start, end } = opts.range
   if (!(end > start)) throw new Error('El fragmento a exportar está vacío')
 
-  const stream = engine.beginExport(opts.fps)
-  if (opts.withAudio) {
-    for (const track of audioEngine.recordingStream().getAudioTracks()) {
-      stream.addTrack(track)
-    }
-  }
-
-  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 12_000_000 })
-  const chunks: BlobPart[] = []
-  recorder.ondataavailable = (e) => {
-    if (e.data.size > 0) chunks.push(e.data)
-  }
-  const stopped = new Promise<void>((resolve) => {
-    recorder.onstop = () => resolve()
-  })
-
   // Durante la grabación no hay bucle: la pasada es de un solo tiro.
   const previousLoop = audioEngine.loopRange
   audioEngine.setLoop(null)
@@ -110,21 +207,22 @@ export async function exportVideo(opts: ExportOptions): Promise<Blob | null> {
   try {
     audioEngine.seek(start)
     await audioEngine.play()
-    recorder.start(200)
+    const grabacion = startRealtimeRecording({
+      fps: opts.fps,
+      withAudio: opts.withAudio,
+      format: { mimeType, extension: 'mp4' },
+    })
 
     const cancelled = await playUntil(end, start, opts)
-
-    recorder.stop()
     audioEngine.pause()
-    await stopped
 
-    return cancelled ? null : new Blob(chunks, { type: mimeType })
+    if (cancelled) {
+      await grabacion.cancel()
+      return null
+    }
+    return await grabacion.stop()
   } finally {
-    // Solo la pista de vídeo: la de audio cuelga de un nodo permanente y
-    // detenerla dejaría mudos los exports siguientes.
-    for (const track of stream.getVideoTracks()) track.stop()
     audioEngine.setLoop(previousLoop)
-    engine.endExport()
   }
 }
 

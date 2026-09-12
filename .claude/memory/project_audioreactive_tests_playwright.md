@@ -34,6 +34,10 @@ fotograma determinista y compara el hash de píxeles). `pnpm check` corre tsc+li
 WAV/PNG sintetizados en memoria vía `setInputFiles` con buffer, y lectura de
 píxeles del canvas (necesita `preserveDrawingBuffer`, ya activo).
 
+**E2E del directo (2026-09-12), dentro del repo:** `tests/e2e/directo-audio.mjs` y `tests/e2e/grabar-directo.mjs` lanzan Chromium con dispositivos falsos (`--use-fake-device-for-media-stream --use-fake-ui-for-media-stream --auto-select-desktop-capture-source=Entire screen`). El micrófono falso **pita a intervalos**: cualquier lectura de nivel hay que muestrearla durante un rato y tomar el máximo, o cae en el silencio entre pitidos.
+
+**Fallos intermitentes de la batería completa (2026-09-12, causa sin confirmar):** con el Mac muy cargado (carga media ~17: Spotlight, Apple Intelligence, Creative Cloud), tres pasadas de `pnpm test:e2e` fallaron en tests DISTINTOS con la página recargándose a mitad (`Execution context was destroyed`, un botón que se desmonta sin parar, una capa que desaparece). Cada script pasaba solo y la pasada siguiente salió limpia. Sospecha no confirmada: el cliente de Vite recarga al perder la conexión con el servidor. Antes de dar por buena una regresión, correr el script afectado solo; y si se repite, poner una página testigo que apunte `framenavigated` y los mensajes `[vite]`.
+
 **Tres scripts están DESFASADOS, no rotos por el código (comprobado el 2026-09-12):**
 `arproj` (1 fallo: «importar: capa»), `multiselect` (1: «mover bloque multi conserva el orden») y
 `projects` (3: capas tras recargar, cambiar y duplicar). Esperan que una capa se llame como su

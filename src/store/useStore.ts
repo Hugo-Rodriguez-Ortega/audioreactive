@@ -46,6 +46,13 @@ import { TRANSFORM_PARAM_MAP } from './transform'
 import { normalizeFonts, normalizeLfos, normalizeNodes, normalizeTempo } from './migrations'
 import { TEXT_PARAMS } from '../text'
 import { BUNDLED_MAP, bundledProjectFont, DEFAULT_BUNDLED_ID } from '../fonts'
+import {
+  INITIAL_LIVE,
+  liveReducer,
+  type LiveEvent,
+  type LiveKind,
+  type LiveState,
+} from '../ui/liveAudioState'
 
 // El modelo de datos del documento (nodos y efectos) vive entero en `tree.ts`,
 // que no depende de nadie: así el módulo de migraciones puede leerlo sin
@@ -290,6 +297,56 @@ export const PREVIEW_QUALITIES = [
 ]
 const QUALITY_KEY = 'audioreactive:previewQuality:v1'
 
+/**
+ * Qué entrada en directo se usó por última vez EN ESTA MÁQUINA.
+ *
+ * En `localStorage` y no en el proyecto, por tres motivos: el `deviceId` es
+ * propio de cada navegador y cambia al borrar los datos del sitio; el mismo
+ * proyecto se abre en dos ordenadores con interfaces distintas; y la pestaña
+ * compartida no se puede recordar de ninguna manera. El proyecto describe la
+ * pieza; esto describe el estudio.
+ *
+ * Al recargar NO se reabre sola: queda preseleccionada y hace falta pulsar
+ * Activar (decisión de Hugo, 2026-09-12). Encender un micrófono sin avisar
+ * sorprende, y la pestaña exige un clic de todas formas.
+ */
+const AUDIO_INPUT_KEY = 'audioreactive:audioInput:v1'
+
+interface AudioInputPrefs {
+  source: 'file' | 'live'
+  kind: LiveKind
+  deviceId: string | null
+  label: string | null
+  trimDb: number
+}
+
+const loadAudioInputPrefs = (): AudioInputPrefs => {
+  const porDefecto: AudioInputPrefs = { source: 'file', kind: 'display', deviceId: null, label: null, trimDb: 0 }
+  try {
+    const raw = JSON.parse(localStorage.getItem(AUDIO_INPUT_KEY) ?? 'null') as Partial<AudioInputPrefs> | null
+    if (!raw || typeof raw !== 'object') return porDefecto
+    return {
+      source: raw.source === 'live' ? 'live' : 'file',
+      kind: raw.kind === 'device' ? 'device' : 'display',
+      deviceId: typeof raw.deviceId === 'string' ? raw.deviceId : null,
+      label: typeof raw.label === 'string' ? raw.label : null,
+      trimDb: typeof raw.trimDb === 'number' && Number.isFinite(raw.trimDb) ? raw.trimDb : 0,
+    }
+  } catch {
+    return porDefecto
+  }
+}
+
+const saveAudioInputPrefs = (prefs: AudioInputPrefs) => {
+  try {
+    localStorage.setItem(AUDIO_INPUT_KEY, JSON.stringify(prefs))
+  } catch {
+    // Sin localStorage se pierde la preferencia, no la sesión.
+  }
+}
+
+const audioInputPrefs = loadAudioInputPrefs()
+
 const loadPreviewQuality = (): number => {
   try {
     const raw = Number(localStorage.getItem(QUALITY_KEY))
@@ -385,6 +442,17 @@ interface AppState extends Doc {
 
   // Duración del audio (la publica la barra de transporte al leer los metadatos).
   duration: number
+
+  // --- Entrada en directo (ni documento ni historial: es del estudio, no de la pieza) ---
+  /** De dónde sale lo que mueve la escena: el fichero cargado o una entrada en directo. */
+  audioSource: 'file' | 'live'
+  live: LiveState
+  /** «Sensibilidad» del directo en dB (ver `audio.setLiveTrimDb`). */
+  liveTrimDb: number
+  /** Nombre del último dispositivo usado, para reencontrarlo si cambia su id. */
+  liveDeviceLabel: string | null
+  /** Grabación en tiempo real en curso (botón ⏺ Grabar). */
+  recording: { startedAt: number; fileName: string } | null
 
   // --- Export de vídeo (no forma parte del historial) ---
   isExporting: boolean
@@ -587,6 +655,13 @@ interface AppState extends Doc {
   setLoopRange: (start: number, end: number | null) => void
   setDuration: (duration: number) => void
 
+  // --- Entrada en directo (la orquesta `ui/liveAudio.ts`) ---
+  setAudioSource: (source: 'file' | 'live') => void
+  dispatchLive: (event: LiveEvent) => void
+  setLiveTrimDb: (db: number) => void
+  setLiveDeviceLabel: (label: string | null) => void
+  setRecording: (recording: { startedAt: number; fileName: string } | null) => void
+
   // --- Export ---
   setAutoGain: (on: boolean) => void
   /**
@@ -669,6 +744,18 @@ export const selectedLayer = (s: AppState): LayerNode | null =>
   s.selectedLayerId ? findNodeIn(s.layers, s.selectedLayerId) : null
 
 export const useStore = create<AppState>((set, get) => {
+  /** Deja apuntada la entrada en directo elegida (ver `AUDIO_INPUT_KEY`). */
+  const guardarEntrada = () => {
+    const { audioSource, live, liveTrimDb, liveDeviceLabel } = get()
+    saveAudioInputPrefs({
+      source: audioSource,
+      kind: live.kind,
+      deviceId: live.deviceId,
+      label: liveDeviceLabel,
+      trimDb: liveTrimDb,
+    })
+  }
+
   const snapshot = (): Doc => {
     const { format, canvasColor, autoGain, layers, selectedLayerId, selectedLayerIds, tempo, lfos, fonts } =
       get()
@@ -876,6 +963,11 @@ export const useStore = create<AppState>((set, get) => {
     loopStart: 0,
     loopEnd: null,
     duration: 0,
+    audioSource: audioInputPrefs.source,
+    live: { ...INITIAL_LIVE, kind: audioInputPrefs.kind, deviceId: audioInputPrefs.deviceId },
+    liveTrimDb: audioInputPrefs.trimDb,
+    liveDeviceLabel: audioInputPrefs.label,
+    recording: null,
     isExporting: false,
     exportProgress: 0,
     glLost: false,
@@ -1566,6 +1658,24 @@ export const useStore = create<AppState>((set, get) => {
     setLoopEnabled: (loopEnabled) => set({ loopEnabled }),
     setLoopRange: (loopStart, loopEnd) => set({ loopStart, loopEnd }),
     setDuration: (duration) => set({ duration }),
+
+    setAudioSource: (audioSource) => {
+      set({ audioSource })
+      guardarEntrada()
+    },
+    dispatchLive: (event) => {
+      set({ live: liveReducer(get().live, event) })
+      if (event.type === 'select') guardarEntrada()
+    },
+    setLiveTrimDb: (liveTrimDb) => {
+      set({ liveTrimDb })
+      guardarEntrada()
+    },
+    setLiveDeviceLabel: (liveDeviceLabel) => {
+      set({ liveDeviceLabel })
+      guardarEntrada()
+    },
+    setRecording: (recording) => set({ recording }),
 
     setPreviewQuality: (previewQuality) => {
       set({ previewQuality })

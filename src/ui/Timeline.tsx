@@ -4,6 +4,8 @@ import { engineRef } from '../engine/VisualEngine'
 import { useStore } from '../store/useStore'
 import { useTick } from './clock'
 import { togglePlayback } from './transport'
+import { RecordButton } from './RecordButton'
+import './live.css'
 
 const HANDLE_HIT = 10 // margen de agarre de los corchetes (px)
 const MIN_LOOP = 0.15 // duración mínima de la región (s)
@@ -19,6 +21,34 @@ function fmtTime(t: number): string {
 
 type DragMode = 'in' | 'out' | 'scrub' | null
 
+/** Qué está entrando en directo y desde cuándo. */
+function LiveStrip() {
+  const live = useStore((s) => s.live)
+  const tiempo = useRef<HTMLSpanElement>(null)
+  // El contador va por el reloj central y escribe en el DOM: repintar la barra
+  // entera por React en cada fotograma no aporta nada.
+  useTick(() => {
+    if (tiempo.current) tiempo.current.textContent = fmtTime(audioEngine.liveElapsed)
+  })
+
+  if (live.status === 'on') {
+    return (
+      <div className="live-strip on">
+        <span className="live-dot">●</span>EN DIRECTO · <span ref={tiempo}>0:00</span> · {live.label}
+      </div>
+    )
+  }
+  return (
+    <div className={`live-strip ${live.status}`}>
+      {live.status === 'requesting'
+        ? 'Abriendo la entrada en directo…'
+        : live.status === 'error'
+          ? 'Directo cortado · vuelve a activarlo en el panel Audio'
+          : 'Directo parado · actívalo en el panel Audio'}
+    </div>
+  )
+}
+
 /**
  * Barra de transporte: play/pausa + línea de tiempo con corchetes de bucle.
  *
@@ -29,6 +59,7 @@ type DragMode = 'in' | 'out' | 'scrub' | null
 export function Timeline() {
   const audioName = useStore((s) => s.audioName)
   const isPlaying = useStore((s) => s.isPlaying)
+  const enDirecto = useStore((s) => s.audioSource === 'live')
   const loopEnabled = useStore((s) => s.loopEnabled)
   const setLoopEnabled = useStore((s) => s.setLoopEnabled)
   const loopStart = useStore((s) => s.loopStart)
@@ -117,6 +148,23 @@ export function Timeline() {
     trackRef.current!.releasePointerCapture(e.pointerId)
   }
 
+  /*
+    En directo no hay línea de tiempo: nada que reproducir, rebobinar ni meter en
+    bucle. La barra pasa a decir qué está sonando y desde cuándo, y conserva
+    Grabar, que es justo lo que se hace con un directo.
+  */
+  if (enDirecto) {
+    return (
+      <footer className="transport">
+        <button className="transport-play" disabled aria-label="Reproducir">
+          ▶
+        </button>
+        <RecordButton />
+        <LiveStrip />
+      </footer>
+    )
+  }
+
   return (
     <footer className="transport">
       <button
@@ -127,6 +175,8 @@ export function Timeline() {
       >
         {isPlaying ? '⏸' : '▶'}
       </button>
+
+      <RecordButton />
 
       <button
         className={`loop-btn ${loopEnabled ? 'active' : ''}`}
