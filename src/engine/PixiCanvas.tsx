@@ -5,6 +5,7 @@ import { structuralKey } from '../store/tree'
 import { seleccionMovible } from './canvasDrag'
 import { SelectionFrame } from '../ui/SelectionFrame'
 import { canTogglePlayback, togglePlayback } from '../ui/transport'
+import { onCameraPermissionChanged } from './cameras'
 
 export function PixiCanvas() {
   const hostRef = useRef<HTMLDivElement>(null)
@@ -28,6 +29,7 @@ export function PixiCanvas() {
   // Crear el motor una sola vez.
   useEffect(() => {
     let disposed = false
+    let dejarCamaras: (() => void) | null = null
     const engine = new VisualEngine()
 
     engine.init(hostRef.current!).then(() => {
@@ -42,6 +44,8 @@ export function PixiCanvas() {
       // Restaurar la pila de capas ya presente antes de montar.
       engine.syncLayers(useStore.getState().layers)
       notifyEngineChanged()
+      // Al conceder permiso de cámara, las capas que lo esperaban reintentan.
+      dejarCamaras = onCameraPermissionChanged(() => engine.syncLayers(useStore.getState().layers))
 
       /**
        * Pérdida del contexto de WebGL.
@@ -278,6 +282,7 @@ export function PixiCanvas() {
 
     return () => {
       disposed = true
+      dejarCamaras?.()
       window.removeEventListener('resize', onResize)
       host.removeEventListener('wheel', onWheel)
       host.removeEventListener('dblclick', onDblClick)

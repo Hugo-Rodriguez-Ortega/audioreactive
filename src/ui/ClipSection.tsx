@@ -55,6 +55,10 @@ export function ClipSection({ node }: { node: Layer }) {
   // el navegador lee sus metadatos. Se sondea hasta que aparece.
   const [duracion, setDuracion] = useState(0)
   useEffect(() => {
+    // Solo un vídeo tiene duración que sondear. Sin esta salida, con cualquier
+    // otra capa seleccionada esto preguntaba cada 300 ms para siempre: el
+    // `return null` de abajo no puede ir antes que los hooks.
+    if (node.mediaType !== 'video') return
     let vivo = true
     const mirar = () => {
       if (!vivo) return
@@ -66,7 +70,7 @@ export function ClipSection({ node }: { node: Layer }) {
     return () => {
       vivo = false
     }
-  }, [node.id, node.imageUrl])
+  }, [node.id, node.imageUrl, node.mediaType])
 
   if (node.mediaType !== 'video') return null
 

@@ -16,6 +16,8 @@ import {
 import { SHAPES } from '../shapes'
 import { rememberLayerImage, forgetLayerImage } from '../store/useSession'
 import { adoptObjectUrl, layerUrlKey } from '../store/objectUrls'
+import { activateCamera } from '../engine/cameras'
+import { explainMediaError } from '../engine/mediaErrors'
 
 const MASK_LABELS: Record<MaskMode, string> = {
   alpha: 'Por alfa',
@@ -72,7 +74,23 @@ export function LayersPanel() {
   const addGroup = useStore((s) => s.addGroup)
   const addShape = useStore((s) => s.addShape)
   const addText = useStore((s) => s.addText)
+  const addCamera = useStore((s) => s.addCamera)
   const groupSelected = useStore((s) => s.groupSelected)
+  const [errorCamara, setErrorCamara] = useState<string | null>(null)
+
+  /**
+   * Crea una capa de cámara. La cámara se abre AQUÍ, dentro del clic, porque es
+   * lo único que hace que el navegador pregunte por el permiso; la pista se la
+   * queda el pool y el motor la reutiliza en vez de abrirla otra vez.
+   */
+  async function nuevaCamara() {
+    setErrorCamara(null)
+    try {
+      addCamera(await activateCamera(null))
+    } catch (error) {
+      setErrorCamara(explainMediaError(error, 'camera'))
+    }
+  }
   const moveNode = useStore((s) => s.moveNode)
   const clipboard = useStore((s) => s.clipboard)
 
@@ -201,6 +219,15 @@ export function LayersPanel() {
         <button className="add-effect-btn" onClick={() => addText()} title="Crear una capa de texto">
           T Texto
         </button>
+        {/* La cámara, otra capa que no viene de un fichero: se ve en directo y
+            admite efectos, máscaras y estelas como cualquier otra. */}
+        <button
+          className="add-effect-btn"
+          onClick={() => void nuevaCamara()}
+          title="Crear una capa con la cámara en directo"
+        >
+          📷 Cámara
+        </button>
         <button
           className="add-effect-btn"
           onClick={groupSelected}
@@ -210,6 +237,8 @@ export function LayersPanel() {
           ⊞ Agrupar
         </button>
       </div>
+
+      {errorCamara && <p className="hint no-margin warn-hint">{errorCamara}</p>}
 
       {layers.length === 0 && (
         <p className="hint no-margin">
@@ -490,7 +519,9 @@ function LayerRow({
                   ? '🎬 '
                   : node.mediaType === 'shape'
                     ? '◇ '
-                    : ''}
+                    : node.mediaType === 'camera'
+                      ? '📷 '
+                      : ''}
               {node.name}
             </span>
           )}

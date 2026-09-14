@@ -1,11 +1,11 @@
 ---
 name: project_audioreactive_directo
-description: Entrada de audio en directo (pestaña, todo el ordenador, micro) y el botón ⏺ Grabar (2026-09-12) — decisiones de Hugo e invariantes que fallan en silencio; la capa de cámara (Fase B) queda pendiente.
+description: Entrada de audio en directo (pestaña, todo el ordenador, micro) y el botón ⏺ Grabar (2026-09-12), y la capa de cámara (2026-09-14) — decisiones de Hugo e invariantes que fallan en silencio.
 metadata:
   type: project
 ---
 
-El **12 de septiembre de 2026** entró la **Fase A** de las entradas en directo: el audio que mueve la escena puede venir de una **pestaña** (YouTube), de **todo el ordenador** (Spotify, Ableton) o de un **micrófono / interfaz / dispositivo virtual** (BlackHole), y **⏺ Grabar** guarda en tiempo real lo que se ve y lo que suena. La **Fase B, la capa de cámara**, está diseñada pero sin empezar: el plan aprobado vive en `~/.claude/plans/preparemos-bien-el-siguiente-fluffy-beaver.md` y el resumen en `ROADMAP.md`. Tags: `v0.09` antes de la Fase A; `v0.10` va antes de la B.
+El **12 de septiembre de 2026** entró la **Fase A** de las entradas en directo: el audio que mueve la escena puede venir de una **pestaña** (YouTube), de **todo el ordenador** (Spotify, Ableton) o de un **micrófono / interfaz / dispositivo virtual** (BlackHole), y **⏺ Grabar** guarda en tiempo real lo que se ve y lo que suena. La **Fase B, la capa de cámara**, entró el **14 de septiembre de 2026** (detalle en `ROADMAP.md`, «Capa de cámara»). Tags: `v0.09` antes de la Fase A y `v0.10` antes de la B. Hugo notó retardo con el micrófono y lo va a volver a probar: si molesta, modo de baja latencia solo para el directo.
 
 **Why:** son decisiones de producto que no se deducen del código, y varias piezas fallan sin avisar si se tocan.
 
@@ -27,6 +27,7 @@ Decisiones de Hugo:
 - **Mensajes**: `mediaErrors.ts` traduce cada `DOMException` según la fuente (cancelar el selector no es un permiso bloqueado; «denied by system» manda a Ajustes del Sistema).
 - La máquina de estados del directo es `ui/liveAudioState.ts`; el orquestador, `ui/liveAudio.ts`. Ni el panel ni la barra abren streams por su cuenta.
 - La grabación es `exporter.startRealtimeRecording` (sin final); con el selector de carpeta escribe **por trozos** a disco (`SaveTarget.openStream`). `exportVideo` (rango en tiempo real) va encima.
-- Verificación: `tests/e2e/directo-audio.mjs` y `grabar-directo.mjs` con los dispositivos falsos de Chromium (`--use-fake-device-for-media-stream --use-fake-ui-for-media-stream --auto-select-desktop-capture-source=Entire screen`). En ese Chromium `permissions.query` dice `prompt` aunque haya permiso: no fiarse de él para decidir. **La captura real de pestaña/sistema, BlackHole y abrir la grabación en QuickTime se prueban a mano.**
+- **Cámara**: el stream vive en `view.liveVideo`, **nunca en `view.video`** (duración infinita → `NaN` en tramo, Velocidad y export, y `beginOffline` la pausaría). Se comparte por `cameraPool` con 1,5 s de margen antes de apagar; `dropCamera` solo actúa si la vista tiene `cameraKey` (si no, el sprite es de una imagen). El espejo se aplica en `animate`, que reescribe la escala en cada fotograma. Sin permiso (etiquetas vacías) no se abre sola: marcador + «Activar», y `activateCamera` sube la generación de permiso que entra en la clave. Con una cámara visible, el export fotograma a fotograma y la secuencia se bloquean con aviso (`hasVisibleCamera`).
+- Verificación: `tests/e2e/camara.mjs` (cámara falsa de Chromium) y `tests/e2e/directo-audio.mjs` y `grabar-directo.mjs` con los dispositivos falsos de Chromium (`--use-fake-device-for-media-stream --use-fake-ui-for-media-stream --auto-select-desktop-capture-source=Entire screen`). En ese Chromium `permissions.query` dice `prompt` aunque haya permiso: no fiarse de él para decidir. **La captura real de pestaña/sistema, BlackHole y abrir la grabación en QuickTime se prueban a mano.**
 
 Relacionado: [[project_audioreactive_roadmap]], [[project_audioreactive_encargos_pendientes]], [[project_audioreactive_tests_playwright]], [[project_audioreactive_posicionamiento]].

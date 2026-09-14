@@ -17,6 +17,7 @@
  */
 
 import {
+  type CameraState,
   DEFAULT_LFO,
   DEFAULT_SHAPE,
   DEFAULT_TEMPO,
@@ -37,7 +38,7 @@ import {
 } from './tree'
 
 /** Versión que escribe esta build. Subir SIEMPRE que cambie la forma del doc. */
-export const DOC_VERSION = 12
+export const DOC_VERSION = 13
 
 /** Documento a medio migrar: aún no cumple el contrato de `SavedDoc`. */
 type AnyDoc = Record<string, unknown>
@@ -130,6 +131,7 @@ export function normalizeNodes(nodes: LayerNode[]): LayerNode[] {
       mediaType: node.mediaType ?? 'image',
       shape: normalizeShape(node.shape, node.mediaType),
       text: normalizeText(node.text, node.mediaType),
+      camera: normalizeCamera(node.camera, node.mediaType),
       clip: normalizeClip(node.clip),
     }
   })
@@ -255,6 +257,25 @@ function normalizeText(raw: unknown, mediaType: unknown): TextState | null {
   // de repuesto y el panel deja elegir. Inventarle una aquí sería escribir en el
   // documento algo que el usuario no eligió.
   return { fontId: typeof t.fontId === 'string' ? t.fontId : '', params }
+}
+
+/**
+ * Completa la cámara de una capa de cámara. Mismo trato que `normalizeShape`:
+ * manda `mediaType` y lo que no cuadre se descarta.
+ *
+ * Una cámara sin id ni nombre no es un error: el motor enseña el marcador y el
+ * panel deja elegir otra. Inventarle una aquí sería escribir en el documento una
+ * cámara que nadie eligió.
+ */
+function normalizeCamera(raw: unknown, mediaType: unknown): CameraState | null {
+  if (mediaType !== 'camera') return null
+  const c = (raw ?? {}) as Record<string, unknown>
+  return {
+    deviceId: typeof c.deviceId === 'string' ? c.deviceId : '',
+    label: typeof c.label === 'string' ? c.label : '',
+    // Sin dato, espejo: es con lo que nace toda cámara nueva.
+    mirror: typeof c.mirror === 'boolean' ? c.mirror : true,
+  }
 }
 
 /**
@@ -458,6 +479,12 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
   // podía ser un texto y ningún proyecto de la v11 usaba una fuente, así que
   // `normalizeText` deja `text: null` y `normalizeFonts` una lista vacía. La
   // entrada existe para dejar constancia del salto.
+  (doc) => doc,
+
+  // 12 → 13: una capa puede ser una CÁMARA en directo (`mediaType: 'camera'` +
+  // `camera`). Nada que convertir: ninguna capa de la v12 podía serlo, así que
+  // `normalizeCamera` les pone `camera: null`. La entrada existe para dejar
+  // constancia del salto.
   (doc) => doc,
 ]
 

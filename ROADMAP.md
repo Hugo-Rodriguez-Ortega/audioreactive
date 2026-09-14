@@ -1614,7 +1614,7 @@ no vio ninguna recarga en la pasada buena. **La causa no está confirmada**; la 
 de Vite, que recarga la página cuando pierde la conexión con el servidor. **Pendiente a mano con Hugo:** una pestaña de YouTube real, el audio del
 sistema, BlackHole desde Ableton y abrir una grabación en QuickTime.
 
-### Capa de cámara ⬜ *(Fase B, plan aprobado el 2026-09-12)*
+### Capa de cámara ✅ *(2026-09-14 · Fase B)*
 
 La cámara del portátil, una externa o el iPhone (Continuity Camera) como capa. Decisiones de Hugo:
 se guarda en el proyecto y se reconecta al abrir (si falta, avisa y deja elegir otra), espejo
@@ -1624,6 +1624,39 @@ campos nuevos de la vista y **nunca en `view.video`** (su `duration` es `Infinit
 Velocidad y export); un pool de streams con cuenta de referencias y margen antes de apagar la
 cámara; estado de conexión con «Activar» cuando falta permiso; espejo aplicado también en `animate`
 (reescribe la escala en cada fotograma). Tag previo: `v0.10`.
+
+Cómo quedó:
+
+- **Botón «📷 Cámara»** en el panel de capas: abre la cámara dentro del clic (es lo único que hace
+  preguntar al navegador) y crea la capa «Cámara N» con el id y el nombre que da la pista.
+- **Modelo** (`tree.ts`, `migrations.ts`): `CameraState { deviceId, label, mirror }` en su propio
+  campo, porque al abrir un proyecto las capas sin fichero pierden `imageUrl` e `imageName`.
+  `DOC_VERSION` 13 con migración vacía y `normalizeCamera`. `hasVisibleCamera` decide el bloqueo
+  del export (una cámara oculta, o en un grupo oculto, no bloquea).
+- **Pool de cámaras** (`engine/cameraPool.ts`): una pista por cámara compartida entre capas, con
+  cuenta de referencias y **1,5 s de margen** antes de apagarla —borrar y deshacer no hace
+  parpadear la luz— y un fallo que no se queda guardado. `adopt` reutiliza la cámara que abrió el
+  botón. Probado con temporizadores falsos.
+- **Estado de conexión fuera del documento** (`engine/cameras.ts`): `connecting | on |
+  needs-permission | denied | missing | in-use | error`, con suscripción propia para no repintar la
+  aplicación. `activateCamera` (desde «Activar») sube una generación de permiso que entra en la clave
+  de la vista, y las capas que esperaban vuelven a intentarlo.
+- **Motor** (`syncCamera` / `openCameraFor` / `dropCamera`): reencuentra la cámara por id o por
+  nombre (`devicePick`), no la abre sola sin permiso (las etiquetas vacías lo delatan), y si falta
+  deja en su sitio un **marcador «Cámara desconectada»** con el motivo, de modo que la capa se sigue
+  pudiendo mover y seleccionar. La pista se para al borrar la capa, al cambiar de clase o de cámara
+  y al destruir el motor. Sigue los cambios de resolución de la cámara.
+- **Panel de la capa**: selector de cámara, «Espejo», estado con «● Activar» cuando hace falta, y el
+  aviso de «Velocidad» ampliado a la cámara.
+- **Arreglado de paso**: el panel del tramo de vídeo sondeaba la duración cada 300 ms con CUALQUIER
+  capa seleccionada.
+
+**Verificado:** `pnpm check` (330 tests, 16 nuevos), fotogramas de referencia con el mismo hash y un
+e2e nuevo con la cámara falsa de Chromium, `tests/e2e/camara.mjs` (17 comprobaciones: se ve en
+movimiento, espejo que se mantiene, cámara ausente con su nombre, reconexión tras recargar, pista
+apagada al borrar, sin sondeos del tramo y export avisado). **Pendiente a mano con Hugo:** la cámara
+del MacBook y el iPhone de verdad, recargar con permiso «esta vez» (debe pedir «Activar») y
+«siempre» (se reconecta sola), y grabar con la cámara delante.
 
 ## Fase 3 — Producto
 
@@ -1661,14 +1694,16 @@ cambió:
 
 Para retomar esto en frío, en orden (orden fijado por Hugo el 2026-09-12):
 
-1. **Probar a mano la entrada en directo** con Hugo: pestaña de YouTube, audio del sistema,
-   BlackHole desde Ableton y una grabación abierta en QuickTime.
-2. **Capa de cámara (Fase B)** — plan aprobado, ver su bloque arriba. Tag `v0.10` antes.
+1. **Probar a mano el directo con Hugo**: pestaña de YouTube, audio del sistema, BlackHole desde
+   Ableton, la cámara del MacBook y el iPhone, y una grabación con la cámara abierta en QuickTime.
+2. **Retardo del micrófono**: Hugo lo notó «algo lento, con delay» y va a volver a probarlo. Si
+   molesta, un modo de baja latencia solo para el directo (ventana de análisis más corta y menos
+   suavizado), sabiendo que un preset reaccionaría algo distinto que con fichero.
 3. **Fase 3** — trazados y editar texto en el lienzo, keyframes + editor visual de LFO, Tauri,
    open source.
 
 *(Bolas con carácter, moverse por el lienzo y la entrada de audio en directo se hicieron el
-2026-09-12 — ver sus bloques arriba.)*
+2026-09-12, y la capa de cámara el 2026-09-14 — ver sus bloques arriba.)*
 
 **Lo que está esperando algo tuyo:** el efecto «Blop» necesita una referencia visual para poder
 estimarlo (ver el análisis de encargos) y la cuantización a compás no se ha hecho porque no

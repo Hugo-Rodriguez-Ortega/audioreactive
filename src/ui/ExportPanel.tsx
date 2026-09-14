@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore'
+import { hasVisibleCamera } from '../store/tree'
 import { useMaxTextureSize } from './useMaxTextureSize'
 import {
   exportFrame,
@@ -72,6 +73,7 @@ export function ExportPanel() {
   const setExportProgress = useStore((s) => s.setExportProgress)
   const setPlaying = useStore((s) => s.setPlaying)
   const enDirecto = useStore((s) => s.audioSource === 'live')
+  const hayCamara = useStore((s) => hasVisibleCamera(s.layers))
 
   const [fps, setFps] = useState(30)
   const [target, setTarget] = useState<ExportFormat>(MP4_OK ? 'mp4' : 'png')
@@ -127,10 +129,13 @@ export function ExportPanel() {
   const esSecuencia = IS_SEQUENCE[target]
   // En directo no hay pista que recorrer: el vídeo y la secuencia se hacen con
   // ⏺ Grabar. El fotograma suelto sí vale.
+  // Con una cámara a la vista, nada fotograma a fotograma: la cámara no se
+  // puede rebobinar (decisión de Hugo). El vídeo en tiempo real sí.
+  const camaraBloquea = hayCamara && (esSecuencia || (isVideo && offline))
   const canExport = isVideo
-    ? !enDirecto && !!audioName && secs > 0 && MP4_OK
+    ? !enDirecto && !!audioName && secs > 0 && MP4_OK && !camaraBloquea
     : esSecuencia
-      ? !enDirecto && !!audioName && secs > 0 && SEQ_OK
+      ? !enDirecto && !!audioName && secs > 0 && SEQ_OK && !camaraBloquea
       : true
 
   async function onExport() {
@@ -435,6 +440,13 @@ export function ExportPanel() {
           Este navegador no sabe codificar vídeo con transparencia (el alfa de WebM va en un
           flujo VP9 aparte y su codificador no lo admite). Si necesitas fondo transparente, usa
           la <b>secuencia PNG</b>: la lleva de serie y es lo que piden After Effects y Resolve.
+        </p>
+      )}
+
+      {camaraBloquea && !enDirecto && (
+        <p className="hint warn-hint">
+          Hay una cámara en directo en la mesa, y la cámara no se puede procesar fotograma a
+          fotograma: usa ⏺ Grabar{isVideo ? ' o desmarca «Procesar antes de exportar»' : ''}.
         </p>
       )}
 

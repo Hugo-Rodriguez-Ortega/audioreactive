@@ -62,6 +62,10 @@ import { TEXT_PARAMS, buildTextStyle, textSignature } from '../text'
 import { familyStack, fontGeneration } from '../fonts'
 import { clampPan, clampZoom, zoomAt as zoomAtPoint, type ViewState } from './viewport'
 import { songClock } from './songClock'
+import { cameraPermissionGeneration, cameraPool, setCameraStatus, type CameraStatus } from './cameras'
+import { listDevices, permissionState } from './mediaDevices'
+import { pickDevice } from './devicePick'
+import type { CameraState } from '../store/tree'
 import {
   IDENTITY_ECHO,
   IDENTITY_TIME,
@@ -276,6 +280,24 @@ interface LayerView {
   offscreenSize: string
   /** Elemento de vídeo de la capa, si es de vídeo. Lo pilota el reloj del audio. */
   video: HTMLVideoElement | null
+  /**
+   * La cámara en directo de una capa de cámara.
+   *
+   * NUNCA en `video`: un `<video>` con una cámara tiene duración infinita, y todo
+   * lo que colocan los vídeos (tramo, «Velocidad», export fotograma a fotograma)
+   * haría cuentas con ella —posiciones `NaN`, búsquedas imposibles, la cámara
+   * pausada al exportar—. Aquí nadie la toca: corre sola.
+   */
+  liveVideo: HTMLVideoElement | null
+  /**
+   * Qué tiene abierto la capa de cámara (`deviceId|generación de permiso`), o
+   * vacío. Evita reabrir la cámara en cada reconciliado: `syncLayers` también
+   * corre al empezar y al terminar un export.
+   */
+  cameraKey: string
+  /** El dispositivo que se pidió al pool, para soltarlo. */
+  cameraDevice: string | null
+  mirror: boolean
   /**
    * Tramo del vídeo que se repite, copiado del nodo al reconciliar.
    *
@@ -506,6 +528,9 @@ export class VisualEngine {
         view.echo?.holder.parent?.removeChild(view.echo.holder)
       }
       for (const [id, view] of dead) {
+        // La cámara primero: con el contenedor se iría el sprite, pero la pista
+        // seguiría abierta y la luz de la cámara, encendida.
+        this.dropCamera(view)
         this.dropTrail(view)
         this.dropEcho(view)
         this.dropOffscreen(view)
@@ -634,13 +659,21 @@ export class VisualEngine {
           // que soltarlo igualmente: `loadMedia(null)` destruye sprite, textura
           // y vídeo, que si no se quedarían vivos sin que nadie los apunte.
           if (view.loadedUrl !== null) this.loadMedia(view, null)
+          this.dropCamera(view)
           this.dropText(view)
           this.syncShape(view)
         } else if (node.mediaType === 'text') {
           if (view.loadedUrl !== null) this.loadMedia(view, null)
+          this.dropCamera(view)
           this.dropShape(view)
           this.syncText(view)
+        } else if (node.mediaType === 'camera') {
+          if (view.loadedUrl !== null) this.loadMedia(view, null)
+          this.dropShape(view)
+          this.dropText(view)
+          this.syncCamera(view, node.id, node.camera)
         } else {
+          this.dropCamera(view)
           this.dropShape(view)
           this.dropText(view)
           if (node.imageUrl !== view.loadedUrl) {
@@ -741,6 +774,10 @@ export class VisualEngine {
       offscreen: null,
       offscreenSize: '',
       video: null,
+      liveVideo: null,
+      cameraKey: '',
+      cameraDevice: null,
+      mirror: false,
       clip: null,
       speedNow: 1,
       present: null,
@@ -1115,6 +1152,162 @@ export class VisualEngine {
     view.graphics.destroy()
     view.graphics = null
     view.shapeKey = ''
+  }
+
+  /**
+   * Deja la cámara de una capa abierta (o lo que haya que enseñar en su lugar).
+   *
+   * Idempotente por clave: si ya tiene abierta ESA cámara con ESE permiso, no
+   * hace nada más que apuntar el espejo. Cambiar de cámara, o que se conceda
+   * permiso (`activateCamera` sube la generación), cambia la clave y reabre.
+   */
+  private syncCamera(view: LayerView, nodeId: string, cam: CameraState | null) {
+    view.mirror = !!cam?.mirror
+    if (!cam) {
+      this.dropCamera(view)
+      return
+    }
+    const clave = `${cam.deviceId}|${cameraPermissionGeneration()}`
+    if (view.cameraKey === clave) return
+    this.dropCamera(view)
+    view.cameraKey = clave
+    void this.openCameraFor(view, nodeId, cam, clave)
+  }
+
+  private async openCameraFor(view: LayerView, nodeId: string, cam: CameraState, clave: string) {
+    const vigente = () => view.cameraKey === clave && !view.container.destroyed
+    setCameraStatus(nodeId, 'connecting')
+
+    /*
+      Primero, qué cámara y con qué permiso.
+
+      El id guardado cambia entre ordenadores; el nombre no, así que se busca
+      por los dos. Las etiquetas solo llegan con permiso: sin ellas no se puede
+      saber si la cámara falta o simplemente no se ve, y tampoco se abre sola —
+      el navegador solo pregunta tras un clic, y eso lo pone «Activar».
+    */
+    const { devices, labelsKnown } = await listDevices('videoinput')
+    const permiso = await permissionState('camera')
+    if (!vigente()) return
+    const { device, match } = pickDevice(cam, devices)
+    if (permiso === 'denied') return this.cameraUnavailable(view, nodeId, 'denied')
+    if (!labelsKnown && permiso !== 'granted') {
+      return this.cameraUnavailable(view, nodeId, 'needs-permission')
+    }
+    if (!device && match === 'none') return this.cameraUnavailable(view, nodeId, 'missing')
+    const deviceId = device?.deviceId ?? cam.deviceId
+
+    let stream: MediaStream
+    try {
+      stream = await cameraPool.acquire(deviceId)
+    } catch (error) {
+      if (!vigente()) return
+      const nombre = error instanceof Error ? error.name : ''
+      return this.cameraUnavailable(
+        view,
+        nodeId,
+        nombre === 'NotAllowedError'
+          ? 'denied'
+          : nombre === 'NotFoundError' || nombre === 'OverconstrainedError'
+            ? 'missing'
+            : nombre === 'NotReadableError'
+              ? 'in-use'
+              : 'error',
+      )
+    }
+    if (!vigente()) {
+      cameraPool.release(deviceId)
+      return
+    }
+    view.cameraDevice = deviceId
+
+    const video = document.createElement('video')
+    video.muted = true
+    video.playsInline = true
+    video.srcObject = stream
+    await new Promise<void>((resolve) => {
+      if (video.readyState >= 2) return resolve()
+      video.onloadeddata = () => resolve()
+      // Una cámara que no manda ningún fotograma no puede dejar esto colgado.
+      setTimeout(resolve, 4000)
+    })
+    await video.play().catch(() => {})
+    if (!vigente()) {
+      video.srcObject = null
+      return
+    }
+
+    this.clearCameraSprite(view)
+    const sprite = new Sprite(videoTexture(video))
+    sprite.anchor.set(0.5)
+    view.container.addChild(sprite)
+    view.sprite = sprite
+    view.liveVideo = video
+    // Una cámara puede cambiar de resolución sola (al girar un móvil, o cuando
+    // negocia): la textura y el encaje en la mesa tienen que seguirla.
+    video.addEventListener('resize', () => {
+      if (view.liveVideo !== video || !view.sprite) return
+      view.sprite.texture.source.resize(video.videoWidth, video.videoHeight)
+      this.layoutView(view)
+    })
+    // Desenchufada a mitad de sesión.
+    for (const pista of stream.getVideoTracks()) {
+      pista.addEventListener('ended', () => {
+        if (view.liveVideo === video) this.cameraUnavailable(view, nodeId, 'missing')
+      })
+    }
+    this.layoutView(view)
+    setCameraStatus(nodeId, 'on')
+  }
+
+  /**
+   * Enseña en el sitio de la cámara un marcador que explica que no está.
+   *
+   * Un marcador y no nada: la capa sigue ahí, con su marco de selección, su
+   * colocación y sus efectos, y se puede mover mientras se resuelve el permiso.
+   * La clave NO se borra, igual que `loadedUrl` al fallar un fichero: si no,
+   * cada reconciliado volvería a intentarlo contra el mismo muro.
+   */
+  private cameraUnavailable(view: LayerView, nodeId: string, status: CameraStatus) {
+    if (view.liveVideo) {
+      view.liveVideo.pause()
+      view.liveVideo.srcObject = null
+      view.liveVideo = null
+    }
+    if (view.cameraDevice) {
+      cameraPool.release(view.cameraDevice)
+      view.cameraDevice = null
+    }
+    this.clearCameraSprite(view)
+    const sprite = new Sprite(cameraPlaceholder(status))
+    sprite.anchor.set(0.5)
+    view.container.addChild(sprite)
+    view.sprite = sprite
+    this.layoutView(view)
+    setCameraStatus(nodeId, status)
+  }
+
+  private clearCameraSprite(view: LayerView) {
+    if (!view.sprite) return
+    view.sprite.destroy({ texture: true, textureSource: true })
+    view.sprite = null
+  }
+
+  /** Suelta la cámara de una capa (se borró, cambió de clase o de cámara). */
+  private dropCamera(view: LayerView) {
+    // Sin clave no hay cámara: el sprite, si lo hay, es de una imagen o un vídeo.
+    if (!view.cameraKey) return
+    if (view.liveVideo) {
+      view.liveVideo.pause()
+      view.liveVideo.srcObject = null
+      view.liveVideo = null
+    }
+    if (view.cameraDevice) {
+      cameraPool.release(view.cameraDevice)
+      view.cameraDevice = null
+    }
+    this.clearCameraSprite(view)
+    view.cameraKey = ''
   }
 
   /** Suelta el texto rasterizado (la capa ha dejado de ser de texto). */
@@ -1935,7 +2128,12 @@ export class VisualEngine {
         const contenido = view.sprite ?? view.graphics ?? view.text
         if (contenido) {
           const base = view.sprite ? view.baseScale : 1
-          contenido.scale.set(base * sx, base * sy)
+          // El espejo de la cámara va AQUÍ: esta línea reescribe la escala en
+          // cada fotograma, así que aplicarlo en cualquier otro sitio se perdería
+          // al siguiente. Solo con la cámara conectada: el marcador que explica
+          // que falta tiene texto y en espejo no se leería.
+          const espejo = view.liveVideo && view.mirror ? -1 : 1
+          contenido.scale.set(base * sx * espejo, base * sy)
           contenido.rotation = radians
           // La posición se recalcula entera cada fotograma (el centro del
           // formato más el desplazamiento), en vez de acumularse sobre la
@@ -2726,8 +2924,46 @@ export class VisualEngine {
   }
 
   destroy() {
+    // Sin esto la cámara seguiría encendida tras desmontar el lienzo.
+    cameraPool.stopAll()
     this.app.destroy(true)
   }
+}
+
+/**
+ * El marcador que ocupa el sitio de una cámara que no está, con el motivo.
+ *
+ * 16:9 como una cámara normal, para que la capa ocupe más o menos lo mismo
+ * cuando por fin conecte y no haya que recolocarla.
+ */
+function cameraPlaceholder(status: CameraStatus): Texture {
+  const lienzo = document.createElement('canvas')
+  lienzo.width = 1280
+  lienzo.height = 720
+  const ctx = lienzo.getContext('2d')!
+  ctx.fillStyle = '#16161f'
+  ctx.fillRect(0, 0, 1280, 720)
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)'
+  ctx.lineWidth = 6
+  ctx.setLineDash([24, 18])
+  ctx.strokeRect(24, 24, 1232, 672)
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'
+  ctx.textAlign = 'center'
+  ctx.font = '600 64px sans-serif'
+  ctx.fillText('Cámara desconectada', 640, 340)
+  ctx.font = '40px sans-serif'
+  ctx.fillStyle = 'rgba(255,255,255,0.6)'
+  const motivo: Record<CameraStatus, string> = {
+    connecting: 'Conectando…',
+    on: '',
+    'needs-permission': 'Pulsa «Activar» en el panel de la capa',
+    denied: 'El permiso de la cámara está bloqueado',
+    missing: 'No encuentro esta cámara: elige otra',
+    'in-use': 'La está usando otra aplicación',
+    error: 'No se ha podido abrir',
+  }
+  ctx.fillText(motivo[status], 640, 420)
+  return Texture.from(lienzo)
 }
 
 /**

@@ -109,6 +109,26 @@ export async function openAudioDevice(deviceId: string | null): Promise<MediaStr
 }
 
 /**
+ * Abre una cámara (la del portátil, una externa o el iPhone con Continuity).
+ *
+ * 1280×720 a 30 fps como ideal, no como requisito: con requisitos exactos una
+ * webcam que no los cumpla se negaría a abrir. Sin audio: el sonido de la escena
+ * lo pone la fuente de audio, no la cámara.
+ */
+export async function openCamera(deviceId: string | null): Promise<MediaStream> {
+  if (!navigator.mediaDevices?.getUserMedia) throw new LiveInputError('unsupported')
+  return navigator.mediaDevices.getUserMedia({
+    video: {
+      ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+      width: { ideal: 1280 },
+      height: { ideal: 720 },
+      frameRate: { ideal: 30 },
+    },
+    audio: false,
+  })
+}
+
+/**
  * Captura el sonido de una pestaña, una ventana o el ordenador entero.
  *
  * Tres cosas que no se pueden cambiar y marcan la forma de esto:

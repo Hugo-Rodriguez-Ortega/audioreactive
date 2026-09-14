@@ -515,6 +515,14 @@ interface AppState extends Doc {
   /** Cambia a qué fuente del proyecto apunta la capa seleccionada. */
   setTextFont: (fontId: string) => void
   /**
+   * Crea una capa de CÁMARA con la cámara ya abierta (su id y su nombre, que
+   * da la pista del navegador). Devuelve su id.
+   */
+  addCamera: (device: { deviceId: string; label: string }) => string
+  /** Cambia la cámara de una capa. */
+  setCameraDevice: (id: string, device: { deviceId: string; label: string }) => void
+  setCameraMirror: (id: string, mirror: boolean) => void
+  /**
    * Da de alta una fuente en el proyecto. Idempotente por id: dos capas que
    * elijan la misma fuente comparten una sola entrada (y un solo fichero).
    */
@@ -1011,6 +1019,7 @@ export const useStore = create<AppState>((set, get) => {
         imageUrl: null,
         imageName: null,
         text: null,
+        camera: null,
         shape: {
           kind,
           // Los mandos de una forma nacen ESTÁTICOS, al revés que los de un
@@ -1061,6 +1070,7 @@ export const useStore = create<AppState>((set, get) => {
         imageUrl: null,
         imageName: null,
         shape: null,
+        camera: null,
         text: {
           fontId: font.id,
           // Estáticos, por el mismo motivo que los de una forma: un texto se
@@ -1103,6 +1113,7 @@ export const useStore = create<AppState>((set, get) => {
         imageName,
         shape: null,
         text: null,
+        camera: null,
         visible: true,
         blend: 'normal',
         transform: DEFAULT_TRANSFORM(),
@@ -1393,6 +1404,46 @@ export const useStore = create<AppState>((set, get) => {
       const node = findNodeIn(get().layers, id)
       if (!node || isGroup(node) || !node.text) return
       commit({ layers: patchNode(id, { text: { ...node.text, fontId } }) })
+    },
+    addCamera: (device) => {
+      const layer: Layer = {
+        kind: 'layer',
+        mediaType: 'camera',
+        clip: null,
+        id: nextLayerId(),
+        // Serie propia, como las formas y los textos.
+        name: siguienteNombre(get().layers, 'Cámara'),
+        imageUrl: null,
+        imageName: null,
+        shape: null,
+        text: null,
+        // Espejo por defecto (decisión de Hugo): quien se pone delante se ve
+        // como en un espejo, que es lo natural para colocarse.
+        camera: { deviceId: device.deviceId, label: device.label, mirror: true },
+        visible: true,
+        blend: 'normal',
+        transform: DEFAULT_TRANSFORM(),
+        effects: [],
+        maskMode: null,
+        maskInvert: false,
+      }
+      commit({
+        layers: [layer, ...get().layers],
+        selectedLayerId: layer.id,
+        selectedLayerIds: [layer.id],
+        selectedEffectIds: [],
+      })
+      return layer.id
+    },
+    setCameraDevice: (id, device) => {
+      const node = findNodeIn(get().layers, id)
+      if (!node || isGroup(node) || !node.camera) return
+      commit({ layers: patchNode(id, { camera: { ...node.camera, ...device } }) })
+    },
+    setCameraMirror: (id, mirror) => {
+      const node = findNodeIn(get().layers, id)
+      if (!node || isGroup(node) || !node.camera) return
+      commit({ layers: patchNode(id, { camera: { ...node.camera, mirror } }) })
     },
     addProjectFont: (font) => {
       const fonts = get().fonts

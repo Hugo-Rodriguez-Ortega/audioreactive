@@ -12,6 +12,7 @@ import {
   findNode,
   flatten,
   groupNodes,
+  hasVisibleCamera,
   insertNodes,
   isDescendant,
   lastRootId,
@@ -49,6 +50,7 @@ const layer = (id: string, extra: Partial<Layer> = {}): Layer => ({
   imageName: null,
   mediaType: 'image',
   shape: null,
+  camera: null,
   ...extra,
 })
 
@@ -367,5 +369,24 @@ describe('lastRootId', () => {
 
   it('sin capas no hay destino', () => {
     expect(lastRootId([])).toBeNull()
+  })
+})
+
+describe('hasVisibleCamera', () => {
+  it('una cámara visible cuenta, también dentro de un grupo', () => {
+    expect(hasVisibleCamera([layer('a'), layer('c', { mediaType: 'camera' })])).toBe(true)
+    expect(hasVisibleCamera([group('G', [layer('c', { mediaType: 'camera' })])])).toBe(true)
+  })
+
+  it('oculta, o dentro de un grupo oculto, no cuenta', () => {
+    // No sale en lo que se exporta: no tiene por qué bloquear el export.
+    expect(hasVisibleCamera([layer('c', { mediaType: 'camera', visible: false })])).toBe(false)
+    expect(
+      hasVisibleCamera([group('G', [layer('c', { mediaType: 'camera' })], { visible: false })]),
+    ).toBe(false)
+  })
+
+  it('sin cámaras, no', () => {
+    expect(hasVisibleCamera([layer('a'), group('G', [layer('b')])])).toBe(false)
   })
 })

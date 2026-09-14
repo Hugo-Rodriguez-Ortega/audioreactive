@@ -979,3 +979,56 @@ describe('v11 → v12 · capas de texto y fuentes del proyecto', () => {
     expect(out.version).toBe(DOC_VERSION)
   })
 })
+
+describe('v12 → v13 · capas de cámara', () => {
+  const doc = (extra: Record<string, unknown>) => ({
+    version: 12,
+    formatId: '1:1',
+    canvasColor: '#000',
+    selectedLayerId: null,
+    audioName: null,
+    autoGain: true,
+    fonts: [],
+    layers: [{ kind: 'layer', id: 'ly1', name: 'x', effects: [], ...extra }],
+  })
+
+  it('una capa normal sigue sin cámara', () => {
+    const out = migrateDoc<{ layers: LayerNode[] }>(doc({ mediaType: 'image' }))!
+    const capa0 = out.layers[0]
+    expect(capa0.kind === 'layer' && capa0.camera).toBeNull()
+  })
+
+  it('una capa de cámara conserva su cámara, su nombre y el espejo', () => {
+    const out = migrateDoc<{ layers: LayerNode[] }>(
+      doc({
+        mediaType: 'camera',
+        camera: { deviceId: 'abc123', label: 'Cámara del MacBook Pro', mirror: false },
+      }),
+    )!
+    const capa0 = out.layers[0]
+    expect(capa0.kind === 'layer' && capa0.camera).toEqual({
+      deviceId: 'abc123',
+      label: 'Cámara del MacBook Pro',
+      mirror: false,
+    })
+  })
+
+  it('«camera» sin `mediaType: camera` se descarta', () => {
+    const out = migrateDoc<{ layers: LayerNode[] }>(
+      doc({ mediaType: 'image', camera: { deviceId: 'x', label: 'y', mirror: true } }),
+    )!
+    const capa0 = out.layers[0]
+    expect(capa0.kind === 'layer' && capa0.camera).toBeNull()
+  })
+
+  it('una cámara a medias se completa sin inventarse un dispositivo', () => {
+    const out = migrateDoc<{ layers: LayerNode[] }>(doc({ mediaType: 'camera' }))!
+    const capa0 = out.layers[0]
+    expect(capa0.kind === 'layer' && capa0.camera).toEqual({ deviceId: '', label: '', mirror: true })
+  })
+
+  it('sube la versión del documento', () => {
+    const out = migrateDoc<{ version: number }>(doc({ mediaType: 'image' }))!
+    expect(out.version).toBe(DOC_VERSION)
+  })
+})

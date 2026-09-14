@@ -510,15 +510,34 @@ export interface TextState {
   params: Record<string, ParamState>
 }
 
+/**
+ * Una capa de CÁMARA: qué cámara y si se ve en espejo.
+ *
+ * Va en su propio campo, y no en `imageUrl`/`imageName`, porque no hay fichero:
+ * al abrir un proyecto, las capas sin fichero guardado se quedan con esos dos
+ * campos a `null`, y la cámara perdería su nombre.
+ */
+export interface CameraState {
+  /** Id del navegador con el que se eligió. Cambia entre ordenadores. */
+  deviceId: string
+  /** Nombre de la cámara («Cámara del MacBook Pro»): con él se reencuentra si el id cambió. */
+  label: string
+  /** Verse como en un espejo, igual que en FaceTime. */
+  mirror: boolean
+}
+
 export interface Layer extends NodeBase {
   kind: 'layer'
   imageUrl: string | null
   imageName: string | null
   /**
-   * Una capa puede ser una foto, un vídeo, una forma dibujada o un texto; el
-   * resto funciona igual — colocación, efectos, máscara y fusión no se enteran.
+   * Una capa puede ser una foto, un vídeo, una forma dibujada, un texto o una
+   * cámara en directo; el resto funciona igual — colocación, efectos, máscara y
+   * fusión no se enteran.
    */
-  mediaType: 'image' | 'video' | 'shape' | 'text'
+  mediaType: 'image' | 'video' | 'shape' | 'text' | 'camera'
+  /** La cámara de la capa, o `null` si no es de cámara. */
+  camera: CameraState | null
   /**
    * Los mandos de la forma, o `null` si la capa viene de un fichero.
    *
@@ -549,6 +568,19 @@ export interface Group extends NodeBase {
 export type LayerNode = Layer | Group
 
 export const isGroup = (node: LayerNode): node is Group => node.kind === 'group'
+
+/**
+ * ¿Se ve alguna capa de cámara? Una capa oculta, o dentro de un grupo oculto, no
+ * cuenta: no sale en lo que se exporta.
+ *
+ * Lo pregunta el panel de exportar: una cámara en directo no se puede rebobinar,
+ * así que con una a la vista solo se puede grabar en tiempo real.
+ */
+export function hasVisibleCamera(nodes: LayerNode[]): boolean {
+  return nodes.some(
+    (n) => n.visible && (isGroup(n) ? hasVisibleCamera(n.children) : n.mediaType === 'camera'),
+  )
+}
 
 /**
  * Dónde cae un nodo al soltarlo sobre otro. Dentro de un grupo hay que

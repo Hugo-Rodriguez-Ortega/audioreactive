@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   useStore,
   selectedLayer,
@@ -33,6 +33,9 @@ import { ClipSection } from './ClipSection'
 import { SHAPE_MAP } from '../shapes'
 import { TEXT_PARAMS } from '../text'
 import { FontPicker } from './FontPicker'
+import { activateCamera, getCameraStatus, subscribeCameras } from '../engine/cameras'
+import { listDevices, onDevicesChanged, type InputDevice } from '../engine/mediaDevices'
+import { explainMediaError } from '../engine/mediaErrors'
 
 const fmtHz = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${Math.round(n)}`
@@ -212,6 +215,7 @@ export function EffectsPanel() {
 
       {layer.kind === 'layer' && layer.mediaType === 'shape' && <ShapeSection node={layer} />}
       {layer.kind === 'layer' && layer.mediaType === 'text' && <TextSection node={layer} />}
+      {layer.kind === 'layer' && layer.mediaType === 'camera' && <CameraSection node={layer} />}
 
       <TransformSection node={layer} />
 
@@ -241,7 +245,12 @@ export function EffectsPanel() {
         (layer.kind !== 'layer' || layer.mediaType !== 'video') && (
           <p className="hint no-margin warn-hint">
             «Velocidad» actúa sobre el vídeo de la capa: en{' '}
-            {layer.kind === 'group' ? 'un grupo' : 'una imagen'} no hace nada.
+            {layer.kind === 'group'
+              ? 'un grupo'
+              : layer.mediaType === 'camera'
+                ? 'una cámara en directo, que no se puede acelerar ni frenar,'
+                : 'una imagen'}{' '}
+            no hace nada.
           </p>
         )}
 
@@ -435,6 +444,124 @@ function TextSection({ node }: { node: Layer }) {
               />
             )
           })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * La cámara de una capa de cámara: cuál, en espejo o no, y cómo está.
+ *
+ * Sin `.effect-card`, como las secciones de forma y de texto. El estado de la
+ * conexión no está en el documento (ver `engine/cameras.ts`) y se lee con su
+ * propia suscripción: cambia por cosas de fuera —un permiso, un cable— y no
+ * debe repintar nada más que esto.
+ */
+function CameraSection({ node }: { node: Layer }) {
+  const setCameraDevice = useStore((s) => s.setCameraDevice)
+  const setCameraMirror = useStore((s) => s.setCameraMirror)
+  const estado = useSyncExternalStore(subscribeCameras, () => getCameraStatus(node.id))
+  const [camaras, setCamaras] = useState<InputDevice[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [open, setOpen] = useState(true)
+
+  // La lista se rehace al conectar o desconectar algo, y cuando cambia el
+  // estado: tras dar permiso, por fin llegan los nombres.
+  useEffect(() => {
+    let vivo = true
+    const cargar = () => {
+      void listDevices('videoinput').then((r) => {
+        if (vivo) setCamaras(r.devices.filter((d) => !d.isDefault))
+      })
+    }
+    cargar()
+    const dejar = onDevicesChanged(cargar)
+    return () => {
+      vivo = false
+      dejar()
+    }
+  }, [estado])
+
+  if (!node.camera) return null
+  const cam = node.camera
+  const conectada = camaras.some((d) => d.deviceId === cam.deviceId)
+
+  async function activar() {
+    setError(null)
+    try {
+      await activateCamera(cam.deviceId || null)
+    } catch (e) {
+      setError(explainMediaError(e, 'camera'))
+    }
+  }
+
+  const mensaje: Record<string, string> = {
+    connecting: `Conectando con «${cam.label}»…`,
+    on: `En directo: ${cam.label}`,
+    'needs-permission': 'Cámara desconectada: el navegador necesita permiso para abrirla.',
+    denied: 'El permiso de la cámara está bloqueado: candado de la barra de direcciones → Cámara → Permitir, y pulsa Activar.',
+    missing: `No encuentro «${cam.label}»: elige otra cámara en la lista.`,
+    'in-use': 'La cámara la está usando otra aplicación. Ciérrala allí y pulsa Activar.',
+    error: 'No se ha podido abrir la cámara.',
+  }
+  const pideClic = estado === 'needs-permission' || estado === 'denied' || estado === 'in-use' || estado === 'error'
+
+  return (
+    <div className="node-transform">
+      <div className="effect-head">
+        <button className="effect-name-btn" onClick={() => setOpen((v) => !v)}>
+          <span className="chev">{open ? '▾' : '▸'}</span>
+          Cámara
+        </button>
+      </div>
+
+      {open && (
+        <div className="effect-body">
+          <div className="slider-row">
+            <span>Cámara</span>
+            <select
+              className="source-select"
+              value={conectada ? cam.deviceId : ''}
+              onChange={(e) => {
+                const elegida = camaras.find((d) => d.deviceId === e.target.value)
+                if (elegida) setCameraDevice(node.id, { deviceId: elegida.deviceId, label: elegida.label })
+              }}
+            >
+              {!conectada && <option value="">{cam.label || 'Elige una cámara'}</option>}
+              {camaras.map((d) => (
+                <option key={d.deviceId} value={d.deviceId}>
+                  {d.label || 'Cámara sin nombre'}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={cam.mirror}
+              onChange={(e) => setCameraMirror(node.id, e.target.checked)}
+            />
+            <span>Espejo</span>
+          </label>
+
+          {estado && (
+            <p className={`hint no-margin ${estado === 'on' || estado === 'connecting' ? '' : 'warn-hint'}`}>
+              {mensaje[estado]}
+            </p>
+          )}
+          {pideClic && (
+            <button className="load-btn" onClick={() => void activar()}>
+              ● Activar
+            </button>
+          )}
+          {error && <p className="hint no-margin warn-hint">{error}</p>}
+
+          <p className="hint no-margin">
+            La cámara corre en directo: sus efectos reaccionan al audio mientras te ves. Para
+            guardarlo, ⏺ Grabar en la barra de abajo.
+          </p>
         </div>
       )}
     </div>
