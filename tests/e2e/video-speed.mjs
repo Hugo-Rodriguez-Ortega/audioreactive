@@ -49,7 +49,7 @@ pagina.on('console', (m) => {
 
 try {
   await pagina.goto(URL, { waitUntil: 'networkidle' })
-  await pagina.waitForFunction(() => !!window.__projects?.getState().activeId, null, {
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, {
     timeout: 15000,
   })
 

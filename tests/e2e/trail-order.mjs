@@ -109,6 +109,10 @@ async function render(effects, nombreArchivo) {
 
 try {
   await pagina.goto(URL, { waitUntil: 'networkidle' })
+  // Hasta que el proyecto está cargado: su carga pisaría lo que se monte antes.
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, {
+    timeout: 15000,
+  })
   await pagina.waitForFunction(() => !!window.__store && !!window.__engine, null, {
     timeout: 15000,
   })

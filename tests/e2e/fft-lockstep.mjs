@@ -41,6 +41,10 @@ pagina.on('console', (m) => {
 
 try {
   await pagina.goto(URL, { waitUntil: 'networkidle' })
+  // Hasta que el proyecto está cargado: su carga pisaría lo que se monte antes.
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, {
+    timeout: 15000,
+  })
   await pagina.waitForFunction(() => !!window.__store && !!window.__fft, null, { timeout: 15000 })
 
   const medida = await pagina.evaluate(() => ({

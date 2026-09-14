@@ -82,6 +82,10 @@ execFileSync('afconvert', ['-f', 'm4af', '-d', 'alac', wav, alac])
 const navegador = await chromium.launch()
 const page = await navegador.newPage()
 await page.goto(URL)
+// Hasta que el proyecto está cargado: su carga pisaría lo que se monte antes.
+await page.waitForFunction(() => !!window.__projects?.getState().loadedId, null, {
+  timeout: 15000,
+})
 await page.waitForFunction(() => window.__audio !== undefined)
 
 /** Carga un audio por el mismo input que usa la persona y espera al veredicto. */

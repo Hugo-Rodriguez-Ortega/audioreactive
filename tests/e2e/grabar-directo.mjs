@@ -115,7 +115,7 @@ const analizarGuardado = () =>
 
 try {
   await pagina.goto(URL, { waitUntil: 'networkidle' })
-  await pagina.waitForFunction(() => !!window.__projects?.getState().activeId, null, { timeout: 15000 })
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, { timeout: 15000 })
 
   // --- 1· En directo, hasta pulsar parar ---------------------------------
   await boton('En directo').click()

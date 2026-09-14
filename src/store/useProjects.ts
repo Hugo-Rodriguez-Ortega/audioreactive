@@ -39,6 +39,13 @@ import {
  */
 interface ProjectsState {
   activeId: string | null
+  /**
+   * El proyecto cuyo documento YA está en el store. `activeId` se marca antes
+   * de leerlo (las fuentes y las imágenes de la sesión lo necesitan durante la
+   * carga), así que no sirve para saber si se puede tocar el documento: lo que
+   * se monte antes de que llegue este id lo pisa la carga al aterrizar.
+   */
+  loadedId: string | null
   list: ProjectRecord[]
   /** Cambio de proyecto en marcha: la UI se bloquea para no pisar nada. */
   switching: boolean
@@ -217,6 +224,13 @@ export const useProjects = create<ProjectsState>((set, get) => {
 
   const refresh = async () => set({ list: await listProjects() })
 
+  /** Abre un proyecto y avisa (`loadedId`) cuando su documento ya está dentro. */
+  const abrir = async (record: ProjectRecord) => {
+    set({ loadedId: null })
+    await openRecord(record)
+    set({ loadedId: record.id })
+  }
+
   // `init` tiene efectos (puede CREAR un proyecto): con StrictMode los
   // efectos de React corren dos veces en desarrollo, así que se memoriza la
   // promesa para que la segunda llamada reutilice la primera.
@@ -224,6 +238,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
 
   return {
     activeId: null,
+    loadedId: null,
     list: [],
     switching: false,
 
@@ -243,7 +258,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
         }
         setActiveProjectId(record.id)
         set({ activeId: record.id, list })
-        await openRecord(record)
+        await abrir(record)
       })()),
 
     switchTo: async (id) => {
@@ -255,7 +270,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
         await flush()
         setActiveProjectId(id)
         set({ activeId: id })
-        await openRecord(record)
+        await abrir(record)
         await refresh()
       } finally {
         set({ switching: false })
@@ -270,7 +285,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
         const record = await createProject('Sin título')
         setActiveProjectId(record.id)
         set({ activeId: record.id })
-        await openRecord(record)
+        await abrir(record)
         await refresh()
       } finally {
         set({ switching: false })
@@ -289,7 +304,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
         if (copy) {
           setActiveProjectId(copy.id)
           set({ activeId: copy.id })
-          await openRecord(copy)
+          await abrir(copy)
         }
         await refresh()
       } finally {
@@ -309,7 +324,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
           if (!next) next = await createProject('Sin título')
           setActiveProjectId(next.id)
           set({ activeId: next.id })
-          await openRecord(next)
+          await abrir(next)
         }
         await refresh()
       } finally {
@@ -343,7 +358,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
         const record = await importProjectFile(file)
         setActiveProjectId(record.id)
         set({ activeId: record.id })
-        await openRecord(record)
+        await abrir(record)
         await refresh()
       } finally {
         set({ switching: false })

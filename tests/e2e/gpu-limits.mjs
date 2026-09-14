@@ -44,6 +44,10 @@ pagina.on('console', (m) => {
 
 try {
   await pagina.goto(URL, { waitUntil: 'networkidle' })
+  // Hasta que el proyecto está cargado: su carga pisaría lo que se monte antes.
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, {
+    timeout: 15000,
+  })
   await pagina.waitForFunction(() => !!window.__engine, null, { timeout: 15000 })
 
   // --- 1· El aviso enseña el tope REAL ------------------------------------
@@ -96,6 +100,10 @@ try {
   )
 
   await pagina.reload({ waitUntil: 'networkidle' })
+  // Hasta que el proyecto está cargado: su carga pisaría lo que se monte antes.
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, {
+    timeout: 15000,
+  })
   await pagina.waitForFunction(() => !!window.__engine, null, { timeout: 15000 })
 
   // --- 2· Pasarse del tope no deja exportar -------------------------------

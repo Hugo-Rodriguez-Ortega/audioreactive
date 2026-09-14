@@ -96,7 +96,7 @@ const quitarFoco = () => pagina.evaluate(() => document.activeElement?.blur?.())
 
 try {
   await pagina.goto(URL, { waitUntil: 'networkidle' })
-  await pagina.waitForFunction(() => !!window.__projects?.getState().activeId, null, { timeout: 15000 })
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, { timeout: 15000 })
 
   // --- Montaje: una imagen seleccionada y un audio cargado ----------------
   await pagina.evaluate(() => {

@@ -44,7 +44,7 @@ try {
   await pagina.waitForFunction(() => !!window.__store && !!window.__engine, null, {
     timeout: 15000,
   })
-  await pagina.waitForFunction(() => !!window.__projects?.getState().activeId, null, {
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, {
     timeout: 15000,
   })
 

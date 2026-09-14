@@ -91,7 +91,7 @@ const esperarFuente = () =>
 try {
   await pagina.goto(URL, { waitUntil: 'networkidle' })
   await pagina.waitForFunction(() => !!window.__store, null, { timeout: 15000 })
-  await pagina.waitForFunction(() => !!window.__projects?.getState().activeId, null, {
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, {
     timeout: 15000,
   })
 
@@ -297,7 +297,7 @@ try {
   // Guardado y RECARGA: los bytes tienen que volver de la base de datos.
   await pagina.waitForTimeout(900) // el autoguardado espera a que haya calma
   await pagina.reload({ waitUntil: 'networkidle' })
-  await pagina.waitForFunction(() => !!window.__projects?.getState().activeId, null, {
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, {
     timeout: 15000,
   })
   await esperarFuente()

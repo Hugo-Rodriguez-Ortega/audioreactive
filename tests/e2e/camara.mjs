@@ -66,7 +66,7 @@ const escalaX = (id) => pagina.evaluate((id) => window.__engine.views.get(id)?.s
 
 try {
   await pagina.goto(URL, { waitUntil: 'networkidle' })
-  await pagina.waitForFunction(() => !!window.__projects?.getState().activeId, null, { timeout: 15000 })
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, { timeout: 15000 })
   await pagina.evaluate(() => {
     const s = window.__store.getState()
     s.layers.slice().forEach((n) => s.removeNode(n.id))

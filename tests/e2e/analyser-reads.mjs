@@ -78,7 +78,7 @@ try {
   await pagina.waitForFunction(() => !!window.__store, null, { timeout: 15000 })
   // La sesión se restaura de forma asíncrona y pisaría la escena montada antes
   // de que termine (mismo motivo que en el golden frame).
-  await pagina.waitForFunction(() => !!window.__projects?.getState().activeId, null, {
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, {
     timeout: 15000,
   })
 

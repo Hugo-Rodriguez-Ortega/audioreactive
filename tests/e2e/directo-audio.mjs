@@ -109,7 +109,7 @@ const energiaMaxima = () =>
 
 try {
   await pagina.goto(URL, { waitUntil: 'networkidle' })
-  await pagina.waitForFunction(() => !!window.__projects?.getState().activeId, null, { timeout: 15000 })
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, { timeout: 15000 })
 
   // --- 1· Micrófono / interfaz ------------------------------------------
   await boton('En directo').click()
@@ -180,7 +180,7 @@ try {
 
   // Recargar: sigue en «En directo» con la pestaña elegida, pero NO se abre sola.
   await pagina.reload({ waitUntil: 'networkidle' })
-  await pagina.waitForFunction(() => !!window.__projects?.getState().activeId, null, { timeout: 15000 })
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, { timeout: 15000 })
   await pagina.waitForTimeout(500)
   const recargado = await estado()
   check('al recargar recuerda la fuente y no se activa sola', recargado.fuente === 'live' && !recargado.activo && recargado.status === 'idle', JSON.stringify(recargado))

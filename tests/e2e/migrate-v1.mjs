@@ -111,7 +111,7 @@ try {
   // Recargar: la aplicación tiene que abrirlo como si fuera lo normal.
   await pagina.reload({ waitUntil: 'networkidle' })
   await pagina.waitForFunction(
-    () => window.__projects?.getState().activeId === 'pr_test_v1',
+    () => window.__projects?.getState().loadedId === 'pr_test_v1',
     null,
     { timeout: 15000 },
   )

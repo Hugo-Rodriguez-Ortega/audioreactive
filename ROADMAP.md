@@ -1610,8 +1610,12 @@ reloj, y dos e2e nuevos con dispositivos falsos: `directo-audio.mjs` (24 comprob
 completa:** antes de esa pasada limpia, tres pasadas fallaron en tests distintos (`lfo`,
 `number-input`, `video-clip`) porque la página se recargó a mitad (`Execution context was
 destroyed`), con el Mac muy cargado (carga media ~17). Cada script pasa solo y una página testigo
-no vio ninguna recarga en la pasada buena. **La causa no está confirmada**; la sospecha es el cliente
-de Vite, que recarga la página cuando pierde la conexión con el servidor. **Pendiente a mano con Hugo:** una pestaña de YouTube real, el audio del
+no vio ninguna recarga en la pasada buena. **Causa confirmada el 2026-09-14** (no era Vite): una
+carrera al arrancar. `useProjects.init` marca `activeId` y después lee el documento de IndexedDB y
+lo vuelca en el store; los tests esperaban a `activeId` y montaban su escena en ese hueco, y la carga
+la pisaba al llegar (capas a cero, pista descartada). Se reproduce siempre con la CPU ralentizada ×6.
+Arreglo: `useProjects.loadedId` marca el proyecto cuyo documento ya está dentro, todos los e2e lo
+esperan, y `tests/e2e/arranque.mjs` lo vigila a CPU ×6. **Pendiente a mano con Hugo:** una pestaña de YouTube real, el audio del
 sistema, BlackHole desde Ableton y abrir una grabación en QuickTime.
 
 ### Capa de cámara ✅ *(2026-09-14 · Fase B)*
