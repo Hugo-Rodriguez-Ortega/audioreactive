@@ -56,6 +56,7 @@ import {
 import { findLfo, lfoSignal } from './lfo'
 import { clipRange, isPingPongReturn, pingPongAt, positiveMod, videoTimeAt } from './videoTime'
 import { isRandomizable, randomSignal, withRandom } from './randomizer'
+import { MAX_PASOS as MAX_DELAY_STEPS } from './delayRing'
 import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
 import { EFFECT_MAP, seedFromId } from '../effects/registry'
 import { SHAPE_MAP } from '../shapes'
@@ -66,7 +67,7 @@ import { songClock } from './songClock'
 import { cameraPermissionGeneration, cameraPool, setCameraStatus, type CameraStatus } from './cameras'
 import { listDevices, permissionState } from './mediaDevices'
 import { pickDevice } from './devicePick'
-import type { CameraState } from '../store/tree'
+import type { CameraState, ParamState } from '../store/tree'
 import {
   IDENTITY_ECHO,
   IDENTITY_TIME,
@@ -987,8 +988,19 @@ export class VisualEngine {
    */
   echoPreRoll(): number {
     let max = 0
+    const numero = (p: ParamState | undefined) => (p && isNumberParam(p) ? p.base : 0)
     const walk = (nodes: LayerNode[]) => {
       for (const node of nodes) {
+        // El retardo escalonado de «Duplicar» también guarda pasado, y puede ir
+        // en un grupo: su anillo necesita el mismo rato de relleno que el eco.
+        for (const fx of node.effects) {
+          if (!fx.enabled || fx.type !== 'duplicate') continue
+          const retardo = numero(fx.params.delay)
+          if (retardo <= 0.005) continue
+          const dir = Math.round(numero(fx.params.delayDir))
+          const tramos = Math.round(numero(dir < 2 ? fx.params.columns : fx.params.rows)) - 1
+          max = Math.max(max, (Math.min(MAX_DELAY_STEPS, Math.max(0, tramos)) + 1) * retardo)
+        }
         if (isGroup(node)) {
           walk(node.children)
           continue

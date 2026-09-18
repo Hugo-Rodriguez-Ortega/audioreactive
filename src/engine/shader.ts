@@ -148,6 +148,12 @@ export class ShaderFilter<K extends string = string> extends Filter {
     uniforms: Record<K, number>,
     textures: Record<string, TextureSource> = {},
     es300 = false,
+    /**
+     * Texturas que el filtro USA pero no son suyas (un marcador de posición
+     * compartido, como `Texture.EMPTY`): se declaran como recurso pero no se
+     * destruyen al morir el filtro.
+     */
+    prestadas: Record<string, TextureSource> = {},
   ) {
     const recursos: Record<string, unknown> = {
       fx: Object.fromEntries(
@@ -159,7 +165,7 @@ export class ShaderFilter<K extends string = string> extends Filter {
     }
     // PixiJS quiere la textura Y su `style` como recursos separados: sin el
     // sampler, el shader compila y muestrea negro.
-    for (const [key, source] of Object.entries(textures)) {
+    for (const [key, source] of Object.entries({ ...textures, ...prestadas })) {
       recursos[key] = source
       recursos[`${key}Sampler`] = source.style
     }

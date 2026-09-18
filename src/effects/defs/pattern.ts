@@ -1,6 +1,7 @@
 import { CRTFilter, OutlineFilter, ShockwaveFilter } from 'pixi-filters'
 import { makeShader, type ShaderFilter } from '../../engine/shader'
-import { param, type EffectDef } from '../types'
+import { DelayRingFilter, MAX_PASOS } from '../../engine/delayRing'
+import { optionParam, param, type EffectDef } from '../types'
 
 export const PATTERN_EFFECTS: EffectDef[] = [
   {
@@ -70,6 +71,15 @@ void main(void) {
      * dos: a 0 es la cuadrícula clavada, a 1 las copias caen donde quieren, y en
      * medio hay una cuadrícula que se desarma. Es lo que hace que valga la pena
      * modularlo con el audio — la rejilla estalla con el bombo y se recompone.
+     *
+     * RETARDO ESCALONADO (2026-09-19, punto 4 del plan): cada columna (o fila)
+     * enseña la capa como estaba un paso antes que la anterior, así que un
+     * movimiento recorre las copias de izquierda a derecha. Viaja con el retardo
+     * todo lo que le LLEGA a este efecto: el fotograma del vídeo y los efectos
+     * que están por debajo en la cadena (los de encima se aplican después, al
+     * conjunto). El pasado se guarda, no se recalcula (ver `DelayRingFilter`).
+     * Como mucho `MAX_PASOS` pasos distintos: una columna más allá repite el
+     * último.
      */
     type: 'duplicate',
     label: 'Duplicar',
@@ -83,20 +93,20 @@ void main(void) {
       // Tamaño de cada copia dentro de su hueco. Por encima de 1 se solapan.
       param('size', 'Tamaño', { min: 0.1, max: 2, step: 0.01, default: 1, amount: 30 }),
       param('spin', 'Giro', { min: -180, max: 180, step: 1, default: 0, amount: 40 }),
+      // Segundos entre un paso y el siguiente. A 0 no hay retardo (y no se
+      // guarda nada): es el Duplicar de siempre, con el mismo fotograma.
+      param('delay', 'Retardo (s)', { min: 0, max: 1, step: 0.01, default: 0, amount: 0 }),
+      optionParam(
+        'delayDir',
+        'El retardo va',
+        ['Izquierda → derecha', 'Derecha → izquierda', 'Arriba → abajo', 'Abajo → arriba'],
+        0,
+      ),
     ],
     create: (ctx) =>
-      makeShader({
-        name: 'duplicate',
-        uniforms: {
-          uCols: 3,
-          uRows: 3,
-          uScatter: 0,
-          uSize: 1,
-          uSpin: 0,
-          uSeed: ctx.seed,
-          uAspect: 1,
-        },
-        fragment: `
+      new DelayRingFilter(
+        'duplicate',
+        `
 uniform float uCols;
 uniform float uRows;
 uniform float uScatter;
@@ -104,6 +114,8 @@ uniform float uSize;
 uniform float uSpin;
 uniform float uSeed;
 uniform float uAspect;
+uniform float uRetardo;
+uniform float uDir;
 
 // Tope de copias. No es un capricho: cada copia es una lectura de textura POR
 // PÍXEL, así que el coste crece con el producto de columnas por filas.
@@ -118,6 +130,21 @@ const int MAX_COPIAS = 36;
 vec4 leerMesa(vec2 q) {
     if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return vec4(0.0);
     return sampleAt(canvasToUv(q));
+}
+
+/**
+ * Igual, pero de hace PASO pasos. Sin retardo, o con la ranura aún vacía (acaba
+ * de empezar, o hubo un salto), enseña el presente: mejor una copia adelantada
+ * que un hueco.
+ */
+vec4 leerMesaEn(vec2 q, float paso) {
+    if (uRetardo < 0.5 || paso < 0.5) return leerMesa(q);
+    if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return vec4(0.0);
+    vec2 uv = canvasToUv(q);
+    if (uv.x < uInputClamp.x || uv.y < uInputClamp.y ||
+        uv.x > uInputClamp.z || uv.y > uInputClamp.w) return vec4(0.0);
+    vec4 pasado = leerPasado(uv, paso);
+    return pasado.a < 0.0 ? leerMesa(q) : pasado;
 }
 
 void main(void) {
@@ -171,7 +198,14 @@ void main(void) {
 
         // Del punto de la mesa a la coordenada dentro de ESTA copia.
         vec2 rel = rotate2d(p - centro, -giroCopia) / encoge;
-        vec4 muestra = leerMesa(rel / forma + 0.5);
+
+        // Qué paso de retardo le toca a esta copia, según la dirección.
+        float paso = uDir < 0.5 ? float(columna)
+            : uDir < 1.5 ? float(columnas - 1 - columna)
+            : uDir < 2.5 ? float(fila)
+            : float(filas - 1 - fila);
+        paso = min(paso, ${MAX_PASOS}.0);
+        vec4 muestra = leerMesaEn(rel / forma + 0.5, paso);
 
         // Encima de lo acumulado, con el color ya premultiplicado.
         acumulado = muestra + acumulado * (1.0 - muestra.a);
@@ -179,16 +213,38 @@ void main(void) {
 
     finalColor = acumulado;
 }`,
-      }),
+        {
+          uCols: 3,
+          uRows: 3,
+          uScatter: 0,
+          uSize: 1,
+          uSpin: 0,
+          uSeed: ctx.seed,
+          uAspect: 1,
+          uRetardo: 0,
+          uDir: 0,
+        },
+      ),
     apply: (f, v, ctx) => {
-      const s = f as ShaderFilter
-      s.set('uCols', Math.max(1, Math.round(v.columns)))
-      s.set('uRows', Math.max(1, Math.round(v.rows)))
+      const s = f as DelayRingFilter
+      const columnas = Math.max(1, Math.round(v.columns))
+      const filas = Math.max(1, Math.round(v.rows))
+      s.set('uCols', columnas)
+      s.set('uRows', filas)
       s.set('uScatter', v.scatter)
       s.set('uSize', v.size)
       s.set('uSpin', v.spin)
       s.set('uSeed', ctx.seed)
       s.set('uAspect', ctx.width / ctx.height)
+      const dir = Math.round(v.delayDir)
+      const retardo = v.delay > 0.005
+      s.set('uRetardo', retardo ? 1 : 0)
+      s.set('uDir', dir)
+      // Lo que tiene que guardar el anillo: tantos pasos como columnas (o filas)
+      // detrás de la primera, con el tope de ranuras.
+      s.ahora = ctx.songTime
+      s.espaciado = retardo ? v.delay : 0
+      s.pasos = Math.min(MAX_PASOS, (dir < 2 ? columnas : filas) - 1)
     },
   },
   {
