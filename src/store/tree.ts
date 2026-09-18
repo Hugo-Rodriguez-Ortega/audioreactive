@@ -287,7 +287,33 @@ export interface EffectInstance {
   enabled: boolean
   /** Estado por clave de parámetro (ver `ParamDef.key` en el registro). */
   params: Record<string, ParamState>
+  /** El randomizer del efecto, o `null` si está apagado. */
+  random: EffectRandom | null
 }
+
+/**
+ * Randomizer de un efecto (pedido por Hugo el 2026-09-18).
+ *
+ * Cada mando numérico del efecto recibe su PROPIO valor al azar en cada ciclo,
+ * sumado encima de lo que ya haga con el sonido o con su LFO. Va en el efecto
+ * y no en cada mando porque la intención es «que este efecto no se repita»,
+ * no configurar el azar mando a mando.
+ *
+ * No hay nada sorteado guardado: el azar sale de un hash del id del efecto, la
+ * clave del mando y el número de ciclo (el mismo que el LFO `random`), así que
+ * cada vez que pasas por el mismo compás sale lo mismo, y el export coincide
+ * con la vista previa.
+ */
+export interface EffectRandom {
+  /** Cada cuántos compases cambia. */
+  division: number
+  /** Cuánto se aparta, en % del recorrido de cada mando, a los dos lados. */
+  amount: number
+  /** Desliza de un valor al siguiente en vez de saltar. */
+  smooth: boolean
+}
+
+export const DEFAULT_EFFECT_RANDOM = (): EffectRandom => ({ division: 1, amount: 25, smooth: false })
 
 /** Un canal de transformación quieto en su valor neutro. */
 const still = (base: number): NumberParam => ({

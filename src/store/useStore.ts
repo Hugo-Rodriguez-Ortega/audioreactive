@@ -26,6 +26,7 @@ import {
   type BlendMode,
   type DropPosition,
   type EffectInstance,
+  type EffectRandom,
   type Group,
   type Layer,
   type LayerNode,
@@ -43,7 +44,13 @@ import {
 } from './tree'
 import { siguienteNombre } from './tree'
 import { TRANSFORM_PARAM_MAP } from './transform'
-import { normalizeFonts, normalizeLfos, normalizeNodes, normalizeTempo } from './migrations'
+import {
+  normalizeEffectRandom,
+  normalizeFonts,
+  normalizeLfos,
+  normalizeNodes,
+  normalizeTempo,
+} from './migrations'
 import { TEXT_PARAMS } from '../text'
 import { BUNDLED_MAP, bundledProjectFont, DEFAULT_BUNDLED_ID } from '../fonts'
 import {
@@ -58,6 +65,7 @@ import {
 // que no depende de nadie: así el módulo de migraciones puede leerlo sin
 // arrastrar el store. Aquí solo se reexporta para no tocar los imports de la UI.
 export type {
+  EffectRandom,
   Band,
   ShapeMode,
   Shape,
@@ -93,6 +101,7 @@ export {
   DEFAULT_LFO,
   DEFAULT_TEMPO,
   DEFAULT_CLIP,
+  DEFAULT_EFFECT_RANDOM,
   LFO_WAVES,
   BLEND_MODES,
   MASK_MODES,
@@ -635,6 +644,8 @@ interface AppState extends Doc {
    * sigue viviendo mando a mando, esto solo escribe en todos a la vez.
    */
   setEffectSource: (id: string, source: ModSource) => void
+  /** Enciende, ajusta o apaga (`null`) el randomizer de un efecto. */
+  setEffectRandom: (id: string, random: EffectRandom | null) => void
   setNodeSource: (source: ModSource) => void
   /** Selección de efectos de la capa activa (el panel calcula rango/suelto). */
   selectEffects: (ids: string[]) => void
@@ -1307,6 +1318,7 @@ export const useStore = create<AppState>((set, get) => {
         type,
         enabled: true,
         params: defaultParams(type),
+        random: null,
       }
       // Los efectos nuevos aparecen ARRIBA (primeros en la lista y en la cadena).
       set({ lastAddedId: fx.id })
@@ -1567,6 +1579,18 @@ export const useStore = create<AppState>((set, get) => {
         coalesce ? `lfo:${id}` : null,
       ),
 
+    setEffectRandom: (id, random) => {
+      // Solo se agrupan los AJUSTES (arrastrar «Cuánto» son decenas de tics).
+      // Encender y apagar son una entrada cada uno: con la misma clave, apagar
+      // justo después de encender se fundía con el encendido y deshacer se
+      // saltaba el apagado.
+      const nodo = get().selectedLayerId ? findNodeIn(get().layers, get().selectedLayerId!) : null
+      const antes = nodo?.effects.find((e) => e.id === id)?.random ?? null
+      patchSelectedEffects(
+        (effects) => effects.map((e) => (e.id === id ? { ...e, random } : e)),
+        antes && random ? `fx:${id}:random` : null,
+      )
+    },
     setEffectSource: (id, source) =>
       patchSelectedEffects((effects) =>
         effects.map((e) =>
@@ -1634,6 +1658,9 @@ export const useStore = create<AppState>((set, get) => {
           // el preset no traiga entran estáticos: el preset debe sonar como se
           // guardó, no estrenar reacciones que su autor nunca puso.
           params: { ...defaultParams(spec.type, true), ...cloneParams(spec.params ?? {}) },
+          // El randomizer viaja con el preset, pasado por la misma criba que al
+          // abrir un proyecto: un preset viejo o ajeno no puede colar basura.
+          random: normalizeEffectRandom(spec.random),
         }))
       patchSelectedEffects(() => effects)
     },

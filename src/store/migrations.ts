@@ -21,6 +21,7 @@ import {
   DEFAULT_LFO,
   DEFAULT_SHAPE,
   DEFAULT_TEMPO,
+  type EffectRandom,
   LFO_WAVES,
   type LayerNode,
   type LayerTransform,
@@ -38,7 +39,7 @@ import {
 } from './tree'
 
 /** Versión que escribe esta build. Subir SIEMPRE que cambie la forma del doc. */
-export const DOC_VERSION = 14
+export const DOC_VERSION = 15
 
 /** Documento a medio migrar: aún no cumple el contrato de `SavedDoc`. */
 type AnyDoc = Record<string, unknown>
@@ -106,6 +107,7 @@ export function normalizeNodes(nodes: LayerNode[]): LayerNode[] {
       ...e,
       enabled: e.enabled ?? true,
       params: normalizeParams(e.params),
+      random: normalizeEffectRandom(e.random),
     }))
     const maskMode = node.maskMode ?? null
     const maskInvert = node.maskInvert ?? false
@@ -492,7 +494,30 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
   // convertir: todo vídeo de la v13 hacía el bucle de siempre, que es lo que
   // deja la normalización (`pingPong: false`).
   (doc) => doc,
+
+  // 14 → 15: randomizer por efecto (`random`). Nada que convertir: ningún
+  // efecto de la v14 lo tenía, y la normalización les pone `random: null`.
+  (doc) => doc,
 ]
+
+/**
+ * Completa el randomizer de un efecto, venga como venga.
+ *
+ * Cualquier cosa que no sea un objeto con sentido se queda en `null` (apagado)
+ * en vez de inventarse un azar que el usuario no pidió. Los números se acotan:
+ * una división de 0 dejaría el ciclo en `Infinity` y el mando en `NaN`.
+ */
+export function normalizeEffectRandom(raw: unknown): EffectRandom | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const r = raw as Partial<EffectRandom>
+  const division =
+    typeof r.division === 'number' && Number.isFinite(r.division) && r.division > 0
+      ? Math.max(1 / 16, Math.min(16, r.division))
+      : 1
+  const amount =
+    typeof r.amount === 'number' && Number.isFinite(r.amount) ? Math.max(0, Math.min(100, r.amount)) : 25
+  return { division, amount, smooth: r.smooth === true }
+}
 
 /**
  * Migración 5 → 6: `node.opacity` (0..1) → `node.transform.opacity` (0..100).
@@ -757,5 +782,6 @@ export function migrateEffectChain(effects: unknown): LayerNode['effects'] {
       params: normalizeParams(
         e.params as LayerNode['effects'][number]['params'] | undefined,
       ),
+      random: normalizeEffectRandom(e.random),
     })) as LayerNode['effects']
 }

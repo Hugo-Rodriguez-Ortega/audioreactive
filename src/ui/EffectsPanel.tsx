@@ -5,6 +5,8 @@ import {
   type AudioModulation,
   type Band,
   type EffectInstance,
+  type EffectRandom,
+  DEFAULT_EFFECT_RANDOM,
   type LayerNode,
   normalizeStops,
   type Layer,
@@ -36,6 +38,7 @@ import { FontPicker } from './FontPicker'
 import { activateCamera, getCameraStatus, subscribeCameras } from '../engine/cameras'
 import { listDevices, onDevicesChanged, type InputDevice } from '../engine/mediaDevices'
 import { explainMediaError } from '../engine/mediaErrors'
+import { RANDOM_DIVISIONS, isRandomizable } from '../engine/randomizer'
 
 const fmtHz = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${Math.round(n)}`
@@ -715,6 +718,7 @@ function EffectCard({
   const setParamRamp = useStore((s) => s.setParamRamp)
   const setParamText = useStore((s) => s.setParamText)
   const setEffectSource = useStore((s) => s.setEffectSource)
+  const setEffectRandom = useStore((s) => s.setEffectRandom)
 
   // La tarjeta solo es arrastrable mientras se pulsa el asa: si no, cualquier
   // arrastre sobre un deslizador o sobre el espectro iniciaría un drag.
@@ -840,6 +844,83 @@ function EffectCard({
               />
             )
           })}
+          {meta.params.some(isRandomizable) && (
+            <RandomControls random={fx.random} onChange={(r) => setEffectRandom(fx.id, r)} />
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * El randomizer del efecto: cada mando numérico sortea su propio valor en cada
+ * ciclo, encima de lo que ya haga con el sonido o con su LFO.
+ *
+ * Va al final de la tarjeta y plegado en una sola línea mientras está apagado:
+ * es una capa por encima de los mandos, no uno más entre ellos.
+ */
+function RandomControls({
+  random,
+  onChange,
+}: {
+  random: EffectRandom | null
+  onChange: (r: EffectRandom | null) => void
+}) {
+  return (
+    <div className="param-block random-block">
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={random !== null}
+          onChange={(e) => onChange(e.target.checked ? DEFAULT_EFFECT_RANDOM() : null)}
+        />
+        <span>🎲 Aleatorio al compás</span>
+      </label>
+      {random && (
+        <div className="effect-param">
+          <div className="slider-row">
+            <span className="audio-label">Cada</span>
+            <select
+              className="source-select"
+              value={random.division}
+              onChange={(e) => onChange({ ...random, division: Number(e.target.value) })}
+            >
+              {RANDOM_DIVISIONS.map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="slider-row">
+            <span className="audio-label">Cuánto</span>
+            <NumberValue
+              value={random.amount}
+              min={0}
+              max={100}
+              step={1}
+              unit="%"
+              onChange={(v) => onChange({ ...random, amount: v })}
+            />
+          </div>
+          <input
+            type="range"
+            className="audio-slider"
+            min={0}
+            max={100}
+            step={1}
+            value={random.amount}
+            onChange={(e) => onChange({ ...random, amount: Number(e.target.value) })}
+          />
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={random.smooth}
+              onChange={(e) => onChange({ ...random, smooth: e.target.checked })}
+            />
+            <span>Deslizar en vez de saltar</span>
+          </label>
         </div>
       )}
     </div>

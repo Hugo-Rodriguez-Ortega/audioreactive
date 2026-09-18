@@ -4,6 +4,7 @@ import {
   DEFAULT_SHAPE,
   DEFAULT_TRANSFORM,
   type Band,
+  type EffectRandom,
   type LayerTransform,
   type ParamState,
   type Shape,
@@ -23,6 +24,8 @@ import { TRANSFORM_PARAM_MAP } from '../store/transform'
 export interface EffectSpec {
   type: string
   params: Record<string, ParamState>
+  /** El randomizer del efecto, si el preset lo guardó encendido. */
+  random?: EffectRandom | null
 }
 
 /**

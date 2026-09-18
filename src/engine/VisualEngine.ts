@@ -55,6 +55,7 @@ import {
 } from '../store/useStore'
 import { findLfo, lfoSignal } from './lfo'
 import { clipRange, isPingPongReturn, pingPongAt, positiveMod, videoTimeAt } from './videoTime'
+import { isRandomizable, randomSignal, withRandom } from './randomizer'
 import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
 import { EFFECT_MAP, seedFromId } from '../effects/registry'
 import { SHAPE_MAP } from '../shapes'
@@ -2020,6 +2021,13 @@ export class VisualEngine {
       const key = signalKey(fx.id, p.key)
       const signal = this.signalOf(key, state.mod, dt, frozen)
       values[p.key] = modulate(state.base, signal, state.mod.amount, p.min, p.max)
+      // El randomizer, encima de lo anterior: sale del tiempo de canción, así
+      // que en pausa se queda quieto y al exportar da lo mismo.
+      const azar = fx.random
+      if (azar && azar.amount !== 0 && isRandomizable(p)) {
+        const r = randomSignal(fx.id, p.key, azar, this.tempo, this.songTime)
+        values[p.key] = withRandom(values[p.key], r, azar.amount, p.min, p.max)
+      }
     }
     return values
   }
@@ -2541,7 +2549,9 @@ export class VisualEngine {
           ),
         )
         const key = JSON.stringify([
-          activos.map((e) => ({ t: e.type, p: e.params })),
+          // Con randomizer, también él y el id del efecto: el id es la semilla
+          // del azar, así que dos efectos iguales no dan el mismo mapa.
+          activos.map((e) => ({ t: e.type, p: e.params, r: e.random, i: e.random ? e.id : null })),
           tempo,
           lfos.filter((l) => usados.has(l.id)),
           audioUrl,
@@ -2683,6 +2693,13 @@ export class VisualEngine {
           const curva = señales.get(`${fx.id}:${p.key}`)
           const señal = curva ? curva[Math.min(i, curva.length - 1)] : 0
           values[p.key] = modulate(state.base, señal, state.mod.amount, p.min, p.max)
+          // El randomizer también mueve la «Velocidad»: el mapa tiene que verlo
+          // o la posición del vídeo exportado no sería la de la vista previa.
+          const azar = fx.random
+          if (azar && azar.amount !== 0 && isRandomizable(p)) {
+            const r = randomSignal(fx.id, p.key, azar, tempo, i * dt)
+            values[p.key] = withRandom(values[p.key], r, azar.amount, p.min, p.max)
+          }
         }
         def.applyTime(values, delta)
       }

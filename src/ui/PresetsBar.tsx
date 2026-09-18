@@ -30,7 +30,7 @@ export function PresetsBar({ effects }: { effects: EffectInstance[] }) {
     const limpio = name.trim()
     if (!limpio || effects.length === 0) return
     // La cadena se guarda SIN ids: se los pone el store al aplicarla.
-    const spec = effects.map(({ type, params }) => ({ type, params }))
+    const spec = effects.map(({ type, params, random }) => ({ type, params, random }))
     persist([...presets.filter((p) => p.name !== limpio), { id: `p${Date.now()}`, name: limpio, effects: spec }])
     setName('')
     setNaming(false)

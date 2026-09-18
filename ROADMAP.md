@@ -1725,6 +1725,37 @@ en la vista previa a unos 10 fps; el export no lo sufre. La solución es el punt
 **Verificado:** `pnpm check` (354 tests), la suite e2e completa, los dos fotogramas de referencia
 con el mismo hash, y dos e2e nuevos: `sensibilidad-bipolar.mjs` y `video-pingpong.mjs`.
 
+### Randomizer por efecto ✅ *(2026-09-18)*
+
+El punto 5 del plan, con la forma que eligió Hugo: **un bloque «🎲 Aleatorio al compás» al final de
+cada tarjeta de efecto**, con cada cuánto (de 4 compases a 1/8), cuánto (% del recorrido, a los dos
+lados) y «Deslizar en vez de saltar». Cada mando numérico del efecto sortea **su propio** valor en
+cada ciclo, sumado encima de lo que ya haga con el sonido o con su LFO. Color, rampa, texto, fuente
+y listas de opciones no se sortean: dejarían de ser una variación del efecto.
+
+Cómo está hecho:
+
+- **Sin azar guardado.** Por debajo, cada mando lleva un LFO `random` (o `drift`, si desliza)
+  bipolar que no se guarda en ningún sitio, con semilla en el id del efecto + la clave del mando
+  (`engine/randomizer.ts`). Hereda todo lo del LFO: sin estado, al compás, reproducible. El
+  export coincide con la vista previa sin hacer nada más.
+- **Modelo:** `EffectInstance.random` (`EffectRandom | null`), **`DOC_VERSION` 15** con migración
+  vacía y `normalizeEffectRandom`, que acota los números (una división de 0 daría `NaN`). Viaja
+  con los presets.
+- **El mapa de tiempo de «Velocidad» lo ve**: el randomizer entra en su cálculo y en su clave de
+  invalidación (con el id del efecto, que es la semilla). Sin eso, el vídeo exportado no caería
+  donde en la vista previa.
+- **Historial:** encender y apagar son una entrada cada uno; solo se agrupan los ajustes con el
+  randomizer ya encendido. Con una sola clave, apagar justo después de encender se fundía con el
+  encendido y deshacer se saltaba el apagado (lo cazó el e2e).
+
+Sobre «Fuerza» en los dos sentidos, Hugo eligió dejarla como está: que un golpe la BAJE ya se
+consigue con la sensibilidad negativa.
+
+**Verificado:** `pnpm check` (364 tests, 10 nuevos), la suite e2e completa, fotogramas de
+referencia con el mismo hash, y un e2e nuevo `randomizer.mjs` que mide el brillo de la imagen
+exportada compás a compás.
+
 ## Fase 3 — Producto
 
 > El orden y los costes de lo que queda están en «Por dónde seguir» (2026-09-18). Esta
@@ -1804,7 +1835,7 @@ dos correcciones:
 | # | Qué | Coste | Notas |
 |---|---|---|---|
 | 4 | Retardo escalonado de las copias en Duplicar | 6-10 h | Reutilizar el anillo de instantáneas del Echo (`EchoState` en `VisualEngine.ts`). Afecta al vídeo y a los efectos de la capa. Riesgo: memoria de GPU con muchas copias. |
-| 5 | Randomizer por efecto, al LFO o al BPM | 4-6 h | `random` y `drift` ya existen, y también el BPM. Falta el mando por efecto. |
+| 5 | ~~Randomizer por efecto, al LFO o al BPM~~ | ✅ 2026-09-18 | `random` y `drift` ya existen, y también el BPM. Falta el mando por efecto. |
 | 5b | ~~**La sensibilidad en los dos sentidos**~~ | ✅ 2026-09-18 | Nota de Hugo del 2026-09-18 («Fix para el tfg»). Hoy el audio solo EMPUJA el mando hacia un lado: la Sensibilidad va de 0 a +600 % y la señal del sonido de 0 a 1, así que no hay forma de que un golpe BAJE un valor (achicar en vez de agrandar, oscurecer en vez de aclarar). `modulate()` ya admite una sensibilidad negativa y el store no la recorta: el tope está solo en el panel. Falta decidir cómo se presenta (ver «Lo que espera algo de Hugo»). Vale igual para el LFO. |
 | 5c | Distorsión por onda senoidal | 1-2 h | Pendiente desde el 2026-07-29 («Aplazado a propósito»): desplazar los píxeles en X según su Y y al revés, con amplitud, frecuencia y velocidad. Un efecto más de `defs/`. |
 
@@ -1859,11 +1890,6 @@ memoria) · mascota SVG al estilo de Bloub · MIDI · vivir dentro del DAW · sa
 ### Lo que espera algo de Hugo
 
 - **Referencia visual del «Blop»**: sin ella no se puede estimar.
-- **«Fuerza» en los dos sentidos**: Hugo la pidió igual que la sensibilidad, pero «Fuerza» es un
-  mando propio de cinco efectos (Difuminar, Zoom borroso, Desenfoque de movimiento, Ruido simplex
-  y Desenfoque rápido) y en tres de ellos un valor negativo no significa nada. Falta confirmar
-  qué quería decir (ver la conversación del 2026-09-18).
-- **Cómo es el randomizer por efecto (5)**: qué hace exactamente, antes de escribirlo.
 - Desde UDIT, no desde aquí: probar Ladybug y verificar Sketch Tools.
 
 ### Encaje con los hitos *(detalle en Notion, PLAN TFG)*
