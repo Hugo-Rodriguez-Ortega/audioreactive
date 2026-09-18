@@ -618,7 +618,7 @@ permisos ni API del navegador.
   (color/degradado), su control en la interfaz y decidir qué significa modular algo que no es
   un número. Propuesta: los colores no se modulan; sí la mezcla y las posiciones. Abre después
   la puerta a tinte, duotono y reemplazo de color.
-- **Distorsión por onda senoidal** ⬜ — desplazar los píxeles en X según su Y (y viceversa),
+- **Distorsión por onda senoidal** ✅ *(2026-09-19, efecto «Onda senoidal»)* — desplazar los píxeles en X según su Y (y viceversa),
   con amplitud, frecuencia y velocidad. Se propuso al interpretar "distorsión de eje"; resultó
   que lo pedido era estirar/aplastar, pero la idea gustó y queda pendiente. El contexto de
   render ya lleva `time`, así que la deriva autónoma ya es posible.
@@ -1837,7 +1837,7 @@ dos correcciones:
 | 4 | Retardo escalonado de las copias en Duplicar | 6-10 h | Reutilizar el anillo de instantáneas del Echo (`EchoState` en `VisualEngine.ts`). Afecta al vídeo y a los efectos de la capa. Riesgo: memoria de GPU con muchas copias. |
 | 5 | ~~Randomizer por efecto, al LFO o al BPM~~ | ✅ 2026-09-18 | `random` y `drift` ya existen, y también el BPM. Falta el mando por efecto. |
 | 5b | ~~**La sensibilidad en los dos sentidos**~~ | ✅ 2026-09-18 | Nota de Hugo del 2026-09-18 («Fix para el tfg»). Hoy el audio solo EMPUJA el mando hacia un lado: la Sensibilidad va de 0 a +600 % y la señal del sonido de 0 a 1, así que no hay forma de que un golpe BAJE un valor (achicar en vez de agrandar, oscurecer en vez de aclarar). `modulate()` ya admite una sensibilidad negativa y el store no la recorta: el tope está solo en el panel. Falta decidir cómo se presenta (ver «Lo que espera algo de Hugo»). Vale igual para el LFO. |
-| 5c | Distorsión por onda senoidal | 1-2 h | Pendiente desde el 2026-07-29 («Aplazado a propósito»): desplazar los píxeles en X según su Y y al revés, con amplitud, frecuencia y velocidad. Un efecto más de `defs/`. |
+| 5c | ~~Distorsión por onda senoidal~~ | ✅ 2026-09-19 | Efecto «Onda senoidal» (`sineWave`, Distorsión): onda en X, onda en Y, largo de onda en px del formato y velocidad (estática, como la Agitación del Calor). Bordes fijados con rampa LINEAL. En el golden de shaders. **Pendiente menor:** «Calor» fija los bordes con un smoothstep que, pasada la mitad de la rampa, deja que el desvío se salga de la capa; con ruido casi nunca llega, pero cambiarlo movería su fotograma de referencia. |
 
 ### Bloque C — la deuda que se encarece cada semana
 

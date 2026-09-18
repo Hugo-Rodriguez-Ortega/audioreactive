@@ -1,5 +1,5 @@
 {
-  "hash": "b54c1c52bb9a6957774310f772011e947b3e1c4d7560f68f473c9e0e00f6a0b9",
+  "hash": "cdb2c036beb418df5c460ca464a4bbf69cab92d91d4defe7fb445699f43c321b",
   "escena": {
     "formato": {
       "width": 320,
@@ -996,6 +996,92 @@
           "flip": {
             "kind": "number",
             "base": 0,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sW",
+        "type": "sineWave",
+        "params": {
+          "ampX": {
+            "kind": "number",
+            "base": 6,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "ampY": {
+            "kind": "number",
+            "base": 4,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "length": {
+            "kind": "number",
+            "base": 80,
+            "mod": {
+              "kind": "audio",
+              "amount": 0,
+              "band": {
+                "low": 20,
+                "high": 20000
+              },
+              "shape": {
+                "mode": "follow",
+                "gain": 1,
+                "attack": 20,
+                "release": 180,
+                "curve": 1.6,
+                "threshold": 0
+              }
+            }
+          },
+          "speed": {
+            "kind": "number",
+            "base": 0.7,
             "mod": {
               "kind": "audio",
               "amount": 0,

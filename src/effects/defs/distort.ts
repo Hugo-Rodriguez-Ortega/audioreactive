@@ -348,6 +348,75 @@ void main(void) {
   },
 
   /**
+   * Onda senoidal: cada fila se desplaza en X según su altura, y cada columna
+   * en Y según su posición — la bandera, el agua, la señal de vídeo que ondula.
+   *
+   * Pendiente desde el 2026-07-29 («Aplazado a propósito»), entró el
+   * 2026-09-19. Longitudes y amplitudes en PÍXELES del formato, como «Calor»:
+   * la onda mide lo mismo en la preview al 50 % que en el export, y en 16:9 que
+   * en 9:16.
+   *
+   * El reloj es el tiempo de canción (preview = export, el scrub la recoloca).
+   * «Velocidad» entra ESTÁTICA por el mismo motivo que la «Agitación» del
+   * Calor: la fase es t·v, así que modularla daría saltos en cada golpe. Lo que
+   * se mueve con el sonido son las amplitudes.
+   */
+  {
+    type: 'sineWave',
+    label: 'Onda senoidal',
+    category: 'Distorsión',
+    kind: 'filter',
+    params: [
+      param('ampX', 'Onda en X', { min: 0, max: 200, step: 0.5, default: 20, amount: 60 }),
+      param('ampY', 'Onda en Y', { min: 0, max: 200, step: 0.5, default: 0, amount: 0 }),
+      param('length', 'Largo de onda', { min: 8, max: 1000, step: 1, default: 160, amount: 20 }),
+      param('speed', 'Velocidad', { min: -4, max: 4, step: 0.05, default: 0.5, amount: 0 }),
+    ],
+    create: () =>
+      makeShader({
+        name: 'sineWave',
+        uniforms: { uAx: 0, uAy: 0, uKx: 1, uKy: 1, uFase: 0 },
+        fragment: `
+uniform float uAx;
+uniform float uAy;
+uniform float uKx;
+uniform float uKy;
+uniform float uFase;
+
+void main(void) {
+    vec2 c = uvToCanvas(vTextureCoord);
+    // X depende de la ALTURA y Y de la posición horizontal: es lo que dibuja
+    // la onda. Con las dos amplitudes a la vez sale el agua.
+    vec2 desvio = vec2(
+        sin(c.y * uKy + uFase) * uAx,
+        sin(c.x * uKx + uFase * 1.13) * uAy
+    );
+    // Bordes fijados, como en «Calor»: la onda mueve el contenido, no el marco
+    // de la capa. La rampa es LINEAL a propósito: así el desvío nunca pasa de
+    // la distancia al borde. Con el smoothstep del Calor, a partir de la mitad
+    // de la rampa se pasa, y una onda —que llega a su amplitud máxima una y
+    // otra vez— leía fuera de la capa y dejaba huecos en el contorno.
+    vec2 alcance = vec2(uAx, uAy) * uOutputTexture.xy / uInputSize.xy;
+    vec2 borde = min(vTextureCoord - uInputClamp.xy, uInputClamp.zw - vTextureCoord);
+    vec2 rampa = clamp((borde - pixelSize()) / max(alcance, vec2(1e-5)), 0.0, 1.0);
+    float pin = min(rampa.x, rampa.y);
+    finalColor = sampleAt(canvasToUv(c + desvio * pin));
+}`,
+      }),
+    apply: (f, v, ctx) => {
+      const s = f as ShaderFilter
+      const largo = Math.max(8, v.length)
+      // El shader trabaja en fracción de mesa (0..1): se pasan las amplitudes
+      // y los números de onda eje a eje para que la onda no se deforme.
+      s.set('uAx', v.ampX / ctx.width)
+      s.set('uAy', v.ampY / ctx.height)
+      s.set('uKx', (2 * Math.PI * ctx.width) / largo)
+      s.set('uKy', (2 * Math.PI * ctx.height) / largo)
+      s.set('uFase', ctx.songTime * v.speed * 2 * Math.PI)
+    },
+  },
+
+  /**
    * Desenfoque de movimiento: la imagen se arrastra en UNA dirección.
    *
    * Va en fuerza + ángulo, no en desplazamiento X e Y — la misma decisión que

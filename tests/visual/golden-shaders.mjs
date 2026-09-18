@@ -213,6 +213,18 @@ const ESCENA = {
       params: { angle: mando(20, 0), offset: mando(10, 0), flip: mando(0, 0) },
     },
     {
+      // Onda senoidal (2026-09-19): las dos amplitudes a la vez y velocidad
+      // distinta de 0, así que vigila también la fase con el reloj de canción.
+      id: 'sW',
+      type: 'sineWave',
+      params: {
+        ampX: mando(6, 0),
+        ampY: mando(4, 0),
+        length: mando(80, 0),
+        speed: mando(0.7, 0),
+      },
+    },
+    {
       // Casi al fondo de la lista, o sea de los PRIMEROS en aplicarse: ondula
       // la imagen teñida antes de que el resto trabaje. Vigila además el reloj
       // de canción del contexto: el render offline avanza 30 pasos de 1/30, así
