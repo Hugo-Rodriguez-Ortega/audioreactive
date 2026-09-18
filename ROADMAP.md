@@ -1844,7 +1844,7 @@ dos correcciones:
 | # | Qué | Coste | Notas |
 |---|---|---|---|
 | 6 | Pasar el código al inglés | 12-20 h | ~100 ficheros con identificadores en español. La interfaz sigue en español: eso es i18n, otra cosa. Hacerlo entre dos bloques y de una vez, nunca a medias. |
-| 7 | Huella de IA y auditoría de dependencias | 4-8 h | Limpiar no es ocultar: el uso se declara en `docs/USO-IA.md`. La auditoría (qué es propio y qué descansa en Pixi, pixi-filters o mediabunny) es material para la memoria. |
+| 7 | Huella de IA y ~~auditoría de dependencias~~ | auditoría ✅ 2026-09-19 · huella: antes de publicar | Auditoría en `docs/AUDITORIA-DEPENDENCIAS.md`: 6 dependencias de ejecución, todas compatibles con GPL-3.0 (mediabunny es MPL-2.0, por fichero, y no se modifica); ~24.300 líneas propias; 26 de 54 efectos propios; candidatos a reescribir (Brillo/Contraste/Saturación en un solo pase, Pixelar/Granulado/Semitono, Glitch/RGB) y pendientes de empaquetado (textos OFL de las fuentes, versiones exactas). La limpieza de huella se deja para justo antes de abrir el repo, o habría que repetirla. |
 
 ### Bloque D — la partida grande (Fase 3)
 
