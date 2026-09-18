@@ -557,6 +557,14 @@ export interface Layer extends NodeBase {
    * después. `null` significa "no te metas", que no necesita saber nada.
    */
   clip: VideoClip | null
+  /**
+   * Bucle de ida y vuelta (A→B→A) en vez de volver de golpe al principio.
+   *
+   * Pedido por Hugo el 2026-09-18: el corte del bucle normal se nota. Vale para
+   * el vídeo entero o para el tramo de `clip`, así que va aparte y no dentro de
+   * él. Solo tiene sentido en un vídeo; en el resto de capas se ignora.
+   */
+  pingPong: boolean
 }
 
 export interface Group extends NodeBase {

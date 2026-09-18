@@ -48,6 +48,7 @@ const fmt = (t: number) => `${t.toFixed(2)} s`
  */
 export function ClipSection({ node }: { node: Layer }) {
   const setClip = useStore((s) => s.setClip)
+  const setPingPong = useStore((s) => s.setPingPong)
   const tempo = useStore((s) => s.tempo)
   const clip = node.clip
 
@@ -90,9 +91,22 @@ export function ClipSection({ node }: { node: Layer }) {
         <span>Repetir solo un trozo</span>
       </label>
 
+      {/* Ida y vuelta: vale para el vídeo entero y para el trozo, así que va
+          fuera del bloque del tramo. */}
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={node.pingPong}
+          onChange={(e) => setPingPong(node.id, e.target.checked)}
+        />
+        <span>Ida y vuelta (A→B→A)</span>
+      </label>
+
       {!activo && (
         <p className="hint no-margin">
-          Ahora se repite el vídeo entero, encajado en el bucle del audio.
+          {node.pingPong
+            ? 'Ahora el vídeo entero va y vuelve, sin el corte al volver a empezar.'
+            : 'Ahora se repite el vídeo entero, encajado en el bucle del audio.'}
         </p>
       )}
 

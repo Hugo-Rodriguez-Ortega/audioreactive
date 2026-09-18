@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_TEMPO, type Tempo, type VideoClip } from '../store/tree'
-import { barSeconds, clipRange, positiveMod, videoTimeAt } from './videoTime'
+import {
+  barSeconds,
+  clipRange,
+  isPingPongReturn,
+  pingPongAt,
+  positiveMod,
+  videoTimeAt,
+} from './videoTime'
 
 /**
  * El sub-bucle del vídeo.
@@ -145,5 +152,61 @@ describe('videoTimeAt', () => {
 
   it('sin tramo se comporta como antes: el clip entero', () => {
     expect(videoTimeAt(7, 0, null, tempo(), 5)).toBeCloseTo(2)
+  })
+})
+
+describe('ping-pong (A→B→A)', () => {
+  it('va, da la vuelta en B y vuelve a A sin saltar', () => {
+    expect(pingPongAt(0, 4)).toBe(0)
+    expect(pingPongAt(3, 4)).toBe(3)
+    expect(pingPongAt(4, 4)).toBe(4) // en B, sin volver a 0
+    expect(pingPongAt(5, 4)).toBe(3) // ya de vuelta
+    expect(pingPongAt(8, 4)).toBe(0) // otra vez en A
+    expect(pingPongAt(9, 4)).toBe(1)
+  })
+
+  it('es continuo: dos instantes seguidos nunca están lejos', () => {
+    // Es lo que se pide: que no se note el corte. Con el bucle normal, de 3,99
+    // a 4,00 el vídeo salta 4 s; aquí no puede moverse más que el tiempo.
+    let anterior = pingPongAt(0, 4)
+    for (let i = 1; i < 2000; i++) {
+      const v = pingPongAt(i * 0.01, 4)
+      expect(Math.abs(v - anterior)).toBeLessThanOrEqual(0.0100001)
+      anterior = v
+    }
+  })
+
+  it('sabe cuándo va de vuelta', () => {
+    expect(isPingPongReturn(1, 4)).toBe(false)
+    expect(isPingPongReturn(5, 4)).toBe(true)
+    expect(isPingPongReturn(9, 4)).toBe(false)
+    expect(isPingPongReturn(-1, 4)).toBe(true) // antes del origen, también
+  })
+
+  it('con tramo: rebota dentro del tramo, no del vídeo entero', () => {
+    // Tramo 5→9 (2 compases a 120 BPM).
+    const c = clip({ start: 5, length: 2 })
+    const t = tempo({ bpm: 120 })
+    expect(videoTimeAt(3, 0, c, t, 60, true)).toBeCloseTo(8)
+    expect(videoTimeAt(5, 0, c, t, 60, true)).toBeCloseTo(8) // ya volviendo
+    expect(videoTimeAt(7, 0, c, t, 60, true)).toBeCloseTo(6)
+    for (let i = 0; i < 200; i++) {
+      const v = videoTimeAt(i * 0.37, 0, c, t, 60, true)
+      expect(v).toBeGreaterThanOrEqual(5)
+      expect(v).toBeLessThanOrEqual(9.001)
+    }
+  })
+
+  it('sin tramo: rebota en el vídeo entero', () => {
+    expect(videoTimeAt(12, 0, null, tempo(), 10, true)).toBeCloseTo(8)
+  })
+
+  it('apagado es el bucle de siempre', () => {
+    expect(videoTimeAt(12, 0, null, tempo(), 10, false)).toBeCloseTo(2)
+  })
+
+  it('una longitud nula no da NaN', () => {
+    expect(pingPongAt(3, 0)).toBe(0)
+    expect(isPingPongReturn(3, 0)).toBe(false)
   })
 })

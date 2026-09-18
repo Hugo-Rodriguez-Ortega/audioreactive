@@ -54,11 +54,35 @@ export function clipRange(
 }
 
 /**
+ * Posición dentro de un tramo de longitud `length` que va y vuelve (A→B→A).
+ *
+ * Un ciclo completo son DOS pasadas: la ida ocupa `[0, length)` y la vuelta
+ * recorre el mismo camino al revés. Los extremos no se repiten ni saltan: al
+ * llegar a B se da la vuelta desde B, que es lo que quita el corte.
+ */
+export function pingPongAt(t: number, length: number): number {
+  if (!(length > 0)) return 0
+  const p = positiveMod(t, length * 2)
+  return p < length ? p : length * 2 - p
+}
+
+/** ¿Va de vuelta (B→A) en este instante? Lo necesita el motor, que no puede
+ * reproducir un vídeo hacia atrás y tiene que buscar el fotograma a mano. */
+export function isPingPongReturn(t: number, length: number): boolean {
+  if (!(length > 0)) return false
+  return positiveMod(t, length * 2) >= length
+}
+
+/**
  * Instante del VÍDEO que corresponde a un instante de la CANCIÓN.
  *
  * `loopStart` es el origen: el arranque del bucle del audio, si está activo. Que
  * el tramo cuelgue de ahí es lo que anida los dos bucles — cuando el bucle padre
  * vuelve al principio, el tramo del vídeo también.
+ *
+ * Con `pingPong`, el tramo se recorre de ida y vuelta en vez de volver de golpe
+ * al principio. Sigue siendo una función del tiempo de canción, así que el
+ * export sale exacto igual que con el bucle de siempre.
  */
 export function videoTimeAt(
   songTime: number,
@@ -66,8 +90,10 @@ export function videoTimeAt(
   clip: VideoClip | null,
   tempo: Tempo,
   duration: number,
+  pingPong = false,
 ): number {
   const { start, length } = clipRange(clip, tempo, duration)
   if (length <= 0) return 0
-  return start + positiveMod(songTime - loopStart, length)
+  const t = songTime - loopStart
+  return start + (pingPong ? pingPongAt(t, length) : positiveMod(t, length))
 }

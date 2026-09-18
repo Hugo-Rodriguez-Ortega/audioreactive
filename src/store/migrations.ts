@@ -38,7 +38,7 @@ import {
 } from './tree'
 
 /** Versión que escribe esta build. Subir SIEMPRE que cambie la forma del doc. */
-export const DOC_VERSION = 13
+export const DOC_VERSION = 14
 
 /** Documento a medio migrar: aún no cumple el contrato de `SavedDoc`. */
 type AnyDoc = Record<string, unknown>
@@ -133,6 +133,7 @@ export function normalizeNodes(nodes: LayerNode[]): LayerNode[] {
       text: normalizeText(node.text, node.mediaType),
       camera: normalizeCamera(node.camera, node.mediaType),
       clip: normalizeClip(node.clip),
+      pingPong: node.pingPong === true,
     }
   })
 }
@@ -485,6 +486,11 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
   // `camera`). Nada que convertir: ninguna capa de la v12 podía serlo, así que
   // `normalizeCamera` les pone `camera: null`. La entrada existe para dejar
   // constancia del salto.
+  (doc) => doc,
+
+  // 13 → 14: bucle de ida y vuelta en los vídeos (`pingPong`). Nada que
+  // convertir: todo vídeo de la v13 hacía el bucle de siempre, que es lo que
+  // deja la normalización (`pingPong: false`).
   (doc) => doc,
 ]
 

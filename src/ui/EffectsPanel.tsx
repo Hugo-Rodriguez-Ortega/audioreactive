@@ -1169,11 +1169,15 @@ function ParamControls({
           </select>
         </div>
 
+        {/* En los dos sentidos (Hugo, 2026-09-18): en positivo el golpe SUBE el
+            mando, en negativo lo BAJA. Con la señal del sonido en 0..1, sin el
+            lado negativo no había forma de que un bombo encogiera o apagara
+            algo. El cero queda en el centro: quieto. */}
         <div className="slider-row">
           <span className="audio-label">Sensibilidad</span>
           <NumberValue
             value={mod.amount}
-            min={0}
+            min={-def.amountMax}
             max={def.amountMax}
             step={1}
             unit="%"
@@ -1182,12 +1186,14 @@ function ParamControls({
         </div>
         <input
           type="range"
-          className="audio-slider"
-          min={0}
+          className="audio-slider bipolar"
+          min={-def.amountMax}
           max={def.amountMax}
           step={1}
           value={mod.amount}
           onChange={(e) => onAmount(Number(e.target.value))}
+          onDoubleClick={() => onAmount(0)}
+          title="Doble clic: sin modulación (0 %)"
         />
         <Meter id={key} />
       </div>

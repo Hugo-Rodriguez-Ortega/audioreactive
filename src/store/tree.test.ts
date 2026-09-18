@@ -43,6 +43,7 @@ const layer = (id: string, extra: Partial<Layer> = {}): Layer => ({
   transform: DEFAULT_TRANSFORM(),
   effects: [],
   clip: null,
+  pingPong: false,
   text: null,
   maskMode: null,
   maskInvert: false,

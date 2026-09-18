@@ -54,7 +54,7 @@ import {
   DEFAULT_TEMPO,
 } from '../store/useStore'
 import { findLfo, lfoSignal } from './lfo'
-import { clipRange, positiveMod, videoTimeAt } from './videoTime'
+import { clipRange, isPingPongReturn, pingPongAt, positiveMod, videoTimeAt } from './videoTime'
 import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
 import { EFFECT_MAP, seedFromId } from '../effects/registry'
 import { SHAPE_MAP } from '../shapes'
@@ -305,6 +305,16 @@ interface LayerView {
    * recorre las VISTAS, no el árbol; es el mismo trato que `loadedUrl`.
    */
   clip: VideoClip | null
+  /** Bucle de ida y vuelta, copiado del nodo igual que `clip`. */
+  pingPong: boolean
+  /**
+   * Reloj propio del vídeo EN DIRECTO con ida y vuelta, en segundos de vídeo.
+   *
+   * Con fichero la posición sale del tiempo de canción; en directo no hay
+   * posición a la que volver, pero para saber si toca ir o volver hace falta
+   * contar cuánto vídeo se ha consumido, a la velocidad de cada fotograma.
+   */
+  liveClock: number
   /**
    * Velocidad instantánea del vídeo en ESTE fotograma (la publica `animate`).
    *
@@ -648,6 +658,7 @@ export class VisualEngine {
         this.syncLevel(node.children, view.container)
       } else {
         view.clip = node.clip
+        view.pingPong = node.pingPong
         /*
           Una capa es de UNA clase: fichero, forma o texto. Cambiar de clase
           tiene que soltar lo de la clase anterior — si no, el `Graphics` de una
@@ -779,6 +790,8 @@ export class VisualEngine {
       cameraDevice: null,
       mirror: false,
       clip: null,
+      pingPong: false,
+      liveClock: 0,
       speedNow: 1,
       present: null,
       matte: null,
@@ -1577,7 +1590,7 @@ export class VisualEngine {
     // reproductor: si no, la imagen del vídeo se adelantaría a su sonido.
     // Offline manda el exportador: aquí no se toca ningún vídeo.
     if (reloj.videos === 'file') this.syncVideos(this.songTime, isPlaying)
-    else if (reloj.videos === 'live') this.syncVideosLive()
+    else if (reloj.videos === 'live') this.syncVideosLive(dt)
     const frozen = reloj.frozen
 
     /*
@@ -1636,13 +1649,30 @@ export class VisualEngine {
       // el mapa de tiempo: la posición sigue siendo función del tiempo de
       // canción, solo que medida en "vídeo consumido".
       const { t: mt, b: mb } = this.mappedTimes(id, time, base)
-      const esperado = videoTimeAt(mt, mb, view.clip, tempo, video.duration)
+      const esperado = videoTimeAt(mt, mb, view.clip, tempo, video.duration, view.pingPong)
       // El vídeo se deja correr solo, así que el bucle se cierra a mano al
       // llegar al final del TRAMO: sin esto seguiría hasta el final del clip.
       const tramo = clipRange(view.clip, tempo, video.duration)
+      // Con ida y vuelta, el `loop` del propio elemento saltaría al principio
+      // justo antes de dar la vuelta y se vería un fotograma de A colado en B.
+      if (video.loop === view.pingPong) video.loop = !view.pingPong
       if (!playing) {
         if (!video.paused) video.pause()
         if (Math.abs(video.currentTime - esperado) > 0.05) video.currentTime = esperado
+        continue
+      }
+
+      /*
+        La VUELTA del ping-pong (B→A). Un <video> no se reproduce hacia atrás
+        —`playbackRate` no admite negativos—, así que se para y se lleva a mano
+        al fotograma que toca. Mientras una búsqueda no ha terminado no se pide
+        otra: encadenarlas vacía el decodificador y no llega ninguna.
+      */
+      if (view.pingPong && isPingPongReturn(mt - mb, tramo.length)) {
+        if (!video.paused) video.pause()
+        if (!video.seeking && Math.abs(video.currentTime - esperado) > 1 / 60) {
+          video.currentTime = esperado
+        }
         continue
       }
 
@@ -1695,13 +1725,28 @@ export class VisualEngine {
    * a la velocidad que diga su efecto «Velocidad» (que puede seguir al sonido en
    * directo), y solo se vuelve a meter en su tramo cuando se sale.
    */
-  private syncVideosLive() {
+  private syncVideosLive(dt: number) {
     const { tempo } = useStore.getState()
     for (const view of this.views.values()) {
       const video = view.video
       if (!video?.duration) continue
-      if (video.paused) void video.play().catch(() => {})
       const tramo = clipRange(view.clip, tempo, video.duration)
+      if (video.loop === view.pingPong) video.loop = !view.pingPong
+      if (view.pingPong) {
+        // Ida y vuelta en directo: el reloj propio cuenta el vídeo consumido y
+        // la vuelta se busca a mano, igual que con fichero.
+        view.liveClock = positiveMod(view.liveClock + dt * view.speedNow, tramo.length * 2)
+        const esperado = tramo.start + pingPongAt(view.liveClock, tramo.length)
+        if (isPingPongReturn(view.liveClock, tramo.length)) {
+          if (!video.paused) video.pause()
+          if (!video.seeking && Math.abs(video.currentTime - esperado) > 1 / 60) {
+            video.currentTime = esperado
+          }
+          continue
+        }
+        if (Math.abs(video.currentTime - esperado) > 0.25) video.currentTime = esperado
+      }
+      if (video.paused) void video.play().catch(() => {})
       if (
         video.currentTime < tramo.start - 0.05 ||
         video.currentTime > tramo.start + tramo.length + 0.05
@@ -1735,7 +1780,7 @@ export class VisualEngine {
       const video = view.video
       if (!video?.duration) continue
       const { t: mt, b: mb } = this.mappedTimes(id, time, base)
-      const esperado = videoTimeAt(mt, mb, view.clip, tempo, video.duration)
+      const esperado = videoTimeAt(mt, mb, view.clip, tempo, video.duration, view.pingPong)
       if (Math.abs(video.currentTime - esperado) < 0.001) continue
       esperas.push(
         new Promise<void>((resolve) => {
@@ -1829,7 +1874,7 @@ export class VisualEngine {
       // ya cae en su sitio sin haber pasado por aquí.
       for (const { key } of TRANSFORM_PARAMS) {
         const state = node.transform[key]
-        if (state.mod.kind === 'audio' && state.mod.amount > 0) {
+        if (state.mod.kind === 'audio' && state.mod.amount !== 0) {
           this.shapedSignal(signalKey(`tr:${node.id}`, key), state.mod, dt)
         }
       }
@@ -1839,7 +1884,7 @@ export class VisualEngine {
           // Los mandos que no son números no se modulan, así que no tienen
           // señal que precalentar.
           if (!isNumberParam(state)) continue
-          if (state.mod.kind === 'audio' && state.mod.amount > 0) {
+          if (state.mod.kind === 'audio' && state.mod.amount !== 0) {
             this.shapedSignal(signalKey(fx.id, key), state.mod, dt)
           }
         }
@@ -2560,7 +2605,7 @@ export class VisualEngine {
     // ¿Hace falta el espectrograma? Solo si algún mando cuelga del sonido.
     const necesitaAudio = efectos.some((e) =>
       Object.values(e.params).some(
-        (p) => isNumberParam(p) && p.mod.kind === 'audio' && p.mod.amount > 0,
+        (p) => isNumberParam(p) && p.mod.kind === 'audio' && p.mod.amount !== 0,
       ),
     )
     const spec =

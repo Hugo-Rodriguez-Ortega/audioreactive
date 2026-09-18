@@ -542,6 +542,8 @@ interface AppState extends Doc {
   selectLayer: (id: string) => void
   /** Selección múltiple explícita (la calcula el panel: ⇧ rango, ⌘ suelto). */
   selectLayers: (ids: string[], activeId: string) => void
+  /** Sin nada seleccionado: un clic en vacío en el lienzo. */
+  clearSelection: () => void
   toggleLayerVisible: (id: string) => void
   toggleGroupCollapsed: (id: string) => void
   // La opacidad NO tiene acción propia: es el canal `opacity` de la colocación
@@ -557,6 +559,8 @@ interface AppState extends Doc {
    * material se está usando, igual que la imagen que tiene cargada.
    */
   setClip: (id: string, clip: VideoClip | null) => void
+  /** Bucle de ida y vuelta (A→B→A) del vídeo de la capa. */
+  setPingPong: (id: string, on: boolean) => void
   toggleMaskInvert: (id: string) => void
   moveNode: (dragId: string, targetId: string, position: DropPosition) => void
 
@@ -1012,6 +1016,7 @@ export const useStore = create<AppState>((set, get) => {
         kind: 'layer',
         mediaType: 'shape',
         clip: null,
+        pingPong: false,
         id: nextLayerId(),
         // Serie propia: mezclarlas con «Capa N» haría que los números saltaran
         // y no se entendería de dónde salen.
@@ -1063,6 +1068,7 @@ export const useStore = create<AppState>((set, get) => {
         kind: 'layer',
         mediaType: 'text',
         clip: null,
+        pingPong: false,
         id: nextLayerId(),
         // Serie propia, como las formas: mezclar los números de tres clases de
         // capa haría que saltaran sin que se entienda de dónde salen.
@@ -1107,6 +1113,7 @@ export const useStore = create<AppState>((set, get) => {
         // Sin tramo: el clip entero en bucle, que es el comportamiento de
         // siempre. Se recorta cuando el usuario lo pida.
         clip: null,
+        pingPong: false,
         id: nextLayerId(),
         name: siguienteNombre(get().layers, 'Capa'),
         imageUrl,
@@ -1238,6 +1245,10 @@ export const useStore = create<AppState>((set, get) => {
         'select',
       )
     },
+    clearSelection: () => {
+      if (get().selectedLayerIds.length === 0 && get().selectedLayerId === null) return
+      commit({ selectedLayerId: null, selectedLayerIds: [], selectedEffectIds: [] }, 'select')
+    },
     toggleLayerVisible: (id) => {
       const node = findNodeIn(get().layers, id)
       if (!node) return
@@ -1262,6 +1273,7 @@ export const useStore = create<AppState>((set, get) => {
     renameLayer: (id, name) => commit({ layers: patchNode(id, { name }) }, `ly:${id}:name`),
     setNodeMask: (id, maskMode) => commit({ layers: patchNode(id, { maskMode }) }),
     setClip: (id, clip) => commit({ layers: patchNode(id, { clip }) }, `ly:${id}:clip`),
+    setPingPong: (id, on) => commit({ layers: patchNode(id, { pingPong: on }) }),
     toggleMaskInvert: (id) => {
       const node = findNodeIn(get().layers, id)
       if (!node) return
@@ -1410,6 +1422,7 @@ export const useStore = create<AppState>((set, get) => {
         kind: 'layer',
         mediaType: 'camera',
         clip: null,
+        pingPong: false,
         id: nextLayerId(),
         // Serie propia, como las formas y los textos.
         name: siguienteNombre(get().layers, 'Cámara'),

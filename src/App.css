@@ -767,6 +767,17 @@ body {
 .audio-slider {
   accent-color: var(--accent);
 }
+/* Sensibilidad en los dos sentidos: una marca en el cero, que está en el
+   centro. El relleno nativo sigue saliendo desde la izquierda, así que sin la
+   marca la mitad del recorrido parecería ya «encendida» estando quieto. */
+.audio-slider.bipolar {
+  background: linear-gradient(
+    to right,
+    transparent calc(50% - 1px),
+    var(--muted) calc(50% - 1px) calc(50% + 1px),
+    transparent calc(50% + 1px)
+  );
+}
 
 .group {
   padding-bottom: 18px;
@@ -1057,10 +1068,6 @@ input[type='range'] {
      y, en trackpad, el navegador se queda el desplazamiento antes que nosotros. */
   touch-action: none;
   user-select: none;
-}
-/* El cursor solo promete arrastre cuando hay algo seleccionado que mover. */
-.pixi-host.arrastrable {
-  cursor: grab;
 }
 .pixi-host.arrastrando {
   cursor: grabbing;

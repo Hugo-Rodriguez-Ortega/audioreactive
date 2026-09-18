@@ -201,4 +201,14 @@ describe('modulate', () => {
     expect(modulate(0, 0.5, 100, 0, 1)).toBeCloseTo(0.5, 10)
     expect(modulate(0, 0.5, 100, 0, 200)).toBeCloseTo(100, 10)
   })
+
+  it('en negativo el golpe BAJA el mando, en la misma medida', () => {
+    // Sensibilidad en los dos sentidos (2026-09-18): −50 % es el espejo de +50 %.
+    expect(modulate(150, 1, -50, 0, 200)).toBe(50)
+    expect(modulate(50, 1, 50, 0, 200)).toBe(150)
+  })
+
+  it('en negativo también se acota, por abajo', () => {
+    expect(modulate(20, 1, -100, 0, 200)).toBe(0)
+  })
 })

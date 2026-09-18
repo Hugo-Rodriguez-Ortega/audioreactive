@@ -230,10 +230,17 @@ try {
   await pagina.locator('.zoom-pill').click()
   const trasPildora = await vista()
   check('clic en la píldora ajusta la mesa', trasPildora.zoom === 1 && trasPildora.panX === 0)
+  // En VACÍO: sobre una capa, el doble clic es de la selección (entrar en un
+  // grupo) y no toca la vista. Alejando queda margen fuera de la mesa.
+  await pagina.evaluate(() => window.__engine.zoomBy(0.5))
+  const alejada = await vista()
+  await pagina.mouse.dblclick(alejada.hueco.x + 8, alejada.hueco.y + 8)
+  const trasDoble = await vista()
+  check('doble clic en vacío ajusta la mesa', trasDoble.zoom === 1 && trasDoble.panX === 0 && trasDoble.panY === 0)
   await pagina.evaluate(() => window.__engine.zoomBy(2))
   await pagina.mouse.dblclick(cx, cy)
-  const trasDoble = await vista()
-  check('doble clic ajusta la mesa', trasDoble.zoom === 1 && trasDoble.panX === 0 && trasDoble.panY === 0)
+  check('doble clic sobre la capa NO toca la vista', (await vista()).zoom !== 1)
+  await pagina.evaluate(() => window.__engine.fitView())
 
   // --- 7· La mesa no se pierde fuera del hueco ---------------------------
   await pagina.evaluate(() => window.__engine.panBy(1e5, 1e5))

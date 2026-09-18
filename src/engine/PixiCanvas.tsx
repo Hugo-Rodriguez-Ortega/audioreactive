@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { VisualEngine, engineRef, notifyEngineChanged } from './VisualEngine'
 import { useStore } from '../store/useStore'
-import { structuralKey } from '../store/tree'
+import { findNode, structuralKey } from '../store/tree'
 import { seleccionMovible } from './canvasDrag'
+import { dentro, elegirEn, entrarEn, type Medir } from './canvasPick'
 import { SelectionFrame } from '../ui/SelectionFrame'
 import { canTogglePlayback, togglePlayback } from '../ui/transport'
 import { onCameraPermissionChanged } from './cameras'
@@ -11,8 +12,6 @@ export function PixiCanvas() {
   const hostRef = useRef<HTMLDivElement>(null)
   const localEngine = useRef<VisualEngine | null>(null)
   const format = useStore((s) => s.format)
-  /** Solo para el cursor: sin nada seleccionado, el lienzo no se arrastra. */
-  const haySeleccion = useStore((s) => s.selectedLayerIds.length > 0)
   /**
    * La HUELLA de la estructura, no la pila de capas.
    *
@@ -99,7 +98,34 @@ export function PixiCanvas() {
         engine.panBy(-e.deltaX * unidad, -e.deltaY * unidad)
       }
     }
-    const onDblClick = () => localEngine.current?.fitView()
+    /** El punto del puntero en coordenadas del hueco, que son las del marco. */
+    const enHueco = (e: MouseEvent) => {
+      const caja = host.getBoundingClientRect()
+      return { x: e.clientX - caja.left, y: e.clientY - caja.top }
+    }
+    const medir: Medir = (ids) => localEngine.current?.selectionQuads(ids) ?? []
+
+    /*
+      Doble clic: sobre un grupo seleccionado, entra y coge el hijo de debajo
+      (como Figma). En vacío ajusta la mesa, que es lo que hacía siempre. Sobre
+      una capa no hace nada: ajustar la vista al querer tocar una capa
+      desencuadraría justo lo que se estaba mirando.
+    */
+    const onDblClick = (e: MouseEvent) => {
+      const engine = localEngine.current
+      if (!engine) return
+      if (e.target instanceof Element && e.target.closest('.selection-frame')) return
+      const p = enHueco(e)
+      const s = useStore.getState()
+      const activo = s.selectedLayerId ? findNode(s.layers, s.selectedLayerId) : null
+      const hijo = entrarEn(activo, medir, p)
+      if (hijo) {
+        s.selectLayer(hijo)
+        return
+      }
+      if (elegirEn(s.layers, s.selectedLayerId, medir, p)) return
+      engine.fitView()
+    }
     host.addEventListener('wheel', onWheel, { passive: false })
     host.addEventListener('dblclick', onDblClick)
 
@@ -155,13 +181,21 @@ export function PixiCanvas() {
     let paneo: { pointerId: number; lastX: number; lastY: number } | null = null
 
     /*
-      Arrastrar la selección por el lienzo.
+      Seleccionar y arrastrar en el lienzo, como en Figma (Hugo, 2026-09-18).
 
-      Se arrastra desde CUALQUIER punto y siempre se mueve lo que está
-      seleccionado, no lo que hay bajo el cursor. Es a propósito: quién manda es
-      el panel de capas, así que el mismo gesto hace lo mismo caiga donde caiga
-      —también sobre una capa transparente, o fuera de la mesa—, y no hace falta
-      acertarle a los píxeles de una capa que a lo mejor ni se ve.
+      Un clic coge lo que hay debajo (ver `canvasPick`) y el mismo gesto lo
+      arrastra; un clic en vacío quita la selección. Si el clic cae dentro de
+      la caja de lo que YA está seleccionado, se arrastra eso aunque haya otra
+      capa por encima: si no, una capa a sangre tapando a otra haría imposible
+      mover la de debajo.
+
+      ⇧ (o ⌘) sobre algo sin seleccionar lo añade, y el arrastre mueve el
+      conjunto. Sobre algo ya seleccionado, ⇧ es el bloqueo de eje si se
+      arrastra, y solo lo QUITA de la selección si se suelta sin moverse: si
+      quitara al pulsar, ⇧ + arrastrar dejaría de bloquear el eje.
+
+      Se acierta por la CAJA de la capa, no por sus píxeles: una zona
+      transparente de la capa la coge igual, que es lo que se ve en el marco.
 
       Se lleva la cuenta de DOS acumulados en píxeles de pantalla: el que se
       pide y el que ya se ha escrito. Sin esa pareja, ⇧ no podría soltarse a
@@ -178,6 +212,10 @@ export function PixiCanvas() {
       escritoX: number
       escritoY: number
       clave: string
+      /** Hubo movimiento de verdad (un clic quieto no es un arrastre). */
+      movido: boolean
+      /** Qué hacer si se suelta sin haberse movido (un clic, no un arrastre). */
+      alSoltarQuieto: (() => void) | null
     } | null = null
 
     const onPointerDown = (e: PointerEvent) => {
@@ -205,7 +243,40 @@ export function PixiCanvas() {
         entere de nada. Hay que mirar de dónde viene el gesto.
       */
       if (e.target instanceof Element && e.target.closest('.selection-frame')) return
-      if (seleccionMovible().length === 0) return
+      const engine = localEngine.current
+      if (!engine) return
+
+      const p = enHueco(e)
+      const s = useStore.getState()
+      const aditivo = e.shiftKey || e.metaKey
+      const movibles = seleccionMovible()
+      const bajoSeleccion = medir(movibles).filter((q) => dentro(p, q.points))
+      let alSoltarQuieto: (() => void) | null = null
+
+      if (bajoSeleccion.length > 0) {
+        // Se arrastra lo seleccionado tal cual; lo que cambie la selección
+        // espera a saber si esto era un clic.
+        const tocado = bajoSeleccion[0].id
+        if (aditivo) {
+          alSoltarQuieto = () => {
+            const st = useStore.getState()
+            const resto = st.selectedLayerIds.filter((x) => x !== tocado)
+            if (resto.length) st.selectLayers(resto, resto[resto.length - 1])
+            else st.clearSelection()
+          }
+        } else if (movibles.length > 1) {
+          alSoltarQuieto = () => useStore.getState().selectLayer(tocado)
+        }
+      } else {
+        const id = elegirEn(s.layers, s.selectedLayerId, medir, p)
+        if (!id) {
+          if (!aditivo) s.clearSelection()
+          return
+        }
+        if (aditivo) s.selectLayers([...s.selectedLayerIds, id], id)
+        else s.selectLayer(id)
+      }
+
       gesto = {
         pointerId: e.pointerId,
         lastX: e.clientX,
@@ -218,6 +289,8 @@ export function PixiCanvas() {
         // fundirían en una sola entrada del historial y deshacer devolvería los
         // dos de golpe.
         clave: `tr:drag:${++gestos}`,
+        movido: false,
+        alSoltarQuieto,
       }
       host.setPointerCapture(e.pointerId)
       host.classList.add('arrastrando')
@@ -255,6 +328,7 @@ export function PixiCanvas() {
       if (incX === 0 && incY === 0) return
       gesto.escritoX = objetivoX
       gesto.escritoY = objetivoY
+      gesto.movido = true
 
       // Un delta POR NODO: cada uno puede colgar de un grupo distinto, y el
       // mismo empujón de ratón significa otro número dentro de un grupo girado.
@@ -271,6 +345,7 @@ export function PixiCanvas() {
       }
       if (!gesto || e.pointerId !== gesto.pointerId) return
       if (host.hasPointerCapture(e.pointerId)) host.releasePointerCapture(e.pointerId)
+      if (!gesto.movido) gesto.alSoltarQuieto?.()
       gesto = null
       host.classList.remove('arrastrando')
     }
@@ -324,7 +399,7 @@ export function PixiCanvas() {
   }, [canvasColor])
 
   return (
-    <div className={`pixi-host${haySeleccion ? ' arrastrable' : ''}`} ref={hostRef}>
+    <div className="pixi-host" ref={hostRef}>
       {/* El marco va DENTRO del hueco del lienzo para poder situarse en sus
           coordenadas, pero fuera del render: nunca entra en un export. */}
       <SelectionFrame />
