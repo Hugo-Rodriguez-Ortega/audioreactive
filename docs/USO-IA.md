@@ -1,0 +1,50 @@
+# Registro de uso de IA — TFG
+
+Registro de cada uso de inteligencia artificial en el Trabajo Fin de Grado, para poder redactar al
+final el capítulo **12.15 "Declaración de usos de IA"** de la memoria sin reconstruir nada de memoria.
+
+## Por qué existe
+
+La guía docente del TFG del curso 2026-27 (apartado "Uso de Inteligencia Artificial") dice:
+
+- El uso de IA **está permitido siempre que se declare en la memoria, para cada uno de los usos**,
+  en el apartado correspondiente.
+- **Cada herramienta tiene que estar incluida en las fuentes** (bibliografía, en APA).
+- En el apartado de reconocimiento de uso de IA hay que incorporar **el uso, los prompts, la sección
+  y la fecha**.
+- **Si se detecta uso de IA sin la debida declaración, el trabajo se considera plagio** y queda
+  sujeto a las sanciones de una falta grave.
+
+Guía y resúmenes en el repo compartido de clases:
+`asignaturas/Trabajo_Fin_de_Grado/material/entregas_y_evaluacion.md` (sección "Uso de inteligencia
+artificial") y `Guia_docente_TFG_26-27.pdf`. Referencia para citar IA en APA 7:
+https://guides.library.uq.edu.au/referencing/apa7/artificial-intelligence
+
+## Cómo se rellena
+
+- **Una fila por sesión o tarea con IA, el mismo día.** Cubre todo el TFG: el software de este repo y
+  también la memoria, el branding y las piezas que se trabajen desde el repo UDIT.
+- **Herramienta**: nombre y versión o modelo (por ejemplo, "Claude Code — Claude Opus 5").
+- **Finalidad del uso**: qué se le pidió en una frase (implementar, depurar, revisar, redactar,
+  investigar…).
+- **Sección/Tarea**: la parte del TFG afectada, con el nombre que tendrá en la memoria cuando se sepa
+  (por ejemplo, "12.11.5 Presentación del producto — motor de render").
+- **Prompt**: el encargo inicial literal y los giros relevantes. En sesiones largas, un resumen fiel
+  y la referencia al transcript.
+- **Fecha**: AAAA-MM-DD.
+
+Tabla con el formato de la adenda del Departamento de Audiovisual y Creación Gráfica:
+
+| Herramienta | Finalidad del uso | Sección/Tarea | Prompt | Fecha |
+|---|---|---|---|---|
+| Claude Code — Claude Opus 5 | Revisar el estado del plan, integrar en `ROADMAP.md` el plan de software del TFG y las notas de Notion, estimar costes; implementar la selección con clic en el lienzo (modelo Figma), la sensibilidad bipolar y el vídeo de ida y vuelta, con sus tests | Planificación del software; editor — colocar capas en el lienzo | «Dime en qué parte estamos del plan, qué ideas nuevas se pueden implementar ya y cuáles hay que introducir en el plan; siguientes pasos, costes y tiempos». Después: volcar `plan_software.md` al roadmap, correr `notas-tfg`, y que el marco de selección siga a la capa en la que se hace clic (clic en vacío deselecciona, grupos con doble clic). Después: revisar todas las ideas rápidas de Notion, inventario completo de pendientes, sensibilidad en los dos sentidos y bucle de vídeo de ida y vuelta, con sus tests. Transcript de la sesión del 2026-09-18 | 2026-09-18 |
+
+## Pendiente: sesiones anteriores al 2026-09-14
+
+El proyecto se empezó el 2026-07-27 (primer commit) y ya lleva trabajo hecho con Claude Code que
+todavía no está en la tabla. Se puede reconstruir a partir de:
+
+- Los transcripts de Claude Code de este Mac, en
+  `~/.claude/projects/-Users-hugorodriguezortega-Projects-clients-audioreactive/` (5 sesiones a
+  2026-09-14), y los del otro Mac en su propio `~/.claude/projects/`.
+- El historial de git (`git log`) para fechar cada bloque de trabajo.

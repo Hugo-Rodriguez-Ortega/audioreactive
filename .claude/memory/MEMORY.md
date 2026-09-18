@@ -12,7 +12,9 @@
 - [Qué es y cómo se arranca](project_audioreactive_stack.md) — stack, comandos, estructura de `src/`; proyectos en IndexedDB y `.arproj`.
 - [Suite de tests Playwright](project_audioreactive_tests_playwright.md) — 9 scripts en `~/Claude/playwright-lab/`, correrlos tras tocar motor/store.
 - [Prioridades y calendario](project_audioreactive_prioridades.md) — calidad y local ahora; open source, a meses vista.
-- [Roadmap y por dónde seguir](project_audioreactive_roadmap.md) — el plan vive en `ROADMAP.md`; se entra por la Fase 0-mínima.
+- [Roadmap y por dónde seguir](project_audioreactive_roadmap.md) — el plan vive en `ROADMAP.md`; se entra por «Por dónde seguir» (bloques A-G del TFG).
+- [Plan de software por bloques](project_audioreactive_plan_bloques.md) — bloques A-G con horas, qué está hecho, qué no cabe (~230-370 h vs ~370 h) y las decisiones del 2026-09-18.
+- [Reparto entre los dos repos](project_audioreactive_reparto_repos.md) — código aquí; plan, memoria y branding en UDIT; los dos planes a la par.
 - [Cómo se resuelven las fuentes](project_audioreactive_fuentes.md) — cinco libres de fábrica + las del sistema, embebidas en el proyecto; invariantes que fallan en silencio (incluido el trozo `latin-ext` sin A–Z).
 - [Colocar capas en el lienzo](project_audioreactive_lienzo_directo.md) — arrastrar la selección, el marco con asas y moverse por la vista (Espacio, zoom al cursor); qué eligió Hugo y qué no se puede romper.
 - [Entradas en directo y ⏺ Grabar](project_audioreactive_directo.md) — pestaña, sistema y micro como fuente; grabar en tiempo real; invariantes del grafo y del reloj; capa de cámara compartida por un pool.
@@ -26,3 +28,4 @@
 
 - [El dev server lo arranca Hugo](feedback_audioreactive_dev_server.md) — no levantarlo ni rearrancarlo por iniciativa propia; pedir ⌘⇧R antes de que pruebe algo recién hecho.
 - [Versionado por tags](feedback_audioreactive_versionado_tags.md) — tag anotado antes de cada cambio grande; `v0.01` es la primera versión piloto. Remoto privado en GitHub.
+- [Registro de uso de IA del TFG](project_audioreactive_uso_ia.md) — cada sesión con IA, una fila en `docs/USO-IA.md`; sin declarar, la guía lo trata como plagio. Falta rellenar lo anterior al 2026-09-14.

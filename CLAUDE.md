@@ -8,7 +8,9 @@ UDIT — ver `.claude/memory/MEMORY.md` para el índice completo de memoria del 
 1. Lee `.claude/memory/MEMORY.md` y las fichas que indexa.
 2. Corre la skill `notas-tfg` — recopila las notas sueltas que Hugo va dejando en Notion (ideas,
    competidores, problemas) y las integra en `ROADMAP.md` / `docs/` / memoria.
-3. El punto de entrada del trabajo es la **Fase 0-mínima** de `ROADMAP.md`.
+3. El punto de entrada del trabajo es **«Por dónde seguir»** de `ROADMAP.md` (plan de software del
+   TFG). El plan, la memoria y el branding se trabajan en el hub UDIT (`plan_software.md`); los
+   dos planes van a la par.
 
 ## Reglas innegociables
 

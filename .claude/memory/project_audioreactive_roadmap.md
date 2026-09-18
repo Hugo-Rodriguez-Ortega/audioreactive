@@ -1,6 +1,6 @@
 ---
 name: project_audioreactive_roadmap
-description: "Existe ROADMAP.md en la raíz del repo con el análisis de código y el plan por fases; el punto de entrada al preguntar \"¿podemos avanzar?\" es la Fase 0-mínima."
+description: "ROADMAP.md en la raíz del repo guarda el análisis de código y el plan; desde el 2026-09-18 se entra por «Por dónde seguir», que es el plan de software del TFG con bloques A-G, costes y hitos."
 metadata: 
   node_type: memory
   type: project
@@ -15,7 +15,13 @@ arquitectónicos, 12 defectos concretos con `archivo:línea`, y el plan en fases
 **Cuando Hugo diga "¿podemos avanzar?" o similar: leer `ROADMAP.md` y seguir por donde
 esté.**
 
-**Estado (2026-07-29): Fase 0-mínima y Fase 1 COMPLETAS. Toca abrir la Fase 2.**
+**Estado (2026-09-18): Fases 0, 1 y 2 cerradas, Fase 3 abierta.** El orden de trabajo es la
+sección **«Por dónde seguir»** de `ROADMAP.md`: el plan de software del TFG volcado desde
+`plan_software.md` del hub UDIT, con los bloques A-G, los costes en horas y el encaje con los
+hitos. Ver [[project_audioreactive_reparto_repos]] y [[project_audioreactive_plan_bloques]].
+**`DOC_VERSION` = 14** desde el 2026-09-18 (campo `pingPong` de la capa; migración vacía). Al subirla hay que actualizar a mano el número en `tests/e2e/migrate-v1.mjs`: es un punto de control a propósito.
+
+*Estado del 2026-07-29 (histórico):* Fase 0-mínima y Fase 1 completas; tocaba abrir la Fase 2.
 Hechas: 1.1 registro de efectos, 1.2 multi-parámetro, 1.3 transform intrínseco de capa, 1.4
 LFO, 1.5 `.arproj`, más el selector de carpeta al exportar y la estela partiendo la cadena.
 

@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-El **12 de septiembre de 2026** entró la **Fase A** de las entradas en directo: el audio que mueve la escena puede venir de una **pestaña** (YouTube), de **todo el ordenador** (Spotify, Ableton) o de un **micrófono / interfaz / dispositivo virtual** (BlackHole), y **⏺ Grabar** guarda en tiempo real lo que se ve y lo que suena. La **Fase B, la capa de cámara**, entró el **14 de septiembre de 2026** (detalle en `ROADMAP.md`, «Capa de cámara»). Tags: `v0.09` antes de la Fase A y `v0.10` antes de la B. Hugo notó retardo con el micrófono y lo va a volver a probar: si molesta, modo de baja latencia solo para el directo.
+El **12 de septiembre de 2026** entró la **Fase A** de las entradas en directo: el audio que mueve la escena puede venir de una **pestaña** (YouTube), de **todo el ordenador** (Spotify, Ableton) o de un **micrófono / interfaz / dispositivo virtual** (BlackHole), y **⏺ Grabar** guarda en tiempo real lo que se ve y lo que suena. La **Fase B, la capa de cámara**, entró el **14 de septiembre de 2026** (detalle en `ROADMAP.md`, «Capa de cámara»). Tags: `v0.09` antes de la Fase A y `v0.10` antes de la B. **Punto de control a mano superado el 2026-09-18**: Hugo probó las dos fases y todo funciona, micrófono incluido (el retardo que notó el 2026-09-12 ya no le molesta). Lo único que echó en falta es exportar lo tocado en directo con las opciones del export; eligió «grabar la toma y renderizar después» para más adelante (`ROADMAP.md`, punto 13b).
 
 **Why:** son decisiones de producto que no se deducen del código, y varias piezas fallan sin avisar si se tocan.
 

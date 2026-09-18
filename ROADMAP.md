@@ -7,7 +7,13 @@
 > local, mejorando poco a poco. El objetivo final sí es open source, descargable, con
 > muchos más efectos, animaciones y capas — pero nada de empaquetado open source todavía.
 >
-> **Dónde estamos (2026-08-10):** **Fases 0, 1 y 2 CERRADAS del todo, y la Fase 3 abierta:**
+> **Dónde estamos (2026-09-18):** Fases 0, 1 y 2 cerradas; la **Fase 3** está abierta y el orden
+> de trabajo lo marca ahora el **plan de software del TFG**, volcado en «Por dónde seguir» al
+> final de este documento. Desde el 2026-08-10 entraron las Bolas con carácter, moverse por el
+> lienzo, la entrada de audio en directo con ⏺ Grabar y la capa de cámara (tag `v0.10`).
+> 330 tests unitarios y 39 scripts de extremo a extremo.
+>
+> *Foto del 2026-08-10:* **Fases 0, 1 y 2 CERRADAS del todo, y la Fase 3 abierta:**
 > el 2026-08-10 entraron las **fuentes** (cinco libres de fábrica + las instaladas en la
 > máquina, embebidas en el proyecto) y las **capas de TEXTO**. Con eso cae el último bloqueo
 > que quedaba: las **Bolas con carácter** ya solo esperan a que alguien las escriba.
@@ -616,7 +622,8 @@ permisos ni API del navegador.
   con amplitud, frecuencia y velocidad. Se propuso al interpretar "distorsión de eje"; resultó
   que lo pedido era estirar/aplastar, pero la idea gustó y queda pendiente. El contexto de
   render ya lleva `time`, así que la deriva autónoma ya es posible.
-- **Depth map** ❌ — descartado.
+- **Depth map** ❌ — descartado en julio. **Reabierto por Hugo el 2026-09-15**: ahora es el punto
+  10 de «Por dónde seguir», con un spike previo.
 
 ### El orden de los efectos, resuelto
 
@@ -1662,7 +1669,66 @@ apagada al borrar, sin sondeos del tramo y export avisado). **Pendiente a mano c
 del MacBook y el iPhone de verdad, recargar con permiso «esta vez» (debe pedir «Activar») y
 «siempre» (se reconecta sola), y grabar con la cámara delante.
 
+### Seleccionar con clic en el lienzo ✅ *(2026-09-18)*
+
+Hugo probó a mano el directo y la cámara el 2026-09-18 (todo bien, también el micrófono) y pidió
+cambiar cómo se elige qué se mueve: que el marco siga a la capa en la que se hace clic. Eso **da
+la vuelta a la decisión del 2026-08-12** (el clic no seleccionaba y se arrastraba lo del panel
+desde cualquier punto). Ahora funciona como Figma, con las tres respuestas de Hugo: clic para
+seleccionar, clic en vacío quita la selección, y un grupo se coge entero y se entra con doble
+clic. Tag previo: `v0.11`.
+
+Cómo quedó:
+
+- **Clic** coge lo que hay debajo **en el nivel en el que se está**: desde fuera, un grupo entero;
+  ya dentro de un grupo, sus hermanos directamente; y un clic fuera sube de nivel. Lo oculto y las
+  máscaras no se cogen. Se acierta por la **caja** de la capa, no por sus píxeles.
+  Cuentas puras en `engine/canvasPick.ts`, con sus tests.
+- **Arrastrar** sobre una capa sin seleccionar la coge y la mueve en el mismo gesto. Si el gesto
+  empieza dentro de la caja de lo ya seleccionado, se mueve eso aunque haya otra capa encima (si
+  no, una capa a sangre dejaría inmóvil a la de debajo).
+- **Clic en vacío** quita la selección y el marco (`clearSelection`); arrastrar desde vacío no
+  mueve nada.
+- **⇧ o ⌘** añaden lo que no estaba. Sobre lo ya seleccionado, ⇧ + arrastrar sigue bloqueando el
+  eje, y solo lo quita si se suelta sin moverse. Un clic quieto sobre una de varias seleccionadas
+  se queda solo con esa.
+- **Doble clic**: sobre un grupo seleccionado, entra en él; en vacío, ajusta la mesa como antes;
+  sobre una capa no toca la vista.
+
+**Verificado:** `pnpm check` (345 tests, 15 nuevos), la suite e2e completa, un e2e nuevo
+`tests/e2e/lienzo-seleccion.mjs` (22 comprobaciones con ratón real) y los scripts del lab
+`audioreactive-drag.js` (adaptado: ahora arrastra desde lo seleccionado) y `audioreactive-handles.js`.
+
+### Sensibilidad en los dos sentidos ✅ y vídeo de ida y vuelta ✅ *(2026-09-18)*
+
+**Sensibilidad en los dos sentidos** (5b del plan). Hugo notó que el sonido solo podía empujar un
+mando hacia un lado, y eligió que el propio mando vaya de −600 % a +600 %, con el cero en el
+centro (no un botón «Invertir»). En positivo el golpe sube el valor y en negativo lo baja, en la
+misma medida. `modulate()` ya lo admitía y el store no lo recortaba, así que el cambio está en el
+panel (deslizador con marca en el cero y doble clic para volver a 0) y en tres comprobaciones del
+motor que decían `amount > 0` y ahora dicen `!== 0`: con una sensibilidad negativa no se
+precalentaba la señal y el mapa de tiempo de «Velocidad» ignoraba el sonido. Vale igual con un
+LFO. Sin migración.
+
+**Vídeo de ida y vuelta (A→B→A)** (2 del plan). Interruptor «Ida y vuelta» en «Tramo del vídeo»;
+vale para el vídeo entero y para el trozo. Campo nuevo `pingPong` en la capa, **`DOC_VERSION` 14**
+con migración vacía. La posición sigue siendo una función del tiempo de canción
+(`pingPongAt` en `engine/videoTime.ts`), así que **el export sale exacto**. Con ida y vuelta se
+apaga el `loop` del propio `<video>`, que si no saltaba al principio justo antes de la vuelta. En
+directo lleva un reloj propio (`liveClock`) que cuenta el vídeo consumido.
+
+**Límite medido de la vista previa:** un `<video>` no se reproduce hacia atrás, así que la VUELTA
+busca el fotograma a mano. Medido con un MP4 H.264 1080p con un keyframe cada 2 s: **~96 ms por
+búsqueda (percentil 90, 140 ms)** frente a los 33 ms de un fotograma a 30 fps. La vuelta se ve
+en la vista previa a unos 10 fps; el export no lo sufre. La solución es el punto 2b.
+
+**Verificado:** `pnpm check` (354 tests), la suite e2e completa, los dos fotogramas de referencia
+con el mismo hash, y dos e2e nuevos: `sensibilidad-bipolar.mjs` y `video-pingpong.mjs`.
+
 ## Fase 3 — Producto
+
+> El orden y los costes de lo que queda están en «Por dónde seguir» (2026-09-18). Esta
+> lista se conserva como el alcance original de la fase.
 
 **Capas generativas**: las FORMAS entraron el 2026-08-09 y el TEXTO el 2026-08-10 (con las
 fuentes); quedan los **trazados** (curvas Bézier con sus manejadores: otro editor) y **editar
@@ -1694,27 +1760,120 @@ cambió:
 
 ---
 
-## Por dónde seguir *(2026-09-12)*
+## Por dónde seguir *(2026-09-18 — plan de software del TFG)*
 
-Para retomar esto en frío, en orden (orden fijado por Hugo el 2026-09-12):
+> **De dónde sale.** El orden lo fija `plan_software.md` del hub UDIT
+> (`01_Asignaturas/Trabajo_Fin_de_Grado/`), escrito el 2026-09-18 a partir de las notas de
+> Notion. Reparto de trabajo: **el plan, la memoria y el branding viven en UDIT; el código y
+> este roadmap, aquí.** Los dos documentos van a la par: si aquí se corrige una estimación al
+> mirar el código, se corrige también allí.
+>
+> **Criterio de orden** (maximizar la nota del TFG): ¿se ve en la defensa? → ¿sostiene el
+> diferencial frente a Ladybug (copyleft, escritorio con encoder nativo, profundidad de
+> modulación)? → ¿cuánto cuesta y qué desbloquea?
+>
+> **Ritmo:** 12 h a la semana. Los costes están estimados contra el código del 2026-09-18 y se
+> corrigen al cerrar cada bloque.
 
-1. **Probar a mano el directo con Hugo**: pestaña de YouTube, audio del sistema, BlackHole desde
-   Ableton, la cámara del MacBook y el iPhone, y una grabación con la cámara abierta en QuickTime.
-2. **Retardo del micrófono**: Hugo lo notó «algo lento, con delay» y va a volver a probarlo. Si
-   molesta, un modo de baja latencia solo para el directo (ventana de análisis más corta y menos
-   suavizado), sabiendo que un preset reaccionaría algo distinto que con fichero.
-3. **Fase 3** — trazados y editar texto en el lienzo, keyframes + editor visual de LFO, Tauri,
-   open source.
+### Lo que el plan daba por pendiente y ya existe
 
-*(Bolas con carácter, moverse por el lienzo y la entrada de audio en directo se hicieron el
-2026-09-12, y la capa de cámara el 2026-09-14 — ver sus bloques arriba.)*
+Cinco notas de Notion ya estaban hechas: Bolas con carácter, mapa de degradado, Echo, moverse
+con Espacio y la entrada de audio del navegador. El mismo día entró además **seleccionar con clic
+en el lienzo** (ver su bloque arriba), y Hugo dio por buena la prueba a mano del directo y la
+cámara, micrófono incluido. Al cruzar el plan con el código salen además
+dos correcciones:
 
-**Lo que está esperando algo tuyo:** el efecto «Blop» necesita una referencia visual para poder
-estimarlo (ver el análisis de encargos) y la cuantización a compás no se ha hecho porque no
-estaba claro que hiciera falta. En Notion quedan además ideas sin estimar: retardo escalonado de
-las copias en «Duplicar», un randomizer por efecto enlazado a LFO o BPM, música generada con live
-coding y un sample pack libre para las demos. *(La duda del Echo —redibujar la cadena o reciclar textura— se
-resolvió al hacerlo: archiva instantáneas en un anillo, no recalcula.)*
+- **El LFO suavizado ya existe**: es la onda `drift` (2026-08-09). Al randomizer por efecto solo
+  le falta el mando.
+- **La paridad de export está casi hecha**: `supportedCodecs()` ya pregunta con
+  `VideoEncoder.isConfigSupported` (H.264, AV1, VP9, H.265), `supportsAlphaVideo()` ya pregunta
+  por el alfa y la secuencia PNG lo lleva de serie. Lo único que falta es **4K**: `FORMATS` se
+  queda en 1920×1080.
+
+### Bloque A — barato y visible
+
+| # | Qué | Coste | Notas |
+|---|---|---|---|
+| 1 | Sample pack y medios de demo | — | **Aparcado por Hugo (2026-09-18).** Queda abierto el problema de fondo («la gente no tiene por qué tener mp3, mp4 o fotos»): hoy se puede montar algo sin ficheros con formas, texto, bolas y la cámara. |
+| 2 | ~~Loop ping-pong (A→B→A) para vídeo, con interruptor~~ | ✅ 2026-09-18 | Export exacto; en la vista previa la vuelta va a ~10 fps con vídeos H.264 normales (ver su bloque arriba). |
+| 2b | Vuelta fluida en la vista previa | 6-10 h | Construir en segundo plano una copia AL REVÉS del tramo (decodificar con mediabunny y recodificar en orden inverso, a resolución de vista previa) y reproducirla hacia delante durante la vuelta. Rehacerla si cambian el tramo o el BPM. Solo si la vuelta a tirones molesta al montar. |
+| 3 | Organizar los efectos y un juego de iconos | 8-12 h | ~53 efectos en 8 ficheros de `effects/defs/` y el panel es una lista plana. Candidata: Feather Icons (MIT). Antes, mirar el reel de animaciones de UI (Notion, Interfaz, 2026-09-18). |
+
+### Bloque B — profundidad de modulación
+
+| # | Qué | Coste | Notas |
+|---|---|---|---|
+| 4 | Retardo escalonado de las copias en Duplicar | 6-10 h | Reutilizar el anillo de instantáneas del Echo (`EchoState` en `VisualEngine.ts`). Afecta al vídeo y a los efectos de la capa. Riesgo: memoria de GPU con muchas copias. |
+| 5 | Randomizer por efecto, al LFO o al BPM | 4-6 h | `random` y `drift` ya existen, y también el BPM. Falta el mando por efecto. |
+| 5b | ~~**La sensibilidad en los dos sentidos**~~ | ✅ 2026-09-18 | Nota de Hugo del 2026-09-18 («Fix para el tfg»). Hoy el audio solo EMPUJA el mando hacia un lado: la Sensibilidad va de 0 a +600 % y la señal del sonido de 0 a 1, así que no hay forma de que un golpe BAJE un valor (achicar en vez de agrandar, oscurecer en vez de aclarar). `modulate()` ya admite una sensibilidad negativa y el store no la recorta: el tope está solo en el panel. Falta decidir cómo se presenta (ver «Lo que espera algo de Hugo»). Vale igual para el LFO. |
+| 5c | Distorsión por onda senoidal | 1-2 h | Pendiente desde el 2026-07-29 («Aplazado a propósito»): desplazar los píxeles en X según su Y y al revés, con amplitud, frecuencia y velocidad. Un efecto más de `defs/`. |
+
+### Bloque C — la deuda que se encarece cada semana
+
+| # | Qué | Coste | Notas |
+|---|---|---|---|
+| 6 | Pasar el código al inglés | 12-20 h | ~100 ficheros con identificadores en español. La interfaz sigue en español: eso es i18n, otra cosa. Hacerlo entre dos bloques y de una vez, nunca a medias. |
+| 7 | Huella de IA y auditoría de dependencias | 4-8 h | Limpiar no es ocultar: el uso se declara en `docs/USO-IA.md`. La auditoría (qué es propio y qué descansa en Pixi, pixi-filters o mediabunny) es material para la memoria. |
+
+### Bloque D — la partida grande (Fase 3)
+
+| # | Qué | Coste | Notas |
+|---|---|---|---|
+| 8 | Duración de las capas en la línea de tiempo y cortes secos | 12-20 h | Desbloqueado el 2026-09-18: Hugo decidió que los keyframes animan **cualquier parámetro**. |
+| 9 | Keyframes, línea de tiempo real y editor visual de LFO | 30-50 h | **Cualquier parámetro** (decisión del 2026-09-18), no solo la sensibilidad: entran como `{ kind: 'keyframes' }` en la unión `Modulation`, que es el hueco que se dejó para esto. Juntos con el editor de LFO porque comparten la maquinaria de dibujar y arrastrar curvas. La curva tiene que seguir siendo una función del tiempo de canción. |
+
+Siguen en la Fase 3, del alcance original: los **trazados** (Bézier con sus manejadores: otro
+editor, 15-25 h) y **editar el texto en el lienzo** (cursor, selección y métricas, 15-25 h).
+
+### Bloque E — los dos vistosos, cada uno con su spike
+
+| # | Qué | Coste | Notas |
+|---|---|---|---|
+| 10 | Depth map con ajustes, para foto y vídeo | spike 4-6 h, luego 15-25 h | MiDaS o Depth-Anything en ONNX, dentro del navegador. Medir el coste por fotograma: si no da para tiempo real, aplicarlo en el render offline y decirlo. |
+| 11 | Separar el audio en stems (3-4 pistas) | spike de 12 h | Familia Demucs en un worker. Descartarlo por escrito también es un resultado válido. Antes, preguntar al hermano de Álvaro. |
+
+### Bloque F — el diferencial que solo llega con escritorio
+
+| # | Qué | Coste | Notas |
+|---|---|---|---|
+| 12 | Abstraer `FrameSink` y después Tauri | 6-8 h la abstracción, 25-40 h Tauri | La abstracción conviene hacerla pronto: es barata ahora y cara después. Tauri usa WKWebView en macOS, no Chromium. |
+| 13 | Formatos 4K (y alfa cuando el navegador lo admita) | 3-5 h | Ver las correcciones de arriba. Se puede adelantar a cualquier hueco. |
+| 13a | Export offline escrito a disco según se codifica | 3-5 h | Pendiente de la 2.6: ⏺ Grabar ya escribe a disco según graba, pero el export offline acumula el vídeo entero en memoria (`BufferTarget`). Con 4K o un tema largo son cientos de megas de RAM. Va con el 13. |
+| 13b | **Exportar lo tocado en directo con calidad de export** | 12-20 h | **Elegido por Hugo (2026-09-18), para más adelante.** ⏺ Grabar guarda lo que ENTRÓ (el audio y la cámara como vídeo), eso se convierte en un proyecto normal y se exporta en offline con todo: supermuestreo, PNG con alfa, cualquier códec, 4K. Descartada por ahora la otra vía, que era dar ajustes a Grabar (códec, bitrate, 60 fps) codificando en tiempo real: más barata (6-10 h), pero su calidad depende de lo que aguante la máquina. |
+| 13c | Una carpeta por proyecto en el disco | 20-30 h en el navegador, 8-12 h con Tauri | **Pedido expresamente por Hugo** en julio («Dónde vive el trabajo»), no estaba en el plan. En el navegador exige reconceder el permiso cada sesión y decidir qué manda si disco y navegador discrepan; con Tauri son ficheros normales. Recomendación: hacerlo DESPUÉS del 12. |
+| 13d | Idiomas de la interfaz (i18n) | 8-12 h | De la Fase 3 original. Distinto del 6: aquí se traduce lo que se VE. |
+| 14 | Empaquetado open source | 8-12 h | GPL-3.0, CONTRIBUTING, CI, README, presets como archivos y galería. |
+
+### Bloque G — cuando el rendimiento apriete
+
+| # | Qué | Coste | Notas |
+|---|---|---|---|
+| 15 | Fusión y caché de capas estáticas | 10-16 h | Empieza por el botón de medir de la 2.7. |
+| 16 | 2.4 — golpe por flujo espectral en vivo y latencia del equipo | 6-10 h | Con el modo de baja latencia para el micro si Hugo confirma el retardo. |
+
+### Aparcado a propósito
+
+Música por live coding con una LLM (es un segundo proyecto: va a líneas futuras de la
+memoria) · mascota SVG al estilo de Bloub · MIDI · vivir dentro del DAW · sample pack.
+
+### Lo que espera algo de Hugo
+
+- **Referencia visual del «Blop»**: sin ella no se puede estimar.
+- **«Fuerza» en los dos sentidos**: Hugo la pidió igual que la sensibilidad, pero «Fuerza» es un
+  mando propio de cinco efectos (Difuminar, Zoom borroso, Desenfoque de movimiento, Ruido simplex
+  y Desenfoque rápido) y en tres de ellos un valor negativo no significa nada. Falta confirmar
+  qué quería decir (ver la conversación del 2026-09-18).
+- **Cómo es el randomizer por efecto (5)**: qué hace exactamente, antes de escribirlo.
+- Desde UDIT, no desde aquí: probar Ladybug y verificar Sketch Tools.
+
+### Encaje con los hitos *(detalle en Notion, PLAN TFG)*
+
+| Hito | Software hecho |
+|---|---|
+| Idea, 2026-11-02 | Bloque A |
+| Entrega 1, 2027-01-18 (20 %) | Bloques B y C, y el D en marcha |
+| Entrega final, 2027-04-26 (30 %) | Bloque D, el E resuelto (hecho o descartado por escrito) y el F al menos en Tauri + export |
+| Tribunal 2027-05-17 · defensa 2027-06-01/04 (50 %) | Código congelado y demo grabada |
 
 **Los tres avisos que no conviene olvidar:**
 
