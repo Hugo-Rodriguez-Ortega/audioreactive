@@ -36,7 +36,7 @@ export const LENS_EFFECTS: EffectDef[] = [
   {
     type: 'radialBlur',
     label: 'Desenfoque de giro',
-    category: 'Distorsión',
+    category: 'Desenfoque',
     kind: 'filter',
     params: [
       param('angle', 'Ángulo', { min: 0, max: 60, step: 0.5, default: 0, amount: 50 }),
@@ -62,7 +62,7 @@ export const LENS_EFFECTS: EffectDef[] = [
      */
     type: 'chromatic',
     label: 'Aberración cromática',
-    category: 'Distorsión',
+    category: 'Textura y señal',
     kind: 'filter',
     params: [
       param('amount', 'Cantidad', { min: 0, max: 8, step: 0.05, default: 1, amount: 60 }),

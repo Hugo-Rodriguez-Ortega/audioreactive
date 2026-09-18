@@ -15,7 +15,23 @@ import { DEFAULT_MODULATION, normalizeStops, type ParamState, type RampStop } fr
  */
 
 /** Groups the "add effect" buttons in the right-hand panel. */
-export const CATEGORIES = ['Color', 'Estilo', 'Distorsión', 'Tiempo'] as const
+/**
+ * Categorías del selector de efectos, en el orden en que se enseñan.
+ *
+ * Rehechas el 2026-09-19 (punto 3 del plan): con cuatro cajones, «Estilo»
+ * mezclaba 22 efectos que no tenían nada que ver (un bloom, un caleidoscopio y
+ * unas estelas). Ahora cada una responde a «qué le hace a la imagen». Solo las
+ * usa la interfaz: cambiarlas no toca proyectos ni presets.
+ */
+export const CATEGORIES = [
+  'Color',
+  'Luz y sombra',
+  'Desenfoque',
+  'Distorsión',
+  'Textura y señal',
+  'Copias y simetría',
+  'Tiempo y rastro',
+] as const
 export type Category = (typeof CATEGORIES)[number]
 
 /**

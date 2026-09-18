@@ -12,7 +12,7 @@ export const PATTERN_EFFECTS: EffectDef[] = [
      */
     type: 'kaleido',
     label: 'Caleidoscopio',
-    category: 'Estilo',
+    category: 'Copias y simetría',
     kind: 'filter',
     params: [
       param('sides', 'Sectores', { min: 2, max: 24, step: 1, default: 6, amount: 40 }),
@@ -83,7 +83,7 @@ void main(void) {
      */
     type: 'duplicate',
     label: 'Duplicar',
-    category: 'Estilo',
+    category: 'Copias y simetría',
     kind: 'filter',
     params: [
       param('columns', 'Columnas', { min: 1, max: 6, step: 1, default: 3, amount: 30 }),
@@ -264,7 +264,7 @@ void main(void) {
      */
     type: 'mirror',
     label: 'Simetría',
-    category: 'Estilo',
+    category: 'Copias y simetría',
     kind: 'filter',
     params: [
       // 0 = eje vertical (espejo izquierda/derecha). 90 = horizontal.
@@ -359,7 +359,7 @@ void main(void) {
     /** Oscurece los bordes hacia el centro. Enfoca la mirada sin tocar nada más. */
     type: 'vignette',
     label: 'Viñeta',
-    category: 'Color',
+    category: 'Luz y sombra',
     kind: 'filter',
     params: [
       param('amount', 'Cantidad', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 40 }),
@@ -393,7 +393,7 @@ void main(void) {
     /** Televisor viejo: líneas de barrido, curvatura y ruido. */
     type: 'crt',
     label: 'Televisor',
-    category: 'Estilo',
+    category: 'Textura y señal',
     kind: 'filter',
     params: [
       param('lineWidth', 'Grosor de línea', { min: 0, max: 5, step: 0.05, default: 1 }),
@@ -418,7 +418,7 @@ void main(void) {
     /** Borde de color alrededor de lo opaco. Con capas recortadas, muy vistoso. */
     type: 'outline',
     label: 'Contorno',
-    category: 'Estilo',
+    category: 'Textura y señal',
     kind: 'filter',
     params: [
       param('thickness', 'Grosor', { min: 0, max: 20, step: 0.5, default: 3, amount: 60 }),

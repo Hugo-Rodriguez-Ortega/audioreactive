@@ -583,6 +583,95 @@ body {
   background: var(--panel-2);
 }
 
+/* Selector de efectos: un botón que abre el buscador (ver EffectPicker). */
+.icon {
+  flex: none;
+  vertical-align: -2px;
+}
+.effect-picker {
+  margin-bottom: 14px;
+}
+.add-effect-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.add-effect-toggle:hover,
+.add-effect-toggle.abierto {
+  border-color: var(--accent);
+  background: var(--panel-2);
+}
+.picker-body {
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+.picker-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  color: var(--muted);
+}
+.picker-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+}
+.picker-search input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.picker-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.picker-chips .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.picker-chips .chip.active {
+  border-color: var(--accent);
+  color: var(--text);
+  background: #221c33;
+}
+.picker-group .category-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.picker-foot {
+  margin-top: 4px;
+  font-size: 11px;
+}
+
 .effect-list {
   display: flex;
   flex-direction: column;
@@ -767,16 +856,44 @@ body {
 .audio-slider {
   accent-color: var(--accent);
 }
-/* Sensibilidad en los dos sentidos: una marca en el cero, que está en el
-   centro. El relleno nativo sigue saliendo desde la izquierda, así que sin la
-   marca la mitad del recorrido parecería ya «encendida» estando quieto. */
+/* Sensibilidad en los dos sentidos: el relleno sale del CERO (el centro) hacia
+   el lado del valor, con una marca en el cero. El relleno nativo sale siempre
+   desde la izquierda, y a 0 la mitad del recorrido parecía ya «encendida». Por
+   eso este deslizador se pinta a mano; --desde y --hasta los pone el panel. */
 .audio-slider.bipolar {
-  background: linear-gradient(
-    to right,
-    transparent calc(50% - 1px),
-    var(--muted) calc(50% - 1px) calc(50% + 1px),
-    transparent calc(50% + 1px)
-  );
+  appearance: none;
+  height: 16px;
+  background: transparent;
+  cursor: pointer;
+}
+.audio-slider.bipolar::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background:
+    linear-gradient(to right, transparent calc(50% - 1px), var(--muted) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(to right, var(--text) var(--desde), var(--accent) var(--desde) var(--hasta), var(--text) var(--hasta));
+}
+.audio-slider.bipolar::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.audio-slider.bipolar::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background:
+    linear-gradient(to right, transparent calc(50% - 1px), var(--muted) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(to right, var(--text) var(--desde), var(--accent) var(--desde) var(--hasta), var(--text) var(--hasta));
+}
+.audio-slider.bipolar::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .group {

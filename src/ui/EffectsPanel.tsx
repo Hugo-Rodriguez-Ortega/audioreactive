@@ -20,9 +20,7 @@ import { useTick } from './clock'
 import { DIVISIONS, WAVE_LABELS } from './lfoLabels'
 import { TRANSFORM_PARAMS, isNeutralTransform } from '../store/transform'
 import {
-  EFFECTS,
   EFFECT_MAP,
-  CATEGORIES,
   type EffectDef,
   type ParamDef,
 } from '../effects/registry'
@@ -32,6 +30,7 @@ import { ResponseScope } from './ResponseScope'
 import { PresetsBar } from './PresetsBar'
 import { NumberValue } from './NumberValue'
 import { ClipSection } from './ClipSection'
+import { EffectPicker } from './EffectPicker'
 import { SHAPE_MAP } from '../shapes'
 import { TEXT_PARAMS } from '../text'
 import { FontPicker } from './FontPicker'
@@ -225,22 +224,7 @@ export function EffectsPanel() {
       {/* Solo aparece en capas de vídeo: dice qué trozo del material se usa. */}
       {layer.kind === 'layer' && <ClipSection node={layer} />}
 
-      {CATEGORIES.map((cat) => (
-        <div key={cat}>
-          <label className="field-label category-label">{cat}</label>
-          <div className="add-effects">
-            {EFFECTS.filter((e) => e.category === cat).map((e) => (
-              <button
-                key={e.type}
-                className="add-effect-btn"
-                onClick={() => addEffect(e.type)}
-              >
-                + {e.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
+      <EffectPicker onAdd={addEffect} />
 
       {/* «Velocidad» cambia qué fotograma del VÍDEO se ve: sobre una imagen o
           un grupo no hay tiempo que estirar, y parecería un efecto roto. */}
@@ -853,6 +837,15 @@ function EffectCard({
   )
 }
 
+/** De dónde a dónde va el relleno del deslizador bipolar: del cero al valor. */
+function rellenoBipolar(valor: number, tope: number): React.CSSProperties {
+  const pos = 50 + (Math.max(-tope, Math.min(tope, valor)) / tope) * 50
+  return {
+    ['--desde' as string]: `${Math.min(50, pos)}%`,
+    ['--hasta' as string]: `${Math.max(50, pos)}%`,
+  }
+}
+
 /**
  * El randomizer del efecto: cada mando numérico sortea su propio valor en cada
  * ciclo, encima de lo que ya haga con el sonido o con su LFO.
@@ -1272,6 +1265,7 @@ function ParamControls({
           max={def.amountMax}
           step={1}
           value={mod.amount}
+          style={rellenoBipolar(mod.amount, def.amountMax)}
           onChange={(e) => onAmount(Number(e.target.value))}
           onDoubleClick={() => onAmount(0)}
           title="Doble clic: sin modulación (0 %)"

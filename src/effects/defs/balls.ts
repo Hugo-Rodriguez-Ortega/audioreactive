@@ -30,7 +30,7 @@ export const BALL_EFFECTS: EffectDef[] = [
   {
     type: 'balls',
     label: 'Bolas',
-    category: 'Estilo',
+    category: 'Copias y simetría',
     kind: 'filter',
     params: [
       // Primero, porque cambia qué significan los mandos de abajo. Esfera por

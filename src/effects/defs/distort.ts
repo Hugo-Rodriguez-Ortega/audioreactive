@@ -25,7 +25,7 @@ export const DISTORT_EFFECTS: EffectDef[] = [
   {
     type: 'blur',
     label: 'Difuminar',
-    category: 'Distorsión',
+    category: 'Desenfoque',
     kind: 'filter',
     params: [param('strength', 'Fuerza', { min: 0, max: 100, step: 0.5, default: 0 })],
     create: () => new BlurFilter(),
@@ -36,7 +36,7 @@ export const DISTORT_EFFECTS: EffectDef[] = [
   {
     type: 'glitch',
     label: 'Glitch',
-    category: 'Distorsión',
+    category: 'Textura y señal',
     kind: 'filter',
     params: [
       param('offset', 'Desplazamiento', { min: 0, max: 300, step: 1, default: 0, amount: 50 }),
@@ -57,7 +57,7 @@ export const DISTORT_EFFECTS: EffectDef[] = [
   {
     type: 'rgbSplit',
     label: 'Separación RGB',
-    category: 'Distorsión',
+    category: 'Textura y señal',
     kind: 'filter',
     params: [
       param('offset', 'Separación', { min: 0, max: 60, step: 0.5, default: 0, amount: 50 }),
@@ -209,7 +209,7 @@ void main(void) {
   {
     type: 'zoomBlur',
     label: 'Zoom borroso',
-    category: 'Distorsión',
+    category: 'Desenfoque',
     kind: 'filter',
     params: [
       param('strength', 'Fuerza', { min: 0, max: 0.6, step: 0.005, default: 0 }),
@@ -427,7 +427,7 @@ void main(void) {
   {
     type: 'motionBlur',
     label: 'Desenfoque de movimiento',
-    category: 'Distorsión',
+    category: 'Desenfoque',
     kind: 'filter',
     params: [
       param('strength', 'Fuerza', { min: 0, max: 80, step: 1, default: 20, amount: 70 }),
@@ -487,7 +487,7 @@ void main(void) {
   {
     type: 'tiltShift',
     label: 'Maqueta',
-    category: 'Distorsión',
+    category: 'Desenfoque',
     kind: 'filter',
     params: [
       param('blur', 'Desenfoque', { min: 0, max: 200, step: 1, default: 60, amount: 50 }),
@@ -544,7 +544,7 @@ void main(void) {
   {
     type: 'godray',
     label: 'Rayos de sol',
-    category: 'Distorsión',
+    category: 'Luz y sombra',
     kind: 'filter',
     params: [
       param('gain', 'Intensidad', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 70 }),

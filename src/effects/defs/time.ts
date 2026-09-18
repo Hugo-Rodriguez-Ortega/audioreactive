@@ -30,7 +30,7 @@ export const TIME_EFFECTS: EffectDef[] = [
      */
     type: 'speed',
     label: 'Velocidad',
-    category: 'Tiempo',
+    category: 'Tiempo y rastro',
     kind: 'time',
     params: [
       // ±2 octavas: de ×0.25 a ×4. Dentro de lo que playbackRate aguanta de

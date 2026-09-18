@@ -17,7 +17,7 @@ export const STYLE_EFFECTS: EffectDef[] = [
   {
     type: 'pixelate',
     label: 'Pixelar',
-    category: 'Estilo',
+    category: 'Textura y señal',
     kind: 'filter',
     params: [param('size', 'Tamaño', { min: 1, max: 200, step: 1, default: 1 })],
     create: () => new PixelateFilter(),
@@ -28,7 +28,7 @@ export const STYLE_EFFECTS: EffectDef[] = [
   {
     type: 'noise',
     label: 'Granulado',
-    category: 'Estilo',
+    category: 'Textura y señal',
     kind: 'filter',
     params: [
       param('amount', 'Intensidad', { min: 0, max: 1, step: 0.01, default: 0, amount: 50 }),
@@ -68,7 +68,7 @@ export const STYLE_EFFECTS: EffectDef[] = [
      */
     type: 'median',
     label: 'Median',
-    category: 'Estilo',
+    category: 'Desenfoque',
     kind: 'filter',
     params: [
       param('spread', 'Extensión', { min: 1, max: 12, step: 0.5, default: 1, amount: 30 }),
@@ -137,7 +137,7 @@ void main(void) {
   {
     type: 'edges',
     label: 'Buscar trazados',
-    category: 'Estilo',
+    category: 'Textura y señal',
     kind: 'filter',
     params: [param('strength', 'Intensidad', { min: 0, max: 8, step: 0.05, default: 1 })],
     // Sobel: deja los trazados (bordes) en blanco sobre negro.
@@ -176,7 +176,7 @@ void main(void) {
   {
     type: 'dot',
     label: 'Semitono',
-    category: 'Estilo',
+    category: 'Textura y señal',
     kind: 'filter',
     params: [
       param('grain', 'Grano', { min: 0.3, max: 4, step: 0.01, default: 1 }),
@@ -223,7 +223,7 @@ void main(void) {
      */
     type: 'bevel',
     label: 'Relieve',
-    category: 'Estilo',
+    category: 'Luz y sombra',
     kind: 'filter',
     params: [
       param('size', 'Tamaño', { min: 1, max: 24, step: 0.5, default: 6, amount: 30 }),
@@ -334,7 +334,7 @@ void main(void) {
   {
     type: 'dropShadow',
     label: 'Sombra paralela',
-    category: 'Estilo',
+    category: 'Luz y sombra',
     kind: 'filter',
     /**
      * Sombra proyectada sobre la SILUETA de la capa.
@@ -382,7 +382,7 @@ void main(void) {
   {
     type: 'bloom',
     label: 'Bloom',
-    category: 'Estilo',
+    category: 'Luz y sombra',
     kind: 'filter',
     params: [
       param('threshold', 'Umbral', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 60 }),
@@ -413,7 +413,7 @@ void main(void) {
   {
     type: 'glow',
     label: 'Resplandor',
-    category: 'Estilo',
+    category: 'Luz y sombra',
     kind: 'filter',
     params: [
       param('outer', 'Fuera', { min: 0, max: 10, step: 0.1, default: 3, amount: 70 }),
@@ -442,7 +442,7 @@ void main(void) {
   {
     type: 'oldFilm',
     label: 'Película antigua',
-    category: 'Estilo',
+    category: 'Textura y señal',
     kind: 'filter',
     params: [
       param('noise', 'Grano', { min: 0, max: 1, step: 0.01, default: 0.3, amount: 40 }),
@@ -473,7 +473,7 @@ void main(void) {
   {
     type: 'ascii',
     label: 'ASCII',
-    category: 'Estilo',
+    category: 'Textura y señal',
     kind: 'filter',
     params: [
       param('size', 'Tamaño', { min: 2, max: 40, step: 1, default: 10, amount: 50 }),
@@ -505,7 +505,7 @@ void main(void) {
   {
     type: 'fastBlur',
     label: 'Desenfoque rápido',
-    category: 'Estilo',
+    category: 'Desenfoque',
     kind: 'filter',
     params: [
       param('strength', 'Fuerza', { min: 0, max: 30, step: 0.5, default: 4, amount: 60 }),

@@ -11,7 +11,7 @@ export const TRAIL_EFFECTS: EffectDef[] = [
   {
     type: 'trail',
     label: 'Estelas',
-    category: 'Estilo',
+    category: 'Tiempo y rastro',
     kind: 'trail',
     params: [
       // SECONDS until the trail fades out, not a per-frame alpha: that is what
@@ -32,7 +32,7 @@ export const TRAIL_EFFECTS: EffectDef[] = [
   {
     type: 'trailZoom',
     label: 'Zoom de estela',
-    category: 'Estilo',
+    category: 'Tiempo y rastro',
     kind: 'trail',
     params: [
       // Scale applied to the ACCUMULATED trail each step: below 1 it walks
@@ -54,7 +54,7 @@ export const TRAIL_EFFECTS: EffectDef[] = [
   {
     type: 'trailSpin',
     label: 'Giro de estela',
-    category: 'Estilo',
+    category: 'Tiempo y rastro',
     kind: 'trail',
     params: [
       // Degrees per second, so it does not depend on the frame rate. Combined
@@ -91,7 +91,7 @@ export const ECHO_EFFECTS: EffectDef[] = [
   {
     type: 'echo',
     label: 'Echo',
-    category: 'Estilo',
+    category: 'Tiempo y rastro',
     kind: 'echo',
     params: [
       param('steps', 'Pasos', { min: 0, max: 12, step: 1, default: 4, amount: 50 }),

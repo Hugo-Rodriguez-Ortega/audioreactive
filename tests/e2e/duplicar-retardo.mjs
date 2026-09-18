@@ -102,34 +102,6 @@ try {
 
   check('el vídeo de prueba se carga y da su duración', duracion > 3, `duración = ${duracion}`)
 
-  /** Color medio del lienzo tras colocar el vídeo en un instante de canción. */
-  const colorEn = (songTime) =>
-    pagina.evaluate(async (songTime) => {
-      const engine = window.__engine
-      window.__audio.setFrozenSpectrum(new Uint8Array(window.__audio.binCount), 44100)
-      engine.beginOffline(1, songTime)
-      try {
-        // Reintentos: los saltos del test son grandes y el plazo de seguridad
-        // de `seekVideos` (300 ms) puede agotarse con la máquina cargada,
-        // dejando el fotograma anterior. Si el seek llegó, no hacen nada.
-        for (let i = 0; i < 6; i++) {
-          await engine.seekVideos(songTime)
-          await new Promise((r) => setTimeout(r, 80))
-        }
-        engine.renderFrame(1 / 30, songTime)
-        const c = engine.app.canvas
-        const g = document.createElement('canvas')
-        g.width = g.height = 1
-        const gx = g.getContext('2d')
-        gx.drawImage(c, 0, 0, 1, 1)
-        const [r, gg, b] = gx.getImageData(0, 0, 1, 1).data
-        return [r, gg, b]
-      } finally {
-        engine.endOffline()
-        window.__audio.setFrozenSpectrum(null)
-      }
-    }, songTime)
-
   /** ¿A qué color de los cuatro se parece más? */
   const cual = (rgb) => {
     let mejor = null
