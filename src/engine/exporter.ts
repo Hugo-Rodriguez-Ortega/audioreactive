@@ -4,6 +4,7 @@ import { useStore } from '../store/useStore'
 import { downscale, engineRef, type VisualEngine } from './VisualEngine'
 import { spectrogramClient } from './spectrogramClient'
 import type { SequenceTarget, WritableSink } from './saveTarget'
+import type { FrameSink } from './frameSink'
 import { pickRecordingFormat, type RecordingFormat } from './recordingFormat'
 
 /**
@@ -412,12 +413,6 @@ export function suggestedBitrate(width: number, height: number, fps: number): nu
  * pase, tarde lo que tarde en dibujarse.
  */
 export async function exportVideoOffline(opts: OfflineOptions): Promise<OfflineResult> {
-  const engine = engineRef.current
-  if (!engine) throw new Error('El motor visual todavía no está listo')
-
-  const { start, end } = opts.range
-  if (!(end > start)) throw new Error('El fragmento a exportar está vacío')
-
   const {
     Output,
     Mp4OutputFormat,
@@ -429,20 +424,6 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<OfflineR
     QUALITY_HIGH,
   } = await import('mediabunny')
 
-  opts.onStage('analizando')
-  const buffer = await audioEngine.decode()
-  const spectrogram = await spectrogramClient.rows(start, end, opts.fps)
-
-  // Se para la reproducción: en offline no suena nada, se lee de las muestras.
-  audioEngine.pause()
-
-  const { format } = useStore.getState()
-  const canvas = engine.beginOffline(opts.scale, start)
-  // El codificador recibe SIEMPRE el tamaño final: si se supermuestrea, se
-  // dibuja grande y se reduce aquí, que es de donde sale la nitidez.
-  const salida = opts.scale > 1 ? downscale(canvas, format) : canvas
-  const contexto = opts.scale > 1 ? salida.getContext('2d')! : null
-
   const codec = opts.codec
   const webm = codec?.container === 'webm'
   /*
@@ -452,10 +433,10 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<OfflineR
     para no hacer una escritura por fotograma. Sin destino con posición
     —Descargas, Firefox, Safari— se sigue juntando en memoria.
   */
-  const sink = opts.sink?.writeAt ? opts.sink : null
-  const target = sink
+  const fichero = opts.sink?.writeAt ? opts.sink : null
+  const target = fichero
     ? new StreamTarget(
-        new WritableStream({ write: (c) => sink.writeAt!(c.position, c.data) }),
+        new WritableStream({ write: (c) => fichero.writeAt!(c.position, c.data) }),
         { chunked: true },
       )
     : new BufferTarget()
@@ -463,23 +444,94 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<OfflineR
     format: webm ? new WebMOutputFormat() : new Mp4OutputFormat(),
     target,
   })
-  const video = new CanvasSource(salida, {
-    codec: codec?.mediabunny ?? 'avc',
-    bitrate: opts.bitrate,
-  })
-  output.addVideoTrack(video, { frameRate: opts.fps })
+  let video: InstanceType<typeof CanvasSource> | null = null
 
-  // El contenedor manda sobre el códec de audio: AAC no va en WebM, y Opus es
-  // lo que ese contenedor espera.
-  const audio = opts.withAudio
-    ? new AudioBufferSource({ codec: webm ? 'opus' : 'aac', bitrate: QUALITY_HIGH })
-    : null
-  if (audio) output.addAudioTrack(audio)
+  const destino: FrameSink = {
+    async begin({ canvas, fps, audio }) {
+      video = new CanvasSource(canvas, {
+        codec: codec?.mediabunny ?? 'avc',
+        bitrate: opts.bitrate,
+      })
+      output.addVideoTrack(video, { frameRate: fps })
+      // El contenedor manda sobre el códec de audio: AAC no va en WebM, y Opus
+      // es lo que ese contenedor espera.
+      const pista = opts.withAudio
+        ? new AudioBufferSource({ codec: webm ? 'opus' : 'aac', bitrate: QUALITY_HIGH })
+        : null
+      if (pista) output.addAudioTrack(pista)
+      await output.start()
+      if (pista) await pista.add(audio())
+    },
+    async frame(_i, time, duration) {
+      await video!.add(time, duration)
+    },
+    async finish() {
+      await output.finalize()
+    },
+    async cancel() {
+      if (output.state === 'started') await output.cancel()
+    },
+  }
 
+  const completo = await renderOffline(opts, destino)
+  if (!completo) return null
+  if (fichero) return 'en-disco'
+  const bytes = (target as InstanceType<typeof BufferTarget>).buffer
+  return bytes ? new Blob([bytes], { type: webm ? 'video/webm' : 'video/mp4' }) : null
+}
+
+/**
+ * El bucle determinista del render offline, común a todo destino.
+ *
+ * Analiza el audio del fragmento, dibuja cada fotograma en su instante exacto
+ * de canción y se lo pasa al destino. Devuelve `false` si se canceló; el
+ * destino se cancela solo (en el `finally`) si no se llegó al final.
+ *
+ * Cada fotograma vale exactamente 1/fps pase lo que pase, tarde lo que tarde en
+ * dibujarse: esa es la diferencia de fondo con la grabación en tiempo real,
+ * donde un fotograma lento queda cocido en el vídeo como un tirón.
+ */
+async function renderOffline(
+  opts: {
+    range: { start: number; end: number }
+    fps: number
+    scale: number
+    onStage: (stage: 'analizando' | 'renderizando' | 'cerrando') => void
+    onProgress: (p: number) => void
+    isCancelled: () => boolean
+  },
+  destino: FrameSink,
+): Promise<boolean> {
+  const engine = engineRef.current
+  if (!engine) throw new Error('El motor visual todavía no está listo')
+
+  const { start, end } = opts.range
+  if (!(end > start)) throw new Error('El fragmento a exportar está vacío')
+
+  opts.onStage('analizando')
+  const buffer = await audioEngine.decode()
+  const spectrogram = await spectrogramClient.rows(start, end, opts.fps)
+
+  // Se para la reproducción: en offline no suena nada, se lee de las muestras.
+  audioEngine.pause()
+
+  const { format } = useStore.getState()
+  const canvas = engine.beginOffline(opts.scale, start)
+  // El destino recibe SIEMPRE el tamaño final: si se supermuestrea, se dibuja
+  // grande y se reduce aquí, que es de donde sale la nitidez.
+  const salida = opts.scale > 1 ? downscale(canvas, format) : canvas
+  const contexto = opts.scale > 1 ? salida.getContext('2d')! : null
+
+  let terminado = false
   try {
-    await output.start()
-
-    if (audio) await audio.add(sliceBuffer(buffer, start, end))
+    await destino.begin({
+      canvas: salida,
+      width: format.width,
+      height: format.height,
+      fps: opts.fps,
+      frames: spectrogram.length,
+      audio: () => sliceBuffer(buffer, start, end),
+    })
 
     opts.onStage('renderizando')
     // Los shaders se compilan en el primer uso: si eso cae dentro del vídeo,
@@ -498,7 +550,7 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<OfflineR
 
     const dt = 1 / opts.fps
     for (let i = 0; i < spectrogram.length; i++) {
-      if (opts.isCancelled()) return null
+      if (opts.isCancelled()) return false
       audioEngine.setFrozenSpectrum(spectrogram[i], buffer.sampleRate)
       // Las capas de vídeo no se reproducen aquí: hay que llevarlas al
       // fotograma exacto y esperar a que estén, o se codificaría el anterior.
@@ -510,19 +562,18 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<OfflineR
       // desfasado respecto a lo que se había ajustado en pantalla.
       engine.renderFrame(dt, start + i * dt)
       if (contexto) contexto.drawImage(canvas, 0, 0, format.width, format.height)
-      await video.add(i * dt, dt)
+      await destino.frame(i, i * dt, dt)
       opts.onProgress((i + 1) / spectrogram.length)
     }
 
     opts.onStage('cerrando')
-    await output.finalize()
-    if (sink) return 'en-disco'
-    const bytes = (target as InstanceType<typeof BufferTarget>).buffer
-    return bytes ? new Blob([bytes], { type: webm ? 'video/webm' : 'video/mp4' }) : null
+    await destino.finish()
+    terminado = true
+    return true
   } finally {
     audioEngine.setFrozenSpectrum(null)
     engine.endOffline()
-    if (output.state === 'started') await output.cancel()
+    if (!terminado) await destino.cancel()
   }
 }
 
@@ -610,65 +661,34 @@ export interface SequenceOptions extends Omit<ExportOptions, 'withAudio'> {
 
 /** Devuelve cuántos fotogramas se escribieron, o `null` si se canceló. */
 export async function exportPngSequence(opts: SequenceOptions): Promise<number | null> {
-  const engine = engineRef.current
-  if (!engine) throw new Error('El motor visual todavía no está listo')
-
-  const { start, end } = opts.range
-  if (!(end > start)) throw new Error('El fragmento a exportar está vacío')
-
-  opts.onStage('analizando')
-  // El buffer solo hace falta por su frecuencia de muestreo, que es la que usó
-  // el worker. Coincide con la del contexto (`decodeAudioData` remuestrea), pero
-  // se pasa explícita para no depender de que eso siga siendo cierto.
-  const buffer = await audioEngine.decode()
-  const spectrogram = await spectrogramClient.rows(start, end, opts.fps)
-  audioEngine.pause()
-
-  const { format } = useStore.getState()
-  const canvas = engine.beginOffline(opts.scale, start)
-  const salida = opts.scale > 1 ? downscale(canvas, format) : canvas
-  const contexto = opts.scale > 1 ? salida.getContext('2d')! : null
-
+  let lienzo: HTMLCanvasElement | null = null
   // Cuántos dígitos necesita el número de fotograma. Con menos, el orden
   // alfabético del explorador pondría el 10 antes que el 2 y la secuencia
   // entraría desordenada en el montaje.
-  const digitos = Math.max(4, String(spectrogram.length).length)
+  let digitos = 4
+  let escritos = 0
 
-  try {
-    opts.onStage('renderizando')
-    audioEngine.setFrozenSpectrum(spectrogram[0], buffer.sampleRate)
-    await engine.timeMapsReady()
-    // Y las fuentes: si una terminara de cargar a mitad del render, el salto de
-    // la letra de repuesto a la de verdad quedaría grabado dentro del fichero.
-    await fontsReady()
-    engine.warmUp()
-    await preRollEcho(engine, start, 1 / opts.fps)
-
-    const dt = 1 / opts.fps
-    for (let i = 0; i < spectrogram.length; i++) {
-      if (opts.isCancelled()) return null
-      audioEngine.setFrozenSpectrum(spectrogram[i], buffer.sampleRate)
-      await engine.seekVideos(start + i * dt)
-      engine.renderFrame(dt, start + i * dt)
-      if (contexto) contexto.drawImage(canvas, 0, 0, format.width, format.height)
-
+  const destino: FrameSink = {
+    async begin({ canvas, frames }) {
+      lienzo = canvas
+      digitos = Math.max(4, String(frames).length)
+    },
+    async frame(i) {
       const blob = await new Promise<Blob>((resolve, reject) => {
-        salida.toBlob(
+        lienzo!.toBlob(
           (b) => (b ? resolve(b) : reject(new Error('No se pudo leer el lienzo'))),
           'image/png',
         )
       })
-      await opts.target.writeFrame(
-        `${opts.baseName}_${String(i + 1).padStart(digitos, '0')}.png`,
-        blob,
-      )
-      opts.onProgress((i + 1) / spectrogram.length)
-    }
-
-    opts.onStage('cerrando')
-    return spectrogram.length
-  } finally {
-    audioEngine.setFrozenSpectrum(null)
-    engine.endOffline()
+      await opts.target.writeFrame(`${opts.baseName}_${String(i + 1).padStart(digitos, '0')}.png`, blob)
+      escritos = i + 1
+    },
+    // Cada fotograma ya está escrito según sale: no hay nada que cerrar, y lo
+    // escrito antes de cancelar se queda (son ficheros sueltos y válidos).
+    async finish() {},
+    async cancel() {},
   }
+
+  const completo = await renderOffline(opts, destino)
+  return completo ? escritos : null
 }
