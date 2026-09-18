@@ -35,6 +35,12 @@ export interface SaveTarget {
 /** Destino que se escribe por partes y se cierra (o se aborta) al final. */
 export interface WritableSink {
   write(blob: Blob): Promise<void>
+  /**
+   * Escribe en una POSICIÓN del fichero. La necesita el export offline: el
+   * contenedor MP4 vuelve atrás a apuntar tamaños que no sabe hasta el final,
+   * así que no se puede escribir solo de corrido.
+   */
+  writeAt?(position: number, data: Uint8Array): Promise<void>
   close(): Promise<void>
   abort(): Promise<void>
 }
@@ -68,7 +74,9 @@ interface FilePickerWindow {
 interface FileSystemFileHandleLike {
   name: string
   createWritable: () => Promise<{
-    write: (data: Blob) => Promise<void>
+    write: (
+      data: Blob | { type: 'write'; position: number; data: BufferSource },
+    ) => Promise<void>
     close: () => Promise<void>
     abort?: () => Promise<void>
   }>
@@ -131,6 +139,8 @@ export async function pickSaveTarget(options: PickOptions): Promise<SaveTarget> 
         const writable = await handle.createWritable()
         return {
           write: (blob) => writable.write(blob),
+          writeAt: (position, data) =>
+            writable.write({ type: 'write', position, data: data as Uint8Array<ArrayBuffer> }),
           close: () => writable.close(),
           // Sin `abort` quedaría un fichero a medias en el disco.
           abort: async () => {

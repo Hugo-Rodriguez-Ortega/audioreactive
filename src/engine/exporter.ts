@@ -377,7 +377,18 @@ export interface OfflineOptions extends ExportOptions {
   bitrate: number
   /** Códec elegido. Sin él, H.264 en MP4, que es lo de siempre. */
   codec?: CodecOption
+  /**
+   * Fichero ya abierto donde escribir SEGÚN SE CODIFICA (ver `writeAt`). Sin él,
+   * el vídeo se junta en memoria y se devuelve entero al final.
+   */
+  sink?: WritableSink
 }
+
+/**
+ * Lo que devuelve el export offline: el vídeo entero, `'en-disco'` si se fue
+ * escribiendo en el fichero según salía, o `null` si se canceló.
+ */
+export type OfflineResult = Blob | 'en-disco' | null
 
 /**
  * Bitrate recomendado para un tamaño y unos fotogramas por segundo.
@@ -400,7 +411,7 @@ export function suggestedBitrate(width: number, height: number, fps: number): nu
  * vídeo como un tirón. Aquí cada fotograma vale exactamente 1/fps pase lo que
  * pase, tarde lo que tarde en dibujarse.
  */
-export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | null> {
+export async function exportVideoOffline(opts: OfflineOptions): Promise<OfflineResult> {
   const engine = engineRef.current
   if (!engine) throw new Error('El motor visual todavía no está listo')
 
@@ -412,6 +423,7 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
     Mp4OutputFormat,
     WebMOutputFormat,
     BufferTarget,
+    StreamTarget,
     CanvasSource,
     AudioBufferSource,
     QUALITY_HIGH,
@@ -433,9 +445,23 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
 
   const codec = opts.codec
   const webm = codec?.container === 'webm'
+  /*
+    A disco según se codifica (pendiente de la 2.6), si el destino lo permite:
+    un tema de cinco minutos en 4K son cientos de megas que, en memoria, se
+    juntaban enteros antes de escribir nada. Los trozos se agrupan (`chunked`)
+    para no hacer una escritura por fotograma. Sin destino con posición
+    —Descargas, Firefox, Safari— se sigue juntando en memoria.
+  */
+  const sink = opts.sink?.writeAt ? opts.sink : null
+  const target = sink
+    ? new StreamTarget(
+        new WritableStream({ write: (c) => sink.writeAt!(c.position, c.data) }),
+        { chunked: true },
+      )
+    : new BufferTarget()
   const output = new Output({
     format: webm ? new WebMOutputFormat() : new Mp4OutputFormat(),
-    target: new BufferTarget(),
+    target,
   })
   const video = new CanvasSource(salida, {
     codec: codec?.mediabunny ?? 'avc',
@@ -490,7 +516,8 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<Blob | n
 
     opts.onStage('cerrando')
     await output.finalize()
-    const bytes = output.target.buffer
+    if (sink) return 'en-disco'
+    const bytes = (target as InstanceType<typeof BufferTarget>).buffer
     return bytes ? new Blob([bytes], { type: webm ? 'video/webm' : 'video/mp4' }) : null
   } finally {
     audioEngine.setFrozenSpectrum(null)

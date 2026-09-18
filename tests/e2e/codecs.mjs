@@ -142,6 +142,34 @@ try {
     )
   }
 
+  // --- 4K con H.264 ------------------------------------------------------------
+  // La cadena con la que se sondea H.264 es de nivel 4.0, que no llega a 4K;
+  // el export funciona porque mediabunny elige el nivel según el tamaño. Esto
+  // vigila que siga siendo así desde que hay presets 4K (2026-09-19).
+  const fmtAntes = await pagina.evaluate(() => window.__store.getState().format)
+  const uhd = await pagina.evaluate(async (codecs) => {
+    window.__store.setState({ format: { id: '16:9-4k', label: '16:9 · 4K', width: 3840, height: 2160 } })
+    await new Promise((r) => setTimeout(r, 400))
+    try {
+      const blob = await window.__exportar.video({
+        range: { start: 0, end: 0.2 },
+        fps: 10,
+        withAudio: false,
+        scale: 1,
+        bitrate: 20_000_000,
+        codec: codecs.find((c) => c.id === 'avc'),
+        onStage: () => {},
+        onProgress: () => {},
+        isCancelled: () => false,
+      })
+      return blob ? { bytes: blob.size } : { error: 'no devolvió fichero' }
+    } catch (e) {
+      return { error: String(e?.message ?? e) }
+    }
+  }, codecs)
+  await pagina.evaluate((f) => window.__store.setState({ format: f }), fmtAntes)
+  check('H.264 exporta a 4K (3840 × 2160)', !uhd.error && uhd.bytes > 1000, uhd.error ?? `${uhd.bytes} bytes`)
+
   const alfa = await pagina.evaluate(() => window.__exportar.alfa())
   console.log(
     `  --    vídeo con transparencia: ${alfa ? 'disponible' : 'NO disponible en este navegador (se usa la secuencia PNG)'}`,

@@ -370,6 +370,11 @@ export const FORMATS: Format[] = [
   { id: '9:16', label: '9:16 · Reel / Story', width: 1080, height: 1920 },
   { id: '1:1', label: '1:1 · Cuadrado', width: 1080, height: 1080 },
   { id: '4:5', label: '4:5 · Post vertical', width: 1080, height: 1350 },
+  // 4K (2026-09-19, punto 13 del plan). A mano ya se podía escribir cualquier
+  // tamaño; faltaba ofrecerlo. H.264, VP9 y AV1 lo codifican (mediabunny elige
+  // el nivel de H.264 según el tamaño), y el export escribe a disco según sale.
+  { id: '16:9-4k', label: '16:9 · 4K', width: 3840, height: 2160 },
+  { id: '9:16-4k', label: '9:16 · 4K', width: 2160, height: 3840 },
 ]
 
 /**

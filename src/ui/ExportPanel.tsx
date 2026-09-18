@@ -20,6 +20,7 @@ import {
 import {
   SaveCancelled,
   pickSaveTarget,
+  type WritableSink,
   pickSequenceTarget,
   supportsFilePicker,
   supportsDirectoryPicker,
@@ -245,6 +246,7 @@ export function ExportPanel() {
     setExporting(true)
     setExportProgress(0)
     setPlaying(!offline)
+    let sink: WritableSink | null = null
     try {
       const common = {
         range,
@@ -253,6 +255,9 @@ export function ExportPanel() {
         onProgress: setExportProgress,
         isCancelled: () => cancelled.current,
       }
+      // Offline y con carpeta elegida, el vídeo se escribe en el fichero según
+      // se codifica en vez de juntarse entero en memoria (ver exporter).
+      sink = offline && destino.openStream ? await destino.openStream() : null
       const blob = offline
         ? await exportVideoOffline({
             ...common,
@@ -260,14 +265,23 @@ export function ExportPanel() {
             scale,
             bitrate: suggestedBitrate(format.width, format.height, fps),
             codec,
+            sink: sink ?? undefined,
           })
         : await exportVideo(common)
+      if (blob === 'en-disco') {
+        await sink?.close()
+        sink = null
+      } else if (blob) {
+        await destino.write(blob)
+      }
       // Sin blob = export cancelado a mitad: no se escribe nada, para no dejar
-      // un fichero vacío donde el usuario esperaba su vídeo.
-      if (blob) await destino.write(blob)
+      // un fichero vacío donde el usuario esperaba su vídeo. Con el fichero ya
+      // abierto, se aborta (abajo) y el navegador lo descarta.
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
+      // Cancelado o fallido con el fichero abierto: fuera, sin dejarlo a medias.
+      if (sink) await sink.abort().catch(() => {})
       setExporting(false)
       setExportProgress(0)
       setStage(null)

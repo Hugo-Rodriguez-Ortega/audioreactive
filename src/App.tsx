@@ -254,6 +254,14 @@ export default function App() {
                   key={f.id}
                   className={`format-btn ${f.id === format.id ? 'active' : ''}`}
                   onClick={() => setFormat(f)}
+                  // Un preset que no cabe en esta tarjeta gráfica no se ofrece:
+                  // elegirlo recortaría el lado sin avisar.
+                  disabled={Math.max(f.width, f.height) > maxLado}
+                  title={
+                    Math.max(f.width, f.height) > maxLado
+                      ? `Esta tarjeta gráfica llega a ${maxLado} px por lado`
+                      : undefined
+                  }
                 >
                   <span className="format-label">{f.label}</span>
                   <span className="format-dims">
