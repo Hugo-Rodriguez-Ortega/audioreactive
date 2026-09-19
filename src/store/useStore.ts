@@ -47,7 +47,7 @@ import {
 } from './tree'
 import { siguienteNombre } from './tree'
 import { TRANSFORM_PARAM_MAP } from './transform'
-import { baseAt, keyIndexAt, moveKeyTime, playhead, toggleKey, writeValue } from './keyframes'
+import { baseAt, copyKeyTime, keyIndexAt, moveKeyTime, playhead, toggleKey, writeValue } from './keyframes'
 import {
   normalizeEffectRandom,
   normalizeFonts,
@@ -628,6 +628,19 @@ interface AppState extends Doc {
   moveNodeKeys: (id: string, from: number, to: number, coalesceKey?: string | null) => void
   /** Cambia la curva del keyframe que cae en la cabeza (hacia el siguiente). */
   setKeyEase: (target: ParamTarget, ease: Keyframe['ease']) => void
+  /**
+   * Mueve (o, con `copy`, duplica) el keyframe de UN mando de `from` a `to`: los
+   * carriles de la animación. Agrupado por gesto con `coalesceKey`.
+   */
+  moveParamKey: (
+    target: ParamTarget,
+    from: number,
+    to: number,
+    copy?: boolean,
+    coalesceKey?: string | null,
+  ) => void
+  /** Como `moveNodeKeys`, pero dejando los originales (⌘ al arrastrar un rombo). */
+  copyNodeKeys: (id: string, from: number, to: number, coalesceKey?: string | null) => void
   setParamAmount: (id: string, key: string, value: number) => void
   setParamBand: (id: string, key: string, band: Band, coalesce?: boolean) => void
   setParamShape: (
@@ -1015,6 +1028,22 @@ export const useStore = create<AppState>((set, get) => {
         }),
       coalesceKey,
     )
+
+  /**
+   * Cambia UN mando numérico del nodo seleccionado, sea de un efecto, de la
+   * colocación, de la forma o del texto. Lo usan las acciones que valen igual
+   * para los cuatro (la curva de un keyframe, los carriles de la animación).
+   */
+  const patchTarget = (
+    target: ParamTarget,
+    fn: (p: NumberParam) => NumberParam,
+    coalesceKey: string | null,
+  ) => {
+    if (target.kind === 'fx') patchParam(target.id, target.key, soloNumero(fn), coalesceKey)
+    else if (target.kind === 'tr') patchTransform(target.channel, fn, coalesceKey)
+    else if (target.kind === 'sh') patchShape(target.key, fn, coalesceKey)
+    else patchTextNum(target.key, fn, coalesceKey)
+  }
 
   return {
     format: FORMATS[0],
@@ -1426,16 +1455,45 @@ export const useStore = create<AppState>((set, get) => {
         coalesceKey,
       )
     },
-    setKeyEase: (target, ease) => {
-      const fn = (p: NumberParam): NumberParam => {
-        const i = p.keys ? keyIndexAt(p.keys, playhead()) : -1
-        if (i < 0 || !p.keys) return p
-        return { ...p, keys: p.keys.map((k, j) => (j === i ? { ...k, ease } : k)) }
-      }
-      if (target.kind === 'fx') patchParam(target.id, target.key, soloNumero(fn), null)
-      else if (target.kind === 'tr') patchTransform(target.channel, fn, null)
-      else if (target.kind === 'sh') patchShape(target.key, fn, null)
-      else patchTextNum(target.key, fn, null)
+    setKeyEase: (target, ease) =>
+      patchTarget(
+        target,
+        (p) => {
+          const i = p.keys ? keyIndexAt(p.keys, playhead()) : -1
+          if (i < 0 || !p.keys) return p
+          return { ...p, keys: p.keys.map((k, j) => (j === i ? { ...k, ease } : k)) }
+        },
+        null,
+      ),
+    moveParamKey: (target, from, to, copy = false, coalesceKey = null) =>
+      patchTarget(
+        target,
+        (p) => (p.keys?.length ? { ...p, keys: (copy ? copyKeyTime : moveKeyTime)(p.keys, from, to) } : p),
+        coalesceKey,
+      ),
+    copyNodeKeys: (id, from, to, coalesceKey = null) => {
+      const copiar = (p: ParamState): ParamState =>
+        isNumberParam(p) && p.keys?.length ? { ...p, keys: copyKeyTime(p.keys, from, to) } : p
+      const params = (ps: Record<string, ParamState>) =>
+        Object.fromEntries(Object.entries(ps).map(([k, p]) => [k, copiar(p)]))
+      commit(
+        {
+          layers: mapNode(get().layers, id, (node) => {
+            const copiado = {
+              ...node,
+              transform: params(node.transform as unknown as Record<string, ParamState>) as unknown as LayerTransform,
+              effects: node.effects.map((e) => ({ ...e, params: params(e.params) })),
+            } as LayerNode
+            if (isGroup(copiado)) return copiado
+            return {
+              ...copiado,
+              shape: copiado.shape ? { ...copiado.shape, params: params(copiado.shape.params) } : null,
+              text: copiado.text ? { ...copiado.text, params: params(copiado.text.params) } : null,
+            }
+          }),
+        },
+        coalesceKey,
+      )
     },
     setParamAmount: (id, key, amount) =>
       patchParam(
