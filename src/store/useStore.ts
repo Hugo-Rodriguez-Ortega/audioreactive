@@ -27,6 +27,7 @@ import {
   type DropPosition,
   type EffectInstance,
   type EffectRandom,
+  type NodeSpan,
   type Group,
   type Layer,
   type LayerNode,
@@ -66,6 +67,7 @@ import {
 // arrastrar el store. Aquí solo se reexporta para no tocar los imports de la UI.
 export type {
   EffectRandom,
+  NodeSpan,
   Band,
   ShapeMode,
   Shape,
@@ -574,6 +576,8 @@ interface AppState extends Doc {
    */
   setClip: (id: string, clip: VideoClip | null) => void
   /** Bucle de ida y vuelta (A→B→A) del vídeo de la capa. */
+  /** Cuándo existe el nodo en la canción; `null` = toda ella. */
+  setNodeSpan: (id: string, span: NodeSpan | null) => void
   setPingPong: (id: string, on: boolean) => void
   toggleMaskInvert: (id: string) => void
   moveNode: (dragId: string, targetId: string, position: DropPosition) => void
@@ -1055,6 +1059,7 @@ export const useStore = create<AppState>((set, get) => {
         effects: [],
         maskMode: null,
         maskInvert: false,
+        span: null,
       }
       commit({
         layers: [layer, ...get().layers],
@@ -1108,6 +1113,7 @@ export const useStore = create<AppState>((set, get) => {
         effects: [],
         maskMode: null,
         maskInvert: false,
+        span: null,
       }
       commit({
         layers: [layer, ...get().layers],
@@ -1143,6 +1149,7 @@ export const useStore = create<AppState>((set, get) => {
         effects: [],
         maskMode: null,
         maskInvert: false,
+        span: null,
       }
       // Las capas nuevas entran ARRIBA de la pila y quedan seleccionadas.
       commit({
@@ -1164,6 +1171,7 @@ export const useStore = create<AppState>((set, get) => {
         effects: [],
         maskMode: null,
         maskInvert: false,
+        span: null,
         children: [],
         collapsed: false,
       }
@@ -1190,6 +1198,7 @@ export const useStore = create<AppState>((set, get) => {
         effects: [],
         maskMode: null,
         maskInvert: false,
+        span: null,
         children,
         collapsed: false,
       }))
@@ -1290,6 +1299,8 @@ export const useStore = create<AppState>((set, get) => {
     setNodeMask: (id, maskMode) => commit({ layers: patchNode(id, { maskMode }) }),
     setClip: (id, clip) => commit({ layers: patchNode(id, { clip }) }, `ly:${id}:clip`),
     setPingPong: (id, on) => commit({ layers: patchNode(id, { pingPong: on }) }),
+    // Agrupado por nodo: arrastrar un borde del tramo son decenas de cambios.
+    setNodeSpan: (id, span) => commit({ layers: patchNode(id, { span }) }, `ly:${id}:span`),
     toggleMaskInvert: (id) => {
       const node = findNodeIn(get().layers, id)
       if (!node) return
@@ -1456,6 +1467,7 @@ export const useStore = create<AppState>((set, get) => {
         effects: [],
         maskMode: null,
         maskInvert: false,
+        span: null,
       }
       commit({
         layers: [layer, ...get().layers],

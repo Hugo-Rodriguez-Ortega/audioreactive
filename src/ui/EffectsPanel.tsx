@@ -31,6 +31,7 @@ import { PresetsBar } from './PresetsBar'
 import { NumberValue } from './NumberValue'
 import { ClipSection } from './ClipSection'
 import { EffectPicker } from './EffectPicker'
+import { SpanSection } from './SpanSection'
 import { SHAPE_MAP } from '../shapes'
 import { TEXT_PARAMS } from '../text'
 import { FontPicker } from './FontPicker'
@@ -220,6 +221,8 @@ export function EffectsPanel() {
       {layer.kind === 'layer' && layer.mediaType === 'camera' && <CameraSection node={layer} />}
 
       <TransformSection node={layer} />
+
+      <SpanSection node={layer} />
 
       {/* Solo aparece en capas de vídeo: dice qué trozo del material se usa. */}
       {layer.kind === 'layer' && <ClipSection node={layer} />}

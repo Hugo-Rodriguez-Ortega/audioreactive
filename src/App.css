@@ -1458,6 +1458,26 @@ input[type='range'] {
 .track-loop.on {
   background: rgba(139, 92, 246, 0.18);
 }
+/* Tramo de la capa seleccionada: una franja fina abajo, en otro color que el
+   bucle para no confundirlos, con los bordes que se arrastran. */
+.track-span {
+  position: absolute;
+  bottom: 2px;
+  height: 5px;
+  background: rgba(64, 224, 208, 0.55);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.span-edge {
+  position: absolute;
+  bottom: 0;
+  width: 3px;
+  height: 14px;
+  margin-left: -1.5px;
+  background: #40e0d0;
+  border-radius: 1px;
+  pointer-events: none;
+}
 .track-playhead {
   position: absolute;
   top: 2px;
@@ -1829,4 +1849,12 @@ input[type='range'] {
   color: var(--muted);
   font-size: 11px;
   cursor: pointer;
+}
+
+/* Cuándo aparece: valor + botón «a la cabeza» en la misma fila. */
+.span-row {
+  gap: 8px;
+}
+.span-row > span:first-child {
+  flex: 1;
 }

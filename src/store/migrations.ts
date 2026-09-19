@@ -16,6 +16,7 @@
  * escritas a mano y se quedan congeladas para siempre.
  */
 
+import { normalizeSpan } from './nodeSpan'
 import {
   type CameraState,
   DEFAULT_LFO,
@@ -39,7 +40,7 @@ import {
 } from './tree'
 
 /** Versión que escribe esta build. Subir SIEMPRE que cambie la forma del doc. */
-export const DOC_VERSION = 15
+export const DOC_VERSION = 16
 
 /** Documento a medio migrar: aún no cumple el contrato de `SavedDoc`. */
 type AnyDoc = Record<string, unknown>
@@ -111,6 +112,7 @@ export function normalizeNodes(nodes: LayerNode[]): LayerNode[] {
     }))
     const maskMode = node.maskMode ?? null
     const maskInvert = node.maskInvert ?? false
+    const span = normalizeSpan(node.span)
     const transform = normalizeTransform(node.transform)
     if (node.kind === 'group') {
       return {
@@ -119,6 +121,7 @@ export function normalizeNodes(nodes: LayerNode[]): LayerNode[] {
         transform,
         maskMode,
         maskInvert,
+        span,
         children: normalizeNodes(node.children ?? []),
       }
     }
@@ -129,6 +132,7 @@ export function normalizeNodes(nodes: LayerNode[]): LayerNode[] {
       transform,
       maskMode,
       maskInvert,
+      span,
       // Las sesiones anteriores al vídeo no traen `mediaType`.
       mediaType: node.mediaType ?? 'image',
       shape: normalizeShape(node.shape, node.mediaType),
@@ -497,6 +501,10 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
 
   // 14 → 15: randomizer por efecto (`random`). Nada que convertir: ningún
   // efecto de la v14 lo tenía, y la normalización les pone `random: null`.
+  (doc) => doc,
+
+  // 15 → 16: tramo de cada nodo en la canción (`span`). Nada que convertir:
+  // todo nodo de la v15 existía la canción entera, que es `span: null`.
   (doc) => doc,
 ]
 

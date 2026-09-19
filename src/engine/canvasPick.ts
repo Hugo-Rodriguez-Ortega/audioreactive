@@ -45,9 +45,21 @@ export function dentro(p: Punto, poligono: readonly Punto[]): boolean {
  */
 const elegible = (n: LayerNode) => n.visible && n.maskMode === null
 
+/**
+ * Lo que el motor tiene oculto por su cuenta aunque el documento diga que se
+ * ve: hoy, lo que está fuera de su tramo en la canción.
+ */
+export type Oculto = (id: string) => boolean
+const nadaOculto: Oculto = () => false
+
 /** El primero (el de más arriba) de la lista cuya caja contiene el punto. */
-function primeroEn(nodos: readonly LayerNode[], medir: Medir, p: Punto): string | null {
-  const ids = nodos.filter(elegible).map((n) => n.id)
+function primeroEn(
+  nodos: readonly LayerNode[],
+  medir: Medir,
+  p: Punto,
+  oculto: Oculto,
+): string | null {
+  const ids = nodos.filter((n) => elegible(n) && !oculto(n.id)).map((n) => n.id)
   if (ids.length === 0) return null
   const cajas = new Map(medir(ids).map((q) => [q.id, q.points]))
   // El índice 0 del documento se dibuja arriba: es el primero que se toca.
@@ -70,16 +82,17 @@ export function elegirEn(
   activo: string | null,
   medir: Medir,
   p: Punto,
+  oculto: Oculto = nadaOculto,
 ): string | null {
   const padres = activo ? ancestorsOf(layers as LayerNode[], activo) : []
   // Del nivel más hondo a la raíz.
   const niveles: (readonly LayerNode[])[] = [layers]
   for (const g of padres) {
-    if (!g.visible) break
+    if (!g.visible || oculto(g.id)) break
     niveles.push(g.children)
   }
   for (let i = niveles.length - 1; i >= 0; i--) {
-    const id = primeroEn(niveles[i], medir, p)
+    const id = primeroEn(niveles[i], medir, p, oculto)
     if (id) return id
   }
   return null
@@ -96,9 +109,10 @@ export function entrarEn(
   grupo: LayerNode | null,
   medir: Medir,
   p: Punto,
+  oculto: Oculto = nadaOculto,
 ): string | null {
-  if (!grupo || !isGroup(grupo) || !grupo.visible) return null
+  if (!grupo || !isGroup(grupo) || !grupo.visible || oculto(grupo.id)) return null
   const caja = medir([grupo.id])[0]
   if (!caja || !dentro(p, caja.points)) return null
-  return primeroEn(grupo.children, medir, p)
+  return primeroEn(grupo.children, medir, p, oculto)
 }

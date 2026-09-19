@@ -57,6 +57,7 @@ import { findLfo, lfoSignal } from './lfo'
 import { clipRange, isPingPongReturn, pingPongAt, positiveMod, videoTimeAt } from './videoTime'
 import { isRandomizable, randomSignal, withRandom } from './randomizer'
 import { MAX_PASOS as MAX_DELAY_STEPS } from './delayRing'
+import { applySpans, inSpan, spanSignature } from '../store/nodeSpan'
 import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
 import { EFFECT_MAP, seedFromId } from '../effects/registry'
 import { SHAPE_MAP } from '../shapes'
@@ -412,6 +413,29 @@ export class VisualEngine {
   private offlineTime = 0
   /** Pulso y osciladores del documento, releídos en cada fotograma. */
   private tempo: Tempo = DEFAULT_TEMPO()
+  /** Qué nodos con tramo estaban dentro al reconciliar por última vez. */
+  private spanFirma = ''
+  /** Los que ahora mismo están fuera de su tramo (no se ven: el clic no los coge). */
+  private fueraDeTramo = new Set<string>()
+
+  /** ¿Está el nodo fuera de su tramo en este instante? */
+  isOutOfSpan(id: string): boolean {
+    return this.fueraDeTramo.has(id)
+  }
+
+  /**
+   * El árbol con los tramos aplicados en el instante de canción actual.
+   *
+   * En directo no se aplican: no hay canción, y el reloj del directo empieza
+   * al activarlo, así que un corte en el segundo 30 no significaría nada.
+   */
+  private conTramos(nodes: LayerNode[]): LayerNode[] {
+    return audioEngine.liveActive ? nodes : applySpans(nodes, this.songTime)
+  }
+
+  private firmaTramos(nodes: LayerNode[]): string {
+    return audioEngine.liveActive ? '' : spanSignature(nodes, this.songTime)
+  }
   private lfos: readonly Lfo[] = []
   /** Última generación de fuentes vista, para saber cuándo tirar las métricas. */
   private generacionFuentes = -1
@@ -517,6 +541,23 @@ export class VisualEngine {
    * así que todo lo caro está protegido por una comprobación de "¿cambió?".
    */
   syncLayers(nodes: LayerNode[]) {
+    // 0. Los tramos en la canción: lo que está fuera del suyo en este instante
+    // se reconcilia como oculto (ver `nodeSpan`). Se apunta la huella para que
+    // `step` sepa cuándo vuelve a hacer falta.
+    this.spanFirma = this.firmaTramos(nodes)
+    const conTramos = this.conTramos(nodes)
+    this.fueraDeTramo = new Set()
+    if (conTramos !== nodes) {
+      const walk = (list: LayerNode[]) => {
+        for (const n of list) {
+          if (n.span && !inSpan(n.span, this.songTime)) this.fueraDeTramo.add(n.id)
+          if (isGroup(n)) walk(n.children)
+        }
+      }
+      walk(nodes)
+    }
+    nodes = conTramos
+
     // 1. Fuera las vistas de nodos que ya no existen en NINGÚN nivel.
     const live = new Set<string>()
     const collect = (list: LayerNode[]) => {
@@ -1606,6 +1647,10 @@ export class VisualEngine {
     else if (reloj.videos === 'live') this.syncVideosLive(dt)
     const frozen = reloj.frozen
 
+    // Una capa acaba de entrar o salir de su tramo: se reconcilia, que es lo
+    // que hace el ojo del panel. Solo pasa al cruzar un borde, no cada fotograma.
+    if (this.firmaTramos(layers) !== this.spanFirma) this.syncLayers(layers)
+
     /*
       Una fuente que acaba de cargar obliga a tirar las MÉTRICAS cacheadas.
 
@@ -1628,7 +1673,7 @@ export class VisualEngine {
       CanvasTextMetrics.clearMetrics()
     }
 
-    this.animate(layers, dt, format, frozen)
+    this.animate(this.conTramos(layers), dt, format, frozen)
 
     if (this.placeholder?.visible) {
       const base = Math.min(format.width, format.height) * 0.18

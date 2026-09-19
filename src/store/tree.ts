@@ -435,6 +435,26 @@ interface NodeBase {
    */
   maskMode: MaskMode | null
   maskInvert: boolean
+  /**
+   * Cuándo existe en la canción, o `null` para toda ella (punto 8 del plan,
+   * 2026-09-19). Fuera de su tramo el nodo no se dibuja: así una capa aparece o
+   * desaparece en un punto concreto del tema y los cortes secos son solo eso.
+   * En un grupo corta a todo lo que tiene dentro.
+   */
+  span: NodeSpan | null
+}
+
+/**
+ * Tramo de la canción en que existe un nodo, en SEGUNDOS de canción.
+ *
+ * En segundos y no en compases, a diferencia del sub-bucle del vídeo: un corte
+ * se coloca donde pasa algo en el tema, que no tiene por qué caer en el
+ * compás, y si se cambia el BPM el corte no debe moverse de ese sitio. Al
+ * arrastrarlo en la línea de tiempo se ajusta al pulso (con ⌥, libre).
+ */
+export interface NodeSpan {
+  start: number
+  end: number
 }
 
 /**

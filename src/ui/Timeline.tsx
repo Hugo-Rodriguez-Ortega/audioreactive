@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { audioEngine } from '../engine/audio'
 import { engineRef } from '../engine/VisualEngine'
-import { useStore } from '../store/useStore'
+import { useStore, selectedLayer } from '../store/useStore'
+import { MIN_SPAN, snapToBeat } from '../store/nodeSpan'
 import { useTick } from './clock'
 import { togglePlayback } from './transport'
 import { RecordButton } from './RecordButton'
@@ -19,7 +20,7 @@ function fmtTime(t: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`
 }
 
-type DragMode = 'in' | 'out' | 'scrub' | null
+type DragMode = 'in' | 'out' | 'scrub' | 'spanIn' | 'spanOut' | null
 
 /** Qué está entrando en directo y desde cuándo. */
 function LiveStrip() {
@@ -69,6 +70,13 @@ export function Timeline() {
   const duration = useStore((s) => s.duration)
   const setDuration = useStore((s) => s.setDuration)
   const isExporting = useStore((s) => s.isExporting)
+  // El tramo de la capa seleccionada (punto 8 del plan): se dibuja encima de la
+  // barra y sus bordes se arrastran. Solo el de la seleccionada, para no llenar
+  // la barra de rayas que no se sabe de quién son.
+  const nodo = useStore(selectedLayer)
+  const span = nodo?.span ?? null
+  const setNodeSpan = useStore((s) => s.setNodeSpan)
+  const tempo = useStore((s) => s.tempo)
 
   const [time, setTime] = useState(0)
   const trackRef = useRef<HTMLDivElement>(null)
@@ -113,17 +121,31 @@ export function Timeline() {
 
     // Primero los corchetes: son objetivos pequeños y tienen prioridad sobre
     // el arrastre de la cabeza de reproducción.
+    // Los bordes del tramo de la capa van antes que los corchetes del bucle:
+    // si coinciden, lo que se está editando es la capa seleccionada.
     let mode: DragMode = 'scrub'
-    if (Math.abs(x - xIn) <= HANDLE_HIT) mode = 'in'
+    if (span && Math.abs(x - (span.start / duration) * rect.width) <= HANDLE_HIT) mode = 'spanIn'
+    else if (span && Math.abs(x - (span.end / duration) * rect.width) <= HANDLE_HIT) mode = 'spanOut'
+    else if (Math.abs(x - xIn) <= HANDLE_HIT) mode = 'in'
     else if (Math.abs(x - xOut) <= HANDLE_HIT) mode = 'out'
 
     drag.current = mode
     trackRef.current!.setPointerCapture(e.pointerId)
-    applyDrag(e.clientX)
+    applyDrag(e.clientX, e.altKey)
   }
 
-  function applyDrag(clientX: number) {
+  function applyDrag(clientX: number, libre = false) {
     const t = timeAt(clientX)
+    if ((drag.current === 'spanIn' || drag.current === 'spanOut') && span && nodo) {
+      // Al pulso, que es donde se corta sobre música; con ⌥, donde caiga.
+      const pegado = libre ? t : snapToBeat(t, tempo.bpm, tempo.offset)
+      if (drag.current === 'spanIn') {
+        setNodeSpan(nodo.id, { ...span, start: clamp(pegado, 0, span.end - MIN_SPAN) })
+      } else {
+        setNodeSpan(nodo.id, { ...span, end: clamp(pegado, span.start + MIN_SPAN, duration) })
+      }
+      return
+    }
     if (drag.current === 'in') {
       setLoopRange(clamp(t, 0, outT - MIN_LOOP), loopEnd)
       setLoopEnabled(true)
@@ -140,7 +162,7 @@ export function Timeline() {
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (drag.current) applyDrag(e.clientX)
+    if (drag.current) applyDrag(e.clientX, e.altKey)
   }
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
@@ -207,6 +229,19 @@ export function Timeline() {
           className={`track-loop ${loopEnabled ? 'on' : ''}`}
           style={{ left: `${pct(inT)}%`, width: `${pct(outT) - pct(inT)}%` }}
         />
+
+        {/* Tramo de la capa seleccionada, con sus bordes */}
+        {span && duration > 0 && (
+          <>
+            <div
+              className="track-span"
+              style={{ left: `${pct(span.start)}%`, width: `${pct(span.end) - pct(span.start)}%` }}
+              title={`${nodo?.name ?? 'Capa'} aparece de ${fmtTime(span.start)} a ${fmtTime(span.end)}`}
+            />
+            <div className="span-edge in" style={{ left: `${pct(span.start)}%` }} />
+            <div className="span-edge out" style={{ left: `${pct(span.end)}%` }} />
+          </>
+        )}
 
         {/* Parte ya reproducida */}
         <div className="track-progress" style={{ width: `${pct(time)}%` }} />

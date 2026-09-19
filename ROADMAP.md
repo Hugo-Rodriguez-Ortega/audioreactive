@@ -1850,7 +1850,7 @@ dos correcciones:
 
 | # | Qué | Coste | Notas |
 |---|---|---|---|
-| 8 | Duración de las capas en la línea de tiempo y cortes secos | 12-20 h | Desbloqueado el 2026-09-18: Hugo decidió que los keyframes animan **cualquier parámetro**. |
+| 8 | ~~Duración de las capas en la línea de tiempo y cortes secos~~ | ✅ 2026-09-19 | Cada capa o grupo puede tener un tramo `{start, end}` en SEGUNDOS de canción (`span`, `DOC_VERSION` 16). Fuera de su tramo no se dibuja, tampoco al exportar; un grupo corta a sus hijos. El motor aplica los tramos al árbol como una visibilidad que depende del tiempo (`store/nodeSpan.ts`) y solo reconcilia al cruzar un borde, así que máscaras y estelas funcionan sin casos especiales. En directo no se aplican. Interfaz: sección «Cuándo aparece» (se enciende desde la cabeza hasta el final; «⇤ Cabeza» / «Cabeza ⇥») y el tramo de la capa seleccionada en la línea de tiempo, con los bordes arrastrables pegados al pulso (⌥ libre). El clic en el lienzo no coge lo que está fuera de su tramo. **Pendiente de validar con Hugo:** segundos en vez de compases, el imán al pulso por defecto, y si quiere carriles por capa en la línea de tiempo (hoy solo se ve el de la seleccionada). |
 | 9 | Keyframes, línea de tiempo real y editor visual de LFO | 30-50 h | **Cualquier parámetro** (decisión del 2026-09-18), no solo la sensibilidad: entran como `{ kind: 'keyframes' }` en la unión `Modulation`, que es el hueco que se dejó para esto. Juntos con el editor de LFO porque comparten la maquinaria de dibujar y arrastrar curvas. La curva tiene que seguir siendo una función del tiempo de canción. |
 
 Siguen en la Fase 3, del alcance original: los **trazados** (Bézier con sus manejadores: otro

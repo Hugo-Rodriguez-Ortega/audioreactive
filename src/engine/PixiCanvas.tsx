@@ -104,6 +104,7 @@ export function PixiCanvas() {
       return { x: e.clientX - caja.left, y: e.clientY - caja.top }
     }
     const medir: Medir = (ids) => localEngine.current?.selectionQuads(ids) ?? []
+    const oculto = (id: string) => localEngine.current?.isOutOfSpan(id) ?? false
 
     /*
       Doble clic: sobre un grupo seleccionado, entra y coge el hijo de debajo
@@ -118,12 +119,12 @@ export function PixiCanvas() {
       const p = enHueco(e)
       const s = useStore.getState()
       const activo = s.selectedLayerId ? findNode(s.layers, s.selectedLayerId) : null
-      const hijo = entrarEn(activo, medir, p)
+      const hijo = entrarEn(activo, medir, p, oculto)
       if (hijo) {
         s.selectLayer(hijo)
         return
       }
-      if (elegirEn(s.layers, s.selectedLayerId, medir, p)) return
+      if (elegirEn(s.layers, s.selectedLayerId, medir, p, oculto)) return
       engine.fitView()
     }
     host.addEventListener('wheel', onWheel, { passive: false })
@@ -268,7 +269,7 @@ export function PixiCanvas() {
           alSoltarQuieto = () => useStore.getState().selectLayer(tocado)
         }
       } else {
-        const id = elegirEn(s.layers, s.selectedLayerId, medir, p)
+        const id = elegirEn(s.layers, s.selectedLayerId, medir, p, oculto)
         if (!id) {
           if (!aditivo) s.clearSelection()
           return
