@@ -57,6 +57,7 @@ import { findLfo, lfoSignal } from './lfo'
 import { clipRange, isPingPongReturn, pingPongAt, positiveMod, videoTimeAt } from './videoTime'
 import { isRandomizable, randomSignal, withRandom } from './randomizer'
 import { MAX_PASOS as MAX_DELAY_STEPS } from './delayRing'
+import { REVERSE_MAX_SECONDS, buildReverseProxy } from './reverseProxy'
 import { applySpans, inSpan, spanSignature } from '../store/nodeSpan'
 import { baseAt } from '../store/keyframes'
 import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
@@ -209,6 +210,18 @@ interface EchoSlot {
  * al exportar un fragmento que empieza tarde hay que dibujar en silencio ese
  * mismo rato antes (ver `echoPreRoll`).
  */
+/** La copia al revés de un tramo de vídeo (ver `reverseProxy`). */
+interface Reverso {
+  /** Qué tramo de qué vídeo es: si cambia, la copia ya no vale. */
+  clave: string
+  /** Para descartar una copia que termina de hacerse cuando ya no hace falta. */
+  token: number
+  url: string | null
+  video: HTMLVideoElement | null
+  texture: Texture | null
+  listo: boolean
+}
+
 interface EchoState {
   slots: EchoSlot[]
   copies: Sprite[]
@@ -311,6 +324,10 @@ interface LayerView {
   clip: VideoClip | null
   /** Bucle de ida y vuelta, copiado del nodo igual que `clip`. */
   pingPong: boolean
+  /** La copia al revés del tramo, para la vuelta del ping-pong (solo vista previa). */
+  reverso: Reverso | null
+  /** La textura del vídeo original, para volver a ella al acabar la vuelta. */
+  texturaVideo: Texture | null
   /**
    * Reloj propio del vídeo EN DIRECTO con ida y vuelta, en segundos de vídeo.
    *
@@ -414,6 +431,8 @@ export class VisualEngine {
   private offlineTime = 0
   /** Pulso y osciladores del documento, releídos en cada fotograma. */
   private tempo: Tempo = DEFAULT_TEMPO()
+  /** Para descartar copias al revés que terminan cuando ya no hacen falta. */
+  private reversoToken = 0
   /** Qué nodos con tramo estaban dentro al reconciliar por última vez. */
   private spanFirma = ''
   /** Los que ahora mismo están fuera de su tramo (no se ven: el clic no los coge). */
@@ -585,6 +604,7 @@ export class VisualEngine {
         // La cámara primero: con el contenedor se iría el sprite, pero la pista
         // seguiría abierta y la luz de la cámara, encendida.
         this.dropCamera(view)
+        this.dropReverso(view)
         this.dropTrail(view)
         this.dropEcho(view)
         this.dropOffscreen(view)
@@ -835,6 +855,8 @@ export class VisualEngine {
       mirror: false,
       clip: null,
       pingPong: false,
+      reverso: null,
+      texturaVideo: null,
       liveClock: 0,
       speedNow: 1,
       present: null,
@@ -1465,6 +1487,10 @@ export class VisualEngine {
     mediaType: 'image' | 'video' = 'image',
   ) {
     view.loadedUrl = url
+    // La copia al revés era de ESTE vídeo; con otro ya no vale. Se suelta antes
+    // de destruir el sprite, que podría estar enseñándola.
+    this.dropReverso(view)
+    view.texturaVideo = null
     if (view.sprite) {
       // Con `destroy()` a secas se tira el sprite pero NO su textura, que se
       // queda ocupando memoria de la GPU sin que nadie la apunte. Cada cambio
@@ -1505,6 +1531,72 @@ export class VisualEngine {
     view.container.addChild(sprite)
     view.sprite = sprite
     view.video = video
+    view.texturaVideo = video ? texture : null
+    this.layoutView(view)
+  }
+
+  /**
+   * Se asegura de que haya (o se esté haciendo) la copia al revés del tramo.
+   *
+   * Espera medio segundo a que el tramo deje de cambiar: arrastrando los
+   * corchetes del tramo se rehacería decenas de veces para nada.
+   */
+  private ensureReverso(view: LayerView, tramo: { start: number; length: number }) {
+    const url = view.loadedUrl
+    if (!url || tramo.length > REVERSE_MAX_SECONDS) return
+    const clave = `${url}|${tramo.start.toFixed(3)}|${tramo.length.toFixed(3)}`
+    if (view.reverso?.clave === clave) return
+    this.dropReverso(view)
+    const token = ++this.reversoToken
+    const reverso: Reverso = { clave, token, url: null, video: null, texture: null, listo: false }
+    view.reverso = reverso
+    const vigente = () => view.reverso?.token === token && !view.container.destroyed
+    setTimeout(async () => {
+      if (!vigente()) return
+      try {
+        const hecha = await buildReverseProxy(url, tramo.start, tramo.length, () => !vigente())
+        if (!hecha) return
+        if (!vigente()) {
+          URL.revokeObjectURL(hecha)
+          return
+        }
+        const video = await loadVideoElement(hecha)
+        if (!vigente()) {
+          video.removeAttribute('src')
+          URL.revokeObjectURL(hecha)
+          return
+        }
+        video.loop = false
+        reverso.url = hecha
+        reverso.video = video
+        reverso.texture = videoTexture(video)
+        reverso.listo = true
+      } catch (error) {
+        // Sin copia se sigue buscando a mano, que funciona (a menos fps).
+        console.warn('No se pudo preparar la vuelta del ping-pong:', error)
+      }
+    }, 500)
+  }
+
+  /** Suelta la copia al revés, volviendo antes a la textura original si hacía falta. */
+  private dropReverso(view: LayerView) {
+    const r = view.reverso
+    if (!r) return
+    this.mostrarVideo(view, 'original')
+    r.video?.pause()
+    r.video?.removeAttribute('src')
+    r.texture?.destroy(true)
+    if (r.url) URL.revokeObjectURL(r.url)
+    view.reverso = null
+  }
+
+  /** Qué enseña el sprite de un vídeo: el original o la copia al revés. */
+  private mostrarVideo(view: LayerView, cual: 'original' | 'reverso') {
+    const sprite = view.sprite
+    const textura = cual === 'reverso' ? view.reverso?.texture : view.texturaVideo
+    if (!sprite || !textura || sprite.texture === textura) return
+    sprite.texture = textura
+    // La copia es más pequeña: recolocar hace que ocupe lo mismo en pantalla.
     this.layoutView(view)
   }
 
@@ -1715,7 +1807,12 @@ export class VisualEngine {
       // Con ida y vuelta, el `loop` del propio elemento saltaría al principio
       // justo antes de dar la vuelta y se vería un fotograma de A colado en B.
       if (video.loop === view.pingPong) video.loop = !view.pingPong
+      if (view.pingPong) this.ensureReverso(view, tramo)
+      else if (view.reverso) this.dropReverso(view)
       if (!playing) {
+        // En pausa manda el original: el fotograma exacto, como en el export.
+        view.reverso?.video?.pause()
+        this.mostrarVideo(view, 'original')
         if (!video.paused) video.pause()
         if (Math.abs(video.currentTime - esperado) > 0.05) video.currentTime = esperado
         continue
@@ -1729,11 +1826,32 @@ export class VisualEngine {
       */
       if (view.pingPong && isPingPongReturn(mt - mb, tramo.length)) {
         if (!video.paused) video.pause()
+        const r = view.reverso
+        if (r?.listo && r.video) {
+          // Con la copia al revés lista, la vuelta es reproducirla hacia
+          // delante, con la misma corrección de deriva que el vídeo normal.
+          this.mostrarVideo(view, 'reverso')
+          const rv = r.video
+          const q = positiveMod(mt - mb, tramo.length * 2) - tramo.length
+          if (rv.paused) void rv.play().catch(() => {})
+          const desfase = q - rv.currentTime
+          if (Math.abs(desfase) > 0.3) {
+            rv.currentTime = q
+            rv.playbackRate = view.speedNow
+          } else {
+            rv.playbackRate = Math.max(0.0625, Math.min(16, view.speedNow * (1 + desfase * 1.5)))
+          }
+          continue
+        }
+        this.mostrarVideo(view, 'original')
         if (!video.seeking && Math.abs(video.currentTime - esperado) > 1 / 60) {
           video.currentTime = esperado
         }
         continue
       }
+      // Ida: el original, y la copia quieta hasta la próxima vuelta.
+      if (view.reverso?.video && !view.reverso.video.paused) view.reverso.video.pause()
+      this.mostrarVideo(view, 'original')
 
       if (video.paused) void video.play().catch(() => {})
 
@@ -1838,6 +1956,10 @@ export class VisualEngine {
     for (const [id, view] of this.views) {
       const video = view.video
       if (!video?.duration) continue
+      // El export (y el scrub) usan SIEMPRE el original: la copia al revés es
+      // de menos resolución y solo existe para que la vista previa vaya fluida.
+      view.reverso?.video?.pause()
+      this.mostrarVideo(view, 'original')
       const { t: mt, b: mb } = this.mappedTimes(id, time, base)
       const esperado = videoTimeAt(mt, mb, view.clip, tempo, video.duration, view.pingPong)
       if (Math.abs(video.currentTime - esperado) < 0.001) continue
