@@ -2019,3 +2019,89 @@ input[type='range'] {
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* Carriles de la animación: un mando por fila, encima del transporte. */
+.keyframe-lanes {
+  flex: 0 0 auto;
+  max-height: 190px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.keyframe-lanes.plegado {
+  max-height: none;
+  overflow: visible;
+}
+.lanes-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 18px;
+}
+.lanes-count {
+  font-size: 11px;
+  color: var(--muted);
+}
+.lanes-help {
+  font-size: 11px;
+}
+.lanes-body {
+  padding: 2px 18px 8px;
+}
+.lane {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 22px;
+}
+.lane-label {
+  flex: 0 0 190px;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lane-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 22px;
+  touch-action: none;
+}
+.lane-rail {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--line);
+}
+.lane-playhead {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: var(--text);
+  opacity: 0.5;
+  pointer-events: none;
+}
+.lane-key {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  background: #f5c542;
+  transform: rotate(45deg);
+  cursor: grab;
+}
+/* La curva del keyframe se lee de un vistazo: hueco = se queda, redondo = suave. */
+.lane-key.hold {
+  background: transparent;
+  border: 2px solid #f5c542;
+}
+.lane-key.smooth {
+  border-radius: 50%;
+  transform: none;
+}

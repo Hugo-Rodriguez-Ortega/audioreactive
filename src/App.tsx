@@ -1,5 +1,6 @@
 import { useRef, useEffect } from 'react'
 import { PixiCanvas } from './engine/PixiCanvas'
+import { KeyframeLanes } from './ui/KeyframeLanes'
 import { Timeline } from './ui/Timeline'
 import { EffectsPanel } from './ui/EffectsPanel'
 import { ExportPanel } from './ui/ExportPanel'
@@ -323,6 +324,8 @@ export default function App() {
 
         <EffectsPanel />
       </div>
+
+      <KeyframeLanes />
 
       <Timeline />
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   baseAt,
+  copyKeyTime,
   keyIndexAt,
   moveKeyTime,
   neighbourKey,
@@ -142,5 +143,20 @@ describe('moveKeyTime', () => {
   })
   it('sin keyframe en el origen no cambia nada', () => {
     expect(moveKeyTime([k(1, 0)], 2, 5)).toEqual([k(1, 0)])
+  })
+})
+
+describe('copyKeyTime', () => {
+  it('duplica el keyframe y deja el original', () => {
+    expect(copyKeyTime([k(1, 5)], 1, 3)).toEqual([k(1, 5), k(3, 5)])
+  })
+  it('si cae sobre otro, lo sustituye', () => {
+    expect(copyKeyTime([k(1, 5), k(3, 9)], 1, 3)).toEqual([k(1, 5), k(3, 5)])
+  })
+  it('sobre sí mismo no hace nada', () => {
+    expect(copyKeyTime([k(1, 5)], 1, 1)).toEqual([k(1, 5)])
+  })
+  it('sin keyframe en el origen no cambia nada', () => {
+    expect(copyKeyTime([k(1, 5)], 2, 4)).toEqual([k(1, 5)])
   })
 })

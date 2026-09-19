@@ -99,8 +99,9 @@ export function Timeline() {
   const span = nodo?.span ?? null
   const setNodeSpan = useStore((s) => s.setNodeSpan)
   const moveNodeKeys = useStore((s) => s.moveNodeKeys)
+  const copyNodeKeys = useStore((s) => s.copyNodeKeys)
   /** El rombo que se arrastra: dónde está ahora, si se ha movido y la clave del gesto. */
-  const rombo = useRef<{ t: number; movido: boolean; clave: string; x0: number } | null>(null)
+  const rombo = useRef<{ t: number; movido: boolean; duplicado: boolean; clave: string; x0: number } | null>(null)
   const tempo = useStore((s) => s.tempo)
   // Cuándo tiene keyframes la capa seleccionada, en cualquiera de sus mandos.
   const tiemposClave = nodo ? keyTimes(nodo) : []
@@ -159,7 +160,7 @@ export function Timeline() {
         : undefined
     if (tocado !== undefined) {
       mode = 'key'
-      rombo.current = { t: tocado, movido: false, clave: `keys:${++gestosClave}`, x0: e.clientX }
+      rombo.current = { t: tocado, movido: false, duplicado: false, clave: `keys:${++gestosClave}`, x0: e.clientX }
     } else if (span && Math.abs(x - (span.start / duration) * rect.width) <= HANDLE_HIT) mode = 'spanIn'
     else if (span && Math.abs(x - (span.end / duration) * rect.width) <= HANDLE_HIT) mode = 'spanOut'
     else if (Math.abs(x - xIn) <= HANDLE_HIT) mode = 'in'
@@ -167,10 +168,10 @@ export function Timeline() {
 
     drag.current = mode
     trackRef.current!.setPointerCapture(e.pointerId)
-    applyDrag(e.clientX, e.altKey)
+    applyDrag(e.clientX, e.altKey, e.metaKey || e.ctrlKey)
   }
 
-  function applyDrag(clientX: number, libre = false) {
+  function applyDrag(clientX: number, libre = false, duplicar = false) {
     const t = timeAt(clientX)
     if (drag.current === 'key') {
       const r = rombo.current
@@ -181,7 +182,14 @@ export function Timeline() {
       // no está en el pulso lo movería sin querer.
       if (!r.movido && Math.abs(clientX - r.x0) < 3) return
       if (Math.abs(destino - r.t) > 1e-6) {
-        moveNodeKeys(nodo.id, r.t, destino, r.clave)
+        // ⌘ duplica en vez de mover, igual que en los carriles: una sola vez,
+        // y después se arrastra la copia.
+        if (duplicar && !r.duplicado) {
+          copyNodeKeys(nodo.id, r.t, destino, r.clave)
+          r.duplicado = true
+        } else {
+          moveNodeKeys(nodo.id, r.t, destino, r.clave)
+        }
         r.t = destino
         r.movido = true
       }
@@ -213,7 +221,7 @@ export function Timeline() {
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (drag.current) applyDrag(e.clientX, e.altKey)
+    if (drag.current) applyDrag(e.clientX, e.altKey, e.metaKey || e.ctrlKey)
   }
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
