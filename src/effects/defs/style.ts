@@ -8,6 +8,7 @@ import {
   OldFilmFilter,
   AsciiFilter,
   KawaseBlurFilter,
+  EmbossFilter,
 } from 'pixi-filters'
 import { makeShader, type ShaderFilter } from '../../engine/shader'
 import { colorParam, param, unpackRgb, type EffectDef } from '../types'
@@ -513,6 +514,22 @@ void main(void) {
     create: () => new KawaseBlurFilter(),
     apply: (f, v) => {
       ;(f as KawaseBlurFilter).strength = v.strength
+    },
+  },
+  {
+    /**
+     * Repujado: la imagen como grabada en metal. Es un realce de bordes con luz
+     * lateral, así que con la fuerza modulada el relieve «respira» con la
+     * música sin cambiar el encuadre.
+     */
+    type: 'emboss',
+    label: 'Repujado',
+    category: 'Textura y señal',
+    kind: 'filter',
+    params: [param('strength', 'Fuerza', { min: 0, max: 20, step: 0.5, default: 5, amount: 60 })],
+    create: () => new EmbossFilter(),
+    apply: (f, v) => {
+      ;(f as EmbossFilter).strength = v.strength
     },
   },
 ]

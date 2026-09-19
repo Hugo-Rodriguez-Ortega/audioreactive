@@ -35,6 +35,7 @@ const check = (nombre, condicion, detalle = '') => {
  * pequeño puede desaparecer al cuantizar a 8 bits y daría un falso fallo.
  */
 const NUEVOS = [
+  ['emboss', 'strength', 0, 18],
   ['bloom', 'threshold', 0.1, 0.95],
   ['glow', 'outer', 0, 8],
   ['oldFilm', 'sepia', 0, 1],

@@ -324,8 +324,11 @@ void main(void) {
     // pegado al borde recibe un desvío infinitesimal pero no nulo, y el filtro
     // bilineal lo convierte en un parpadeo de un píxel en todo el contorno.
     vec2 rampa = clamp((borde - pixelSize()) / max(alcance, vec2(1e-5)), 0.0, 1.0);
+    // Rampa LINEAL (corregido el 2026-09-19): con el smoothstep que había,
+    // pasada la mitad el valor supera al lineal y el desvío llegaba a salirse
+    // de la capa, abriendo huecos en el contorno con intensidades altas. Lineal,
+    // el desvío nunca pasa de la distancia al borde.
     float pin = min(rampa.x, rampa.y);
-    pin = pin * pin * (3.0 - 2.0 * pin);
 
     finalColor = sampleAt(canvasToUv(uvToCanvas(vTextureCoord) + desvio * pin));
 }`,
