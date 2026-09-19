@@ -619,6 +619,16 @@ evidencia de primera mano a tres decisiones abiertas del proyecto:
   piezas web (`blobSketch`, `echoDoodle`), NFTs. Sale de la lista de competidores y pasa a
   inspiración. `[V]`
 
+- **Throwie** (app web, vista en [este reel](https://www.instagram.com/reel/DcbnDsxueYi/)) —
+  aplicada a texto o imagen, genera en tiempo real patrones de garabato / hifas de hongo sobre el
+  material del usuario, gratis y en el navegador. **Indirecto**, falla el filtro 1: es un
+  generador de UNA textura, no un editor por capas, y no tiene nada de audio. Interesa por dos
+  cosas: (1) confirma otra vez el formato de difusión que funciona en este nicho —herramienta web
+  gratis, sin cuenta, resultado en diez segundos, difundida por reel—; y (2) el patrón de
+  crecimiento orgánico sobre la imagen es un EFECTO que Audio Reactive no tiene y que encajaría en
+  su catálogo (crecimiento modulado por el sonido), donde ellos lo venden como producto entero.
+  Traído por Hugo el 2026-09-19. `[V]` / `[?]` (precio y export sin verificar)
+
 ### 10.6 · Visu.Haus cierra — y es el mejor material de toda la revisión `[V]`
 
 [visu.haus](https://visu.haus/) anuncia su cierre:

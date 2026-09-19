@@ -1896,6 +1896,23 @@ el lienzo mientras se escribe y se cierra con Esc, ⌘Intro o clic fuera (e2e
 | 15 | Fusión y caché de capas estáticas | 10-16 h | Empieza por el botón de medir de la 2.7. |
 | 16 | ~~Latencia del equipo~~ ✅ 2026-09-19 | — | El flujo espectral ya estaba (2.4 ✅); faltaba el mando. «Latencia del equipo» (0-800 ms) en el panel de audio, guardado en el navegador (es de la máquina, no del proyecto). El análisis va ahora por su PROPIA rama del grafo con un retardo, así que la imagen espera al sonido sin retrasar lo que se oye; el reloj visual suma lo mismo y ⏺ Grabar retrasa su audio igual para que el vídeo grabado cuadre. Con latencia 0 cada rama lleva la señal de antes. Al saltar o reproducir se vacía la línea de retardo (si no, soltaba el audio de antes de la pausa); los saltos del bucle no. No afecta al export. e2e `latencia-equipo.mjs`. El modo de baja latencia del micro no hace falta: Hugo dio el directo por bueno. |
 
+### Notas de Hugo del 2026-09-19 · valoradas *(ideas rápidas de Notion)*
+
+Ocho notas sueltas, leídas y colocadas. Las cinco de software entran aquí con su coste; las otras
+tres viven en el hub UDIT o en la investigación de mercado.
+
+| Qué pide | Valoración | Coste | Dónde |
+|---|---|---:|---|
+| **Retardo de Duplicar copia a copia**, no por columnas o filas | Tiene sentido: hoy todas las copias de una columna enseñan el mismo momento, y lo que él quiere es una cascada copia a copia. Ojo al límite: el anillo guarda **6 capturas** y el filtro lee como mucho **5 pasos** (samplers), así que en una rejilla 3×3 (9 copias) las últimas repetirían el momento de la quinta. Para cubrir 3×3 habría que subir el anillo a ~9-12 texturas; WebGL2 garantiza 16 por shader, así que cabe, pero sube la memoria del efecto. | 2-4 h (orden nuevo + anillo más largo) | **Pendiente de confirmar con Hugo** la interpretación (ver abajo) |
+| **Calidad del mapa de profundidad** | El detalle NO depende de la foto: el modelo trabaja siempre a 518 px de lado largo y el mapa se estira a la mesa. Tres caminos, por orden de lo que dan: (1) **suavizado guiado por la imagen** (joint bilateral / guided filter), que pega los bordes del mapa a los de la foto — es lo que más se nota en pelo y siluetas, y sería shader propio; (2) subir la entrada del modelo por encima de 518 (más detalle, coste lineal: a 700 px serían ~250 ms por fotograma en vídeo); (3) cambiar de modelo — **descartado**: las variantes Base y Large de Depth Anything V2 son CC-BY-NC y no valen para un proyecto que se publica. | (1) 4-6 h · (2) 1 h | Bloque E, punto 10 |
+| **Importar SVG como capa de trazado** | Encaja con la capa `path` recién hecha y es de lo más barato con más retorno: convierte cualquier logo o dibujo vectorial en material audio-reactivo (recorte «Inicio/Fin/Desplazamiento» incluido). Hay que convertir las curvas de Bézier del SVG a puntos, porque los trazados propios van con Catmull-Rom; con muestreo adaptativo no se nota. | 4-8 h | Bloque A (barato y visible) |
+| **Desplazamiento de tiempo con mapa de degradado** (estilo After Effects), con el degradado reaccionando al audio y presets | El más goloso de los cinco y el más caro. La pieza difícil ya existe: el **anillo de retardo** de Duplicar guarda los fotogramas de antes. Un mapa gris elegiría, píxel a píxel, de qué momento leer. Con el anillo de 6 el resultado va a saltos; para que sea fluido hay que interpolar entre capturas y alargar el anillo (mismo trabajo que el punto 1: se hacen juntos). Que el degradado reaccione al audio sale gratis: el mapa puede ser una capa del propio proyecto. | 8-12 h (6-8 si se hace después de alargar el anillo) | Bloque B |
+| **Importar .psd y .ai con las capas separadas** | **PSD sí, .ai no.** Un `.psd` se lee en el navegador con `ag-psd` (MIT): da las capas rasterizadas con su posición, opacidad y modo de fusión, que es exactamente el modelo de capas de aquí. Un `.ai` es un PDF disfrazado: leerlo bien exige un motor de PDF entero y el resultado sería vectorial, que es justo lo que resuelve mejor **importar SVG** (Illustrator exporta SVG en dos clics). Recomendación: hacer SVG primero, PSD después, y decir en la memoria por qué .ai se descarta. | PSD 8-14 h | Fase 3 (producto) |
+
+Las otras tres notas: **licencia open source** (decisión suya, ver abajo), **investigación de
+interfaces** (va al hub UDIT, `investigacion_ui.md`) y **Throwie** (ficha en
+`docs/INVESTIGACION-MERCADO.md`, §10.5).
+
 ### Aparcado a propósito
 
 Música por live coding con una LLM (es un segundo proyecto: va a líneas futuras de la
@@ -1903,6 +1920,17 @@ memoria) · mascota SVG al estilo de Bloub · MIDI · vivir dentro del DAW · sa
 
 ### Lo que espera algo de Hugo
 
+- **Cómo quiere el retardo de Duplicar**: «copia a copia» puede ser (a) orden de lectura —izquierda
+  a derecha y de arriba abajo, la copia 7 lleva 7 pasos de retraso— o (b) por distancia al
+  original, en anillos. Con (a) y una rejilla 3×3 hacen falta 9 pasos y hoy hay 5.
+- **La licencia**: la auditoría da por buena **GPL-3.0** y todo el árbol de dependencias es
+  compatible, pero conviene elegirla a conciencia antes de publicar. Las tres candidatas reales:
+  **GPL-3.0** (copyleft fuerte: quien distribuya un derivado publica su código; no obliga a nada a
+  quien lo use como servicio web), **AGPL-3.0** (igual, y además cierra ese hueco: quien lo ofrezca
+  como web ajena también publica) y **MPL-2.0** (copyleft por fichero, permite mezclarlo con
+  software cerrado). Para el discurso del TFG —copyleft frente a los cerrados del mercado— la
+  coherente es AGPL-3.0 si le preocupa que alguien lo monte como servicio de pago, y GPL-3.0 si
+  prefiere la licencia más reconocida. **Decisión de Hugo.**
 - **Referencia visual del «Blop»**: sin ella no se puede estimar.
 - Desde UDIT, no desde aquí: probar Ladybug y verificar Sketch Tools.
 
