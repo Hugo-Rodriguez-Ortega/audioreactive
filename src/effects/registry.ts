@@ -1,3 +1,4 @@
+import { DEPTH_EFFECTS } from './defs/depth'
 import type { EffectDef, ParamDef } from './types'
 import { COLOR_EFFECTS } from './defs/color'
 import { STYLE_EFFECTS } from './defs/style'
@@ -25,6 +26,7 @@ export const EFFECTS: EffectDef[] = [
   ...TRAIL_EFFECTS,
   ...ECHO_EFFECTS,
   ...TIME_EFFECTS,
+  ...DEPTH_EFFECTS,
 ]
 
 export const EFFECT_MAP: Record<string, EffectDef | undefined> = Object.fromEntries(

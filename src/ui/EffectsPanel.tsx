@@ -44,6 +44,7 @@ import { RANDOM_DIVISIONS, isRandomizable } from '../engine/randomizer'
 import { baseAt, keyIndexAt, neighbourKey } from '../store/keyframes'
 import { audioEngine } from '../engine/audio'
 import { engineRef } from '../engine/VisualEngine'
+import { depthStatus, subscribeDepth } from '../engine/depth'
 
 const fmtHz = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${Math.round(n)}`
@@ -821,6 +822,7 @@ function EffectCard({
 
       {open && (
         <div className="effect-body">
+          {meta.kind === 'filter' && meta.needsDepth && <DepthHint />}
           {meta.params.length > 1 && (
             <BulkSource onPick={(src) => setEffectSource(fx.id, src)} />
           )}
@@ -864,6 +866,25 @@ function rellenoBipolar(valor: number, tope: number): React.CSSProperties {
     ['--desde' as string]: `${Math.min(50, pos)}%`,
     ['--hasta' as string]: `${Math.max(50, pos)}%`,
   }
+}
+
+/**
+ * Cómo va el mapa de profundidad de la capa, en los efectos que lo usan. La
+ * primera vez se descarga el modelo (~50 MB): sin decirlo, el efecto parecería
+ * roto durante ese rato.
+ */
+function DepthHint() {
+  const capa = useStore(selectedLayer)
+  const url = capa && capa.kind === 'layer' && capa.mediaType === 'image' ? capa.imageUrl : null
+  const estado = useSyncExternalStore(subscribeDepth, () => (url ? depthStatus(url) : null))
+  const texto = !url
+    ? 'Solo funciona en capas de foto: el vídeo necesitaría un mapa por fotograma.'
+    : estado === 'ready'
+      ? null
+      : estado === 'error'
+        ? 'No se pudo calcular la profundidad de esta foto.'
+        : 'Calculando la profundidad… La primera vez se descarga el modelo (~50 MB).'
+  return texto ? <p className="hint no-margin warn-hint">{texto}</p> : null
 }
 
 /**

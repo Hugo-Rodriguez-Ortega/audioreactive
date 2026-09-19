@@ -1,0 +1,8 @@
+# Dependencias con scripts de compilación que pnpm pide aprobar a mano.
+# Las tres llegan con @huggingface/transformers y son solo para Node (el motor
+# ONNX nativo, el procesado de imagen y protobuf): en el navegador se usa
+# onnxruntime-web, así que no se compilan.
+allowBuilds:
+  onnxruntime-node: false
+  protobufjs: false
+  sharp: false

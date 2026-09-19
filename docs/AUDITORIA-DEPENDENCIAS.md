@@ -15,8 +15,8 @@ exige la guía docente 26-27.
 
 ## 1. Resumen
 
-- **6 dependencias de ejecución**, todas con licencias compatibles con GPL-3.0 (cinco MIT y una
-  MPL-2.0).
+- **7 dependencias de ejecución** (6 hasta el 2026-09-19), todas con licencias compatibles con
+  GPL-3.0 (cinco MIT, una MPL-2.0 y una Apache-2.0).
 - **~24.300 líneas de código propio** en `src/` (sin contar tests), más ~12.300 de tests (3.900
   unitarias, 7.700 de extremo a extremo y 640 de fotogramas de referencia).
 - **De los 54 efectos, 26 son propios** (shaders GLSL escritos para el proyecto o lógica del
@@ -38,6 +38,14 @@ exige la guía docente 26-27.
 | `mediabunny` | 1.51.0 | **MPL-2.0** | Empaquetar MP4/WebM y hablar con WebCodecs en el export offline. | Con Tauri, en parte (codificador nativo). En el navegador no hay alternativa razonable. |
 | `react`, `react-dom` | 19.2.8 | MIT | La interfaz. | No tiene sentido. |
 | `zustand` | 5.0.14 | MIT | El store del documento (con historial y agrupación de cambios propios encima). | Sí (es pequeño), pero no aporta nada hacerlo. |
+| `@huggingface/transformers` | 3.7.1 | Apache-2.0 | *(Desde el 2026-09-19.)* El mapa de profundidad (Depth Anything V2 Small, Apache-2.0) en el navegador, sobre onnxruntime-web (MIT). Se carga a demanda en su propio trozo. | Sí: se podría usar onnxruntime-web directamente con el preproceso escrito a mano (~1 día). |
+
+**Pesos de modelos:** el de profundidad (Depth Anything V2 **Small**) es Apache-2.0; las variantes
+Base y Large son CC-BY-NC y no se deben usar. Los pesos no van en el repositorio: se descargan
+de Hugging Face la primera vez.
+
+Tres dependencias de `@huggingface/transformers` son solo para Node (onnxruntime-node, sharp,
+protobufjs) y `pnpm-workspace.yaml` les niega los scripts de compilación.
 
 **Compatibilidad con GPL-3.0:** MIT y Apache-2.0 son compatibles. **MPL-2.0 también**: es
 copyleft *por fichero*, así que solo obligaría a publicar cambios hechos DENTRO de los ficheros

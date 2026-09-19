@@ -59,6 +59,7 @@ import { clipRange, isPingPongReturn, pingPongAt, positiveMod, videoTimeAt } fro
 import { isRandomizable, randomSignal, withRandom } from './randomizer'
 import { MAX_PASOS as MAX_DELAY_STEPS } from './delayRing'
 import { REVERSE_MAX_SECONDS, buildReverseProxy } from './reverseProxy'
+import { depthTexture, requestDepth } from './depth'
 import { applySpans, inSpan, spanSignature } from '../store/nodeSpan'
 import { baseAt } from '../store/keyframes'
 import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
@@ -327,6 +328,12 @@ interface LayerView {
   pingPong: boolean
   /** La copia al revés del tramo, para la vuelta del ping-pong (solo vista previa). */
   reverso: Reverso | null
+  /**
+   * El mapa de profundidad de la foto, pintado cada fotograma en coordenadas de
+   * MESA y alineado con ella (ver `updateDepthMaps`). Solo si algún efecto de
+   * la capa lo pide.
+   */
+  depth: { rt: RenderTexture; holder: Container; sprite: Sprite; size: string; listo: boolean } | null
   /** La textura del vídeo original, para volver a ella al acabar la vuelta. */
   texturaVideo: Texture | null
   /**
@@ -606,6 +613,7 @@ export class VisualEngine {
         // seguiría abierta y la luz de la cámara, encendida.
         this.dropCamera(view)
         this.dropReverso(view)
+        this.dropDepth(view)
         this.dropTrail(view)
         this.dropEcho(view)
         this.dropOffscreen(view)
@@ -858,6 +866,7 @@ export class VisualEngine {
       pingPong: false,
       reverso: null,
       texturaVideo: null,
+      depth: null,
       liveClock: 0,
       speedNow: 1,
       present: null,
@@ -1768,6 +1777,7 @@ export class VisualEngine {
     }
 
     this.animate(this.conTramos(layers), dt, format, frozen)
+    this.updateDepthMaps()
 
     if (this.placeholder?.visible) {
       const base = Math.min(format.width, format.height) * 0.18
@@ -2238,6 +2248,7 @@ export class VisualEngine {
   private renderContext(
     effectId: string,
     format: { width: number; height: number },
+    view?: LayerView,
   ): RenderContext {
     return {
       width: format.width,
@@ -2245,6 +2256,83 @@ export class VisualEngine {
       seed: seedFromId(effectId),
       time: this.t,
       songTime: this.songTime,
+      depth: view?.depth?.listo ? view.depth.rt.source : null,
+    }
+  }
+
+  /**
+   * Prepara (o suelta) el mapa de profundidad de una capa según lo pidan sus
+   * efectos. Solo fotos: un vídeo necesitaría un mapa por fotograma (ver el
+   * informe del spike) y de momento no se calcula.
+   */
+  private ensureDepth(view: LayerView, node: LayerNode, format: { width: number; height: number }) {
+    const quiere =
+      !isGroup(node) &&
+      node.mediaType === 'image' &&
+      !!view.loadedUrl &&
+      node.effects.some((e) => {
+        const def = e.enabled ? EFFECT_MAP[e.type] : undefined
+        return def?.kind === 'filter' && def.needsDepth === true
+      })
+    if (!quiere) {
+      this.dropDepth(view)
+      return
+    }
+    requestDepth(view.loadedUrl!)
+    const size = `${format.width}x${format.height}@${this.exportScale}`
+    if (view.depth && view.depth.size === size) return
+    this.dropDepth(view)
+    const sprite = new Sprite()
+    sprite.anchor.set(0.5)
+    // Dentro de un contenedor: la transformación que se pasa a `render` SUSTITUYE
+    // la local del objeto que se pinta, y el sprite perdería la escala que estira
+    // el mapa al tamaño de la foto (salía solo en el centro).
+    const holder = new Container()
+    holder.addChild(sprite)
+    view.depth = {
+      rt: RenderTexture.create({ width: format.width, height: format.height, resolution: this.exportScale }),
+      holder,
+      sprite,
+      size,
+      listo: false,
+    }
+  }
+
+  private dropDepth(view: LayerView) {
+    if (!view.depth) return
+    view.depth.holder.destroy({ children: true })
+    view.depth.rt.destroy(true)
+    view.depth = null
+  }
+
+  /**
+   * Pinta el mapa de profundidad de cada capa que lo usa, alineado con su foto.
+   *
+   * Va al FINAL del paso, con la transformación global recién calculada de la
+   * foto: si se pintara antes, con la de la vuelta anterior, una capa que se
+   * mueve llevaría el mapa un fotograma por detrás. Así vale igual en la vista
+   * previa que en el export, que también dibuja un paso y luego renderiza.
+   */
+  private updateDepthMaps() {
+    for (const view of this.views.values()) {
+      const d = view.depth
+      if (!d) continue
+      const mapa = view.loadedUrl ? depthTexture(view.loadedUrl) : null
+      if (!mapa || !view.sprite) {
+        d.listo = false
+        continue
+      }
+      d.sprite.texture = mapa
+      // El mapa es más pequeño que la foto: se estira a su tamaño y, con la
+      // misma transformación, cae encima píxel a píxel.
+      d.sprite.scale.set(view.sprite.texture.width / mapa.width, view.sprite.texture.height / mapa.height)
+      this.app.renderer.render({
+        container: d.holder,
+        target: d.rt,
+        clear: true,
+        transform: view.sprite.getGlobalTransform(),
+      })
+      d.listo = true
     }
   }
 
@@ -2285,6 +2373,8 @@ export class VisualEngine {
       const echo = IDENTITY_ECHO()
       const timeFlow = IDENTITY_TIME()
 
+      // El mapa de profundidad, si algún efecto de la capa lo lee.
+      this.ensureDepth(view, node, format)
       for (const fx of node.effects) {
         if (!fx.enabled) continue
         const def = EFFECT_MAP[fx.type]
@@ -2308,7 +2398,7 @@ export class VisualEngine {
             def.apply(
               entry.filter,
               values,
-              this.renderContext(fx.id, format),
+              this.renderContext(fx.id, format, view),
               staticParams(fx, def),
             )
           }

@@ -24,6 +24,7 @@ const ICONO: Record<Category, IconName> = {
   'Textura y señal': 'tv',
   'Copias y simetría': 'copy',
   'Tiempo y rastro': 'clock',
+  Profundidad: 'layers',
 }
 
 /** Sin mayúsculas ni tildes: «distorsion» tiene que encontrar «Distorsión». */

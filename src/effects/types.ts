@@ -1,4 +1,4 @@
-import type { Filter } from 'pixi.js'
+import type { Filter, TextureSource } from 'pixi.js'
 import { DEFAULT_MODULATION, normalizeStops, type ParamState, type RampStop } from '../store/tree'
 
 /**
@@ -31,6 +31,7 @@ export const CATEGORIES = [
   'Textura y señal',
   'Copias y simetría',
   'Tiempo y rastro',
+  'Profundidad',
 ] as const
 export type Category = (typeof CATEGORIES)[number]
 
@@ -151,6 +152,12 @@ export interface RenderContext {
    * for the few effects that must keep moving even in silence.
    */
   songTime: number
+  /**
+   * The layer's DEPTH map, in canvas space (0 = far, 1 = near), or `null` if
+   * it has none yet (still computing, not a photo, or failed). Only effects
+   * that declare `needsDepth` get it.
+   */
+  depth: TextureSource | null
 }
 
 /** Trail settings accumulated by every `trail` effect on a node. */
@@ -172,6 +179,8 @@ interface EffectDefBase {
 /** A WebGL filter applied to the node's texture. */
 export interface FilterEffectDef extends EffectDefBase {
   kind: 'filter'
+  /** Reads the layer's depth map (see `engine/depth.ts`). */
+  needsDepth?: boolean
   create(ctx: RenderContext): Filter
   /**
    * Called every frame with the already-modulated values. `statics` carries the

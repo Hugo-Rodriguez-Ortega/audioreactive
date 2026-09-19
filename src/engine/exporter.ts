@@ -5,6 +5,7 @@ import { downscale, engineRef, type VisualEngine } from './VisualEngine'
 import { spectrogramClient } from './spectrogramClient'
 import type { SequenceTarget, WritableSink } from './saveTarget'
 import type { FrameSink } from './frameSink'
+import { depthReady } from './depth'
 import { pickRecordingFormat, type RecordingFormat } from './recordingFormat'
 
 /**
@@ -545,6 +546,9 @@ async function renderOffline(
     // Y las fuentes: si una terminara de cargar a mitad del render, el salto de
     // la letra de repuesto a la de verdad quedaría grabado dentro del fichero.
     await fontsReady()
+    // Y los mapas de profundidad: sin ellos, los primeros fotogramas saldrían
+    // sin el efecto y el resto con él.
+    await depthReady()
     engine.warmUp()
     await preRollEcho(engine, start, 1 / opts.fps)
 
