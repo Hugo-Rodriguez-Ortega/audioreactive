@@ -1,0 +1,140 @@
+/**
+ * Trazados y la pluma (2026-09-19).
+ *
+ * Con gestos de verdad: «✎ Trazado», clics en el lienzo, cerrar en el primero,
+ * doble clic para editar y arrastrar un punto. Se mide la imagen para el
+ * recorte. Lo que se busca:
+ *
+ *  - que cada clic ponga un punto DONDE se hace clic;
+ *  - que clic en el primero cierre y termine;
+ *  - que ⌫ quite el último punto y no borre la capa entera;
+ *  - que el recorte (Fin al 50 %) enseñe menos línea;
+ *  - que editar mueva el punto arrastrado y deshacer lo devuelva de una vez;
+ *  - que un trazado de menos de dos puntos no deje una capa vacía.
+ *
+ *   pnpm dev --port 5199 --strictPort
+ *   node tests/e2e/trazados.mjs 5199
+ */
+
+import { chromium } from 'playwright'
+
+const puerto = process.argv.slice(2).find((a) => /^\d+$/.test(a)) ?? '5199'
+const URL = `http://localhost:${puerto}/`
+
+const fallos = []
+const check = (nombre, condicion, detalle = '') => {
+  if (condicion) console.log(`  ok    ${nombre}`)
+  else {
+    console.error(`  FAIL  ${nombre}${detalle ? ` — ${detalle}` : ''}`)
+    fallos.push(nombre)
+  }
+}
+
+const navegador = await chromium.launch()
+const pagina = await navegador.newPage({ viewport: { width: 1600, height: 1000 } })
+const erroresConsola = []
+pagina.on('console', (m) => m.type() === 'error' && erroresConsola.push(m.text()))
+
+const trazado = () =>
+  pagina.evaluate(() => {
+    const n = window.__store.getState().layers.find((l) => l.shape?.kind === 'path')
+    return n ? { id: n.id, points: n.shape.points, closed: n.shape.params.closed.base } : null
+  })
+
+/** Píxeles claros del lienzo (la línea es blanca sobre negro). */
+const claros = () =>
+  pagina.evaluate(async () => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const c = window.__engine.app.canvas
+    const g = document.createElement('canvas')
+    g.width = 320
+    g.height = 180
+    const x = g.getContext('2d')
+    x.drawImage(c, 0, 0, 320, 180)
+    const d = x.getImageData(0, 0, 320, 180).data
+    let n = 0
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 150 && d[i + 1] > 150 && d[i + 2] > 150) n++
+    return n
+  })
+
+try {
+  await pagina.goto(URL, { waitUntil: 'networkidle' })
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, { timeout: 15000 })
+  await pagina.evaluate(() => {
+    const s = () => window.__store.getState()
+    s().layers.slice().forEach((n) => s().removeNode(n.id))
+    window.__store.setState({ format: { id: 't', label: 't', width: 1920, height: 1080 }, canvasColor: '#000000' })
+  })
+  await pagina.waitForTimeout(200)
+  const lienzo = await pagina.locator('.pixi-host canvas').boundingBox()
+  const en = (fx, fy) => ({ x: lienzo.x + fx * lienzo.width, y: lienzo.y + fy * lienzo.height })
+
+  // --- Dibujar un triángulo -------------------------------------------------------
+  await pagina.getByRole('button', { name: '✎ Trazado' }).click()
+  await pagina.waitForTimeout(200)
+  for (const [fx, fy] of [[0.3, 0.3], [0.7, 0.3], [0.5, 0.75]]) {
+    const p = en(fx, fy)
+    await pagina.mouse.click(p.x, p.y)
+    await pagina.waitForTimeout(60)
+  }
+  let t = await trazado()
+  check('cada clic pone un punto', t?.points.length === 3, JSON.stringify(t?.points))
+  // El centro de la mesa es el origen; a la izquierda y arriba, negativo.
+  check('donde se hace clic', t.points[0].x < 0 && t.points[0].y < 0 && t.points[1].x > 0 && t.points[2].y > 0, JSON.stringify(t.points))
+
+  await pagina.keyboard.press('Backspace')
+  t = await trazado()
+  check('⌫ quita el último punto y no borra la capa', t?.points.length === 2)
+  const p3 = en(0.5, 0.75)
+  await pagina.mouse.click(p3.x, p3.y)
+
+  const primero = en(0.3, 0.3)
+  await pagina.mouse.click(primero.x, primero.y)
+  await pagina.waitForTimeout(150)
+  t = await trazado()
+  check('clic en el primero cierra el trazado', t.closed === 1 && t.points.length === 3, JSON.stringify(t))
+  check('y termina de dibujar', (await pagina.locator('.path-editor').count()) === 0)
+
+  const entero = await claros()
+  check('el trazado se dibuja', entero > 50, String(entero))
+
+  // --- El recorte ------------------------------------------------------------------
+  await pagina.evaluate(() => window.__store.getState().setShapeBase('trimEnd', 50))
+  const medio = await claros()
+  check('con «Fin» al 50 % se ve menos línea', medio < entero * 0.75 && medio > entero * 0.25, `${medio} de ${entero}`)
+  await pagina.evaluate(() => window.__store.getState().setShapeBase('trimEnd', 100))
+
+  // --- Editar: doble clic y arrastrar un punto --------------------------------------
+  const centroTri = en(0.5, 0.45)
+  await pagina.mouse.dblclick(centroTri.x, centroTri.y)
+  await pagina.waitForTimeout(200)
+  check('doble clic en el trazado entra a editarlo', (await pagina.locator('.path-editor').count()) === 1)
+  const antes = (await trazado()).points[1]
+  const desde = en(0.7, 0.3)
+  await pagina.mouse.move(desde.x, desde.y)
+  await pagina.mouse.down()
+  const hasta = en(0.85, 0.2)
+  await pagina.mouse.move(hasta.x, hasta.y, { steps: 5 })
+  await pagina.mouse.up()
+  const despues = (await trazado()).points[1]
+  check('arrastrar mueve el punto', despues.x > antes.x + 5 && despues.y < antes.y, JSON.stringify({ antes, despues }))
+  await pagina.keyboard.press('Escape')
+  await pagina.evaluate(() => window.__store.getState().undo())
+  const deshecho = (await trazado()).points[1]
+  check('deshacer devuelve el arrastre de una vez', Math.abs(deshecho.x - antes.x) < 1e-6, JSON.stringify(deshecho))
+
+  // --- Un trazado vacío no deja capa ---------------------------------------------------
+  const capasAntes = await pagina.evaluate(() => window.__store.getState().layers.length)
+  await pagina.getByRole('button', { name: '✎ Trazado' }).click()
+  await pagina.waitForTimeout(150)
+  await pagina.keyboard.press('Escape')
+  await pagina.waitForTimeout(150)
+  check('terminar sin puntos no deja una capa vacía', (await pagina.evaluate(() => window.__store.getState().layers.length)) === capasAntes)
+
+  check('sin errores en la consola del navegador', erroresConsola.length === 0, erroresConsola[0])
+} finally {
+  await navegador.close()
+}
+
+console.log(fallos.length ? `\n${fallos.length} FALLOS` : '\nTodo en verde')
+process.exit(fallos.length ? 1 : 0)

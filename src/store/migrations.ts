@@ -42,7 +42,7 @@ import {
 } from './tree'
 
 /** Versión que escribe esta build. Subir SIEMPRE que cambie la forma del doc. */
-export const DOC_VERSION = 18
+export const DOC_VERSION = 19
 
 /** Documento a medio migrar: aún no cumple el contrato de `SavedDoc`. */
 type AnyDoc = Record<string, unknown>
@@ -252,7 +252,17 @@ function normalizeShape(raw: unknown, mediaType: unknown): ShapeState | null {
   for (const [key, p] of Object.entries((s.params ?? {}) as Record<string, unknown>)) {
     params[key] = normalizeParam(p)
   }
-  return { kind: kind as ShapeState['kind'], params }
+  // Los puntos solo los tiene un trazado; limpios, sin nada que no sea un número.
+  const points = Array.isArray(s.points)
+    ? (s.points as Record<string, unknown>[])
+        .filter((p) => p && Number.isFinite(p.x as number) && Number.isFinite(p.y as number))
+        .map((p) => ({ x: p.x as number, y: p.y as number }))
+    : undefined
+  return {
+    kind: kind as ShapeState['kind'],
+    params,
+    ...(kind === 'path' ? { points: points ?? [] } : {}),
+  }
 }
 
 /**
@@ -520,6 +530,10 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
 
   // 17 → 18: LFO dibujado a mano (onda `custom` y `points`). Nada que
   // convertir: ningún LFO de la v17 lo era.
+  (doc) => doc,
+
+  // 18 → 19: capas de TRAZADO (forma `path` con `points`). Nada que convertir:
+  // ninguna forma de la v18 lo era.
   (doc) => doc,
 ]
 

@@ -526,7 +526,7 @@ export interface VideoClip {
 export const DEFAULT_CLIP = (): VideoClip => ({ start: 0, length: 2, unit: 'bars' })
 
 /** Las primitivas que sabe dibujar una capa de forma. */
-export const SHAPE_KINDS = ['rect', 'ellipse', 'polygon', 'star'] as const
+export const SHAPE_KINDS = ['rect', 'ellipse', 'polygon', 'star', 'path'] as const
 export type ShapeKind = (typeof SHAPE_KINDS)[number]
 
 /**
@@ -544,6 +544,18 @@ export interface ShapeState {
   kind: ShapeKind
   /** Por clave de `ParamDef` del registro de formas (`src/shapes/`). */
   params: Record<string, ParamState>
+  /**
+   * Los puntos de un TRAZADO (`kind: 'path'`), marcados con la pluma. En % del
+   * lado corto de la mesa, con el centro de la capa en el origen: la colocación
+   * del nodo los mueve, gira y escala como a cualquier forma.
+   */
+  points?: PathPoint[]
+}
+
+/** Un punto de un trazado. */
+export interface PathPoint {
+  x: number
+  y: number
 }
 
 /**
@@ -932,7 +944,9 @@ export function allLayers(nodes: LayerNode[]): Layer[] {
  * `params` y `transform`, cualquier campo futuro entra solo. Como mucho se
  * reconcilia de más, que es el lado bueno del que equivocarse.
  */
-const SIN_ESTRUCTURA = new Set(['params', 'transform'])
+// `points` (los de un trazado) tampoco: el motor los lee cada fotograma al
+// dibujar la forma, y arrastrar un punto no debe reconciliar el árbol entero.
+const SIN_ESTRUCTURA = new Set(['params', 'transform', 'points'])
 export function structuralKey(nodes: LayerNode[]): string {
   return JSON.stringify(nodes, (clave, valor) => (SIN_ESTRUCTURA.has(clave) ? 0 : valor))
 }

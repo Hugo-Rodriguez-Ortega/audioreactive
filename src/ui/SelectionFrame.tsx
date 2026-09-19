@@ -63,6 +63,9 @@ const firma = (quads: Quad[]) =>
 
 export function SelectionFrame() {
   const activo = useStore((s) => s.selectedLayerId)
+  // Con la pluma en marcha, los puntos del trazado son lo que se toca: el marco
+  // y sus asas solo estorbarían.
+  const conPluma = useStore((s) => s.pathEditing !== null)
   const [quads, setQuads] = useState<Quad[]>([])
   const gesto = useRef<Gesto | null>(null)
 
@@ -164,7 +167,7 @@ export function SelectionFrame() {
     if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId)
   }
 
-  if (quads.length === 0) return null
+  if (quads.length === 0 || conPluma) return null
   const principal = quads.find((q) => q.id === activo)
 
   return (

@@ -73,6 +73,7 @@ export function LayersPanel() {
   const addLayer = useStore((s) => s.addLayer)
   const addGroup = useStore((s) => s.addGroup)
   const addShape = useStore((s) => s.addShape)
+  const setPathEditing = useStore((s) => s.setPathEditing)
   const addText = useStore((s) => s.addText)
   const addCamera = useStore((s) => s.addCamera)
   const groupSelected = useStore((s) => s.groupSelected)
@@ -209,12 +210,21 @@ export function LayersPanel() {
           title="Crear una capa dibujada"
         >
           <option value="">◇ Forma</option>
-          {SHAPES.map((s) => (
+          {/* El trazado no sale en la lista: se dibuja con la pluma (abajo). */}
+          {SHAPES.filter((s) => s.kind !== 'path').map((s) => (
             <option key={s.kind} value={s.kind}>
               {s.label}
             </option>
           ))}
         </select>
+        {/* Un trazado nace vacío y se dibuja en el lienzo, punto a punto. */}
+        <button
+          className="add-effect-btn"
+          onClick={() => setPathEditing({ id: addShape('path'), mode: 'draw' })}
+          title="Dibujar un trazado en el lienzo con la pluma"
+        >
+          ✎ Trazado
+        </button>
         {/* Un texto es otro tipo de capa dibujada: mismo sitio que las formas. */}
         <button className="add-effect-btn" onClick={() => addText()} title="Crear una capa de texto">
           T Texto

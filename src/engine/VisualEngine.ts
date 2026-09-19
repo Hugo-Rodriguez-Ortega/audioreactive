@@ -4,6 +4,7 @@ import {
   Container,
   Sprite,
   Graphics,
+  Point,
   Rectangle,
   Text,
   RenderTexture,
@@ -1228,12 +1229,12 @@ export class VisualEngine {
 
     const key = `${estado.kind}|${format.width}x${format.height}|${def.params
       .map((p) => values[p.key].toFixed(3))
-      .join(',')}`
+      .join(',')}|${estado.points ? JSON.stringify(estado.points) : ''}`
     if (key === view.shapeKey) return
     view.shapeKey = key
 
     g.clear()
-    def.draw(g, values, { width: format.width, height: format.height })
+    def.draw(g, values, { width: format.width, height: format.height, points: estado.points })
   }
 
   /** Suelta el dibujo de una forma (la capa ha dejado de serlo). */
@@ -3061,6 +3062,45 @@ export class VisualEngine {
    * recoge la colocación YA MODULADA y también la de todos sus padres. Un nodo
    * cuyo grupo late con el bombo tiene un marco que late con él.
    */
+  /**
+   * De un punto de la pantalla a las unidades de una FORMA (% del lado corto de
+   * la mesa, con su centro en el origen). Es lo que usa la pluma para poner un
+   * punto donde se hace clic aunque la capa esté movida, girada o escalada, o
+   * dentro de un grupo que lo esté.
+   */
+  shapePointFromClient(id: string, clientX: number, clientY: number): { x: number; y: number } | null {
+    const g = this.views.get(id)?.graphics
+    if (!g) return null
+    const escala = this.viewScale()
+    const caja = (this.app.canvas as HTMLCanvasElement).getBoundingClientRect()
+    const local = g.worldTransform.applyInverse(
+      new Point((clientX - caja.left) / escala, (clientY - caja.top) / escala),
+    )
+    const { format } = useStore.getState()
+    const u = Math.min(format.width, format.height) / 100
+    return { x: local.x / u, y: local.y / u }
+  }
+
+  /** Lo contrario: de las unidades de una forma a coordenadas del hueco del lienzo. */
+  shapePointToHost(id: string, p: { x: number; y: number }): { x: number; y: number } | null {
+    const g = this.views.get(id)?.graphics
+    const lienzo = this.app.canvas as HTMLCanvasElement
+    const host = lienzo.parentElement
+    if (!g || !host) return null
+    const escala = this.viewScale()
+    const cajaLienzo = lienzo.getBoundingClientRect()
+    const cajaHost = host.getBoundingClientRect()
+    const { format } = useStore.getState()
+    const u = Math.min(format.width, format.height) / 100
+    const m = g.worldTransform
+    const x = p.x * u
+    const y = p.y * u
+    return {
+      x: (m.a * x + m.c * y + m.tx) * escala + cajaLienzo.left - cajaHost.left,
+      y: (m.b * x + m.d * y + m.ty) * escala + cajaLienzo.top - cajaHost.top,
+    }
+  }
+
   selectionQuads(ids: readonly string[]): { id: string; points: { x: number; y: number }[] }[] {
     const escala = this.viewScale()
     const lienzo = this.app.canvas as HTMLCanvasElement

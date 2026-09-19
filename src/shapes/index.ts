@@ -1,6 +1,7 @@
 import type { Graphics } from 'pixi.js'
 import { colorParam, optionParam, param, type ParamDef, type ParamValues } from '../effects/types'
-import type { ShapeKind } from '../store/tree'
+import type { PathPoint, ShapeKind } from '../store/tree'
+import { samplePath, trimPath } from './path'
 
 /**
  * El registro de FORMAS: las capas que se dibujan en vez de cargarse.
@@ -21,6 +22,8 @@ import type { ShapeKind } from '../store/tree'
 export interface ShapeContext {
   width: number
   height: number
+  /** Los puntos del trazado (solo la forma `path` los usa). */
+  points?: readonly PathPoint[]
 }
 
 export interface ShapeDef {
@@ -173,6 +176,50 @@ export const SHAPES: ShapeDef[] = [
       const r = v.radius * unidad(ctx)
       g.star(0, 0, Math.round(v.sides), r, r * v.inner, -Math.PI / 2)
       pintar(g, v, ctx)
+    },
+  },
+  {
+    /**
+     * Trazado: una línea por los puntos marcados con la pluma (2026-09-19).
+     *
+     * Lo que lo hace audio-reactivo es el RECORTE: «Inicio», «Fin» y
+     * «Desplazamiento» dicen qué trozo de la línea se ve, así que con el sonido
+     * la línea se dibuja sola, se borra o corre por el trazado. Es el «trim
+     * paths» de After Effects, y el suavizado evita tener que manejar
+     * tiradores: la curva pasa por los puntos.
+     */
+    kind: 'path',
+    label: 'Trazado',
+    params: [
+      param('smooth', 'Suavizado', { min: 0, max: 1, step: 0.01, default: 0.6, amount: 30 }),
+      optionParam('closed', 'Forma', ['Abierto', 'Cerrado'], 0),
+      param('trimStart', 'Inicio', { min: 0, max: 100, step: 0.5, default: 0, amount: 50 }),
+      param('trimEnd', 'Fin', { min: 0, max: 100, step: 0.5, default: 100, amount: 50 }),
+      param('trimOffset', 'Desplazamiento', { min: -100, max: 100, step: 0.5, default: 0, amount: 50 }),
+      colorParam('fill', 'Relleno', 0xff2d55),
+      param('fillAlpha', 'Opacidad del relleno', { min: 0, max: 1, step: 0.01, default: 0, amount: 40 }),
+      param('stroke', 'Grosor', { min: 0, max: 40, step: 0.5, default: 2, amount: 50 }),
+      colorParam('strokeColor', 'Color de la línea', 0xffffff),
+    ],
+    draw: (g, v, ctx) => {
+      const u = unidad(ctx)
+      const puntos = (ctx.points ?? []).map((p) => ({ x: p.x * u, y: p.y * u }))
+      if (puntos.length < 2) return
+      const cerrado = Math.round(v.closed) === 1
+      const linea = samplePath(puntos, cerrado, v.smooth)
+      // El relleno es de la figura ENTERA (el recorte es de la línea): solo si
+      // está cerrada, que abierta no encierra nada.
+      if (cerrado && v.fillAlpha > 0 && puntos.length >= 3) {
+        g.poly(linea.flatMap((p) => [p.x, p.y]))
+        g.fill({ color: v.fill, alpha: v.fillAlpha })
+      }
+      if (v.stroke > 0) {
+        for (const trozo of trimPath(linea, cerrado, v.trimStart, v.trimEnd, v.trimOffset)) {
+          g.moveTo(trozo[0].x, trozo[0].y)
+          for (let i = 1; i < trozo.length; i++) g.lineTo(trozo[i].x, trozo[i].y)
+          g.stroke({ color: v.strokeColor, width: v.stroke * u, cap: 'round', join: 'round' })
+        }
+      }
     },
   },
 ]

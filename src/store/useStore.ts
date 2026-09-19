@@ -29,6 +29,7 @@ import {
   type EffectRandom,
   type Keyframe,
   type NodeSpan,
+  type PathPoint,
   type Group,
   type Layer,
   type LayerNode,
@@ -69,6 +70,7 @@ import {
 // arrastrar el store. Aquí solo se reexporta para no tocar los imports de la UI.
 export type {
   EffectRandom,
+  PathPoint,
   LfoPoint,
   Keyframe,
   NodeSpan,
@@ -532,6 +534,14 @@ interface AppState extends Doc {
   setTextSource: (key: string, source: ModSource) => void
   /** El contenido escrito (mando de texto: no se modula). */
   setTextContent: (value: string) => void
+  /** Los puntos de un trazado. Con `coalesceKey`, un arrastre es una entrada del historial. */
+  setPathPoints: (id: string, points: PathPoint[], coalesceKey?: string | null) => void
+  /**
+   * El trazado que se está dibujando o editando en el lienzo. Es estado de la
+   * INTERFAZ, no del documento: no entra en el historial ni se guarda.
+   */
+  pathEditing: { id: string; mode: 'draw' | 'edit' } | null
+  setPathEditing: (editing: { id: string; mode: 'draw' | 'edit' } | null) => void
   /** Cambia a qué fuente del proyecto apunta la capa seleccionada. */
   setTextFont: (fontId: string) => void
   /**
@@ -1064,7 +1074,7 @@ export const useStore = create<AppState>((set, get) => {
         id: nextLayerId(),
         // Serie propia: mezclarlas con «Capa N» haría que los números saltaran
         // y no se entendería de dónde salen.
-        name: siguienteNombre(get().layers, 'Forma'),
+        name: siguienteNombre(get().layers, kind === 'path' ? 'Trazado' : 'Forma'),
         imageUrl: null,
         imageName: null,
         text: null,
@@ -1076,6 +1086,8 @@ export const useStore = create<AppState>((set, get) => {
           // añade para que esté ahí — y si naciera latiendo, colocarla sería
           // perseguir un blanco móvil.
           params: Object.fromEntries(def.params.map((p) => [p.key, defaultParamState(p, true)])),
+          // Un trazado nace vacío: los puntos los pone la pluma.
+          ...(kind === 'path' ? { points: [] } : {}),
         },
         visible: true,
         blend: 'normal',
@@ -1501,6 +1513,17 @@ export const useStore = create<AppState>((set, get) => {
     // Escribir en el área de texto dispara un cambio por tecla: se coalescen en
     // una sola entrada del historial, como el arrastre de un deslizador. Sin
     // esto, deshacer un titular sería deshacerlo letra a letra.
+    setPathPoints: (id, points, coalesceKey = null) =>
+      commit(
+        {
+          layers: mapNode(get().layers, id, (node) =>
+            isGroup(node) || !node.shape ? node : ({ ...node, shape: { ...node.shape, points } } as LayerNode),
+          ),
+        },
+        coalesceKey,
+      ),
+    pathEditing: null,
+    setPathEditing: (editing) => set({ pathEditing: editing }),
     setTextContent: (value) =>
       patchText('content', (p) => (p.kind === 'text' ? { kind: 'text', value } : p), 'tx:content'),
     setTextFont: (fontId) => {

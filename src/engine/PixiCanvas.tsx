@@ -6,6 +6,7 @@ import { seleccionMovible } from './canvasDrag'
 import { dentro, elegirEn, entrarEn, type Medir } from './canvasPick'
 import { SelectionFrame } from '../ui/SelectionFrame'
 import { TextEditOverlay } from '../ui/TextEditOverlay'
+import { PathEditor } from '../ui/PathEditor'
 import { canTogglePlayback, togglePlayback } from '../ui/transport'
 import { onCameraPermissionChanged } from './cameras'
 
@@ -28,6 +29,8 @@ export function PixiCanvas() {
   /** La capa de texto que se está editando sobre el lienzo (doble clic). */
   const [editando, setEditando] = useState<string | null>(null)
   const cerrarEdicion = useCallback(() => setEditando(null), [])
+  /** El trazado que se dibuja o se edita con la pluma. */
+  const pathEditing = useStore((s) => s.pathEditing)
 
   // Crear el motor una sola vez.
   useEffect(() => {
@@ -121,10 +124,20 @@ export function PixiCanvas() {
     const onDblClick = (e: MouseEvent) => {
       const engine = localEngine.current
       if (!engine) return
-      if (e.target instanceof Element && e.target.closest('.selection-frame, .text-edit-overlay')) return
+      if (e.target instanceof Element && e.target.closest('.selection-frame, .text-edit-overlay, .path-editor')) return
       const p = enHueco(e)
       const s = useStore.getState()
       const activo = s.selectedLayerId ? findNode(s.layers, s.selectedLayerId) : null
+      // Doble clic sobre un TRAZADO: se editan sus puntos.
+      if (
+        activo &&
+        !isGroup(activo) &&
+        activo.shape?.kind === 'path' &&
+        medir([activo.id]).some((q) => dentro(p, q.points))
+      ) {
+        s.setPathEditing({ id: activo.id, mode: 'edit' })
+        return
+      }
       // Doble clic sobre una capa de TEXTO: se edita ahí mismo.
       if (
         activo &&
@@ -260,8 +273,8 @@ export function PixiCanvas() {
         entere de nada. Hay que mirar de dónde viene el gesto.
       */
       if (e.target instanceof Element && e.target.closest('.selection-frame')) return
-      // El cuadro de editar texto es de la interfaz, no del lienzo.
-      if (e.target instanceof Element && e.target.closest('.text-edit-overlay')) return
+      // El cuadro de editar texto y la pluma son de la interfaz, no del lienzo.
+      if (e.target instanceof Element && e.target.closest('.text-edit-overlay, .path-editor')) return
       const engine = localEngine.current
       if (!engine) return
 
@@ -423,6 +436,7 @@ export function PixiCanvas() {
           coordenadas, pero fuera del render: nunca entra en un export. */}
       <SelectionFrame />
       {editando && <TextEditOverlay nodeId={editando} onClose={cerrarEdicion} />}
+      {pathEditing && <PathEditor key={pathEditing.id} id={pathEditing.id} mode={pathEditing.mode} />}
     </div>
   )
 }
