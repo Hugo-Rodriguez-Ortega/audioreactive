@@ -59,7 +59,7 @@ import { clipRange, isPingPongReturn, pingPongAt, positiveMod, videoTimeAt } fro
 import { isRandomizable, randomSignal, withRandom } from './randomizer'
 import { MAX_PASOS as MAX_DELAY_STEPS } from './delayRing'
 import { REVERSE_MAX_SECONDS, buildReverseProxy } from './reverseProxy'
-import { depthTexture, requestDepth } from './depth'
+import { VideoDepth, depthTexture, requestDepth } from './depth'
 import { applySpans, inSpan, spanSignature } from '../store/nodeSpan'
 import { baseAt } from '../store/keyframes'
 import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
@@ -334,6 +334,12 @@ interface LayerView {
    * la capa lo pide.
    */
   depth: { rt: RenderTexture; holder: Container; sprite: Sprite; size: string; listo: boolean } | null
+  /**
+   * El mapa de un vídeo, que hay que rehacer cada fotograma (`engine/depth.ts`).
+   * En las fotos se calcula una vez y vive en la caché del módulo; aquí es de la
+   * capa, porque depende del fotograma que se esté viendo.
+   */
+  depthVideo: VideoDepth | null
   /** La textura del vídeo original, para volver a ella al acabar la vuelta. */
   texturaVideo: Texture | null
   /**
@@ -867,6 +873,7 @@ export class VisualEngine {
       reverso: null,
       texturaVideo: null,
       depth: null,
+      depthVideo: null,
       liveClock: 0,
       speedNow: 1,
       present: null,
@@ -1959,6 +1966,21 @@ export class VisualEngine {
    * navegador que no lo dispare (por ejemplo si ya estaba en ese punto) deje el
    * export colgado para siempre.
    */
+  /**
+   * Espera a los mapas de profundidad de las capas de VÍDEO de este fotograma.
+   *
+   * El export lo llama después de llevar los vídeos a su sitio y antes de
+   * dibujar: si no, el fichero llevaría el mapa del fotograma anterior (que es
+   * lo que se permite en la vista previa, donde no se nota, pero no aquí).
+   */
+  async depthFramesReady(): Promise<void> {
+    const esperas: Promise<void>[] = []
+    for (const view of this.views.values()) {
+      if (view.depthVideo && view.video) esperas.push(view.depthVideo.frame(view.video))
+    }
+    await Promise.all(esperas)
+  }
+
   async seekVideos(time: number): Promise<void> {
     const { loopEnabled, loopStart, tempo } = useStore.getState()
     const base = loopEnabled ? loopStart : 0
@@ -2262,13 +2284,18 @@ export class VisualEngine {
 
   /**
    * Prepara (o suelta) el mapa de profundidad de una capa según lo pidan sus
-   * efectos. Solo fotos: un vídeo necesitaría un mapa por fotograma (ver el
-   * informe del spike) y de momento no se calcula.
+   * efectos.
+   *
+   * En una FOTO el mapa se calcula una vez y lo guarda el módulo `depth`; en un
+   * VÍDEO hace falta uno por fotograma, y de eso se encarga un `VideoDepth` de
+   * la propia capa. La cámara en directo se queda fuera de momento: el mapa
+   * llegaría siempre tarde y nadie lo ha pedido.
    */
   private ensureDepth(view: LayerView, node: LayerNode, format: { width: number; height: number }) {
+    const medio = !isGroup(node) ? node.mediaType : null
     const quiere =
       !isGroup(node) &&
-      node.mediaType === 'image' &&
+      (medio === 'image' || medio === 'video') &&
       !!view.loadedUrl &&
       node.effects.some((e) => {
         const def = e.enabled ? EFFECT_MAP[e.type] : undefined
@@ -2278,7 +2305,11 @@ export class VisualEngine {
       this.dropDepth(view)
       return
     }
-    requestDepth(view.loadedUrl!)
+    if (medio === 'image') {
+      requestDepth(view.loadedUrl!)
+    } else if (!view.depthVideo) {
+      view.depthVideo = new VideoDepth(node.id)
+    }
     const size = `${format.width}x${format.height}@${this.exportScale}`
     if (view.depth && view.depth.size === size) return
     this.dropDepth(view)
@@ -2299,6 +2330,8 @@ export class VisualEngine {
   }
 
   private dropDepth(view: LayerView) {
+    view.depthVideo?.destroy()
+    view.depthVideo = null
     if (!view.depth) return
     view.depth.holder.destroy({ children: true })
     view.depth.rt.destroy(true)
@@ -2317,7 +2350,23 @@ export class VisualEngine {
     for (const view of this.views.values()) {
       const d = view.depth
       if (!d) continue
-      const mapa = view.loadedUrl ? depthTexture(view.loadedUrl) : null
+      // En un vídeo el mapa se rehace mientras se mira: en la vista previa se
+      // pide el del fotograma de ahora y se sigue (llegará en uno o dos), y al
+      // exportar ya lo ha esperado `depthFramesReady()` antes de dibujar.
+      if (view.depthVideo && !this.offline) {
+        // En la vuelta del ping-pong lo que se ve es la copia al revés: el mapa
+        // tiene que salir de ESE fotograma, no del original, que está parado.
+        const fuente =
+          view.reverso?.texture && view.sprite?.texture === view.reverso.texture
+            ? view.reverso.video
+            : view.video
+        if (fuente) view.depthVideo.refresh(fuente)
+      }
+      const mapa = view.depthVideo
+        ? view.depthVideo.texture
+        : view.loadedUrl
+          ? depthTexture(view.loadedUrl)
+          : null
       if (!mapa || !view.sprite) {
         d.listo = false
         continue

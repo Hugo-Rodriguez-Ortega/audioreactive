@@ -559,6 +559,9 @@ async function renderOffline(
       // Las capas de vídeo no se reproducen aquí: hay que llevarlas al
       // fotograma exacto y esperar a que estén, o se codificaría el anterior.
       await engine.seekVideos(start + i * dt)
+      // Y, si alguna capa de vídeo usa la profundidad, el mapa de ESTE
+      // fotograma: en la vista previa puede ir uno por detrás, en el fichero no.
+      await engine.depthFramesReady()
       // El instante de canción de ESTE fotograma, no el número de fotogramas
       // dibujados: es lo que hace que los LFOs caigan en el mismo sitio del
       // compás que en la vista previa. Sin esto, exportar un fragmento que

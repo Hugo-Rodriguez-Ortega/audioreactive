@@ -64,12 +64,16 @@ Una vez hay una textura de profundidad por capa, los efectos son shaders normale
 
 ## Plan de implementación propuesto
 
-| Fase | Qué | Horas |
-|---|---|---:|
-| 1 | Servicio de profundidad (worker + WebGPU, caché por capa/fotograma, WASM de respaldo, aviso de descarga del modelo la primera vez) | 6-8 |
-| 2 | Textura de profundidad en la capa y los efectos 1-3 (foto y export offline de vídeo) | 6-8 |
-| 3 | Vídeo en vista previa a resolución reducida y paralaje 2.5D | 5-8 |
-| **Total** | | **17-24** |
+| Fase | Qué | Horas | Estado |
+|---|---|---:|---|
+| 1 | Servicio de profundidad (worker + WebGPU, caché por capa/fotograma, WASM de respaldo, aviso de descarga del modelo la primera vez) | 6-8 | ✅ 2026-09-19 (`engine/depth.ts`) |
+| 2 | Textura de profundidad en la capa y los efectos 1-3 (foto y export offline de vídeo) | 6-8 | ✅ 2026-09-19 |
+| 3 | Vídeo en vista previa a resolución reducida y paralaje 2.5D | 5-8 | ✅ 2026-09-19 |
+| **Total** | | **17-24** | |
+
+**Medido al implementarlo (2026-09-19), con el modelo de verdad y el camino del export:** ~140 ms
+por fotograma a 518 px y 9,2 s el primero (cargar el modelo). Es el orden de magnitud que decía
+este informe. En la vista previa el mapa se rehace a 252 px como mucho cada 0,06 s de vídeo.
 
 **Riesgos:**
 

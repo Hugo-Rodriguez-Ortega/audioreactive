@@ -19,7 +19,7 @@ import {
 } from './engine/exporter'
 import { cameraPool, getCameraStatus } from './engine/cameras'
 import { setPlayheadSource } from './store/keyframes'
-import { depthStatus, setDepthMap } from './engine/depth'
+import { depthStatus, setDepthMap, setDepthStub } from './engine/depth'
 
 // Solo en desarrollo: los stores, el motor y el audio a mano en la consola (y
 // para los tests de Playwright). No entra en el build de producción.
@@ -66,7 +66,7 @@ if (import.meta.env.DEV) {
   w.__cameras = { pool: cameraPool, status: getCameraStatus }
   // Mapas de profundidad a mano: los tests no pueden descargar el modelo en
   // cada pasada (~50 MB), así que inyectan uno sintético.
-  w.__depth = { set: setDepthMap, status: depthStatus }
+  w.__depth = { set: setDepthMap, status: depthStatus, stub: setDepthStub }
   // El motor no existe hasta que `PixiCanvas` lo monta: se expone por getter
   // para que quien lo pida más tarde reciba el de verdad y no un `null` viejo.
   Object.defineProperty(w, '__engine', { get: () => engineRef.current })

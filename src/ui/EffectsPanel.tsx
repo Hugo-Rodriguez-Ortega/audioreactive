@@ -44,7 +44,7 @@ import { RANDOM_DIVISIONS, isRandomizable } from '../engine/randomizer'
 import { baseAt, keyIndexAt, neighbourKey } from '../store/keyframes'
 import { audioEngine } from '../engine/audio'
 import { engineRef } from '../engine/VisualEngine'
-import { depthStatus, subscribeDepth } from '../engine/depth'
+import { depthStatus, subscribeDepth, videoDepthStatus } from '../engine/depth'
 
 const fmtHz = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${Math.round(n)}`
@@ -875,15 +875,20 @@ function rellenoBipolar(valor: number, tope: number): React.CSSProperties {
  */
 function DepthHint() {
   const capa = useStore(selectedLayer)
-  const url = capa && capa.kind === 'layer' && capa.mediaType === 'image' ? capa.imageUrl : null
-  const estado = useSyncExternalStore(subscribeDepth, () => (url ? depthStatus(url) : null))
-  const texto = !url
-    ? 'Solo funciona en capas de foto: el vídeo necesitaría un mapa por fotograma.'
-    : estado === 'ready'
-      ? null
-      : estado === 'error'
-        ? 'No se pudo calcular la profundidad de esta foto.'
-        : 'Calculando la profundidad… La primera vez se descarga el modelo (~50 MB).'
+  const esCapa = capa?.kind === 'layer'
+  const url = esCapa && capa.mediaType === 'image' ? capa.imageUrl : null
+  const video = esCapa && capa.mediaType === 'video' ? capa.id : null
+  const estado = useSyncExternalStore(subscribeDepth, () =>
+    url ? depthStatus(url) : video ? videoDepthStatus(video) : null,
+  )
+  const texto =
+    !url && !video
+      ? 'Solo funciona en capas de foto o de vídeo (la cámara en directo todavía no).'
+      : estado === 'ready'
+        ? null
+        : estado === 'error'
+          ? `No se pudo calcular la profundidad de ${url ? 'esta foto' : 'este vídeo'}.`
+          : 'Calculando la profundidad… La primera vez se descarga el modelo (~50 MB).'
   return texto ? <p className="hint no-margin warn-hint">{texto}</p> : null
 }
 

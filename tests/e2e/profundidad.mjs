@@ -9,6 +9,8 @@
  *  - «Niebla» tiñe lo lejano y no lo cercano;
  *  - «Desenfoque por profundidad» emborrona lo que está fuera de foco;
  *  - «Paralaje» mueve la imagen;
+ *  - en un VÍDEO el mapa se rehace cada fotograma (con un doble del modelo que
+ *    lee el rojo del fotograma), en el camino del export y en la vista previa;
  *  - en una capa que no es foto, el efecto avisa y no hace nada.
  *
  *   pnpm dev --port 5199 --strictPort
@@ -160,6 +162,110 @@ try {
   })()
   check('el paralaje mueve la imagen', Math.abs(par.media - sinMedio.media) > 0.5 || Math.abs(par.varianza - sinMedio.varianza) > 50, JSON.stringify({ par, sinMedio }))
 
+  // --- Vídeo: un mapa por FOTOGRAMA ---------------------------------------------------
+  // El modelo se sustituye por un doble que devuelve un mapa plano con el rojo
+  // medio del fotograma: así, con un vídeo que pasa de rojo a verde, el mapa
+  // pasa de «todo cerca» a «todo lejos» y el recorte por profundidad tiene que
+  // dejar la capa entera o quitarla entera según el segundo en el que se mire.
+  await pagina.evaluate(async () => {
+    const st = window.__store
+    const s = () => st.getState()
+    s().layers.slice().forEach((n) => s().removeNode(n.id))
+    window.__depth.stub((entrada) => {
+      const d = entrada.getContext('2d').getImageData(0, 0, entrada.width, entrada.height).data
+      let rojo = 0
+      for (let i = 0; i < d.length; i += 4) rojo += d[i]
+      const v = Math.round(rojo / (d.length / 4))
+      const w = 32
+      const h = 18
+      return { width: w, height: h, data: new Uint8Array(w * h).fill(v) }
+    })
+
+    // Dos segundos de rojo y dos de verde. Hay que REPINTAR el lienzo todo el
+    // rato: `captureStream` solo produce fotogramas cuando algo cambia, y con un
+    // color quieto el vídeo se quedaría en un fotograma por color.
+    const lienzo = document.createElement('canvas')
+    lienzo.width = 160
+    lienzo.height = 90
+    const ctx = lienzo.getContext('2d')
+    const trozos = []
+    const rec = new MediaRecorder(lienzo.captureStream(30), { mimeType: 'video/webm' })
+    rec.ondataavailable = (e) => e.data.size && trozos.push(e.data)
+    const acabado = new Promise((r) => (rec.onstop = r))
+    rec.start()
+    for (const color of ['#ff0000', '#00ff00']) {
+      const hasta = performance.now() + 2000
+      while (performance.now() < hasta) {
+        ctx.fillStyle = color
+        ctx.fillRect(0, 0, 160, 90)
+        await new Promise((r) => requestAnimationFrame(r))
+      }
+    }
+    rec.stop()
+    await acabado
+    const url = URL.createObjectURL(new Blob(trozos, { type: 'video/webm' }))
+    const capa = s().addLayer(url, 'colores.webm', 'video')
+    s().selectLayer(capa)
+    for (let i = 0; i < 80; i++) {
+      if (window.__engine?.videoDuration?.(capa)) break
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    window.__dur = window.__engine.videoDuration(capa)
+  })
+  const duracion = await pagina.evaluate(() => window.__dur)
+  check('el vídeo de prueba dura lo suficiente', duracion > 2.5, duracion.toFixed(2))
+  await efecto('depthKey', { cut: 0.5, softness: 0.02, keep: 0 })
+
+  // El mismo camino que el export: llevar el vídeo al fotograma, ESPERAR al
+  // mapa y dibujar.
+  const brilloEn = (t) =>
+    pagina.evaluate(async (t) => {
+      const e = window.__engine
+      e.beginOffline(1, t)
+      try {
+        await e.seekVideos(t)
+        await e.depthFramesReady()
+        e.renderFrame(1 / 30, t)
+        const o = document.createElement('canvas')
+        o.width = 160
+        o.height = 90
+        o.getContext('2d').drawImage(e.app.canvas, 0, 0, 160, 90)
+        const d = o.getContext('2d').getImageData(40, 25, 80, 40).data
+        let suma = 0
+        for (let i = 0; i < d.length; i += 4) suma += (d[i] + d[i + 1] + d[i + 2]) / 3
+        return suma / (d.length / 4)
+      } finally {
+        e.endOffline()
+      }
+    }, t)
+
+  // Un cuarto del vídeo (rojo) y tres cuartos (verde).
+  const cerca = await brilloEn(duracion * 0.25)
+  const lejos = await brilloEn(duracion * 0.8)
+  check('en vídeo, el mapa del fotograma rojo deja ver la capa', cerca > 40, cerca.toFixed(1))
+  check('y el del fotograma verde la recorta entera', lejos < 5, lejos.toFixed(1))
+
+  // Y en la vista previa, sin esperar a nada: el mapa se renueva solo.
+  const previa = await pagina.evaluate(async () => {
+    const e = window.__engine
+    const t = window.__dur * 0.25
+    await e.seekVideos(t)
+    for (let i = 0; i < 40; i++) {
+      e.renderFrame(1 / 30, t)
+      await new Promise((r) => requestAnimationFrame(r))
+    }
+    const o = document.createElement('canvas')
+    o.width = 160
+    o.height = 90
+    o.getContext('2d').drawImage(e.app.canvas, 0, 0, 160, 90)
+    const d = o.getContext('2d').getImageData(40, 25, 80, 40).data
+    let suma = 0
+    for (let i = 0; i < d.length; i += 4) suma += (d[i] + d[i + 1] + d[i + 2]) / 3
+    return suma / (d.length / 4)
+  })
+  check('en la vista previa el mapa del vídeo también llega', previa > 40, previa.toFixed(1))
+  await pagina.evaluate(() => window.__depth.stub(null))
+
   // --- En una capa que no es foto -----------------------------------------------------
   await pagina.evaluate(() => {
     const s = window.__store.getState()
@@ -169,7 +275,7 @@ try {
   })
   await pagina.waitForTimeout(200)
   const aviso = await pagina.locator('.effect-card').first().locator('.warn-hint').textContent().catch(() => '')
-  check('en una capa que no es foto, avisa', /solo funciona en capas de foto/i.test(aviso ?? ''), aviso ?? '')
+  check('en una capa que no es foto ni vídeo, avisa', /solo funciona en capas de foto/i.test(aviso ?? ''), aviso ?? '')
 
   check('sin errores en la consola del navegador', erroresConsola.length === 0, erroresConsola[0])
 } finally {
