@@ -19,7 +19,7 @@ exige la guía docente 26-27.
   GPL-3.0 (cinco MIT, una MPL-2.0 y una Apache-2.0).
 - **~24.300 líneas de código propio** en `src/` (sin contar tests), más ~12.300 de tests (3.900
   unitarias, 7.700 de extremo a extremo y 640 de fotogramas de referencia).
-- **De los 60 efectos, 31 son propios** (shaders GLSL escritos para el proyecto o lógica del
+- **De los 61 efectos, 32 son propios** (shaders GLSL escritos para el proyecto o lógica del
   motor) y **29 envuelven un filtro de `pixi-filters` o de PixiJS**. Incluso en esos 28, lo
   audio-reactivo es propio: los mandos, su modulación por sonido o LFO, el randomizer y el
   orden en la cadena.
@@ -73,7 +73,7 @@ son dependencia.
 | `src/engine` | ~9.200 | Motor visual (reconciliación del documento con PixiJS, estelas, eco, máscaras, cámara), motor de audio (FFT de 4096, bandas por octava, auto-gain por sonoridad BS.1770, latencia), detección de tempo y golpes, LFOs sin estado, randomizer, mapas de tiempo del vídeo, ida y vuelta, anillo de retardo, export determinista y sus destinos, selección en el lienzo. |
 | `src/store` | ~4.900 | Modelo del documento, historial con agrupación, 15 migraciones de versión, proyectos en IndexedDB y `.arproj`. |
 | `src/ui` | ~6.100 | Paneles, selector de efectos, línea de tiempo, espectro, osciloscopio de respuesta, marco de selección. |
-| `src/effects` | ~3.700 | Registro de efectos (contrato de mandos) y las definiciones de los 60 efectos, con los 31 shaders propios. |
+| `src/effects` | ~3.700 | Registro de efectos (contrato de mandos) y las definiciones de los 61 efectos, con los 32 shaders propios. |
 | `src/fonts`, `src/shapes`, `src/text` | ~800 | Fuentes embebidas en el proyecto, capas de forma y de texto. |
 
 Decisiones de ingeniería que conviene contar en la memoria porque son del proyecto y no de una
@@ -86,11 +86,11 @@ no reconstruyen nada) y los fotogramas de referencia que vigilan los shaders.
 
 ## 4. Efectos: propios y de biblioteca
 
-**Propios (31):** Bolas, Umbral, Invertir, Quitar blancos, Quitar negros, Relleno, Mapa de
+**Propios (32):** Bolas, Umbral, Invertir, Quitar blancos, Quitar negros, Relleno, Mapa de
 degradado, Reemplazar color, Giro 3D, Calor, Onda senoidal, Aberración cromática, Rejilla de
 cristal, Caleidoscopio, Duplicar (con su anillo de retardo), Simetría, Posterizar, Viñeta,
-Median, Buscar trazados, Relieve, los cinco de Profundidad (desenfoque, niebla, recorte, paralaje
-y Luz de relieve), y los de motor: Velocidad, Estelas, Zoom de estela, Giro de estela y Echo.
+Median, Buscar trazados, Relieve, los seis de Profundidad (desenfoque, niebla, recorte, paralaje,
+Luz de relieve y Ver la profundidad), y los de motor: Velocidad, Estelas, Zoom de estela, Giro de estela y Echo.
 
 **De `pixi-filters` o PixiJS (29):** Brillo, Contraste y Saturación (`AdjustmentFilter`), Tono y
 color, Difuminar, Glitch, Separación RGB, Retorcer, Zoom borroso, Desenfoque de movimiento,

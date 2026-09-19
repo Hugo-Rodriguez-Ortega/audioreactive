@@ -32,7 +32,8 @@ export function DepthSection({ node }: { node: Layer }) {
 
       <p className="hint no-margin">
         Estira el trozo del mapa que interesa, como los niveles de una foto. Lo ven todos los
-        efectos de profundidad de esta capa.
+        efectos de profundidad de esta capa. Para verlo mientras lo ajustas, añade el efecto «Ver
+        la profundidad».
       </p>
 
       <div className="slider-row span-row">

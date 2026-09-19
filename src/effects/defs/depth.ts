@@ -343,4 +343,41 @@ void main(void) {
       s.set('uB', (col & 255) / 255)
     },
   },
+  {
+    /**
+     * Ver la profundidad: enseña el MAPA en vez de la imagen, ya con los
+     * ajustes de la capa puestos (blanco cerca, negro lejos).
+     *
+     * Es la herramienta para calibrar «Fondo» y «Primer plano» sin adivinar: se
+     * enciende, se mueven los dos extremos hasta que el sujeto se separa del
+     * fondo, y se apaga. Como es un efecto normal, también sirve de imagen: con
+     * «Mapa de degradado» debajo, el mapa se convierte en una capa de color.
+     */
+    type: 'depthView',
+    label: 'Ver la profundidad',
+    category: 'Profundidad',
+    kind: 'filter',
+    needsDepth: true,
+    params: [param('mix', 'Mezcla', { min: 0, max: 1, step: 0.01, default: 1, amount: 30 })],
+    create: () =>
+      depthShader(
+        'depthView',
+        `
+uniform float uMix;
+
+void main(void) {
+    vec4 c = sampleAt(vTextureCoord);
+    if (uHasDepth < 0.5) { finalColor = c; return; }
+    float d = prof(vTextureCoord);
+    // Premultiplicado: el gris también va multiplicado por el alfa del píxel.
+    finalColor = vec4(mix(c.rgb, vec3(d) * c.a, uMix), c.a);
+}`,
+        { uMix: 1 },
+      ) as unknown as ShaderFilter,
+    apply: (f, v, ctx) => {
+      const s = f as unknown as ShaderFilter<string>
+      conMapa(s, ctx)
+      s.set('uMix', v.mix)
+    },
+  },
 ]

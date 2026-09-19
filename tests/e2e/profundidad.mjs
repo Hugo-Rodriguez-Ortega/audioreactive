@@ -10,6 +10,7 @@
  *  - «Desenfoque por profundidad» emborrona lo que está fuera de foco;
  *  - «Paralaje» mueve la imagen;
  *  - «Luz de relieve» ilumina según de dónde venga la luz;
+ *  - «Ver la profundidad» enseña el mapa en vez de la foto;
  *  - los ajustes del mapa (fondo, primer plano, invertir) los ven todos;
  *  - en un VÍDEO el mapa se rehace cada fotograma (con un doble del modelo que
  *    lee el rojo del fotograma), en el camino del export y en la vista previa;
@@ -163,6 +164,24 @@ try {
     return franja(0.4, 0.6)
   })()
   check('el paralaje mueve la imagen', Math.abs(par.media - sinMedio.media) > 0.5 || Math.abs(par.varianza - sinMedio.varianza) > 50, JSON.stringify({ par, sinMedio }))
+
+  // --- Ver la profundidad --------------------------------------------------------------
+  // El mapa es una rampa: enseñarlo da oscuro a la izquierda y claro a la
+  // derecha. Que ya no se vea la FOTO se comprueba con la varianza: el damero
+  // salta entre dos colores muy distintos cada 6 px y la rampa sube despacio.
+  await efecto('depthView', { mix: 1 })
+  const mapaIzq = await franja(0.05, 0.25)
+  const mapaDer = await franja(0.75, 0.95)
+  check(
+    'ver la profundidad enseña el mapa y no la foto',
+    mapaDer.media > mapaIzq.media + 80 &&
+      mapaIzq.varianza < sin.izq.varianza * 0.2 &&
+      mapaDer.varianza < sin.der.varianza * 0.2,
+    JSON.stringify({
+      izq: [mapaIzq.media.toFixed(0), mapaIzq.varianza.toFixed(0), sin.izq.varianza.toFixed(0)],
+      der: [mapaDer.media.toFixed(0), mapaDer.varianza.toFixed(0), sin.der.varianza.toFixed(0)],
+    }),
+  )
 
   // --- Ajustes del mapa ---------------------------------------------------------------
   // El mapa va de 0 (izquierda) a 1 (derecha). Con el recorte en 0,5 se ve la
