@@ -54,3 +54,7 @@ regresión; lo que hay que vigilar es que no aparezcan fallos NUEVOS.
 tras tocar motor/store evita regresiones sin QA manual.
 **How to apply:** antes de dar por buena una feature del motor o del store,
 correr la suite entera (las 6) contra el dev server.
+
+**Correr la suite contra el dev server de Hugo (2026-09-19):** todos los e2e del repo y los scripts del lab aceptan el puerto como argumento, así que se pueden pasar contra el 5173 que Hugo ya tiene levantado sin arrancar otro: `for f in $(grep -o 'tests/e2e/[a-z0-9-]*\.mjs' package.json); do node $f 5173 >/dev/null 2>&1 || echo "FALLA $f"; done`. Sin argumento buscan el 5199. Los golden: `node tests/visual/golden-frame.mjs 5173` y `golden-shaders.mjs 5173` (`--update` para aceptar un cambio intencionado; mirar la imagen antes). Juzgar por el **código de salida**, no por la última línea: `audio-formatos.mjs` termina con una línea en blanco.
+
+**Desde el 2026-09-19 el lienzo selecciona con clic** (ver [[project_audioreactive_lienzo_directo]]): `audioreactive-drag.js` arrastra desde el centro de lo SELECCIONADO, no del lienzo, y los scripts que pulsan «+ Efecto» abren antes el selector «Añadir efecto» (`abrirSelector`). `arproj` y `multiselect` comparan por ids o por patrón: las capas nacen como «Capa N», no con el nombre del fichero.

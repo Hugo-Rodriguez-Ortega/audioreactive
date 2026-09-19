@@ -19,7 +19,7 @@ esté.**
 sección **«Por dónde seguir»** de `ROADMAP.md`: el plan de software del TFG volcado desde
 `plan_software.md` del hub UDIT, con los bloques A-G, los costes en horas y el encaje con los
 hitos. Ver [[project_audioreactive_reparto_repos]] y [[project_audioreactive_plan_bloques]].
-**`DOC_VERSION` = 15** desde el 2026-09-18 (v14: `pingPong` de la capa; v15: `random` del efecto; migraciones vacías). Al subirla hay que actualizar a mano el número en `tests/e2e/migrate-v1.mjs`: es un punto de control a propósito.
+**`DOC_VERSION` = 18** desde el 2026-09-19 (v14 `pingPong`, v15 `random` del efecto, v16 `span` del nodo, v17 `keys` de los mandos, v18 `points` del LFO; todas migraciones vacías). Al subirla hay que actualizar a mano el número en `tests/e2e/migrate-v1.mjs`: es un punto de control a propósito.
 
 *Estado del 2026-07-29 (histórico):* Fase 0-mínima y Fase 1 completas; tocaba abrir la Fase 2.
 Hechas: 1.1 registro de efectos, 1.2 multi-parámetro, 1.3 transform intrínseco de capa, 1.4

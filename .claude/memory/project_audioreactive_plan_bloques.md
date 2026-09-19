@@ -7,15 +7,15 @@ metadata:
 
 El **18 de septiembre de 2026** se volcó el plan de software del TFG (`plan_software.md` del hub UDIT) en **«Por dónde seguir»** de `ROADMAP.md`, con costes medidos contra el código. El detalle vive allí; esto es lo que no hay que perder de vista entre sesiones.
 
-**Bloques (horas a 2026-09-18):**
+**Bloques (estado a 2026-09-19, tras la noche autónoma):**
 
-- **A · barato y visible** (11-16 h): ~~sample pack~~ (aparcado por Hugo), ✅ ping-pong de vídeo, organizar efectos + iconos (Feather). 2b: vuelta fluida en la vista previa (6-10 h, solo si molesta).
-- **B · modulación** (13-22 h): retardo escalonado en Duplicar (reusar el anillo del Echo), ✅ randomizer por efecto, ✅ sensibilidad en los dos sentidos, distorsión por onda senoidal.
-- **C · deuda** (16-28 h): código al inglés (una pasada, nunca a medias), huella de IA + auditoría de dependencias (limpiar ≠ ocultar: el uso se declara en `docs/USO-IA.md`).
-- **D · Fase 3** (72-120 h): duración de capas y cortes secos, keyframes + timeline + editor de LFO, trazados, editar texto en el lienzo.
-- **E · spikes** (31-43 h): depth map (reabierto el 2026-09-15), stems. «Descartado por escrito» también es un resultado válido.
-- **F · escritorio y export** (73-114 h): FrameSink + Tauri, 4K, export offline a disco, export del directo (13b), carpeta por proyecto, i18n, empaquetado open source.
-- **G · rendimiento** (16-26 h): fusión y caché de filtros, golpe por flujo espectral en vivo + latencia.
+- **A · barato y visible**: ~~sample pack~~ (aparcado), ✅ ping-pong, ✅ selector de efectos con 7 categorías e iconos Feather. Opcional 2b: vuelta del ping-pong fluida en la vista previa (6-10 h).
+- **B · modulación**: ✅ retardo escalonado en Duplicar (anillo propio de la ENTRADA del filtro, no el del Echo), ✅ randomizer, ✅ sensibilidad bipolar, ✅ onda senoidal. Bloque cerrado.
+- **C · deuda**: ✅ auditoría de dependencias (`docs/AUDITORIA-DEPENDENCIAS.md`). Pendiente: código al inglés (12-20 h, entre bloques y de una vez) y limpiar la huella de IA justo antes de publicar.
+- **D · Fase 3**: ✅ tramos de las capas (cortes secos), ✅ keyframes v1 (base animada, rombo, auto-key, curvas, arrastre en la línea de tiempo), ✅ editor visual de LFO («Dibujada a mano»). Quedan trazados Bézier (15-25 h), editar texto en el lienzo (15-25 h), carriles por mando y copiar/pegar keyframes.
+- **E · spikes**: depth map y stems, por hacer.
+- **F · escritorio y export**: ✅ presets 4K (el tamaño a mano ya lo admitía; H.264 4K funciona porque mediabunny elige el nivel), ✅ export offline a disco según se codifica, ✅ abstracción `FrameSink`. Quedan Tauri, export del directo (13b, «más adelante»), carpeta por proyecto, i18n y empaquetado.
+- **G · rendimiento**: fusión y caché de filtros, golpe por flujo espectral en vivo, por hacer.
 
 **Todo suma ~230-370 h y NO cabe**: hasta el 2027-04-26 hay ~370 h de TFG en total a 12 h/semana, y parte va a memoria y branding. Entran A-D; E se resuelve hecho o descartado; de F, FrameSink + Tauri, 4K y export a disco. Lo demás de F, a «post-TFG» en la memoria.
 
@@ -27,9 +27,10 @@ El **18 de septiembre de 2026** se volcó el plan de software del TFG (`plan_sof
 - **Export del directo**: opción «grabar la toma y renderizar después» (13b), **para más adelante**.
 - **Seleccionar con clic en el lienzo** al estilo Figma (ver [[project_audioreactive_lienzo_directo]]).
 - Sample pack aparcado: no le aporta.
+- **Decisiones que tomé sin Hugo el 2026-09-19 (pendientes de validar):** los keyframes animan el VALOR BASE (la modulación se suma encima), no son una fuente de `mod`; los tramos van en segundos con imán al pulso por defecto (⌥ libre) y solo se ve el de la capa seleccionada; las siete categorías de efectos; el retardo de Duplicar va por columnas o filas, con tope de 5 pasos.
 
 **Why:** Hugo pidió guardar en memoria el plan por bloques; los costes y lo que no cabe son lo que hace falta para decidir el siguiente paso sin reabrir el análisis.
 
-**How to apply:** al retomar, entrar por «Por dónde seguir» de `ROADMAP.md`. Al cerrar un punto, marcarlo en `ROADMAP.md` **y** en `plan_software.md` (ver [[project_audioreactive_reparto_repos]]), y corregir aquí las horas si cambian mucho. Lo siguiente del Bloque B es el retardo escalonado en Duplicar.
+**How to apply:** al retomar, entrar por «Por dónde seguir» de `ROADMAP.md`. Al cerrar un punto, marcarlo en `ROADMAP.md` **y** en `plan_software.md` (ver [[project_audioreactive_reparto_repos]]), y corregir aquí las horas si cambian mucho. Lo siguiente: spikes del Bloque E (depth map, stems) o Bloque G; los trazados y editar texto en el lienzo son las partidas grandes que quedan del D.
 
 Relacionado: [[project_audioreactive_roadmap]], [[project_audioreactive_tfg_decisiones]].
