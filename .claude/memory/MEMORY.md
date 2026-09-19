@@ -19,6 +19,7 @@
 - [Cómo se resuelven las fuentes](project_audioreactive_fuentes.md) — cinco libres de fábrica + las del sistema, embebidas en el proyecto; invariantes que fallan en silencio (incluido el trozo `latin-ext` sin A–Z).
 - [Colocar capas en el lienzo](project_audioreactive_lienzo_directo.md) — arrastrar la selección, el marco con asas y moverse por la vista (Espacio, zoom al cursor); qué eligió Hugo y qué no se puede romper.
 - [Entradas en directo y ⏺ Grabar](project_audioreactive_directo.md) — pestaña, sistema y micro como fuente; grabar en tiempo real; invariantes del grafo y del reloj; capa de cámara compartida por un pool.
+- [Importar SVG, PSD y AI](project_audioreactive_importar_ficheros.md) — cómo entra cada formato, los topes y qué no se puede importar de un PSD (y por qué).
 - [Profundidad (depth map)](project_audioreactive_profundidad.md) — mapa en fotos y vídeo, ajustes por capa, seis efectos; invariantes del determinismo y lo que no hay que reintentar.
 - [Encargos pendientes de Hugo](project_audioreactive_encargos_pendientes.md) — Bolas con carácter (ya desbloqueada), editor visual de LFO y el «Blop» sin aclarar.
 - [Cómo se lleva el TFG](project_audioreactive_tfg_decisiones.md) — excelencia, 12 h/semana, de momento solo software; checkpoints y tutorías en la base Entregas de Notion.
