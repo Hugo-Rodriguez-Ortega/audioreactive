@@ -20,6 +20,7 @@ export const WAVE_LABELS: Record<LfoWave, string> = {
   square: 'Encendido / apagado',
   random: 'Al azar',
   drift: 'Deriva al azar',
+  custom: 'Dibujada a mano',
 }
 
 /**
@@ -35,4 +36,5 @@ export const WAVE_HELP: Record<LfoWave, string> = {
   square: 'Solo dos valores: arriba media onda, abajo la otra media. Corta.',
   random: 'Un valor nuevo al azar en cada ciclo, sostenido hasta el siguiente.',
   drift: 'Como la anterior pero SIN saltos: deambula entre valor y valor. Para lo orgánico.',
+  custom: 'La que tú dibujes: arrastra en el recuadro para trazarla, mueve los puntos, doble clic quita uno. Se repite en cada ciclo.',
 }

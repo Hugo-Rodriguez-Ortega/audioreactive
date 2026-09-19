@@ -17,7 +17,7 @@
  * del tiempo de audio en vez de dejarlos correr por su cuenta.
  */
 
-import type { Lfo, Tempo } from '../store/tree'
+import type { Lfo, LfoPoint, Tempo } from '../store/tree'
 
 /** Segundos que dura un ciclo completo del LFO. */
 export function cycleSeconds(lfo: Lfo, tempo: Tempo): number {
@@ -70,9 +70,42 @@ export function seedOf(id: string): number {
   return h >>> 0
 }
 
+/**
+ * La curva dibujada a mano, en una fase de 0 a 1. Periódica: entre el último
+ * punto y el primero se interpola cruzando el final del ciclo, así que el
+ * dibujo enlaza consigo mismo y no salta al volver a empezar. Lineal entre
+ * puntos: lo que se dibuja es lo que se mueve.
+ */
+export function customWave(points: readonly LfoPoint[] | undefined, phase: number): number {
+  if (!points || points.length === 0) return 0
+  if (points.length === 1) return points[0].y
+  const n = points.length
+  let i = -1
+  for (let j = 0; j < n; j++) if (points[j].x <= phase) i = j
+  // Antes del primero o después del último: el tramo que cruza el final.
+  const a = i < 0 ? { x: points[n - 1].x - 1, y: points[n - 1].y } : points[i]
+  const b = i < 0 ? points[0] : i === n - 1 ? { x: points[0].x + 1, y: points[0].y } : points[i + 1]
+  const ancho = b.x - a.x
+  if (!(ancho > 0)) return a.y
+  return a.y + ((phase - a.x) / ancho) * (b.y - a.y)
+}
+
+/**
+ * La forma de CUALQUIER onda muestreada en `n` puntos: con eso nace una curva
+ * dibujada a mano, para no empezar de cero al pasar a ella.
+ */
+export function sampleWave(lfo: Lfo, n = 24): LfoPoint[] {
+  return Array.from({ length: n }, (_, i) => {
+    const x = i / n
+    return { x, y: waveAt(lfo, x, 0) }
+  })
+}
+
 /** La onda cruda, siempre de 0 a 1, evaluada en una fase de 0 a 1. */
 function waveAt(lfo: Lfo, phase: number, cycle: number): number {
   switch (lfo.wave) {
+    case 'custom':
+      return customWave(lfo.points, phase)
     case 'sine':
       // Arranca en 0, sube y vuelve: un seno desplazado, no un coseno. Al
       // empezar el compás el mando está en su base, que es lo que se espera.

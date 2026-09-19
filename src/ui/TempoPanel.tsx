@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore, type Lfo, type LfoWave, LFO_WAVES } from '../store/useStore'
 import { audioEngine } from '../engine/audio'
 import { analyzeTempo } from '../engine/tempo'
-import { DIVISIONS, stepDivision } from '../engine/lfo'
+import { DIVISIONS, sampleWave, stepDivision } from '../engine/lfo'
 import { WAVE_HELP, WAVE_LABELS } from './lfoLabels'
+import { LfoCurveEditor } from './LfoCurveEditor'
 import { NumberValue } from './NumberValue'
 
 /**
@@ -264,7 +265,16 @@ function LfoCard({ lfo, borrable }: { lfo: Lfo; borrable: boolean }) {
           <select
             className="source-select wide"
             value={lfo.wave}
-            onChange={(e) => setLfo(lfo.id, { wave: e.target.value as LfoWave })}
+            onChange={(e) => {
+              const wave = e.target.value as LfoWave
+              // Al pasar a dibujarla, la curva nace con la forma que tenía: se
+              // retoca lo que había en vez de empezar de una línea plana.
+              if (wave === 'custom' && !lfo.points) {
+                setLfo(lfo.id, { wave, points: sampleWave(lfo, 16) })
+              } else {
+                setLfo(lfo.id, { wave })
+              }
+            }}
           >
             {LFO_WAVES.map((w) => (
               <option key={w} value={w}>
@@ -273,6 +283,7 @@ function LfoCard({ lfo, borrable }: { lfo: Lfo; borrable: boolean }) {
             ))}
           </select>
           <p className="hint no-margin">{WAVE_HELP[lfo.wave]}</p>
+          {lfo.wave === 'custom' && <LfoCurveEditor lfo={lfo} />}
 
           <label className="field-label">Velocidad</label>
           {lfo.sync ? (

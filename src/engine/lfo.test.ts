@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LFO, DEFAULT_TEMPO, type Lfo, type Tempo } from '../store/tree'
-import { cycleSeconds, lfoPhase, lfoSignal, stepDivision } from './lfo'
+import { cycleSeconds, lfoPhase, lfoSignal, stepDivision, customWave, sampleWave } from './lfo'
 
 /**
  * El LFO.
@@ -208,5 +208,38 @@ describe('stepDivision', () => {
   it('no se pasa de los extremos de la lista', () => {
     expect(stepDivision(8, false)).toBe(8)
     expect(stepDivision(1 / 16, true)).toBe(1 / 16)
+  })
+})
+
+describe('onda dibujada a mano (custom)', () => {
+  const puntos = [
+    { x: 0.25, y: 1 },
+    { x: 0.75, y: 0 },
+  ]
+  it('pasa por sus puntos', () => {
+    expect(customWave(puntos, 0.25)).toBe(1)
+    expect(customWave(puntos, 0.75)).toBe(0)
+    expect(customWave(puntos, 0.5)).toBeCloseTo(0.5)
+  })
+  it('es periódica: el último enlaza con el primero cruzando el final', () => {
+    // De (0.75, 0) a (1.25, 1): en 1.0 (= 0.0) va por la mitad.
+    expect(customWave(puntos, 0)).toBeCloseTo(0.5)
+    expect(customWave(puntos, 0.999)).toBeCloseTo(0.498, 2)
+  })
+  it('sin puntos es 0 y con uno es plana', () => {
+    expect(customWave(undefined, 0.3)).toBe(0)
+    expect(customWave([{ x: 0.5, y: 0.7 }], 0.1)).toBe(0.7)
+  })
+  it('la señal del LFO la usa, y es función del tiempo de canción', () => {
+    const lfo = { ...DEFAULT_LFO('c', 'c'), wave: 'custom' as const, points: puntos }
+    const tempo = { ...DEFAULT_TEMPO(), bpm: 120, offset: 0 } // ciclo de 1 compás = 2 s
+    expect(lfoSignal(lfo, tempo, 0.5)).toBe(1) // fase 0.25
+    expect(lfoSignal(lfo, tempo, 2.5)).toBe(1) // el ciclo siguiente, igual
+  })
+  it('muestrear una onda da la curva con la que nace la dibujada', () => {
+    const tri = { ...DEFAULT_LFO('t', 't'), wave: 'triangle' as const }
+    const m = sampleWave(tri, 4)
+    expect(m.map((p) => p.x)).toEqual([0, 0.25, 0.5, 0.75])
+    expect(m[2].y).toBeCloseTo(1)
   })
 })

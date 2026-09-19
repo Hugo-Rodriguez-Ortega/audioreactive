@@ -109,7 +109,16 @@ export const DEFAULT_MODULATION = (amount: number): AudioModulation => ({
  * semilla a propósito, así que cambiar de una a otra conserva por dónde va el
  * movimiento y solo cambia cómo llega.
  */
-export const LFO_WAVES = ['sine', 'triangle', 'ramp', 'saw', 'square', 'random', 'drift'] as const
+export const LFO_WAVES = [
+  'sine',
+  'triangle',
+  'ramp',
+  'saw',
+  'square',
+  'random',
+  'drift',
+  'custom',
+] as const
 export type LfoWave = (typeof LFO_WAVES)[number]
 
 /**
@@ -135,6 +144,13 @@ export interface Lfo {
   /** Desfase dentro del ciclo, en % (0..100): dos LFOs iguales, desplazados. */
   phase: number
   /**
+   * La curva DIBUJADA A MANO (onda `custom`, 2026-09-19): puntos (fase, valor)
+   * de 0 a 1, ordenados por fase. Es periódica: tras el último punto se vuelve
+   * al primero del ciclo siguiente. Sin la onda `custom`, se ignora (y se
+   * conserva, por si se vuelve a ella).
+   */
+  points?: LfoPoint[]
+  /**
    * Bipolar: la señal va de −1 a 1 y el valor del mando oscila A LOS DOS LADOS
    * de su base. Unipolar (por defecto) va de 0 a 1 y solo empuja hacia un lado,
    * igual que la señal del sonido.
@@ -143,6 +159,12 @@ export interface Lfo {
    * señal unipolar, y es de los movimientos más habituales.
    */
   bipolar: boolean
+}
+
+/** Un punto de la curva dibujada: en la fase `x` del ciclo, vale `y` (los dos de 0 a 1). */
+export interface LfoPoint {
+  x: number
+  y: number
 }
 
 export const DEFAULT_LFO = (id: string, name: string): Lfo => ({

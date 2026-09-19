@@ -187,7 +187,7 @@ try {
   // haber cambiado la forma del documento sin subir `DOC_VERSION`, que es el
   // fallo que deja a los proyectos guardados sin migrar. Hay que actualizarlo a
   // mano en cada salto de versión, y ese trámite es justo el punto de control.
-  check('se reguarda con el número de versión nuevo', guardado?.version === 17)
+  check('se reguarda con el número de versión nuevo', guardado?.version === 18)
   // v10: el estado de un mando es una unión discriminada. Un proyecto migrado
   // tiene que reguardarse CON el discriminante puesto — si saliera sin él, el
   // fichero quedaría a medio camino y la próxima carga tendría que adivinarlo.

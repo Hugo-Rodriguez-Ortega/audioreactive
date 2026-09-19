@@ -28,6 +28,7 @@ import {
   type LayerNode,
   type LayerTransform,
   type Lfo,
+  type LfoPoint,
   type Modulation,
   normalizeStops,
   type NumberParam,
@@ -41,7 +42,7 @@ import {
 } from './tree'
 
 /** Versión que escribe esta build. Subir SIEMPRE que cambie la forma del doc. */
-export const DOC_VERSION = 17
+export const DOC_VERSION = 18
 
 /** Documento a medio migrar: aún no cumple el contrato de `SavedDoc`. */
 type AnyDoc = Record<string, unknown>
@@ -388,6 +389,7 @@ export function normalizeLfos(raw: unknown): Lfo[] {
         hz: Math.max(0.01, Math.min(40, num(l.hz, base.hz))),
         phase: Math.max(0, Math.min(100, num(l.phase, base.phase))),
         bipolar: l.bipolar === true,
+        ...(normalizePoints(l.points) ? { points: normalizePoints(l.points) } : {}),
       }
     })
   return out.length ? out : [DEFAULT_LFO('lfo1', 'LFO 1')]
@@ -515,7 +517,33 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
   // 16 → 17: keyframes en los mandos numéricos (`keys`). Nada que convertir:
   // ningún mando de la v16 estaba animado, y sin `keys` la base manda igual.
   (doc) => doc,
+
+  // 17 → 18: LFO dibujado a mano (onda `custom` y `points`). Nada que
+  // convertir: ningún LFO de la v17 lo era.
+  (doc) => doc,
 ]
+
+/**
+ * Completa la curva de un LFO dibujado: puntos dentro de 0..1, ordenados, sin
+ * dos en la misma fase. Con menos de dos no hay curva que dibujar.
+ */
+export function normalizePoints(raw: unknown): LfoPoint[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const acotar = (v: number) => Math.max(0, Math.min(1, v))
+  const puntos = raw
+    .filter(
+      (p): p is LfoPoint =>
+        typeof p === 'object' && p !== null && Number.isFinite((p as LfoPoint).x) && Number.isFinite((p as LfoPoint).y),
+    )
+    .map((p) => ({ x: acotar(p.x), y: acotar(p.y) }))
+    .sort((a, b) => a.x - b.x)
+  const unicos: LfoPoint[] = []
+  for (const p of puntos) {
+    if (unicos.length && Math.abs(unicos[unicos.length - 1].x - p.x) < 1e-4) continue
+    unicos.push(p)
+  }
+  return unicos.length >= 2 ? unicos : undefined
+}
 
 /**
  * Completa el randomizer de un efecto, venga como venga.

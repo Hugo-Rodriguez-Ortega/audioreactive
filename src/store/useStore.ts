@@ -69,6 +69,7 @@ import {
 // arrastrar el store. Aquí solo se reexporta para no tocar los imports de la UI.
 export type {
   EffectRandom,
+  LfoPoint,
   Keyframe,
   NodeSpan,
   Band,
@@ -661,7 +662,8 @@ interface AppState extends Doc {
    * enseñar el enganche roto para reasignarlo.
    */
   removeLfo: (id: string) => void
-  setLfo: (id: string, patch: Partial<Lfo>, coalesce?: boolean) => void
+  /** `coalesce`: `true` agrupa por LFO; una cadena agrupa por ESE gesto. */
+  setLfo: (id: string, patch: Partial<Lfo>, coalesce?: boolean | string) => void
   /**
    * Engancha DE GOLPE todos los mandos de un efecto (o de la colocación) a una
    * fuente. Es el atajo para "que esta tarjeta entera vaya al LFO": el dato
@@ -1659,7 +1661,7 @@ export const useStore = create<AppState>((set, get) => {
     setLfo: (id, patch, coalesce = false) =>
       commit(
         { lfos: get().lfos.map((l) => (l.id === id ? { ...l, ...patch } : l)) },
-        coalesce ? `lfo:${id}` : null,
+        typeof coalesce === 'string' ? coalesce : coalesce ? `lfo:${id}` : null,
       ),
 
     setEffectRandom: (id, random) => {

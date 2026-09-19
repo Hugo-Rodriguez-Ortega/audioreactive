@@ -1915,3 +1915,34 @@ input[type='range'] {
   color: #f5c542;
   font-size: 11px;
 }
+
+/* Editor de la curva de un LFO dibujado a mano. */
+.lfo-curve {
+  display: block;
+  width: 100%;
+  /* La proporción del viewBox: estirado, los puntos saldrían ovalados. */
+  aspect-ratio: 240 / 90;
+  margin: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  cursor: crosshair;
+  touch-action: none;
+}
+.lfo-curve-mid {
+  stroke: var(--line);
+  stroke-dasharray: 3 3;
+}
+.lfo-curve-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.lfo-curve-point {
+  fill: var(--text);
+  cursor: grab;
+}
+.lfo-curve-now {
+  fill: #f5c542;
+}
