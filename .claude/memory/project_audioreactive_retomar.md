@@ -7,7 +7,9 @@ metadata:
 
 **Estado al cortar (2026-09-19):** todo commiteado en `main` de audioreactive. Suite verde (420 tests unitarios, e2e completa contra el 5173 de Hugo, los dos fotogramas de referencia sin cambios). UDIT `plan_software.md` sincronizado, incluida la profundidad en vídeo.
 
-**Último de la sesión:** profundidad **también en vídeo** (un mapa por fotograma: 252 px y asíncrono en la vista previa, 518 px esperando a cada uno al exportar, ~140 ms por fotograma medidos con el modelo de verdad) y el efecto «Repujado». **«Cristal esmerilado» descartado a propósito**: difuminar lo que hay detrás de una capa exige arrancar PixiJS con `useBackBuffer`, que cambia el 74 % de los píxeles del fotograma de referencia — el motivo está en el ROADMAP, no volver a intentarlo sin decidir antes si se rehace el color del render.
+**Último de la sesión (tag `v0.18`):** la tanda de profundidad completa — ajustes del mapa por capa, efectos «Luz de relieve» y «Ver la profundidad», y el mapa guardado en el proyecto (se abre sin recalcular y sin conexión). Detalle e invariantes en [[project_audioreactive_profundidad]].
+
+**Antes, la misma sesión:** profundidad **también en vídeo** (un mapa por fotograma: 252 px y asíncrono en la vista previa, 518 px esperando a cada uno al exportar, ~140 ms por fotograma medidos con el modelo de verdad) y el efecto «Repujado». **«Cristal esmerilado» descartado a propósito**: difuminar lo que hay detrás de una capa exige arrancar PixiJS con `useBackBuffer`, que cambia el 74 % de los píxeles del fotograma de referencia — el motivo está en el ROADMAP, no volver a intentarlo sin decidir antes si se rehace el color del render.
 
 **Pendiente de Hugo (no hacer sin él):** stems (preguntar al hermano de Álvaro, probar con sus temas), **juzgar la CALIDAD de la profundidad con sus fotos y vídeos** (el coste ya está medido; lo que falta es si el modelo Small acierta con pelo, cielos y reflejos), código al inglés, Tauri, y validar las decisiones tomadas sin él (anotadas en `ROADMAP.md` y en [[project_audioreactive_plan_bloques]]).
 
