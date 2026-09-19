@@ -9,6 +9,7 @@
  *  - «Niebla» tiñe lo lejano y no lo cercano;
  *  - «Desenfoque por profundidad» emborrona lo que está fuera de foco;
  *  - «Paralaje» mueve la imagen;
+ *  - «Luz de relieve» ilumina según de dónde venga la luz;
  *  - en un VÍDEO el mapa se rehace cada fotograma (con un doble del modelo que
  *    lee el rojo del fotograma), en el camino del export y en la vista previa;
  *  - en una capa que no es foto, el efecto avisa y no hace nada.
@@ -161,6 +162,22 @@ try {
     return franja(0.4, 0.6)
   })()
   check('el paralaje mueve la imagen', Math.abs(par.media - sinMedio.media) > 0.5 || Math.abs(par.varianza - sinMedio.varianza) > 50, JSON.stringify({ par, sinMedio }))
+
+  // --- Luz de relieve -----------------------------------------------------------------
+  // El mapa va de lejos (izquierda) a cerca (derecha): es una cuesta que sube
+  // hacia la derecha, así que su cara mira a la IZQUIERDA. Una luz desde la
+  // izquierda (180°) la ilumina; la misma luz desde la derecha (0°) la deja a
+  // oscuras. Que la diferencia sea grande es lo que prueba que hay relieve y no
+  // un cambio de brillo cualquiera.
+  await efecto('depthLight', { angle: 180, height: 0.3, relief: 40, strength: 1, ambient: 0.2 })
+  const desdeIzquierda = await franja(0.3, 0.7)
+  await efecto('depthLight', { angle: 0, height: 0.3, relief: 40, strength: 1, ambient: 0.2 })
+  const desdeDerecha = await franja(0.3, 0.7)
+  check(
+    'la luz de relieve ilumina según de dónde venga',
+    desdeIzquierda.media > desdeDerecha.media * 1.4,
+    `${desdeIzquierda.media.toFixed(1)} vs ${desdeDerecha.media.toFixed(1)}`,
+  )
 
   // --- Vídeo: un mapa por FOTOGRAMA ---------------------------------------------------
   // El modelo se sustituye por un doble que devuelve un mapa plano con el rojo

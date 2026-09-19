@@ -47,7 +47,16 @@ import {
 } from './tree'
 import { siguienteNombre } from './tree'
 import { TRANSFORM_PARAM_MAP } from './transform'
-import { baseAt, copyKeyTime, keyIndexAt, moveKeyTime, playhead, toggleKey, writeValue } from './keyframes'
+import {
+  baseAt,
+  copyKeyTime,
+  keyIndexAt,
+  moveKeyTime,
+  normalizeKeys,
+  playhead,
+  toggleKey,
+  writeValue,
+} from './keyframes'
 import {
   normalizeEffectRandom,
   normalizeFonts,
@@ -641,6 +650,12 @@ interface AppState extends Doc {
   ) => void
   /** Como `moveNodeKeys`, pero dejando los originales (⌘ al arrastrar un rombo). */
   copyNodeKeys: (id: string, from: number, to: number, coalesceKey?: string | null) => void
+  /**
+   * Pega en un mando de la capa seleccionada los keyframes copiados de otro,
+   * SUSTITUYENDO los que tuviera. Los instantes se conservan tal cual: la
+   * animación está pegada a la canción, no a la capa.
+   */
+  setParamKeys: (target: ParamTarget, keys: Keyframe[]) => void
   setParamAmount: (id: string, key: string, value: number) => void
   setParamBand: (id: string, key: string, band: Band, coalesce?: boolean) => void
   setParamShape: (
@@ -1471,6 +1486,8 @@ export const useStore = create<AppState>((set, get) => {
         (p) => (p.keys?.length ? { ...p, keys: (copy ? copyKeyTime : moveKeyTime)(p.keys, from, to) } : p),
         coalesceKey,
       ),
+    setParamKeys: (target, keys) =>
+      patchTarget(target, (p) => ({ ...p, keys: normalizeKeys(keys) }), null),
     copyNodeKeys: (id, from, to, coalesceKey = null) => {
       const copiar = (p: ParamState): ParamState =>
         isNumberParam(p) && p.keys?.length ? { ...p, keys: copyKeyTime(p.keys, from, to) } : p

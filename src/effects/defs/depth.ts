@@ -228,4 +228,96 @@ void main(void) {
       s.set('uDirY', (Math.sin(a) * v.amount) / ctx.height)
     },
   },
+  {
+    /**
+     * Luz de relieve: ilumina la foto COMO SI TUVIERA VOLUMEN.
+     *
+     * De la pendiente del mapa sale una normal (a dónde mira cada píxel) y con
+     * ella se calcula una luz direccional. No es un truco de contraste: mover la
+     * luz alrededor enseña el relieve, porque lo que cambia es de dónde viene.
+     * Con la dirección modulada, el bombo hace girar la luz por la escena.
+     *
+     * El color de la capa se MULTIPLICA por la luz, así que respeta el alfa
+     * premultiplicado y no hace falta tocarlo.
+     *
+     * «Dirección» es DE DÓNDE VIENE la luz: 0 es desde la derecha y 90 desde
+     * arriba. Es el único efecto que invierte el eje Y (los demás siguen el de
+     * la textura, hacia abajo), porque de una luz se habla siempre así.
+     */
+    type: 'depthLight',
+    label: 'Luz de relieve',
+    category: 'Profundidad',
+    kind: 'filter',
+    needsDepth: true,
+    params: [
+      param('angle', 'Dirección', { min: 0, max: 360, step: 1, default: 45, amount: 60 }),
+      param('height', 'Altura', { min: 0.05, max: 1, step: 0.01, default: 0.5, amount: 30 }),
+      param('relief', 'Relieve', { min: 0, max: 60, step: 0.5, default: 20, amount: 40 }),
+      param('strength', 'Intensidad', { min: 0, max: 2, step: 0.01, default: 1, amount: 40 }),
+      param('ambient', 'Luz de ambiente', { min: 0, max: 1, step: 0.01, default: 0.45, amount: 20 }),
+      colorParam('color', 'Color de la luz', 0xffffff),
+    ],
+    create: () =>
+      depthShader(
+        'depthLight',
+        `
+uniform float uDirX;
+uniform float uDirY;
+uniform float uDirZ;
+uniform float uRelief;
+uniform float uStrength;
+uniform float uAmbient;
+uniform float uPxX;
+uniform float uPxY;
+uniform float uR;
+uniform float uG;
+uniform float uB;
+
+void main(void) {
+    vec4 c = sampleAt(vTextureCoord);
+    if (uHasDepth < 0.5) { finalColor = c; return; }
+    // La pendiente del mapa, en los dos ejes, con una muestra a cada lado: es
+    // el gradiente central, que no desplaza el relieve medio píxel.
+    float dx = prof(vTextureCoord + vec2(uPxX, 0.0)) - prof(vTextureCoord - vec2(uPxX, 0.0));
+    float dy = prof(vTextureCoord + vec2(0.0, uPxY)) - prof(vTextureCoord - vec2(0.0, uPxY));
+    vec3 normal = normalize(vec3(-dx * uRelief, -dy * uRelief, 1.0));
+    vec3 luz = normalize(vec3(uDirX, uDirY, uDirZ));
+    float difusa = max(dot(normal, luz), 0.0);
+    vec3 tono = vec3(uR, uG, uB) * (uAmbient + difusa * uStrength);
+    finalColor = vec4(c.rgb * tono, c.a);
+}`,
+        {
+          uDirX: 0,
+          uDirY: 0,
+          uDirZ: 0.5,
+          uRelief: 20,
+          uStrength: 1,
+          uAmbient: 0.45,
+          uPxX: 0,
+          uPxY: 0,
+          uR: 1,
+          uG: 1,
+          uB: 1,
+        },
+      ) as unknown as ShaderFilter,
+    apply: (f, v, ctx) => {
+      const s = f as unknown as ShaderFilter<string>
+      conMapa(s, ctx)
+      const a = (v.angle * Math.PI) / 180
+      s.set('uDirX', Math.cos(a))
+      // Y hacia arriba: 90° es la luz cenital, no la de abajo.
+      s.set('uDirY', -Math.sin(a))
+      s.set('uDirZ', Math.max(0.05, v.height))
+      s.set('uRelief', v.relief)
+      s.set('uStrength', v.strength)
+      s.set('uAmbient', v.ambient)
+      // Un píxel del formato, en la coordenada del filtro.
+      s.set('uPxX', 1 / ctx.width)
+      s.set('uPxY', 1 / ctx.height)
+      const col = Math.round(v.color)
+      s.set('uR', ((col >> 16) & 255) / 255)
+      s.set('uG', ((col >> 8) & 255) / 255)
+      s.set('uB', (col & 255) / 255)
+    },
+  },
 ]
