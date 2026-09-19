@@ -23,7 +23,7 @@ Hugo pidió seis funcionalidades el **7 de agosto de 2026**. Dos se hicieron en 
 - ~~**Retardo de Duplicar copia a copia**~~ ✅ 2026-09-19: eligió el orden de lectura; el anillo pasó de 6 ranuras a 11 (9 pasos) y se crea solo hasta el paso que se use.
 - ~~**Importar SVG como capa de trazado**~~ ✅ 2026-09-19: botón «⬡ SVG», un trazado por subtrazado y todos en un grupo.
 - ~~**Desplazamiento de tiempo con mapa**~~ ✅ 2026-09-19: mapa generado (lineal, radial, diagonal, ruido o la propia imagen) para que sus mandos se puedan modular; el pasado sale del anillo de retardo.
-- **Importar .psd con las capas separadas** (con `ag-psd`, MIT). El `.ai` se descarta por escrito: es un PDF disfrazado y lo cubre mejor importar SVG.
+- ~~**Importar .psd con las capas separadas**~~ ✅ 2026-09-19 (`ag-psd`, MIT). Y el **`.ai` también** ✅: se lee la copia PDF que guarda Illustrator (pdf.js), rasterizado, con una capa por cada capa de PDF si las trae. Trazados editables siguen siendo cosa del SVG.
 - ~~**Calidad del mapa de profundidad**~~ ✅ 2026-09-19: mando «Pegar a la imagen» (bilateral guiado por color). Ver [[project_audioreactive_profundidad]].
 
 Relacionado: [[project_audioreactive_roadmap]], [[feedback_audioreactive_versionado_tags]].

@@ -211,12 +211,57 @@ export function LayersPanel() {
     }
   }
 
+  /**
+   * Importa un `.ai` (o un PDF) rasterizando su dibujo.
+   *
+   * De un `.ai` no salen trazados editables —por dentro es el formato privado
+   * de Illustrator; lo único legible es la copia PDF que guarda al marcar
+   * «Crear archivo PDF compatible»—, así que entra como imagen. Si el documento
+   * trae capas de PDF, entra una capa por cada una. Se avisa de las dos cosas:
+   * quien quiera trazados tiene que exportar SVG.
+   */
+  async function importarAi(file: File) {
+    setAvisoImportar(null)
+    try {
+      const { aiACapas } = await import('../store/aiImport')
+      const { capas, porCapas } = await aiACapas(await file.arrayBuffer(), useStore.getState().format)
+      const nombre = file.name.replace(/\.(ai|pdf)$/i, '')
+      const ids: string[] = []
+      for (const capa of capas.slice().reverse()) {
+        const blob = await new Promise<Blob | null>((r) => capa.lienzo.toBlob(r, 'image/png'))
+        if (!blob) continue
+        const png = new File([blob], `${capa.nombre}.png`, { type: 'image/png' })
+        const url = URL.createObjectURL(png)
+        const id = useStore.getState().addLayer(url, png.name, 'image')
+        adoptObjectUrl(layerUrlKey(id), url)
+        rememberLayerImage(id, png)
+        useStore.getState().renameLayer(id, capas.length === 1 ? nombre : capa.nombre)
+        ids.push(id)
+      }
+      if (ids.length === 0) throw new Error('No se pudo dibujar el documento')
+      if (ids.length > 1) {
+        useStore.getState().selectLayers(ids.reverse(), ids[0])
+        useStore.getState().groupSelected()
+        const grupo = useStore.getState().selectedLayerId
+        if (grupo) useStore.getState().renameLayer(grupo, nombre)
+      }
+      setAvisoImportar(
+        porCapas
+          ? `Entró una capa por cada capa del documento (${ids.length}), rasterizadas. Para trazados editables, exporta SVG desde Illustrator.`
+          : 'De un .ai entra el dibujo rasterizado. Para trazados editables —y que reaccionen al sonido—, exporta SVG desde Illustrator e impórtalo con «⬡ SVG».',
+      )
+    } catch (error) {
+      setAvisoImportar(error instanceof Error ? error.message : 'No se pudo importar el documento')
+    }
+  }
+
   const moveNode = useStore((s) => s.moveNode)
   const clipboard = useStore((s) => s.clipboard)
 
   const fileInput = useRef<HTMLInputElement>(null)
   const svgInput = useRef<HTMLInputElement>(null)
   const psdInput = useRef<HTMLInputElement>(null)
+  const aiInput = useRef<HTMLInputElement>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const [drop, setDrop] = useState<DropTarget | null>(null)
 
@@ -355,6 +400,15 @@ export function LayersPanel() {
         >
           ⬡ SVG
         </button>
+        {/* Un .ai solo se puede leer por la copia PDF que guarda Illustrator, y
+            de ahí sale el dibujo rasterizado, no trazados. */}
+        <button
+          className="add-effect-btn"
+          onClick={() => aiInput.current?.click()}
+          title="Importar un .ai o un PDF (entra rasterizado)"
+        >
+          ◭ AI
+        </button>
         {/* Un PSD entra con sus capas separadas, para poder darle efectos a
             cada una: es lo que no da exportar un PNG desde Photoshop. */}
         <button
@@ -492,6 +546,18 @@ export function LayersPanel() {
           const file = e.target.files?.[0]
           e.target.value = ''
           if (file) void importarPsd(file)
+        }}
+      />
+
+      <input
+        ref={aiInput}
+        type="file"
+        accept=".ai,.pdf,application/pdf,application/postscript"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) void importarAi(file)
         }}
       />
     </section>
