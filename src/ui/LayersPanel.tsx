@@ -14,6 +14,7 @@ import {
   type ShapeKind,
 } from '../store/useStore'
 import { SHAPES } from '../shapes'
+import { svgATrazados } from '../shapes/svgImport'
 import { rememberLayerImage, forgetLayerImage } from '../store/useSession'
 import { adoptObjectUrl, layerUrlKey } from '../store/objectUrls'
 import { activateCamera } from '../engine/cameras'
@@ -78,6 +79,7 @@ export function LayersPanel() {
   const addCamera = useStore((s) => s.addCamera)
   const groupSelected = useStore((s) => s.groupSelected)
   const [errorCamara, setErrorCamara] = useState<string | null>(null)
+  const [avisoSvg, setAvisoSvg] = useState<string | null>(null)
 
   /**
    * Crea una capa de cámara. La cámara se abre AQUÍ, dentro del clic, porque es
@@ -92,10 +94,49 @@ export function LayersPanel() {
       setErrorCamara(explainMediaError(error, 'camera'))
     }
   }
+  /**
+   * Importa un SVG como capas de TRAZADO (nota de Hugo, 2026-09-19).
+   *
+   * Cada subtrazado es una capa —aquí un trazado es una lista de puntos— y,
+   * si hay más de uno, se meten todas en un grupo con el nombre del fichero,
+   * que es lo que permite moverlas y darles efectos como una sola cosa. El
+   * suavizado entra a 0: los puntos ya vienen de muestrear las curvas del SVG,
+   * y volver a curvarlos deformaría el dibujo.
+   */
+  async function importarSvg(file: File) {
+    setAvisoSvg(null)
+    const st = useStore.getState()
+    try {
+      const { paths, descartados } = svgATrazados(await file.text())
+      const nombre = file.name.replace(/\.svg$/i, '')
+      const ids = paths.map((trazo, i) => {
+        const id = st.addShape('path')
+        useStore.getState().selectLayer(id)
+        useStore.getState().setPathPoints(id, trazo.points)
+        useStore.getState().setShapeBase('closed', trazo.closed ? 1 : 0)
+        useStore.getState().setShapeBase('smooth', 0)
+        useStore.getState().renameLayer(id, paths.length === 1 ? nombre : `${nombre} ${i + 1}`)
+        return id
+      })
+      if (ids.length > 1) {
+        useStore.getState().selectLayers(ids, ids[0])
+        useStore.getState().groupSelected()
+        const grupo = useStore.getState().selectedLayerId
+        if (grupo) useStore.getState().renameLayer(grupo, nombre)
+      }
+      if (descartados > 0) {
+        setAvisoSvg(`Se importaron ${ids.length} trazados; ${descartados} se quedaron fuera (eran los más pequeños).`)
+      }
+    } catch (error) {
+      setAvisoSvg(error instanceof Error ? error.message : 'No se pudo importar el SVG')
+    }
+  }
+
   const moveNode = useStore((s) => s.moveNode)
   const clipboard = useStore((s) => s.clipboard)
 
   const fileInput = useRef<HTMLInputElement>(null)
+  const svgInput = useRef<HTMLInputElement>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const [drop, setDrop] = useState<DropTarget | null>(null)
 
@@ -225,6 +266,15 @@ export function LayersPanel() {
         >
           ✎ Trazado
         </button>
+        {/* Un SVG entra como trazados, no como imagen: así se le puede aplicar el
+            recorte audio-reactivo y editar los puntos. */}
+        <button
+          className="add-effect-btn"
+          onClick={() => svgInput.current?.click()}
+          title="Importar un SVG como capas de trazado"
+        >
+          ⬡ SVG
+        </button>
         {/* Un texto es otro tipo de capa dibujada: mismo sitio que las formas. */}
         <button className="add-effect-btn" onClick={() => addText()} title="Crear una capa de texto">
           T Texto
@@ -249,6 +299,7 @@ export function LayersPanel() {
       </div>
 
       {errorCamara && <p className="hint no-margin warn-hint">{errorCamara}</p>}
+      {avisoSvg && <p className="hint no-margin warn-hint">{avisoSvg}</p>}
 
       {layers.length === 0 && (
         <p className="hint no-margin">
@@ -329,6 +380,18 @@ export function LayersPanel() {
         multiple
         hidden
         onChange={onFiles}
+      />
+
+      <input
+        ref={svgInput}
+        type="file"
+        accept=".svg,image/svg+xml"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) void importarSvg(file)
+        }}
       />
     </section>
   )
