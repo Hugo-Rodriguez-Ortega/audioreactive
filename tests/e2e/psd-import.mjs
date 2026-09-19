@@ -176,6 +176,89 @@ try {
   const despues = await pagina.evaluate(() => window.__store.getState().layers.length)
   check('un fichero que no es PSD avisa y no crea capas', despues === antes, `${antes}→${despues}`)
 
+  // --- Máscara de capa y lo que Photoshop hace y aquí no -------------------
+  // La máscara es un canal aparte: sin aplicarla, la capa entra ENTERA y el
+  // montaje no se parece al de Photoshop (lo dijo Hugo el 2026-09-19).
+  const mascara = (w, h, mitad) => {
+    const data = new Uint8Array(w * h * 4)
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4
+        const v = x < mitad ? 255 : 0
+        data[i] = v
+        data[i + 1] = v
+        data[i + 2] = v
+        data[i + 3] = 255
+      }
+    }
+    return { width: w, height: h, data }
+  }
+  const conMascaraPsd = writePsdBuffer(
+    {
+      width: 400,
+      height: 400,
+      children: [
+        {
+          name: 'enmascarada',
+          left: 0,
+          top: 0,
+          right: 400,
+          bottom: 400,
+          imageData: pinta(32, 224, 64, 400, 400),
+          // Media máscara: la mitad izquierda se ve, la derecha no.
+          mask: { left: 0, top: 0, right: 400, bottom: 400, imageData: mascara(400, 400, 200), defaultColor: 0 },
+        },
+        {
+          name: 'con estilo',
+          left: 0,
+          top: 0,
+          right: 50,
+          bottom: 50,
+          imageData: pinta(255, 255, 255, 50, 50),
+          effects: { dropShadow: [{ distance: { value: 5, units: 'Pixels' } }] },
+        },
+      ],
+    },
+    { generateThumbnail: false },
+  )
+  await pagina.evaluate(() => {
+    const s = () => window.__store.getState()
+    s().layers.slice().forEach((n) => s().removeNode(n.id))
+  })
+  await pagina.setInputFiles('input[accept=".psd,image/vnd.adobe.photoshop"]', {
+    name: 'mascaras.psd',
+    mimeType: 'image/vnd.adobe.photoshop',
+    buffer: Buffer.from(conMascaraPsd),
+  })
+  await pagina.waitForFunction(() => window.__store.getState().layers.length === 1, null, { timeout: 15000 })
+  await pagina.waitForTimeout(700)
+
+  const conMascara = await pagina.evaluate(() => {
+    const e = window.__engine
+    e.beginOffline(1, 0)
+    try {
+      e.renderFrame(1 / 30, 0)
+      const o = document.createElement('canvas')
+      o.width = 400
+      o.height = 400
+      const ctx = o.getContext('2d')
+      ctx.drawImage(e.app.canvas, 0, 0, 400, 400)
+      const leer = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3))
+      return { izq: leer(100, 300), der: leer(300, 300) }
+    } finally {
+      e.endOffline()
+    }
+  })
+  check('la máscara de capa se aplica: se ve su mitad', conMascara.izq[1] > 120, conMascara.izq.join(','))
+  check('y la otra mitad no se dibuja', conMascara.der[1] < 60, conMascara.der.join(','))
+
+  const avisoEstilos = await pagina.locator('.warn-hint').first().textContent().catch(() => '')
+  check(
+    'avisa por su nombre de las capas con estilos que no se pueden importar',
+    /con estilo/.test(avisoEstilos ?? '') && /rasterizar/i.test(avisoEstilos ?? ''),
+    avisoEstilos ?? '',
+  )
+
   check('sin errores en la consola del navegador', erroresConsola.length === 0, erroresConsola[0])
 } finally {
   await navegador.close()

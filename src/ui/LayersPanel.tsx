@@ -15,7 +15,7 @@ import {
 } from '../store/useStore'
 import { SHAPES } from '../shapes'
 import { svgATrazados } from '../shapes/svgImport'
-import { psdANodos, MAX_CAPAS_PSD, type NodoImportado } from '../store/psdImport'
+import { psdANodos, conMascara, MAX_CAPAS_PSD, type NodoImportado } from '../store/psdImport'
 import { rememberLayerImage, forgetLayerImage } from '../store/useSession'
 import { adoptObjectUrl, layerUrlKey } from '../store/objectUrls'
 import { activateCamera } from '../engine/cameras'
@@ -154,7 +154,7 @@ export function LayersPanel() {
         useImageData: false,
       })
       const { format } = useStore.getState()
-      const { nodos, descartadas } = psdANodos(psd, format)
+      const { nodos, descartadas, sinSoporte } = psdANodos(psd as never, format)
       if (nodos.length === 0) throw new Error('El PSD no tiene capas con imagen')
 
       const crear = async (lista: NodoImportado[]): Promise<string[]> => {
@@ -169,7 +169,10 @@ export function LayersPanel() {
             useStore.getState().groupSelected()
             id = useStore.getState().selectedLayerId!
           } else if (nodo.lienzo) {
-            const blob = await new Promise<Blob | null>((r) => nodo.lienzo!.toBlob(r, 'image/png'))
+            // Con su máscara ya aplicada: en el PSD es un canal aparte y, sin
+            // aplicarla, la capa entra entera y el montaje no se parece.
+            const lienzo = conMascara(nodo) ?? nodo.lienzo
+            const blob = await new Promise<Blob | null>((r) => lienzo.toBlob(r, 'image/png'))
             if (!blob) continue
             const png = new File([blob], `${nodo.nombre}.png`, { type: 'image/png' })
             const url = URL.createObjectURL(png)
@@ -203,9 +206,29 @@ export function LayersPanel() {
         const grupo = useStore.getState().selectedLayerId
         if (grupo) useStore.getState().renameLayer(grupo, file.name.replace(/\.psd$/i, ''))
       }
+      // Lo que Photoshop resuelve por su cuenta y aquí no se puede reproducir:
+      // se dice con nombres y apellidos en vez de dejar un montaje distinto sin
+      // explicación.
+      const avisos: string[] = []
       if (descartadas > 0) {
-        setAvisoImportar(`El PSD traía más de ${MAX_CAPAS_PSD} capas: se importaron las primeras y ${descartadas} se quedaron fuera.`)
+        avisos.push(`El PSD traía más de ${MAX_CAPAS_PSD} capas: ${descartadas} se quedaron fuera.`)
       }
+      if (sinSoporte.estilos.length) {
+        avisos.push(
+          `Con estilos de capa que no se pueden importar (${sinSoporte.estilos.slice(0, 4).join(', ')}${sinSoporte.estilos.length > 4 ? '…' : ''}): en Photoshop, clic derecho › Rasterizar estilo de capa y vuelve a guardar.`,
+        )
+      }
+      if (sinSoporte.ajustes.length) {
+        avisos.push(
+          `Capas de ajuste ignoradas (${sinSoporte.ajustes.slice(0, 4).join(', ')}${sinSoporte.ajustes.length > 4 ? '…' : ''}): combínalas con la capa de abajo antes de guardar, o rehazlas aquí con los efectos de color.`,
+        )
+      }
+      if (sinSoporte.recortadas.length) {
+        avisos.push(
+          `Capas recortadas a la de abajo (${sinSoporte.recortadas.slice(0, 4).join(', ')}${sinSoporte.recortadas.length > 4 ? '…' : ''}): entran sueltas; aquí el recorte se hace con la máscara de la capa.`,
+        )
+      }
+      if (avisos.length) setAvisoImportar(avisos.join(' · '))
     } catch (error) {
       setAvisoImportar(error instanceof Error ? error.message : 'No se pudo importar el PSD')
     }
@@ -299,6 +322,15 @@ export function LayersPanel() {
   function onFiles(e: React.ChangeEvent<HTMLInputElement>) {
     // Varios archivos a la vez = varias capas, en el orden elegido.
     for (const file of Array.from(e.target.files ?? [])) {
+      // Un SVG, un PSD o un .ai tienen su propia forma de entrar, y nadie
+      // tiene por qué acordarse de qué botón usar: se desvían solos. Un SVG
+      // cargado como imagen entraría de una pieza, sin puntos ni recorte, que
+      // es justo lo que NO se quiere.
+      const importador = importadorDe(file)
+      if (importador) {
+        void importador(file)
+        continue
+      }
       const tipo = file.type.startsWith('video/') ? 'video' : 'image'
       const url = URL.createObjectURL(file)
       const id = addLayer(url, file.name, tipo)
@@ -308,6 +340,17 @@ export function LayersPanel() {
       rememberLayerImage(id, file)
     }
     e.target.value = ''
+  }
+
+  /** Qué hacer con este fichero, si no es una imagen o un vídeo normales. */
+  function importadorDe(file: File): ((f: File) => Promise<void>) | null {
+    const nombre = file.name.toLowerCase()
+    if (file.type === 'image/svg+xml' || nombre.endsWith('.svg')) return importarSvg
+    if (nombre.endsWith('.psd')) return importarPsd
+    if (nombre.endsWith('.ai') || nombre.endsWith('.pdf') || file.type === 'application/pdf') {
+      return importarAi
+    }
+    return null
   }
 
   function endDrag() {
@@ -519,7 +562,7 @@ export function LayersPanel() {
       <input
         ref={fileInput}
         type="file"
-        accept="image/*,video/*"
+        accept="image/*,video/*,.svg,.psd,.ai,.pdf"
         multiple
         hidden
         onChange={onFiles}

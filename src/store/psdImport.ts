@@ -28,8 +28,23 @@ export interface CapaLeida {
   opacity?: number
   hidden?: boolean
   blendMode?: string
+  clipping?: boolean
   canvas?: HTMLCanvasElement
   children?: CapaLeida[]
+  /** Máscara de capa: su caja es del DOCUMENTO, no de la capa. */
+  mask?: {
+    left?: number
+    top?: number
+    right?: number
+    bottom?: number
+    defaultColor?: number
+    disabled?: boolean
+    canvas?: HTMLCanvasElement
+  }
+  /** Estilos de capa (sombra, resplandor, trazo…): vienen como DATOS. */
+  effects?: Record<string, unknown>
+  /** Capa de ajuste (curvas, niveles, tono…): no tiene píxeles propios. */
+  adjustment?: unknown
 }
 
 export interface NodoImportado {
@@ -45,6 +60,8 @@ export interface NodoImportado {
   y?: number
   escala?: number
   hijos?: NodoImportado[]
+  /** La máscara de la capa, ya en coordenadas de SU lienzo. */
+  mascara?: { lienzo: HTMLCanvasElement; x: number; y: number; fuera: number }
 }
 
 export interface PsdImportado {
@@ -52,6 +69,15 @@ export interface PsdImportado {
   ancho: number
   alto: number
   descartadas: number
+  /**
+   * Lo que Photoshop hace y aquí no se puede reproducir, por nombre de capa.
+   *
+   * Los estilos de capa (sombra, resplandor, trazo) y las capas de ajuste
+   * (curvas, niveles, tono) viven en el PSD como PARÁMETROS, no como píxeles:
+   * reproducirlos sería reimplementar Photoshop. En vez de importarlos a medias
+   * y que el montaje salga distinto sin explicación, se dicen por su nombre.
+   */
+  sinSoporte: { estilos: string[]; ajustes: string[]; recortadas: string[] }
 }
 
 /**
@@ -126,6 +152,7 @@ export function psdANodos(
   const doc = { ancho: psd.width, alto: psd.height }
   let quedan = MAX_CAPAS_PSD
   let descartadas = 0
+  const sinSoporte = { estilos: [] as string[], ajustes: [] as string[], recortadas: [] as string[] }
 
   const convertir = (capas: CapaLeida[]): NodoImportado[] => {
     const out: NodoImportado[] = []
@@ -137,6 +164,14 @@ export function psdANodos(
         opacidad: Math.round(Math.max(0, Math.min(1, capa.opacity ?? 1)) * 100),
         blend: FUSION[(capa.blendMode ?? 'normal').toLowerCase()] ?? 'normal',
       }
+      // Lo que Photoshop resuelve y aquí no: se anota para decirlo, no se
+      // ignora en silencio.
+      if (capa.effects && Object.keys(capa.effects).some((k) => k !== 'disabled' && k !== 'scale')) {
+        sinSoporte.estilos.push(comun.nombre)
+      }
+      if (capa.adjustment) sinSoporte.ajustes.push(comun.nombre)
+      if (capa.clipping) sinSoporte.recortadas.push(comun.nombre)
+
       if (capa.children?.length) {
         const hijos = convertir(capa.children)
         // Un grupo vacío (o cuyos hijos se han descartado) no aporta nada.
@@ -153,10 +188,67 @@ export function psdANodos(
       const top = capa.top ?? 0
       const ancho = (capa.right ?? 0) - left
       const alto = (capa.bottom ?? 0) - top
-      out.push({ ...comun, lienzo: capa.canvas, ...colocar({ left, top, ancho, alto }, doc, formato) })
+      // La máscara de capa se guarda con su caja del documento; aquí se pasa a
+      // coordenadas del lienzo de la capa, que es donde hay que aplicarla.
+      const m = capa.mask
+      const mascara =
+        m?.canvas && !m.disabled
+          ? {
+              lienzo: m.canvas,
+              x: (m.left ?? 0) - left,
+              y: (m.top ?? 0) - top,
+              // Qué pasa FUERA de la caja de la máscara: 0 oculta, 255 enseña.
+              fuera: m.defaultColor ?? 0,
+            }
+          : undefined
+      out.push({
+        ...comun,
+        lienzo: capa.canvas,
+        ...colocar({ left, top, ancho, alto }, doc, formato),
+        ...(mascara ? { mascara } : {}),
+      })
     }
     return out
   }
 
-  return { nodos: convertir(psd.children ?? []), ancho: psd.width, alto: psd.height, descartadas }
+  const nodos = convertir(psd.children ?? [])
+  return { nodos, ancho: psd.width, alto: psd.height, descartadas, sinSoporte }
+}
+
+/**
+ * El lienzo de una capa con su MÁSCARA ya aplicada.
+ *
+ * En Photoshop la máscara es un canal aparte que no se ve en los píxeles de la
+ * capa: sin aplicarla, una capa enmascarada entra entera y el montaje no se
+ * parece a lo que se veía. El gris de la máscara pasa a ser el alfa de la capa,
+ * multiplicándose con el que ya tuviera.
+ */
+export function conMascara(nodo: NodoImportado): HTMLCanvasElement | undefined {
+  const base = nodo.lienzo
+  if (!base) return undefined
+  if (!nodo.mascara) return base
+  const { lienzo: mascara, x, y, fuera } = nodo.mascara
+  const salida = document.createElement('canvas')
+  salida.width = base.width
+  salida.height = base.height
+  const ctx = salida.getContext('2d')!
+  ctx.drawImage(base, 0, 0)
+  const pix = ctx.getImageData(0, 0, salida.width, salida.height)
+
+  // La máscara, recolocada sobre el mismo lienzo: lo que quede fuera de su caja
+  // toma el color de relleno que diga el PSD (casi siempre negro = oculto).
+  const cajaM = document.createElement('canvas')
+  cajaM.width = salida.width
+  cajaM.height = salida.height
+  const mc = cajaM.getContext('2d')!
+  mc.fillStyle = `rgb(${fuera},${fuera},${fuera})`
+  mc.fillRect(0, 0, cajaM.width, cajaM.height)
+  mc.drawImage(mascara, x, y)
+  const datosM = mc.getImageData(0, 0, cajaM.width, cajaM.height)
+
+  for (let i = 0; i < pix.data.length; i += 4) {
+    pix.data[i + 3] = Math.round((pix.data[i + 3] * datosM.data[i]) / 255)
+  }
+  ctx.putImageData(pix, 0, 0)
+  return salida
 }

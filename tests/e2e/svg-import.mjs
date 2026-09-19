@@ -128,6 +128,30 @@ try {
   const aviso = await pagina.locator('.warn-hint').first().textContent().catch(() => '')
   check('un fichero que no es SVG avisa y no crea capas', despues === antes && /svg/i.test(aviso ?? ''), `${antes}→${despues} · ${aviso}`)
 
+  // --- Por el botón normal de capas también entra como trazado --------------
+  // Lo pidió Hugo el 2026-09-19: un SVG es `image/svg+xml`, así que por el
+  // selector de imágenes entraba de una pieza, sin puntos ni recorte.
+  await pagina.evaluate(() => {
+    const s = () => window.__store.getState()
+    s().layers.slice().forEach((n) => s().removeNode(n.id))
+  })
+  await pagina.setInputFiles('input[accept="image/*,video/*,.svg,.psd,.ai,.pdf"]', {
+    name: 'otro.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(SVG),
+  })
+  await pagina.waitForFunction(() => window.__store.getState().layers.length === 1, null, { timeout: 10000 })
+  const porElNormal = await pagina.evaluate(() => {
+    const n = window.__store.getState().layers[0]
+    const hijos = n.kind === 'group' ? n.children : [n]
+    return { kind: n.kind, formas: hijos.map((c) => c.shape?.kind) }
+  })
+  check(
+    'un SVG por el botón de capas entra como trazados, no como imagen',
+    porElNormal.kind === 'group' && porElNormal.formas.every((f) => f === 'path'),
+    JSON.stringify(porElNormal),
+  )
+
   check('sin errores en la consola del navegador', erroresConsola.length === 0, erroresConsola[0])
 } finally {
   await navegador.close()

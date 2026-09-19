@@ -131,3 +131,70 @@ describe('el árbol del PSD a nodos del proyecto', () => {
     expect(descartadas).toBe(10)
   })
 })
+
+describe('lo que Photoshop hace y aquí no', () => {
+  const formato = { width: 1000, height: 1000 }
+
+  it('anota por su nombre las capas con estilos, ajustes o recorte', () => {
+    const psd = {
+      width: 100,
+      height: 100,
+      children: [
+        capa({ name: 'con sombra', left: 0, top: 0, right: 100, bottom: 100, effects: { dropShadow: [{}] } }),
+        { name: 'curvas', adjustment: { type: 'curves' } },
+        capa({ name: 'recortada', left: 0, top: 0, right: 100, bottom: 100, clipping: true }),
+        capa({ name: 'normal', left: 0, top: 0, right: 100, bottom: 100 }),
+      ],
+    }
+    const { sinSoporte } = psdANodos(psd, formato)
+    expect(sinSoporte.estilos).toEqual(['con sombra'])
+    expect(sinSoporte.ajustes).toEqual(['curvas'])
+    expect(sinSoporte.recortadas).toEqual(['recortada'])
+  })
+
+  it('un `effects` apagado o solo con la escala no cuenta como estilo', () => {
+    const psd = {
+      width: 100,
+      height: 100,
+      children: [capa({ name: 'limpia', left: 0, top: 0, right: 100, bottom: 100, effects: { disabled: true, scale: 1 } })],
+    }
+    expect(psdANodos(psd, formato).sinSoporte.estilos).toEqual([])
+  })
+
+  it('la máscara llega en coordenadas del lienzo de la capa', () => {
+    const psd = {
+      width: 200,
+      height: 200,
+      children: [
+        capa({
+          name: 'con máscara',
+          left: 50,
+          top: 60,
+          right: 150,
+          bottom: 160,
+          mask: { left: 70, top: 90, right: 150, bottom: 160, canvas: {} as HTMLCanvasElement, defaultColor: 0 },
+        }),
+      ],
+    }
+    const nodo = psdANodos(psd, formato).nodos[0]
+    // La máscara empieza 20 px a la derecha y 30 px por debajo de la capa.
+    expect(nodo.mascara).toEqual({ lienzo: {}, x: 20, y: 30, fuera: 0 })
+  })
+
+  it('una máscara desactivada no se aplica', () => {
+    const psd = {
+      width: 200,
+      height: 200,
+      children: [
+        capa({
+          left: 0,
+          top: 0,
+          right: 100,
+          bottom: 100,
+          mask: { left: 0, top: 0, right: 100, bottom: 100, canvas: {} as HTMLCanvasElement, disabled: true },
+        }),
+      ],
+    }
+    expect(psdANodos(psd, formato).nodos[0].mascara).toBeUndefined()
+  })
+})
