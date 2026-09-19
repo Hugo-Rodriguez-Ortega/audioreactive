@@ -6,6 +6,8 @@ import {
   type Band,
   type EffectInstance,
   type EffectRandom,
+  type ParamTarget,
+  type Keyframe,
   DEFAULT_EFFECT_RANDOM,
   type LayerNode,
   normalizeStops,
@@ -39,6 +41,9 @@ import { activateCamera, getCameraStatus, subscribeCameras } from '../engine/cam
 import { listDevices, onDevicesChanged, type InputDevice } from '../engine/mediaDevices'
 import { explainMediaError } from '../engine/mediaErrors'
 import { RANDOM_DIVISIONS, isRandomizable } from '../engine/randomizer'
+import { baseAt, keyIndexAt, neighbourKey } from '../store/keyframes'
+import { audioEngine } from '../engine/audio'
+import { engineRef } from '../engine/VisualEngine'
 
 const fmtHz = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${Math.round(n)}`
@@ -327,6 +332,7 @@ export function EffectsPanel() {
  */
 function ShapeSection({ node }: { node: Layer }) {
   const setShapeBase = useStore((s) => s.setShapeBase)
+  const toggleShapeKey = useStore((s) => s.toggleShapeKey)
   const setShapeAmount = useStore((s) => s.setShapeAmount)
   const setShapeBand = useStore((s) => s.setShapeBand)
   const setShapeShape = useStore((s) => s.setShapeShape)
@@ -365,6 +371,8 @@ function ShapeSection({ node }: { node: Layer }) {
                 state={state}
                 showName
                 onBase={(v) => setShapeBase(d.key, v)}
+                onToggleKey={() => toggleShapeKey(d.key)}
+                keyTarget={{ kind: 'sh', key: d.key }}
                 onAmount={(v) => setShapeAmount(d.key, v)}
                 onBand={(b, c) => setShapeBand(d.key, b, c)}
                 onShape={(p, c) => setShapeShape(d.key, p, c)}
@@ -390,6 +398,7 @@ function ShapeSection({ node }: { node: Layer }) {
  */
 function TextSection({ node }: { node: Layer }) {
   const setTextBase = useStore((s) => s.setTextBase)
+  const toggleTextKey = useStore((s) => s.toggleTextKey)
   const setTextAmount = useStore((s) => s.setTextAmount)
   const setTextBand = useStore((s) => s.setTextBand)
   const setTextShape = useStore((s) => s.setTextShape)
@@ -426,6 +435,8 @@ function TextSection({ node }: { node: Layer }) {
                 state={state}
                 showName
                 onBase={(v) => setTextBase(d.key, v)}
+                onToggleKey={() => toggleTextKey(d.key)}
+                keyTarget={{ kind: 'tx', key: d.key }}
                 onAmount={(v) => setTextAmount(d.key, v)}
                 onBand={(b, c) => setTextBand(d.key, b, c)}
                 onShape={(p, c) => setTextShape(d.key, p, c)}
@@ -560,6 +571,7 @@ function CameraSection({ node }: { node: Layer }) {
 
 function TransformSection({ node }: { node: LayerNode }) {
   const setTransformBase = useStore((s) => s.setTransformBase)
+  const toggleTransformKey = useStore((s) => s.toggleTransformKey)
   const setTransformAmount = useStore((s) => s.setTransformAmount)
   const setTransformBand = useStore((s) => s.setTransformBand)
   const setTransformShape = useStore((s) => s.setTransformShape)
@@ -607,6 +619,8 @@ function TransformSection({ node }: { node: LayerNode }) {
               state={node.transform[key]}
               showName
               onBase={(v) => setTransformBase(key, v)}
+              onToggleKey={() => toggleTransformKey(key)}
+              keyTarget={{ kind: 'tr', channel: key }}
               onAmount={(v) => setTransformAmount(key, v)}
               onBand={(b, c) => setTransformBand(key, b, c)}
               onShape={(p, c) => setTransformShape(key, p, c)}
@@ -698,6 +712,7 @@ function EffectCard({
   const removeEffect = useStore((s) => s.removeEffect)
   const toggleEffect = useStore((s) => s.toggleEffect)
   const setParamBase = useStore((s) => s.setParamBase)
+  const toggleParamKey = useStore((s) => s.toggleParamKey)
   const setParamAmount = useStore((s) => s.setParamAmount)
   const setParamBand = useStore((s) => s.setParamBand)
   const setParamShape = useStore((s) => s.setParamShape)
@@ -822,6 +837,8 @@ function EffectCard({
                 state={state}
                 showName={meta.params.length > 1}
                 onBase={(v) => setParamBase(fx.id, def.key, v)}
+                onToggleKey={() => toggleParamKey(fx.id, def.key)}
+                keyTarget={{ kind: 'fx', id: fx.id, key: def.key }}
                 onAmount={(v) => setParamAmount(fx.id, def.key, v)}
                 onBand={(b, c) => setParamBand(fx.id, def.key, b, c)}
                 onShape={(p, c) => setParamShape(fx.id, def.key, p, c)}
@@ -847,6 +864,101 @@ function rellenoBipolar(valor: number, tope: number): React.CSSProperties {
     ['--desde' as string]: `${Math.min(50, pos)}%`,
     ['--hasta' as string]: `${Math.max(50, pos)}%`,
   }
+}
+
+/**
+ * El rombo de los keyframes de un mando, con ‹ › para saltar entre ellos.
+ *
+ * ◇ apagado: el mando no está animado; pulsarlo pone el primer keyframe con el
+ * valor de ahora. ◇ encendido: está animado pero no hay keyframe en la cabeza;
+ * pulsarlo pone uno. ◆: hay keyframe aquí; pulsarlo lo quita (y si era el
+ * último, el mando se queda fijo en ese valor).
+ */
+const CURVAS: { value: Keyframe['ease']; label: string; hint: string }[] = [
+  { value: 'linear', label: '╱', hint: 'Recta hasta el siguiente' },
+  { value: 'smooth', label: '∿', hint: 'Suave: sale y llega despacio' },
+  { value: 'hold', label: '⊓', hint: 'Se queda hasta el siguiente (corte seco)' },
+]
+
+function KeyButtons({
+  state,
+  cabeza,
+  onToggle,
+  target,
+}: {
+  state: ParamState
+  cabeza: number
+  onToggle: () => void
+  target?: ParamTarget
+}) {
+  const setKeyEase = useStore((s) => s.setKeyEase)
+  if (state.kind !== 'number') return null
+  const keys = state.keys ?? []
+  const animado = keys.length > 0
+  const aqui = animado && keyIndexAt(keys, cabeza) >= 0
+  const saltar = (t: number) => {
+    audioEngine.seek(t)
+    if (!useStore.getState().isPlaying) void engineRef.current?.previewAt(t)
+  }
+  const clave = aqui ? keys[keyIndexAt(keys, cabeza)] : null
+  const antes = animado ? neighbourKey(keys, cabeza, -1) : null
+  const despues = animado ? neighbourKey(keys, cabeza, 1) : null
+  return (
+    <span className="key-buttons">
+      {animado && (
+        <button
+          className="key-btn nav"
+          disabled={!antes}
+          onClick={() => antes && saltar(antes.t)}
+          title="Keyframe anterior"
+          aria-label="Keyframe anterior"
+        >
+          ‹
+        </button>
+      )}
+      <button
+        className={`key-btn${aqui ? ' aqui' : animado ? ' animado' : ''}`}
+        onClick={onToggle}
+        title={
+          aqui
+            ? 'Quitar el keyframe de aquí'
+            : animado
+              ? 'Poner un keyframe en la cabeza (o mueve el mando: se graba solo)'
+              : 'Animar: pone un keyframe en la cabeza con el valor de ahora'
+        }
+        aria-label={aqui ? 'Quitar keyframe' : 'Poner keyframe'}
+      >
+        {aqui ? '◆' : '◇'}
+      </button>
+      {/* La curva hacia el SIGUIENTE keyframe: solo tiene sentido sobre uno. */}
+      {clave && target && (
+        <select
+          className="key-ease"
+          value={clave.ease}
+          onChange={(e) => setKeyEase(target, e.target.value as Keyframe['ease'])}
+          title={CURVAS.find((c) => c.value === clave.ease)?.hint}
+          aria-label="Curva hasta el siguiente keyframe"
+        >
+          {CURVAS.map((c) => (
+            <option key={c.value} value={c.value} title={c.hint}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      )}
+      {animado && (
+        <button
+          className="key-btn nav"
+          disabled={!despues}
+          onClick={() => despues && saltar(despues.t)}
+          title="Keyframe siguiente"
+          aria-label="Keyframe siguiente"
+        >
+          ›
+        </button>
+      )}
+    </span>
+  )
 }
 
 /**
@@ -1053,6 +1165,8 @@ function ParamControls({
   onSource,
   onRamp,
   onText,
+  onToggleKey,
+  keyTarget,
 }: {
   /** Dueño de la señal: el id del efecto, o `tr:<nodo>` para la colocación. */
   effectId: string
@@ -1069,9 +1183,23 @@ function ParamControls({
   /** Solo los mandos de un EFECTO pueden no ser números; la colocación no. */
   onRamp?: (stops: RampStop[]) => void
   onText?: (value: string) => void
+  /** Pone o quita un keyframe en la cabeza. Sin él, el mando no se anima. */
+  onToggleKey?: () => void
+  /** Qué mando es, para cambiar la curva de su keyframe. */
+  keyTarget?: ParamTarget
 }) {
   const [showShape, setShowShape] = useState(false)
   const lfos = useStore((s) => s.lfos)
+  // Un mando animado enseña su valor EN LA CABEZA, que se mueve al reproducir:
+  // se sigue por el reloj central, y solo en los animados (los demás no
+  // cambian solos y no tienen por qué repintarse a cada fotograma).
+  const animado = state.kind === 'number' && !!state.keys?.length
+  const [cabeza, setCabeza] = useState(0)
+  useTick(() => {
+    if (!animado) return
+    const t = audioEngine.currentTime
+    if (Math.abs(t - cabeza) > 1 / 60) setCabeza(t)
+  })
 
   /*
     Los mandos que NO son números salen por aquí, antes de nada, y sin bloque de
@@ -1192,15 +1320,22 @@ function ParamControls({
     )
   }
 
+  const valor = animado ? baseAt(state, cabeza) : state.base
+
   return (
     // `showName` solo separa visualmente un mando del siguiente: el nombre ya
     // lo pone la fila del deslizador, y repetirlo arriba era ruido.
     <div className={showName ? 'param-block' : undefined}>
       <div className="effect-param">
         <div className="slider-row">
-          <span>{def.label}</span>
+          <span className="param-label">
+            <span>{def.label}</span>
+            {onToggleKey && (
+              <KeyButtons state={state} cabeza={cabeza} onToggle={onToggleKey} target={keyTarget} />
+            )}
+          </span>
           <NumberValue
-            value={state.base}
+            value={valor}
             min={def.min}
             max={def.max}
             step={def.step}
@@ -1212,7 +1347,7 @@ function ParamControls({
           min={def.min}
           max={def.max}
           step={def.step}
-          value={state.base}
+          value={valor}
           onChange={(e) => onBase(Number(e.target.value))}
         />
       </div>

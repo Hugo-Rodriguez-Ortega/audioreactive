@@ -18,9 +18,14 @@ import {
   supportsAlphaVideo,
 } from './engine/exporter'
 import { cameraPool, getCameraStatus } from './engine/cameras'
+import { setPlayheadSource } from './store/keyframes'
 
 // Solo en desarrollo: los stores, el motor y el audio a mano en la consola (y
 // para los tests de Playwright). No entra en el build de producción.
+// «Ahora» al editar un mando animado es la cabeza de reproducción: el store no
+// conoce el motor de audio, así que se le dice de dónde leerla (ver keyframes).
+setPlayheadSource(() => audioEngine.currentTime)
+
 if (import.meta.env.DEV) {
   const w = window as unknown as Record<string, unknown>
   w.__store = useStore

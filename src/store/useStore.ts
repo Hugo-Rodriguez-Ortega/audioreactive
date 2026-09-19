@@ -27,6 +27,7 @@ import {
   type DropPosition,
   type EffectInstance,
   type EffectRandom,
+  type Keyframe,
   type NodeSpan,
   type Group,
   type Layer,
@@ -45,6 +46,7 @@ import {
 } from './tree'
 import { siguienteNombre } from './tree'
 import { TRANSFORM_PARAM_MAP } from './transform'
+import { baseAt, keyIndexAt, playhead, toggleKey, writeValue } from './keyframes'
 import {
   normalizeEffectRandom,
   normalizeFonts,
@@ -67,6 +69,7 @@ import {
 // arrastrar el store. Aquí solo se reexporta para no tocar los imports de la UI.
 export type {
   EffectRandom,
+  Keyframe,
   NodeSpan,
   Band,
   ShapeMode,
@@ -589,6 +592,13 @@ interface AppState extends Doc {
   // Cada MANDO de cada efecto se ajusta por separado: valor estático, cuánto le
   // afecta el audio, con qué banda y con qué respuesta.
   setParamBase: (id: string, key: string, value: number) => void
+  /** Pone o quita un keyframe en la cabeza (el rombo). Igual en los cuatro tipos de mando. */
+  toggleParamKey: (id: string, key: string) => void
+  toggleTransformKey: (channel: keyof LayerTransform) => void
+  toggleShapeKey: (key: string) => void
+  toggleTextKey: (key: string) => void
+  /** Cambia la curva del keyframe que cae en la cabeza (hacia el siguiente). */
+  setKeyEase: (target: ParamTarget, ease: Keyframe['ease']) => void
   setParamAmount: (id: string, key: string, value: number) => void
   setParamBand: (id: string, key: string, band: Band, coalesce?: boolean) => void
   setParamShape: (
@@ -731,6 +741,13 @@ export type ModSource = { kind: 'audio' } | { kind: 'lfo'; lfoId: string }
  * sobre la tarjeta entera sin mirar el tipo de cada mando, y con la unión
  * discriminada esa es exactamente la llamada que empezaría a llegar.
  */
+/** A qué mando se refiere una acción que vale para los cuatro tipos. */
+export type ParamTarget =
+  | { kind: 'fx'; id: string; key: string }
+  | { kind: 'tr'; channel: keyof LayerTransform }
+  | { kind: 'sh'; key: string }
+  | { kind: 'tx'; key: string }
+
 const soloNumero =
   (fn: (p: NumberParam) => ParamState) =>
   (p: ParamState): ParamState =>
@@ -1346,7 +1363,23 @@ export const useStore = create<AppState>((set, get) => {
         fx.map((e) => (e.id === id ? { ...e, enabled: !e.enabled } : e)),
       ),
     setParamBase: (id, key, base) =>
-      patchParam(id, key, soloNumero((p) => ({ ...p, base })), `fx:${id}:${key}:base`),
+      patchParam(id, key, (p) => writeValue(p, playhead(), base), `fx:${id}:${key}:base`),
+    toggleParamKey: (id, key) => patchParam(id, key, (p) => toggleKey(p, playhead()), null),
+    toggleTransformKey: (channel) =>
+      patchTransform(channel, (p) => toggleKey(p, playhead()) as NumberParam, null),
+    toggleShapeKey: (key) => patchShape(key, (p) => toggleKey(p, playhead()) as NumberParam, null),
+    toggleTextKey: (key) => patchTextNum(key, (p) => toggleKey(p, playhead()) as NumberParam, null),
+    setKeyEase: (target, ease) => {
+      const fn = (p: NumberParam): NumberParam => {
+        const i = p.keys ? keyIndexAt(p.keys, playhead()) : -1
+        if (i < 0 || !p.keys) return p
+        return { ...p, keys: p.keys.map((k, j) => (j === i ? { ...k, ease } : k)) }
+      }
+      if (target.kind === 'fx') patchParam(target.id, target.key, soloNumero(fn), null)
+      else if (target.kind === 'tr') patchTransform(target.channel, fn, null)
+      else if (target.kind === 'sh') patchShape(target.key, fn, null)
+      else patchTextNum(target.key, fn, null)
+    },
     setParamAmount: (id, key, amount) =>
       patchParam(
         id,
@@ -1395,7 +1428,7 @@ export const useStore = create<AppState>((set, get) => {
     setParamSource: (id, key, source) =>
       patchParam(id, key, (p) => withSource(p, source), null),
     setShapeBase: (key, base) =>
-      patchShape(key, (p) => ({ ...p, base }), `sh:${key}:base`),
+      patchShape(key, (p) => writeValue(p, playhead(), base) as NumberParam, `sh:${key}:base`),
     setShapeAmount: (key, amount) =>
       patchShape(key, (p) => ({ ...p, mod: { ...p.mod, amount } }), `sh:${key}:amount`),
     setShapeBand: (key, band, coalesce = false) =>
@@ -1414,7 +1447,8 @@ export const useStore = create<AppState>((set, get) => {
         coalesce ? `sh:${key}:shape` : null,
       ),
     setShapeSource: (key, source) => patchShape(key, (p) => withSourceNum(p, source), null),
-    setTextBase: (key, base) => patchTextNum(key, (p) => ({ ...p, base }), `tx:${key}:base`),
+    setTextBase: (key, base) =>
+      patchTextNum(key, (p) => writeValue(p, playhead(), base) as NumberParam, `tx:${key}:base`),
     setTextAmount: (key, amount) =>
       patchTextNum(key, (p) => ({ ...p, mod: { ...p.mod, amount } }), `tx:${key}:amount`),
     setTextBand: (key, band, coalesce = false) =>
@@ -1495,7 +1529,7 @@ export const useStore = create<AppState>((set, get) => {
       commit({ fonts: [...fonts, font] })
     },
     setTransformBase: (channel, base) =>
-      patchTransform(channel, (p) => ({ ...p, base }), `tr:${channel}:base`),
+      patchTransform(channel, (p) => writeValue(p, playhead(), base) as NumberParam, `tr:${channel}:base`),
     setTransformAmount: (channel, amount) =>
       patchTransform(
         channel,
@@ -1538,6 +1572,7 @@ export const useStore = create<AppState>((set, get) => {
       // del panel y lo que se ve dejarían de ser lo mismo.
       const acotar = (v: number, def: { min: number; max: number }) =>
         Math.max(def.min, Math.min(def.max, v))
+      const ahora = playhead()
 
       const aplicar = (nodes: LayerNode[]): LayerNode[] =>
         nodes.map((node) => {
@@ -1550,8 +1585,10 @@ export const useStore = create<AppState>((set, get) => {
                   // Se mueve la BASE, no el valor pintado: si X o Y cuelgan del
                   // audio, la capa se queda latiendo alrededor del sitio nuevo
                   // en vez de perder su reacción por haberla arrastrado.
-                  x: { ...node.transform.x, base: acotar(node.transform.x.base + d.dx, defX) },
-                  y: { ...node.transform.y, base: acotar(node.transform.y.base + d.dy, defY) },
+                  // Con keyframes, se mueve el valor animado EN LA CABEZA y se
+                  // graba ahí (auto-key), igual que con el deslizador.
+                  x: writeValue(node.transform.x, ahora, acotar(baseAt(node.transform.x, ahora) + d.dx, defX)) as NumberParam,
+                  y: writeValue(node.transform.y, ahora, acotar(baseAt(node.transform.y, ahora) + d.dy, defY)) as NumberParam,
                 },
               } as LayerNode)
             : node

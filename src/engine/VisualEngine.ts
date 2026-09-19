@@ -58,6 +58,7 @@ import { clipRange, isPingPongReturn, pingPongAt, positiveMod, videoTimeAt } fro
 import { isRandomizable, randomSignal, withRandom } from './randomizer'
 import { MAX_PASOS as MAX_DELAY_STEPS } from './delayRing'
 import { applySpans, inSpan, spanSignature } from '../store/nodeSpan'
+import { baseAt } from '../store/keyframes'
 import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
 import { EFFECT_MAP, seedFromId } from '../effects/registry'
 import { SHAPE_MAP } from '../shapes'
@@ -1200,7 +1201,7 @@ export class VisualEngine {
         continue
       }
       const signal = this.signalOf(signalKey(shapeOwner(node.id), p.key), state.mod, dt, frozen)
-      values[p.key] = modulate(state.base, signal, state.mod.amount, p.min, p.max)
+      values[p.key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, p.min, p.max)
     }
 
     const key = `${estado.kind}|${format.width}x${format.height}|${def.params
@@ -1439,7 +1440,7 @@ export class VisualEngine {
         continue
       }
       const signal = this.signalOf(signalKey(textOwner(node.id), p.key), state.mod, dt, frozen)
-      values[p.key] = modulate(state.base, signal, state.mod.amount, p.min, p.max)
+      values[p.key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, p.min, p.max)
     }
 
     // La fuente puede no estar en la lista (proyecto a medio migrar, o una
@@ -2077,7 +2078,7 @@ export class VisualEngine {
       }
       const key = signalKey(fx.id, p.key)
       const signal = this.signalOf(key, state.mod, dt, frozen)
-      values[p.key] = modulate(state.base, signal, state.mod.amount, p.min, p.max)
+      values[p.key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, p.min, p.max)
       // El randomizer, encima de lo anterior: sale del tiempo de canción, así
       // que en pausa se queda quieto y al exportar da lo mismo.
       const azar = fx.random
@@ -2105,7 +2106,7 @@ export class VisualEngine {
       const state = node.transform[key]
       const signalId = signalKey(`tr:${node.id}`, key)
       const signal = this.signalOf(signalId, state.mod, dt, frozen)
-      out[key] = modulate(state.base, signal, state.mod.amount, def.min, def.max)
+      out[key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, def.min, def.max)
     }
     return out
   }
@@ -2749,7 +2750,8 @@ export class VisualEngine {
           }
           const curva = señales.get(`${fx.id}:${p.key}`)
           const señal = curva ? curva[Math.min(i, curva.length - 1)] : 0
-          values[p.key] = modulate(state.base, señal, state.mod.amount, p.min, p.max)
+          // Con keyframes, la base también se lee en el instante de ESTE paso.
+          values[p.key] = modulate(baseAt(state, i * dt), señal, state.mod.amount, p.min, p.max)
           // El randomizer también mueve la «Velocidad»: el mapa tiene que verlo
           // o la posición del vídeo exportado no sería la de la vista previa.
           const azar = fx.random

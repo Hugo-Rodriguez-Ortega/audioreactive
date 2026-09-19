@@ -194,6 +194,19 @@ export interface NumberParam {
   kind: 'number'
   base: number
   mod: Modulation
+  /**
+   * Keyframes de la base (punto 9 del plan). Si hay, mandan sobre `base`, que
+   * se queda como el valor de cuando no estaba animado. Ver `store/keyframes`.
+   */
+  keys?: Keyframe[]
+}
+
+/** Un keyframe: en el segundo `t` de la canción, el mando vale `v`. */
+export interface Keyframe {
+  t: number
+  v: number
+  /** Cómo va hacia el SIGUIENTE: recta, suave o se queda hasta él. */
+  ease: 'linear' | 'smooth' | 'hold'
 }
 
 /** Una parada de una rampa de color: dónde cae (0..1) y de qué color es. */
@@ -346,7 +359,12 @@ export const cloneTransform = (t: LayerTransform): LayerTransform => {
 export const cloneParam = (p: ParamState): ParamState => {
   if (p.kind === 'ramp') return { kind: 'ramp', stops: p.stops.map((s) => ({ ...s })) }
   if (p.kind === 'text') return { kind: 'text', value: p.value }
-  return { kind: 'number', base: p.base, mod: cloneModulation(p.mod) }
+  return {
+    kind: 'number',
+    base: p.base,
+    mod: cloneModulation(p.mod),
+    ...(p.keys ? { keys: p.keys.map((k) => ({ ...k })) } : {}),
+  }
 }
 
 /**

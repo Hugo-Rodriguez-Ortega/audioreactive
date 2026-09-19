@@ -126,6 +126,6 @@ export const TRANSFORM_PARAM_MAP = Object.fromEntries(
 export function isNeutralTransform(t: LayerTransform): boolean {
   return TRANSFORM_PARAMS.every(({ key, def }) => {
     const p = t[key]
-    return p.base === def.default && p.mod.amount === 0
+    return p.base === def.default && p.mod.amount === 0 && !p.keys?.length
   })
 }

@@ -3,6 +3,25 @@ import { audioEngine } from '../engine/audio'
 import { engineRef } from '../engine/VisualEngine'
 import { useStore, selectedLayer } from '../store/useStore'
 import { MIN_SPAN, snapToBeat } from '../store/nodeSpan'
+import { isGroup, type LayerNode } from '../store/tree'
+
+/**
+ * Los instantes con keyframe de un nodo, en todos sus mandos numéricos
+ * (colocación, efectos, forma y texto), sin repetir.
+ */
+function keyTimes(node: LayerNode): number[] {
+  const tiempos = new Set<number>()
+  const mirar = (p: { kind: string; keys?: { t: number }[] }) => {
+    if (p.kind === 'number') for (const k of p.keys ?? []) tiempos.add(Math.round(k.t * 1000) / 1000)
+  }
+  Object.values(node.transform).forEach(mirar)
+  for (const fx of node.effects) Object.values(fx.params).forEach(mirar)
+  if (!isGroup(node)) {
+    if (node.shape) Object.values(node.shape.params).forEach(mirar)
+    if (node.text) Object.values(node.text.params).forEach(mirar)
+  }
+  return [...tiempos].sort((a, b) => a - b)
+}
 import { useTick } from './clock'
 import { togglePlayback } from './transport'
 import { RecordButton } from './RecordButton'
@@ -77,6 +96,8 @@ export function Timeline() {
   const span = nodo?.span ?? null
   const setNodeSpan = useStore((s) => s.setNodeSpan)
   const tempo = useStore((s) => s.tempo)
+  // Cuándo tiene keyframes la capa seleccionada, en cualquiera de sus mandos.
+  const tiemposClave = nodo ? keyTimes(nodo) : []
 
   const [time, setTime] = useState(0)
   const trackRef = useRef<HTMLDivElement>(null)
@@ -242,6 +263,12 @@ export function Timeline() {
             <div className="span-edge out" style={{ left: `${pct(span.end)}%` }} />
           </>
         )}
+
+        {/* Keyframes de la capa seleccionada */}
+        {duration > 0 &&
+          tiemposClave.map((t) => (
+            <div key={t} className="track-key" style={{ left: `${pct(t)}%` }} />
+          ))}
 
         {/* Parte ya reproducida */}
         <div className="track-progress" style={{ width: `${pct(time)}%` }} />

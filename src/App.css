@@ -1858,3 +1858,60 @@ input[type='range'] {
 .span-row > span:first-child {
   flex: 1;
 }
+
+/* Keyframes: el rombo junto al nombre del mando, con ‹ › para saltar. */
+.param-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.key-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+.key-btn {
+  padding: 0 3px;
+  border: none;
+  background: transparent;
+  color: var(--line);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.key-btn:hover:not(:disabled) {
+  color: var(--text);
+}
+.key-btn.animado,
+.key-btn.aqui {
+  color: #f5c542;
+}
+.key-btn.nav {
+  color: var(--muted);
+  font-size: 13px;
+}
+.key-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+/* Los keyframes de la capa seleccionada, sobre la barra de tiempo. */
+.track-key {
+  position: absolute;
+  top: 3px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  background: #f5c542;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.key-ease {
+  margin-left: 2px;
+  padding: 0 2px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: #f5c542;
+  font-size: 11px;
+}

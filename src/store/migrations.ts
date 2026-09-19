@@ -17,6 +17,7 @@
  */
 
 import { normalizeSpan } from './nodeSpan'
+import { normalizeKeys } from './keyframes'
 import {
   type CameraState,
   DEFAULT_LFO,
@@ -40,7 +41,7 @@ import {
 } from './tree'
 
 /** Versión que escribe esta build. Subir SIEMPRE que cambie la forma del doc. */
-export const DOC_VERSION = 16
+export const DOC_VERSION = 17
 
 /** Documento a medio migrar: aún no cumple el contrato de `SavedDoc`. */
 type AnyDoc = Record<string, unknown>
@@ -187,10 +188,12 @@ function normalizeTransform(raw: unknown): LayerTransform {
   const t = (raw ?? {}) as Record<string, unknown>
   const canal = (key: string, neutro: number): NumberParam => {
     const p = (t[key] ?? {}) as Record<string, unknown>
+    const keys = normalizeKeys(p.keys)
     return {
       kind: 'number',
       base: typeof p.base === 'number' ? p.base : neutro,
       mod: normalizeMod(p.mod),
+      ...(keys ? { keys } : {}),
     }
   }
   return {
@@ -219,10 +222,12 @@ function normalizeParam(raw: unknown): ParamState {
   if (p.kind === 'text') {
     return { kind: 'text', value: typeof p.value === 'string' ? p.value : '' }
   }
+  const keys = normalizeKeys(p.keys)
   return {
     kind: 'number',
     base: typeof p.base === 'number' ? p.base : 0,
     mod: normalizeMod(p.mod),
+    ...(keys ? { keys } : {}),
   }
 }
 
@@ -505,6 +510,10 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
 
   // 15 → 16: tramo de cada nodo en la canción (`span`). Nada que convertir:
   // todo nodo de la v15 existía la canción entera, que es `span: null`.
+  (doc) => doc,
+
+  // 16 → 17: keyframes en los mandos numéricos (`keys`). Nada que convertir:
+  // ningún mando de la v16 estaba animado, y sin `keys` la base manda igual.
   (doc) => doc,
 ]
 
