@@ -1946,3 +1946,32 @@ input[type='range'] {
 .lfo-curve-now {
   fill: #f5c542;
 }
+
+/* Editar el texto de una capa sobre el lienzo. */
+.text-edit-overlay {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--panel-2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.text-edit-overlay textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.text-edit-overlay textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}

@@ -1854,7 +1854,11 @@ dos correcciones:
 | 9 | Keyframes ✅ (v1, 2026-09-19) · línea de tiempo con edición y editor visual de LFO pendientes | 20-35 h lo que queda | **Decisión tomada sin Hugo, a validar:** los keyframes animan el VALOR BASE del mando (como After Effects) y la reacción al sonido o al LFO se sigue sumando encima; meterlos como una fuente de `mod` más habría obligado a elegir entre animar y reaccionar. Cualquier mando numérico (efectos, colocación, forma, texto). `NumberParam.keys` opcional, `DOC_VERSION` 17; `store/keyframes.ts` puro (interpolar recta / suave / salto, auto-key, navegar). Interfaz v1: rombo ◇/◆ junto al nombre de cada mando (pone o quita en la cabeza; el primero con el valor de ahora; quitar el último deja el mando fijo sin salto), ‹ › para saltar, selector de curva sobre un keyframe, y rombos de la capa en la línea de tiempo. Mover un mando animado —deslizador, número, arrastre en el lienzo, asas— graba un keyframe en la cabeza. Los rombos de la línea de tiempo se ARRASTRAN (mueven todos los keyframes de la capa en ese instante, pegados al pulso; ⌥ libre) y un clic lleva la cabeza a ellos. **Editor visual de LFO ✅ (2026-09-19):** onda nueva «Dibujada a mano» (`custom`, puntos fase/valor periódicos, `DOC_VERSION` 18) que nace con la forma que tenía el LFO; en el recuadro se dibuja arrastrando, se mueven los puntos y doble clic quita uno, con un marcador de por dónde va el ciclo; cada gesto es una entrada del historial. **Queda:** carriles por mando en la línea de tiempo y copiar/pegar keyframes. |
 
 Siguen en la Fase 3, del alcance original: los **trazados** (Bézier con sus manejadores: otro
-editor, 15-25 h) y **editar el texto en el lienzo** (cursor, selección y métricas, 15-25 h).
+editor, 15-25 h) y **editar el texto en el lienzo**. De esto último hay una **primera versión
+(2026-09-19)**: doble clic en una capa de texto abre un cuadro pegado a ella, lo escrito se ve en
+el lienzo mientras se escribe y se cierra con Esc, ⌘Intro o clic fuera (e2e
+`texto-en-lienzo.mjs`). Queda la versión completa, con el cursor sobre las letras dibujadas
+(selección, métricas, hit-testing): 12-20 h.
 
 ### Bloque E — los dos vistosos, cada uno con su spike
 

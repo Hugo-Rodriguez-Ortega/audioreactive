@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { VisualEngine, engineRef, notifyEngineChanged } from './VisualEngine'
 import { useStore } from '../store/useStore'
-import { findNode, structuralKey } from '../store/tree'
+import { findNode, isGroup, structuralKey } from '../store/tree'
 import { seleccionMovible } from './canvasDrag'
 import { dentro, elegirEn, entrarEn, type Medir } from './canvasPick'
 import { SelectionFrame } from '../ui/SelectionFrame'
+import { TextEditOverlay } from '../ui/TextEditOverlay'
 import { canTogglePlayback, togglePlayback } from '../ui/transport'
 import { onCameraPermissionChanged } from './cameras'
 
@@ -24,6 +25,9 @@ export function PixiCanvas() {
   const estructura = useStore((s) => structuralKey(s.layers))
   const canvasColor = useStore((s) => s.canvasColor)
   const previewQuality = useStore((s) => s.previewQuality)
+  /** La capa de texto que se está editando sobre el lienzo (doble clic). */
+  const [editando, setEditando] = useState<string | null>(null)
+  const cerrarEdicion = useCallback(() => setEditando(null), [])
 
   // Crear el motor una sola vez.
   useEffect(() => {
@@ -86,6 +90,8 @@ export function PixiCanvas() {
     const onWheel = (e: WheelEvent) => {
       const engine = localEngine.current
       if (!engine) return
+      // Dentro del cuadro de editar texto, la rueda desplaza el texto.
+      if (e.target instanceof Element && e.target.closest('.text-edit-overlay')) return
       e.preventDefault()
       // deltaMode 1 son líneas (Firefox con ratón) y 2 páginas: a píxeles.
       const unidad = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? host.clientHeight : 1
@@ -115,10 +121,20 @@ export function PixiCanvas() {
     const onDblClick = (e: MouseEvent) => {
       const engine = localEngine.current
       if (!engine) return
-      if (e.target instanceof Element && e.target.closest('.selection-frame')) return
+      if (e.target instanceof Element && e.target.closest('.selection-frame, .text-edit-overlay')) return
       const p = enHueco(e)
       const s = useStore.getState()
       const activo = s.selectedLayerId ? findNode(s.layers, s.selectedLayerId) : null
+      // Doble clic sobre una capa de TEXTO: se edita ahí mismo.
+      if (
+        activo &&
+        !isGroup(activo) &&
+        activo.mediaType === 'text' &&
+        medir([activo.id]).some((q) => dentro(p, q.points))
+      ) {
+        setEditando(activo.id)
+        return
+      }
       const hijo = entrarEn(activo, medir, p, oculto)
       if (hijo) {
         s.selectLayer(hijo)
@@ -244,6 +260,8 @@ export function PixiCanvas() {
         entere de nada. Hay que mirar de dónde viene el gesto.
       */
       if (e.target instanceof Element && e.target.closest('.selection-frame')) return
+      // El cuadro de editar texto es de la interfaz, no del lienzo.
+      if (e.target instanceof Element && e.target.closest('.text-edit-overlay')) return
       const engine = localEngine.current
       if (!engine) return
 
@@ -404,6 +422,7 @@ export function PixiCanvas() {
       {/* El marco va DENTRO del hueco del lienzo para poder situarse en sus
           coordenadas, pero fuera del render: nunca entra en un export. */}
       <SelectionFrame />
+      {editando && <TextEditOverlay nodeId={editando} onClose={cerrarEdicion} />}
     </div>
   )
 }
