@@ -22,50 +22,51 @@ import { ShaderFilter } from './shader'
  * recibe cuál es la ranura más nueva y cuáles están llenas.
  */
 
-/** Pasos de retardo como mucho (más el presente). Seis samplers: cabe en cualquier GPU. */
-export const MAX_PASOS = 5
-export const RANURAS = MAX_PASOS + 1
+/**
+ * Pasos de retardo como mucho, más el presente.
+ *
+ * Eran 5 hasta el 2026-09-19; con el retardo COPIA A COPIA una rejilla 3×3 pide
+ * 8, así que suben a 9 (diez samplers, más el de la entrada: WebGL2 garantiza
+ * 16 por shader, así que cabe con margen). Las texturas se crean solo hasta el
+ * paso que se use de verdad, que en 4K son 33 MB cada una.
+ */
+export const MAX_PASOS = 9
+/**
+ * Una ranura MÁS de las que se leen, y no justas: la captura de este fotograma
+ * ya ha escrito encima de la más antigua cuando el shader lee, así que con las
+ * justas el último paso enseña lo mismo que el anterior (medido con
+ * `duplicar-retardo.mjs`, que pasa de tres columnas distintas a dos iguales).
+ */
+export const RANURAS = MAX_PASOS + 2
 
 /** Declaraciones GLSL que necesita el shader que use el anillo. */
 export const DELAY_GLSL = `
-uniform sampler2D uR0;
-uniform sampler2D uR1;
-uniform sampler2D uR2;
-uniform sampler2D uR3;
-uniform sampler2D uR4;
-uniform sampler2D uR5;
+${Array.from({ length: RANURAS }, (_, i) => `uniform sampler2D uR${i};`).join('\n')}
 uniform float uNuevo;
-uniform float uV0;
-uniform float uV1;
-uniform float uV2;
-uniform float uV3;
-uniform float uV4;
-uniform float uV5;
+/** Cuántas ranuras hay en uso ahora mismo (las demás ni se han creado). */
+uniform float uRanuras;
+${Array.from({ length: RANURAS }, (_, i) => `uniform float uV${i};`).join('\n')}
 
 /**
  * La entrada de hace \`paso\` capturas, en coordenada de filtro. Devuelve alfa
  * -1 si esa ranura todavía no tiene nada (quien llama decide qué enseñar).
  */
 vec4 leerPasado(vec2 uv, float paso) {
-    float idx = mod(uNuevo - paso + 12.0, 6.0);
-    if (idx < 0.5) return uV0 > 0.5 ? texture(uR0, uv) : vec4(-1.0);
-    if (idx < 1.5) return uV1 > 0.5 ? texture(uR1, uv) : vec4(-1.0);
-    if (idx < 2.5) return uV2 > 0.5 ? texture(uR2, uv) : vec4(-1.0);
-    if (idx < 3.5) return uV3 > 0.5 ? texture(uR3, uv) : vec4(-1.0);
-    if (idx < 4.5) return uV4 > 0.5 ? texture(uR4, uv) : vec4(-1.0);
-    return uV5 > 0.5 ? texture(uR5, uv) : vec4(-1.0);
+    // El desplazamiento tiene que ser MÚLTIPLO de las ranuras en uso, que ahora
+    // son variables: con una constante fija (12, de cuando eran 6) el índice se
+    // iría de sitio en cuanto el anillo no midiera eso.
+    float ranuras = max(1.0, uRanuras);
+    float idx = mod(uNuevo - paso + ranuras * 4.0, ranuras);
+${Array.from({ length: RANURAS - 1 }, (_, i) => `    if (idx < ${i}.5) return uV${i} > 0.5 ? texture(uR${i}, uv) : vec4(-1.0);`).join('\n')}
+    return uV${RANURAS - 1} > 0.5 ? texture(uR${RANURAS - 1}, uv) : vec4(-1.0);
 }
 `
 
 const UNIFORMES_ANILLO = {
   uNuevo: 0,
-  uV0: 0,
-  uV1: 0,
-  uV2: 0,
-  uV3: 0,
-  uV4: 0,
-  uV5: 0,
-}
+  uRanuras: RANURAS,
+  ...Object.fromEntries(Array.from({ length: RANURAS }, (_, i) => [`uV${i}`, 0])),
+} as Record<'uNuevo' | 'uRanuras' | `uV${number}`, number>
 type ClaveAnillo = keyof typeof UNIFORMES_ANILLO
 
 export class DelayRingFilter<K extends string = string> extends ShaderFilter<K | ClaveAnillo> {
@@ -114,15 +115,19 @@ export class DelayRingFilter<K extends string = string> extends ShaderFilter<K |
     // cae con la misma disposición y el shader la lee con la MISMA coordenada.
     // Si cambia (otra calidad de previsualización, otro formato), lo guardado
     // ya no encaja y se rehace.
+    // Solo las ranuras que se van a leer (más la de margen): cada textura en 4K
+    // son 33 MB, y con un retardo de dos pasos no hay por qué reservar once.
+    const quiere = Math.min(RANURAS, Math.max(2, Math.floor(this.pasos) + 2))
     const primera = this.anillo[0]
     if (
       !primera ||
+      this.anillo.length !== quiere ||
       primera.source.width !== fuente.width ||
       primera.source.height !== fuente.height ||
       primera.source.resolution !== fuente.resolution
     ) {
       this.soltarAnillo()
-      for (let i = 0; i < RANURAS; i++) {
+      for (let i = 0; i < quiere; i++) {
         const rt = RenderTexture.create({
           width: fuente.width,
           height: fuente.height,
@@ -136,6 +141,7 @@ export class DelayRingFilter<K extends string = string> extends ShaderFilter<K |
       this.reiniciar()
     }
 
+    this.set('uRanuras', this.anillo.length)
     const salto =
       !Number.isFinite(this.ultima) ||
       this.ahora < this.ultima ||
@@ -145,14 +151,14 @@ export class DelayRingFilter<K extends string = string> extends ShaderFilter<K |
     if (!Number.isFinite(this.ultima) || this.ahora - this.ultima >= this.espaciado) {
       filterManager.applyFilter(this.copiador, input, this.anillo[this.siguiente], true)
       this.tiempos[this.siguiente] = this.ahora
-      this.siguiente = (this.siguiente + 1) % RANURAS
+      this.siguiente = (this.siguiente + 1) % this.anillo.length
       this.ultima = this.ahora
     }
 
     // El paso k lee la ranura (más nueva − k): el paso 1 es la captura ANTERIOR
     // a la más reciente, como en el eco, así que su edad está entre 1 y 2
     // espaciados. El paso 0 no pasa por aquí: es la entrada de ahora.
-    this.set('uNuevo', (this.siguiente - 1 + RANURAS) % RANURAS)
+    this.set('uNuevo', (this.siguiente - 1 + this.anillo.length) % this.anillo.length)
     for (let i = 0; i < RANURAS; i++) {
       this.set(`uV${i}` as ClaveAnillo, Number.isFinite(this.tiempos[i]) ? 1 : 0)
     }

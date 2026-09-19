@@ -20,8 +20,8 @@ Hugo pidió seis funcionalidades el **7 de agosto de 2026**. Dos se hicieron en 
 
 **Encargos nuevos del 2026-09-19** (notas de «Ideas rápidas» de Notion, valoradas en `ROADMAP.md` → «Notas de Hugo del 2026-09-19»):
 
-- **Retardo de Duplicar copia a copia** en vez de por columnas o filas. **Pendiente de confirmar con él** si «copia a copia» es por orden de lectura o en anillos desde el centro; además el anillo de retardo solo da 5 pasos y una rejilla 3×3 pide 9.
-- **Importar SVG como capa de trazado** — lo más barato con más retorno de los cinco.
+- ~~**Retardo de Duplicar copia a copia**~~ ✅ 2026-09-19: eligió el orden de lectura; el anillo pasó de 6 ranuras a 11 (9 pasos) y se crea solo hasta el paso que se use.
+- ~~**Importar SVG como capa de trazado**~~ ✅ 2026-09-19: botón «⬡ SVG», un trazado por subtrazado y todos en un grupo.
 - **Desplazamiento de tiempo con mapa de degradado** (estilo After Effects), con el degradado reaccionando al audio. Comparte maquinaria con el anillo de retardo: se hace después de alargarlo.
 - **Importar .psd con las capas separadas** (con `ag-psd`, MIT). El `.ai` se descarta por escrito: es un PDF disfrazado y lo cubre mejor importar SVG.
 - **Calidad del mapa de profundidad**: la vía buena es un suavizado guiado por la imagen; cambiar a los modelos Base/Large está PROHIBIDO (CC-BY-NC). Ver [[project_audioreactive_profundidad]].

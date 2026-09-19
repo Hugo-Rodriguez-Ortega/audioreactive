@@ -99,7 +99,17 @@ void main(void) {
       optionParam(
         'delayDir',
         'El retardo va',
-        ['Izquierda → derecha', 'Derecha → izquierda', 'Arriba → abajo', 'Abajo → arriba'],
+        [
+          'Izquierda → derecha',
+          'Derecha → izquierda',
+          'Arriba → abajo',
+          'Abajo → arriba',
+          // Pedido por Hugo el 2026-09-19: con los cuatro de arriba, todas las
+          // copias de una misma columna (o fila) enseñan el MISMO momento. Este
+          // reparte un paso por copia, en orden de lectura, que es la cascada
+          // que se espera al ver la rejilla.
+          'Copia a copia',
+        ],
         0,
       ),
     ],
@@ -199,11 +209,13 @@ void main(void) {
         // Del punto de la mesa a la coordenada dentro de ESTA copia.
         vec2 rel = rotate2d(p - centro, -giroCopia) / encoge;
 
-        // Qué paso de retardo le toca a esta copia, según la dirección.
+        // Qué paso de retardo le toca a esta copia, según la dirección. El
+        // último modo no va por ejes: una copia, un paso, en orden de lectura.
         float paso = uDir < 0.5 ? float(columna)
             : uDir < 1.5 ? float(columnas - 1 - columna)
             : uDir < 2.5 ? float(fila)
-            : float(filas - 1 - fila);
+            : uDir < 3.5 ? float(filas - 1 - fila)
+            : float(i);
         paso = min(paso, ${MAX_PASOS}.0);
         vec4 muestra = leerMesaEn(rel / forma + 0.5, paso);
 
@@ -240,11 +252,13 @@ void main(void) {
       const retardo = v.delay > 0.005
       s.set('uRetardo', retardo ? 1 : 0)
       s.set('uDir', dir)
-      // Lo que tiene que guardar el anillo: tantos pasos como columnas (o filas)
-      // detrás de la primera, con el tope de ranuras.
+      // Lo que tiene que guardar el anillo: tantos pasos como copias (o como
+      // columnas o filas, según el modo) detrás de la primera, con el tope de
+      // ranuras. Pedir menos ahorra una textura del tamaño de la capa por paso.
       s.ahora = ctx.songTime
       s.espaciado = retardo ? v.delay : 0
-      s.pasos = Math.min(MAX_PASOS, (dir < 2 ? columnas : filas) - 1)
+      const escalones = dir >= 4 ? columnas * filas : dir < 2 ? columnas : filas
+      s.pasos = Math.min(MAX_PASOS, escalones - 1)
     },
   },
   {

@@ -190,6 +190,64 @@ try {
   await pagina.waitForTimeout(200)
   const alReves = (await columnasTras(0, 3.5)).map(cual)
   check('en la dirección contraria, el presente pasa a la derecha', alReves[2] === sin[0] && alReves[0] === con[2], alReves.join(' · '))
+  // --- «Copia a copia»: un momento distinto por copia, en orden de lectura ----
+  // Pedido por Hugo el 2026-09-19. Con 2×2 y retardo de 1 s, las cuatro copias
+  // tienen que enseñar cuatro momentos seguidos: el presente y tres anteriores.
+  const copias = await pagina.evaluate(
+    async ([id, colores]) => {
+      const st = window.__store.getState()
+      st.setParamBase(id, 'columns', 2)
+      st.setParamBase(id, 'rows', 2)
+      st.setParamBase(id, 'delayDir', 4)
+      st.setParamBase(id, 'delay', 1)
+      await new Promise((r) => setTimeout(r, 300))
+      const engine = window.__engine
+      window.__audio.setFrozenSpectrum(new Uint8Array(window.__audio.binCount), 44100)
+      engine.beginOffline(1, 0)
+      try {
+        const dt = 1 / 30
+        for (let t = 0; t <= 3.5 + 1e-6; t += dt) {
+          await engine.seekVideos(t)
+          engine.renderFrame(dt, t)
+        }
+        const c = engine.app.canvas
+        const g = document.createElement('canvas')
+        g.width = c.width
+        g.height = c.height
+        const gx = g.getContext('2d')
+        gx.drawImage(c, 0, 0)
+        // El centro de cada casilla de la rejilla 2×2, en orden de lectura.
+        return [
+          [0.25, 0.25],
+          [0.75, 0.25],
+          [0.25, 0.75],
+          [0.75, 0.75],
+        ].map(([fx, fy]) =>
+          Array.from(
+            gx.getImageData(Math.floor(c.width * fx), Math.floor(c.height * fy), 1, 1).data.slice(0, 3),
+          ),
+        )
+      } finally {
+        engine.endOffline()
+        window.__audio.setFrozenSpectrum(null)
+      }
+    },
+    [fx, COLORES],
+  )
+  const nombres = copias.map(cual)
+  // Se comparan copias CONSECUTIVAS y no el conjunto entero: el vídeo de prueba
+  // dura menos de cuatro segundos y se repite, así que la cuarta copia puede
+  // caer en el mismo color que la primera sin que eso sea un fallo.
+  check(
+    '«copia a copia»: cada copia enseña un momento distinto de la anterior',
+    nombres[0] !== nombres[1] && nombres[1] !== nombres[2] && nombres[2] !== nombres[3],
+    nombres.join(' · '),
+  )
+  check(
+    'y la primera es el presente',
+    nombres[0] === sin[0],
+    `${nombres[0]} vs ${sin[0]}`,
+  )
 } finally {
   await navegador.close()
 }
