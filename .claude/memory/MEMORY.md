@@ -13,7 +13,7 @@
 - [Suite de tests Playwright](project_audioreactive_tests_playwright.md) — 9 scripts en `~/Claude/playwright-lab/`, correrlos tras tocar motor/store.
 - [Prioridades y calendario](project_audioreactive_prioridades.md) — calidad y local ahora; open source, a meses vista.
 - [Roadmap y por dónde seguir](project_audioreactive_roadmap.md) — el plan vive en `ROADMAP.md`; se entra por «Por dónde seguir» (bloques A-G del TFG).
-- [Dónde retomar](project_audioreactive_retomar.md) — corte del 2026-09-19: carriles de keyframes a medias (store hecho, falta la interfaz).
+- [Qué espera a Hugo](project_audioreactive_retomar.md) — tras la sesión autónoma del 2026-09-19: stems, profundidad en vídeo, inglés, Tauri y las decisiones a validar.
 - [Plan de software por bloques](project_audioreactive_plan_bloques.md) — bloques A-G con horas, qué está hecho, qué no cabe (~230-370 h vs ~370 h) y las decisiones del 2026-09-18.
 - [Reparto entre los dos repos](project_audioreactive_reparto_repos.md) — código aquí; plan, memoria y branding en UDIT; los dos planes a la par.
 - [Cómo se resuelven las fuentes](project_audioreactive_fuentes.md) — cinco libres de fábrica + las del sistema, embebidas en el proyecto; invariantes que fallan en silencio (incluido el trozo `latin-ext` sin A–Z).
