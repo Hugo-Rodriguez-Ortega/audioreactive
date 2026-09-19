@@ -1892,7 +1892,7 @@ el lienzo mientras se escribe y se cierra con Esc, ⌘Intro o clic fuera (e2e
 | # | Qué | Coste | Notas |
 |---|---|---|---|
 | 15 | Fusión y caché de capas estáticas | 10-16 h | Empieza por el botón de medir de la 2.7. |
-| 16 | 2.4 — golpe por flujo espectral en vivo y latencia del equipo | 6-10 h | Con el modo de baja latencia para el micro si Hugo confirma el retardo. |
+| 16 | ~~Latencia del equipo~~ ✅ 2026-09-19 | — | El flujo espectral ya estaba (2.4 ✅); faltaba el mando. «Latencia del equipo» (0-800 ms) en el panel de audio, guardado en el navegador (es de la máquina, no del proyecto). El análisis va ahora por su PROPIA rama del grafo con un retardo, así que la imagen espera al sonido sin retrasar lo que se oye; el reloj visual suma lo mismo y ⏺ Grabar retrasa su audio igual para que el vídeo grabado cuadre. Con latencia 0 cada rama lleva la señal de antes. Al saltar o reproducir se vacía la línea de retardo (si no, soltaba el audio de antes de la pausa); los saltos del bucle no. No afecta al export. e2e `latencia-equipo.mjs`. El modo de baja latencia del micro no hace falta: Hugo dio el directo por bueno. |
 
 ### Aparcado a propósito
 

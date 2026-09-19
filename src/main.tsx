@@ -26,6 +26,13 @@ import { setPlayheadSource } from './store/keyframes'
 // conoce el motor de audio, así que se le dice de dónde leerla (ver keyframes).
 setPlayheadSource(() => audioEngine.currentTime)
 
+// La latencia del equipo vive en el store (se guarda en el navegador) y la
+// aplica el motor de audio: al arrancar y cada vez que cambia.
+audioEngine.setDeviceLatency(useStore.getState().deviceLatencyMs)
+useStore.subscribe((s, antes) => {
+  if (s.deviceLatencyMs !== antes.deviceLatencyMs) audioEngine.setDeviceLatency(s.deviceLatencyMs)
+})
+
 if (import.meta.env.DEV) {
   const w = window as unknown as Record<string, unknown>
   w.__store = useStore

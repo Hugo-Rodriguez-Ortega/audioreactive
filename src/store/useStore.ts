@@ -313,6 +313,16 @@ export const PREVIEW_QUALITIES = [
   { value: 0.25, label: 'Baja (muy rápida)' },
 ]
 const QUALITY_KEY = 'audioreactive:previewQuality:v1'
+/** La latencia del equipo de salida: de la máquina, no del proyecto. */
+const DEVICE_LATENCY_KEY = 'audioreactive:deviceLatency:v1'
+const loadDeviceLatency = (): number => {
+  try {
+    const n = Number(localStorage.getItem(DEVICE_LATENCY_KEY))
+    return Number.isFinite(n) ? Math.max(0, Math.min(800, n)) : 0
+  } catch {
+    return 0
+  }
+}
 
 /**
  * Qué entrada en directo se usó por última vez EN ESTA MÁQUINA.
@@ -494,6 +504,9 @@ interface AppState extends Doc {
   /** Resolución a la que se dibuja la previsualización (no va en el proyecto). */
   previewQuality: number
   setPreviewQuality: (quality: number) => void
+  /** Latencia del equipo de salida (auriculares Bluetooth…), en ms. Preferencia de la máquina. */
+  deviceLatencyMs: number
+  setDeviceLatencyMs: (ms: number) => void
 
   // Portapapeles único (capas O efectos). No es parte del documento ni se
   // guarda: vive solo mientras dure la sesión.
@@ -1040,6 +1053,7 @@ export const useStore = create<AppState>((set, get) => {
     trackLufs: null,
     lastAddedId: null,
     previewQuality: loadPreviewQuality(),
+    deviceLatencyMs: loadDeviceLatency(),
     clipboard: null,
     selectedEffectIds: [],
 
@@ -1880,6 +1894,16 @@ export const useStore = create<AppState>((set, get) => {
       set({ previewQuality })
       try {
         localStorage.setItem(QUALITY_KEY, String(previewQuality))
+      } catch {
+        // Sin localStorage se pierde la preferencia, no la sesión.
+      }
+    },
+
+    setDeviceLatencyMs: (ms) => {
+      const deviceLatencyMs = Math.max(0, Math.min(800, Math.round(ms)))
+      set({ deviceLatencyMs })
+      try {
+        localStorage.setItem(DEVICE_LATENCY_KEY, String(deviceLatencyMs))
       } catch {
         // Sin localStorage se pierde la preferencia, no la sesión.
       }

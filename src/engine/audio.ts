@@ -101,6 +101,16 @@ class AudioEngine {
    * procesarlo: por eso se silencia al final y no se corta antes.
    */
   private monitor: GainNode
+  /** Donde se juntan fichero y directo antes de repartirse (análisis, salida, grabación). */
+  private mezcla: GainNode
+  /**
+   * Retardo de la rama del ANÁLISIS: la latencia del equipo de salida
+   * (auriculares Bluetooth y demás), para que lo que se ve espere a lo que se
+   * oye. No toca lo que va a los altavoces.
+   */
+  private analysisDelay: DelayNode
+  /** La latencia del equipo, en segundos (0 = ninguna). */
+  private deviceLatency = 0
   /**
    * Corrección de sonoridad de la pista, en dB (ver `loudness.ts`).
    *
@@ -202,9 +212,19 @@ class AudioEngine {
     /*
       El grafo, salvo el elemento del fichero (ver `ensureGraph`):
 
-        fichero → fileInput ┐
-                            ├→ analyser → outputDelay → monitor → altavoces
-        directo → liveInput ┘
+        fichero → fileInput ┐           ┌→ analysisDelay → analyser → (silencio)
+                            ├→ mezcla ──┼→ outputDelay → monitor → altavoces
+        directo → liveInput ┘           └→ recDelay → grabación (al pedirla)
+
+      El análisis va por su propia rama (2026-09-19) para poder retrasarlo con
+      la latencia del EQUIPO sin retrasar lo que se oye: con unos auriculares
+      Bluetooth el sonido llega ~200 ms tarde, y lo que hay que hacer es que la
+      imagen espere, no que el sonido espere más. Con la latencia a 0 la señal
+      de cada rama es exactamente la de antes, cuando todo colgaba del
+      analizador.
+
+      El analizador acaba en un nodo MUDO conectado a la salida: sin nada aguas
+      abajo, un navegador puede dejar de procesarlo.
 
       El retardo se calcula con la frecuencia REAL del contexto, que no tiene por
       qué ser 44,1 kHz: a 48 kHz media ventana son 42,7 ms, no 46.
@@ -212,12 +232,21 @@ class AudioEngine {
     this.fileInput = this.ctx.createGain()
     this.liveInput = this.ctx.createGain()
     this.liveInput.gain.value = 0
+    this.mezcla = this.ctx.createGain()
     this.monitor = this.ctx.createGain()
     this.outputDelay = this.ctx.createDelay(1)
     this.outputDelay.delayTime.value = FFT_SIZE / 2 / this.ctx.sampleRate
-    this.fileInput.connect(this.analyser)
-    this.liveInput.connect(this.analyser)
-    this.analyser.connect(this.outputDelay)
+    this.analysisDelay = this.ctx.createDelay(1)
+    this.analysisDelay.delayTime.value = 0
+    const mudo = this.ctx.createGain()
+    mudo.gain.value = 0
+    this.fileInput.connect(this.mezcla)
+    this.liveInput.connect(this.mezcla)
+    this.mezcla.connect(this.analysisDelay)
+    this.analysisDelay.connect(this.analyser)
+    this.analyser.connect(mudo)
+    mudo.connect(this.ctx.destination)
+    this.mezcla.connect(this.outputDelay)
     this.outputDelay.connect(this.monitor)
     this.monitor.connect(this.ctx.destination)
 
@@ -452,6 +481,27 @@ class AudioEngine {
   /** Mover la reproducción a un instante (segundos). */
   seek(time: number) {
     this.el.currentTime = time
+    this.vaciarAnalisis()
+  }
+
+  /**
+   * Vacía la línea de retardo del análisis (la latencia del equipo).
+   *
+   * Al pausar se queda con los últimos cientos de milisegundos de audio, y al
+   * saltar o volver a reproducir los soltaría: la imagen reaccionaría un rato a
+   * un sonido que ya no suena. Un nodo de retardo no se puede vaciar, así que se
+   * cambia por uno nuevo, que es barato. Los saltos del BUCLE no pasan por aquí
+   * a propósito: allí el sonido que llega tarde es el final del bucle y la
+   * imagen tiene que seguir enseñándolo.
+   */
+  private vaciarAnalisis() {
+    if (!(this.deviceLatency > 0) || this.liveActive) return
+    this.analysisDelay.disconnect()
+    this.mezcla.disconnect(this.analysisDelay)
+    this.analysisDelay = this.ctx.createDelay(1)
+    this.analysisDelay.delayTime.value = this.deviceLatency
+    this.mezcla.connect(this.analysisDelay)
+    this.analysisDelay.connect(this.analyser)
   }
 
   /**
@@ -486,8 +536,8 @@ class AudioEngine {
     if (!this.recDest) {
       this.recDest = this.ctx.createMediaStreamDestination()
       this.recDelay = this.ctx.createDelay(1)
-      this.recDelay.delayTime.value = this.liveActive ? FFT_SIZE / 2 / this.ctx.sampleRate : 0
-      this.analyser.connect(this.recDelay)
+      this.recDelay.delayTime.value = this.recordingDelay()
+      this.mezcla.connect(this.recDelay)
       this.recDelay.connect(this.recDest)
       this.keepAlive = this.ctx.createConstantSource()
       this.keepAlive.offset.value = 0
@@ -527,7 +577,9 @@ class AudioEngine {
     this.fileInput.gain.value = 0
     this.liveInput.gain.value = 1
     this.monitor.gain.value = 0
-    if (this.recDelay) this.recDelay.delayTime.value = FFT_SIZE / 2 / this.ctx.sampleRate
+    if (this.recDelay) this.recDelay.delayTime.value = this.recordingDelay()
+    // En directo no hay equipo de salida que compensar: suena en la sala.
+    this.analysisDelay.delayTime.value = 0
     this.info = info
     this.liveStartedAt = this.ctx.currentTime
     for (const pista of stream.getAudioTracks()) pista.addEventListener('ended', this.pistaTerminada)
@@ -554,7 +606,8 @@ class AudioEngine {
     this.liveInput.gain.value = 0
     this.fileInput.gain.value = 1
     this.monitor.gain.value = 1
-    if (this.recDelay) this.recDelay.delayTime.value = 0
+    if (this.recDelay) this.recDelay.delayTime.value = this.recordingDelay()
+    this.analysisDelay.delayTime.value = this.deviceLatency
     this.applyDbWindow()
     if (avisar) for (const cb of this.liveCbs) cb()
   }
@@ -646,6 +699,7 @@ class AudioEngine {
     if (this.liveActive) {
       throw new Error('Con la entrada en directo activa no se reproduce el fichero.')
     }
+    this.vaciarAnalisis()
     try {
       await this.ctx.resume()
     } catch {
@@ -742,7 +796,31 @@ class AudioEngine {
   get visualLatency(): number {
     // En directo no hay retardo de salida que compensar: el sonido no pasa por
     // aquí, suena en la sala (ver `songClock`).
-    return this.liveActive ? 0 : FFT_SIZE / 2 / this.ctx.sampleRate
+    return this.liveActive ? 0 : FFT_SIZE / 2 / this.ctx.sampleRate + this.deviceLatency
+  }
+
+  /**
+   * La latencia del EQUIPO de salida, en milisegundos (auriculares Bluetooth,
+   * interfaces con búfer grande…). Retrasa el análisis y el reloj visual, no
+   * el sonido. Es de la MÁQUINA, no del proyecto: la guarda la aplicación, no
+   * el documento, y no afecta al export (que empareja imagen y sonido en el
+   * fichero).
+   */
+  setDeviceLatency(ms: number) {
+    this.deviceLatency = Math.max(0, Math.min(800, Number.isFinite(ms) ? ms : 0)) / 1000
+    if (!this.liveActive) this.analysisDelay.delayTime.value = this.deviceLatency
+    if (this.recDelay) this.recDelay.delayTime.value = this.recordingDelay()
+  }
+
+  /**
+   * Cuánto retrasar el audio que se GRABA con ⏺ para que cuadre con la imagen.
+   *
+   * En directo, media ventana (la imagen sale del análisis, que va centrado).
+   * Con fichero, la latencia del equipo: la imagen la espera, así que el audio
+   * grabado tiene que esperar lo mismo o el vídeo saldría descuadrado.
+   */
+  private recordingDelay(): number {
+    return this.liveActive ? FFT_SIZE / 2 / this.ctx.sampleRate : this.deviceLatency
   }
 
   /**

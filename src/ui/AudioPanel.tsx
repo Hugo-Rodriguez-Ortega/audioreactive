@@ -60,6 +60,8 @@ function FileSource({ onLoadFile }: { onLoadFile: () => void }) {
   const setAutoGain = useStore((s) => s.setAutoGain)
   const trackLufs = useStore((s) => s.trackLufs)
   const correccionDb = autoGain && trackLufs !== null ? autoGainDb(trackLufs) : 0
+  const deviceLatencyMs = useStore((s) => s.deviceLatencyMs)
+  const setDeviceLatencyMs = useStore((s) => s.setDeviceLatencyMs)
 
   return (
     <>
@@ -94,6 +96,39 @@ function FileSource({ onLoadFile }: { onLoadFile: () => void }) {
           {autoGain && Math.abs(correccionDb) >= 12 && ' (al tope)'}
         </p>
       )}
+
+      {/*
+        Con unos auriculares Bluetooth el sonido llega ~150-250 ms tarde y la
+        imagen se adelanta al golpe. Esto hace que la imagen espere. Es de la
+        MÁQUINA: se guarda en el navegador, no en el proyecto, y no cambia el
+        vídeo exportado (allí imagen y sonido van juntos en el fichero).
+      */}
+      <div className="effect-param">
+        <div className="slider-row">
+          <span>Latencia del equipo</span>
+          <NumberValue
+            value={deviceLatencyMs}
+            min={0}
+            max={800}
+            step={5}
+            unit=" ms"
+            onChange={setDeviceLatencyMs}
+          />
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={400}
+          step={5}
+          value={Math.min(400, deviceLatencyMs)}
+          onChange={(e) => setDeviceLatencyMs(Number(e.target.value))}
+        />
+        <p className="hint no-margin">
+          {deviceLatencyMs > 0
+            ? `La imagen espera ${deviceLatencyMs} ms al sonido. No cambia el vídeo exportado.`
+            : 'Si con auriculares Bluetooth la imagen se adelanta al golpe, súbelo hasta que cuadren (suele ser 150-250 ms).'}
+        </p>
+      </div>
     </>
   )
 }
