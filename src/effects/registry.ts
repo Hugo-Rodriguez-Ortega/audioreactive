@@ -8,6 +8,7 @@ import { LENS_EFFECTS } from './defs/lens'
 import { PATTERN_EFFECTS } from './defs/pattern'
 import { BALL_EFFECTS } from './defs/balls'
 import { TIME_EFFECTS } from './defs/time'
+import { TIME_DISPLACE_EFFECTS } from './defs/timeDisplace'
 
 /**
  * The effect catalogue.
@@ -26,6 +27,7 @@ export const EFFECTS: EffectDef[] = [
   ...TRAIL_EFFECTS,
   ...ECHO_EFFECTS,
   ...TIME_EFFECTS,
+  ...TIME_DISPLACE_EFFECTS,
   ...DEPTH_EFFECTS,
 ]
 

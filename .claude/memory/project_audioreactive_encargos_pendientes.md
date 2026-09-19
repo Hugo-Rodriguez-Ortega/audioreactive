@@ -22,7 +22,7 @@ Hugo pidió seis funcionalidades el **7 de agosto de 2026**. Dos se hicieron en 
 
 - ~~**Retardo de Duplicar copia a copia**~~ ✅ 2026-09-19: eligió el orden de lectura; el anillo pasó de 6 ranuras a 11 (9 pasos) y se crea solo hasta el paso que se use.
 - ~~**Importar SVG como capa de trazado**~~ ✅ 2026-09-19: botón «⬡ SVG», un trazado por subtrazado y todos en un grupo.
-- **Desplazamiento de tiempo con mapa de degradado** (estilo After Effects), con el degradado reaccionando al audio. Comparte maquinaria con el anillo de retardo: se hace después de alargarlo.
+- ~~**Desplazamiento de tiempo con mapa**~~ ✅ 2026-09-19: mapa generado (lineal, radial, diagonal, ruido o la propia imagen) para que sus mandos se puedan modular; el pasado sale del anillo de retardo.
 - **Importar .psd con las capas separadas** (con `ag-psd`, MIT). El `.ai` se descarta por escrito: es un PDF disfrazado y lo cubre mejor importar SVG.
 - **Calidad del mapa de profundidad**: la vía buena es un suavizado guiado por la imagen; cambiar a los modelos Base/Large está PROHIBIDO (CC-BY-NC). Ver [[project_audioreactive_profundidad]].
 

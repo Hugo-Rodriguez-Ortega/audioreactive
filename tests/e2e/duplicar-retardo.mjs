@@ -194,7 +194,7 @@ try {
   // Pedido por Hugo el 2026-09-19. Con 2×2 y retardo de 1 s, las cuatro copias
   // tienen que enseñar cuatro momentos seguidos: el presente y tres anteriores.
   const copias = await pagina.evaluate(
-    async ([id, colores]) => {
+    async ([id]) => {
       const st = window.__store.getState()
       st.setParamBase(id, 'columns', 2)
       st.setParamBase(id, 'rows', 2)
@@ -232,7 +232,7 @@ try {
         window.__audio.setFrozenSpectrum(null)
       }
     },
-    [fx, COLORES],
+    [fx],
   )
   const nombres = copias.map(cual)
   // Se comparan copias CONSECUTIVAS y no el conjunto entero: el vídeo de prueba
