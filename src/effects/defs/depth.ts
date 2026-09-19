@@ -17,18 +17,35 @@ import { colorParam, optionParam, param, type EffectDef, type RenderContext } fr
 const PRELUDIO = `
 uniform sampler2D uDepth;
 uniform float uHasDepth;
-/** Profundidad en una coordenada de filtro (0 lejos, 1 cerca). */
+uniform float uDFar;
+uniform float uDNear;
+uniform float uDInv;
+/**
+ * Profundidad en una coordenada de filtro (0 lejos, 1 cerca), ya con los
+ * ajustes del mapa de la capa. La misma cuenta que \`remapDepth()\` en
+ * \`store/depthAdjust.ts\`, que es donde se prueba sin GPU.
+ */
 float prof(vec2 uv) {
-    return texture(uDepth, uvToCanvas(uv)).r;
+    float d = texture(uDepth, uvToCanvas(uv)).r;
+    float rango = uDNear - uDFar;
+    // Con los dos extremos pegados no hay reparto: se corta en seco. El divisor
+    // se protege igualmente, que hay compiladores que calculan las dos ramas.
+    float seguro = abs(rango) < 0.0001 ? 0.0001 : rango;
+    float t = abs(rango) < 0.0001 ? step(uDFar, d) : (d - uDFar) / seguro;
+    float k = clamp(t, 0.0, 1.0);
+    return uDInv > 0.5 ? 1.0 - k : k;
 }
 `
 
 /** Un filtro con el mapa de profundidad como textura prestada (no suya). */
 function depthShader<K extends string>(name: string, fragment: string, uniforms: Record<K, number>) {
-  return new ShaderFilter<K | 'uHasDepth'>(
+  return new ShaderFilter<K | 'uHasDepth' | 'uDFar' | 'uDNear' | 'uDInv'>(
     name,
     `${PRELUDIO}\n${fragment}`,
-    { ...uniforms, uHasDepth: 0 } as Record<K | 'uHasDepth', number>,
+    { ...uniforms, uHasDepth: 0, uDFar: 0, uDNear: 1, uDInv: 0 } as Record<
+      K | 'uHasDepth' | 'uDFar' | 'uDNear' | 'uDInv',
+      number
+    >,
     {},
     false,
     { uDepth: Texture.WHITE.source },
@@ -43,6 +60,12 @@ function conMapa(f: ShaderFilter<string>, ctx: RenderContext) {
     f.resources.uDepthSampler = fuente.style
   }
   f.set('uHasDepth', ctx.depth ? 1 : 0)
+  // Los ajustes del mapa son de la CAPA, no del efecto: llegan por el contexto
+  // y todos los efectos de profundidad de esa capa ven lo mismo.
+  const a = ctx.depthAdjust
+  f.set('uDFar', a?.far ?? 0)
+  f.set('uDNear', a?.near ?? 1)
+  f.set('uDInv', a?.invert ? 1 : 0)
 }
 
 export const DEPTH_EFFECTS: EffectDef[] = [

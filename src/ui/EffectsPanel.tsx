@@ -34,6 +34,7 @@ import { NumberValue } from './NumberValue'
 import { ClipSection } from './ClipSection'
 import { EffectPicker } from './EffectPicker'
 import { SpanSection } from './SpanSection'
+import { DepthSection } from './DepthSection'
 import { SHAPE_MAP } from '../shapes'
 import { TEXT_PARAMS } from '../text'
 import { FontPicker } from './FontPicker'
@@ -229,6 +230,13 @@ export function EffectsPanel() {
       <TransformSection node={layer} />
 
       <SpanSection node={layer} />
+
+      {/* Los ajustes del mapa solo tienen sentido si algo lo lee. */}
+      {layer.kind === 'layer' &&
+        effects.some((e) => {
+          const def = EFFECT_MAP[e.type]
+          return e.enabled && def?.kind === 'filter' && def.needsDepth
+        }) && <DepthSection node={layer} />}
 
       {/* Solo aparece en capas de vídeo: dice qué trozo del material se usa. */}
       {layer.kind === 'layer' && <ClipSection node={layer} />}

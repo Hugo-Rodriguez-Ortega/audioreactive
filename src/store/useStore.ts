@@ -66,6 +66,7 @@ import {
 } from './migrations'
 import { TEXT_PARAMS } from '../text'
 import { BUNDLED_MAP, bundledProjectFont, DEFAULT_BUNDLED_ID } from '../fonts'
+import { DEFAULT_DEPTH_ADJUST, normalizeDepthAdjust, type DepthAdjust } from './depthAdjust'
 import {
   INITIAL_LIVE,
   liveReducer,
@@ -656,6 +657,11 @@ interface AppState extends Doc {
    * animación está pegada a la canción, no a la capa.
    */
   setParamKeys: (target: ParamTarget, keys: Keyframe[]) => void
+  /**
+   * Ajusta el MAPA de profundidad de una capa (`null` = el mapa tal cual). Lo
+   * ven todos sus efectos de profundidad a la vez: es del mapa, no del efecto.
+   */
+  setDepthAdjust: (id: string, patch: Partial<DepthAdjust> | null) => void
   setParamAmount: (id: string, key: string, value: number) => void
   setParamBand: (id: string, key: string, band: Band, coalesce?: boolean) => void
   setParamShape: (
@@ -1129,6 +1135,7 @@ export const useStore = create<AppState>((set, get) => {
         mediaType: 'shape',
         clip: null,
         pingPong: false,
+        depth: null,
         id: nextLayerId(),
         // Serie propia: mezclarlas con «Capa N» haría que los números saltaran
         // y no se entendería de dónde salen.
@@ -1184,6 +1191,7 @@ export const useStore = create<AppState>((set, get) => {
         mediaType: 'text',
         clip: null,
         pingPong: false,
+        depth: null,
         id: nextLayerId(),
         // Serie propia, como las formas: mezclar los números de tres clases de
         // capa haría que saltaran sin que se entienda de dónde salen.
@@ -1230,6 +1238,7 @@ export const useStore = create<AppState>((set, get) => {
         // siempre. Se recorta cuando el usuario lo pida.
         clip: null,
         pingPong: false,
+        depth: null,
         id: nextLayerId(),
         name: siguienteNombre(get().layers, 'Capa'),
         imageUrl,
@@ -1486,6 +1495,19 @@ export const useStore = create<AppState>((set, get) => {
         (p) => (p.keys?.length ? { ...p, keys: (copy ? copyKeyTime : moveKeyTime)(p.keys, from, to) } : p),
         coalesceKey,
       ),
+    setDepthAdjust: (id, patch) =>
+      commit(
+        {
+          layers: mapNode(get().layers, id, (node) => {
+            if (node.kind !== 'layer') return node
+            const antes = node.depth ?? DEFAULT_DEPTH_ADJUST
+            const depth = patch === null ? null : normalizeDepthAdjust({ ...antes, ...patch })
+            return { ...node, depth }
+          }),
+        },
+        // Mover un extremo es un gesto continuo: una sola entrada de historial.
+        patch === null ? null : `depth:${id}`,
+      ),
     setParamKeys: (target, keys) =>
       patchTarget(target, (p) => ({ ...p, keys: normalizeKeys(keys) }), null),
     copyNodeKeys: (id, from, to, coalesceKey = null) => {
@@ -1628,6 +1650,7 @@ export const useStore = create<AppState>((set, get) => {
         mediaType: 'camera',
         clip: null,
         pingPong: false,
+        depth: null,
         id: nextLayerId(),
         // Serie propia, como las formas y los textos.
         name: siguienteNombre(get().layers, 'Cámara'),

@@ -19,6 +19,7 @@ const layer = (id: string, extra: Partial<Layer> = {}): Layer => ({
   effects: [],
   clip: null,
   pingPong: false,
+  depth: null,
   text: null,
   maskMode: null,
   maskInvert: false,

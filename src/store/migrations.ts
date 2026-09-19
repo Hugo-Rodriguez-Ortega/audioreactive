@@ -18,6 +18,7 @@
 
 import { normalizeSpan } from './nodeSpan'
 import { normalizeKeys } from './keyframes'
+import { normalizeDepthAdjust } from './depthAdjust'
 import {
   type CameraState,
   DEFAULT_LFO,
@@ -42,7 +43,7 @@ import {
 } from './tree'
 
 /** Versión que escribe esta build. Subir SIEMPRE que cambie la forma del doc. */
-export const DOC_VERSION = 19
+export const DOC_VERSION = 20
 
 /** Documento a medio migrar: aún no cumple el contrato de `SavedDoc`. */
 type AnyDoc = Record<string, unknown>
@@ -142,6 +143,7 @@ export function normalizeNodes(nodes: LayerNode[]): LayerNode[] {
       camera: normalizeCamera(node.camera, node.mediaType),
       clip: normalizeClip(node.clip),
       pingPong: node.pingPong === true,
+      depth: normalizeDepthAdjust(node.depth),
     }
   })
 }
@@ -534,6 +536,10 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
 
   // 18 → 19: capas de TRAZADO (forma `path` con `points`). Nada que convertir:
   // ninguna forma de la v18 lo era.
+  (doc) => doc,
+
+  // 19 → 20: ajustes del mapa de profundidad por capa (`depth`). Nada que
+  // convertir: ninguna capa de la v19 los tenía, y `null` es el mapa tal cual.
   (doc) => doc,
 ]
 

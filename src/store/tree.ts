@@ -9,6 +9,8 @@
  * las usa para construir cada nuevo estado sin mutar el anterior.
  */
 
+import type { DepthAdjust } from './depthAdjust'
+
 /** Rango de frecuencias (Hz) que se usa como fuente de modulación. */
 export interface Band {
   low: number
@@ -663,6 +665,12 @@ export interface Layer extends NodeBase {
    * él. Solo tiene sentido en un vídeo; en el resto de capas se ignora.
    */
   pingPong: boolean
+  /**
+   * Ajustes del mapa de profundidad, o `null` para el mapa tal como sale del
+   * modelo (ver `store/depthAdjust.ts`). Los comparten todos los efectos de
+   * profundidad de la capa: son del MAPA, no de cada efecto.
+   */
+  depth: DepthAdjust | null
 }
 
 export interface Group extends NodeBase {

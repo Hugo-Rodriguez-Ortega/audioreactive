@@ -60,6 +60,7 @@ import { isRandomizable, randomSignal, withRandom } from './randomizer'
 import { MAX_PASOS as MAX_DELAY_STEPS } from './delayRing'
 import { REVERSE_MAX_SECONDS, buildReverseProxy } from './reverseProxy'
 import { VideoDepth, depthTexture, requestDepth } from './depth'
+import type { DepthAdjust } from '../store/depthAdjust'
 import { applySpans, inSpan, spanSignature } from '../store/nodeSpan'
 import { baseAt } from '../store/keyframes'
 import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
@@ -340,6 +341,8 @@ interface LayerView {
    * capa, porque depende del fotograma que se esté viendo.
    */
   depthVideo: VideoDepth | null
+  /** Los ajustes del mapa de la capa, copiados del nodo para el contexto. */
+  depthAdjust: DepthAdjust | null
   /** La textura del vídeo original, para volver a ella al acabar la vuelta. */
   texturaVideo: Texture | null
   /**
@@ -874,6 +877,7 @@ export class VisualEngine {
       texturaVideo: null,
       depth: null,
       depthVideo: null,
+      depthAdjust: null,
       liveClock: 0,
       speedNow: 1,
       present: null,
@@ -2279,6 +2283,7 @@ export class VisualEngine {
       time: this.t,
       songTime: this.songTime,
       depth: view?.depth?.listo ? view.depth.rt.source : null,
+      depthAdjust: view?.depthAdjust ?? null,
     }
   }
 
@@ -2305,6 +2310,7 @@ export class VisualEngine {
       this.dropDepth(view)
       return
     }
+    view.depthAdjust = !isGroup(node) ? node.depth : null
     if (medio === 'image') {
       requestDepth(view.loadedUrl!)
     } else if (!view.depthVideo) {
@@ -2330,6 +2336,7 @@ export class VisualEngine {
   }
 
   private dropDepth(view: LayerView) {
+    view.depthAdjust = null
     view.depthVideo?.destroy()
     view.depthVideo = null
     if (!view.depth) return

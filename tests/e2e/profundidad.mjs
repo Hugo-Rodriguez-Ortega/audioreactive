@@ -10,6 +10,7 @@
  *  - «Desenfoque por profundidad» emborrona lo que está fuera de foco;
  *  - «Paralaje» mueve la imagen;
  *  - «Luz de relieve» ilumina según de dónde venga la luz;
+ *  - los ajustes del mapa (fondo, primer plano, invertir) los ven todos;
  *  - en un VÍDEO el mapa se rehace cada fotograma (con un doble del modelo que
  *    lee el rojo del fotograma), en el camino del export y en la vista previa;
  *  - en una capa que no es foto, el efecto avisa y no hace nada.
@@ -162,6 +163,51 @@ try {
     return franja(0.4, 0.6)
   })()
   check('el paralaje mueve la imagen', Math.abs(par.media - sinMedio.media) > 0.5 || Math.abs(par.varianza - sinMedio.varianza) > 50, JSON.stringify({ par, sinMedio }))
+
+  // --- Ajustes del mapa ---------------------------------------------------------------
+  // El mapa va de 0 (izquierda) a 1 (derecha). Con el recorte en 0,5 se ve la
+  // mitad derecha; si se invierte el mapa, se ve la izquierda; y si se estira el
+  // tramo 0,5-1 al rango entero, el corte se va al tres cuartos de la imagen.
+  await efecto('depthKey', { cut: 0.5, softness: 0.02, keep: 0 })
+  const ajustar = async (patch) => {
+    await pagina.evaluate((patch) => {
+      const s = window.__store.getState()
+      s.setDepthAdjust(s.layers[0].id, patch)
+    }, patch)
+    await pagina.waitForTimeout(200)
+  }
+
+  const normal = { izq: await franja(0.05, 0.25), der: await franja(0.75, 0.95) }
+  await ajustar({ invert: true })
+  const alReves = { izq: await franja(0.05, 0.25), der: await franja(0.75, 0.95) }
+  check(
+    'invertir el mapa cambia de lado el recorte',
+    alReves.izq.media > 5 && alReves.der.media < 5 && normal.izq.media < 5 && normal.der.media > 5,
+    JSON.stringify({ normal: [normal.izq.media.toFixed(1), normal.der.media.toFixed(1)], alReves: [alReves.izq.media.toFixed(1), alReves.der.media.toFixed(1)] }),
+  )
+
+  await ajustar(null)
+  await ajustar({ far: 0.5, near: 1 })
+  const estirado = { tresCuartos: await franja(0.6, 0.7), casiFinal: await franja(0.85, 0.95) }
+  check(
+    'estirar el tramo mueve el corte a donde toca',
+    estirado.tresCuartos.media < 5 && estirado.casiFinal.media > 5,
+    `${estirado.tresCuartos.media.toFixed(1)} / ${estirado.casiFinal.media.toFixed(1)}`,
+  )
+
+  // Y los ajustes viajan en el proyecto (se guardan y se normalizan).
+  const guardado = await pagina.evaluate(() => {
+    const s = window.__store.getState()
+    return { depth: s.layers[0].depth, version: window.__projects.getState().list.length >= 0 }
+  })
+  check(
+    'el ajuste se guarda en la capa',
+    guardado.depth && Math.abs(guardado.depth.far - 0.5) < 1e-6 && guardado.depth.near === 1,
+    JSON.stringify(guardado.depth),
+  )
+  await ajustar(null)
+  const limpio = await pagina.evaluate(() => window.__store.getState().layers[0].depth)
+  check('y se puede volver al mapa tal cual', limpio === null, JSON.stringify(limpio))
 
   // --- Luz de relieve -----------------------------------------------------------------
   // El mapa va de lejos (izquierda) a cerca (derecha): es una cuesta que sube

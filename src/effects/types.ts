@@ -1,5 +1,6 @@
 import type { Filter, TextureSource } from 'pixi.js'
 import { DEFAULT_MODULATION, normalizeStops, type ParamState, type RampStop } from '../store/tree'
+import type { DepthAdjust } from '../store/depthAdjust'
 
 /**
  * Contract every effect implements.
@@ -158,6 +159,11 @@ export interface RenderContext {
    * that declare `needsDepth` get it.
    */
   depth: TextureSource | null
+  /**
+   * The layer's depth-map adjustment (levels + invert), or `null` for the raw
+   * map. Shared by every depth effect on the layer: it belongs to the map.
+   */
+  depthAdjust: DepthAdjust | null
 }
 
 /** Trail settings accumulated by every `trail` effect on a node. */
