@@ -31,9 +31,10 @@ export function DepthSection({ node }: { node: Layer }) {
       <h2>Profundidad</h2>
 
       <p className="hint no-margin">
-        Estira el trozo del mapa que interesa, como los niveles de una foto. Lo ven todos los
-        efectos de profundidad de esta capa. Para verlo mientras lo ajustas, añade el efecto «Ver
-        la profundidad».
+        Estira el trozo del mapa que interesa, como los niveles de una foto, y «Pegar a la imagen»
+        afina sus bordes con los de la foto (el pelo o una silueta contra el cielo). Lo ven todos
+        los efectos de profundidad de esta capa. Para verlo mientras lo ajustas, añade el efecto
+        «Ver la profundidad».
       </p>
 
       <div className="slider-row span-row">
@@ -55,6 +56,17 @@ export function DepthSection({ node }: { node: Layer }) {
           max={1}
           step={0.01}
           onChange={(v) => setDepthAdjust(node.id, { near: v })}
+        />
+      </div>
+
+      <div className="slider-row span-row">
+        <span>Pegar a la imagen</span>
+        <NumberValue
+          value={a.edge}
+          min={0}
+          max={1}
+          step={0.01}
+          onChange={(v) => setDepthAdjust(node.id, { edge: v })}
         />
       </div>
 

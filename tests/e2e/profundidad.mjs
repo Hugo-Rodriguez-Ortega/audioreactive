@@ -244,6 +244,79 @@ try {
     `${desdeIzquierda.media.toFixed(1)} vs ${desdeDerecha.media.toFixed(1)}`,
   )
 
+  // --- Pegar el mapa a los bordes de la imagen -----------------------------------------
+  // Lo que hace de verdad el refinado es un bilateral GUIADO: promedia el mapa
+  // con los vecinos que se le parecen en color. Así que se comprueban sus dos
+  // mitades, cada una con su escena:
+  //   1. foto de un color plano y mapa con ruido → el ruido se va;
+  //   2. foto partida en dos colores y mapa con el mismo escalón → el escalón
+  //      se conserva (si difuminara a ciegas, se comería el borde).
+  const escena = async (tipoFoto, tipoMapa) =>
+    pagina.evaluate(async ([tipoFoto, tipoMapa]) => {
+      const st = window.__store
+      const s = () => st.getState()
+      s().layers.slice().forEach((n) => s().removeNode(n.id))
+      const foto = document.createElement('canvas')
+      foto.width = 320
+      foto.height = 180
+      const g = foto.getContext('2d')
+      if (tipoFoto === 'plana') {
+        g.fillStyle = '#909090'
+        g.fillRect(0, 0, 320, 180)
+      } else {
+        g.fillStyle = '#101040'
+        g.fillRect(0, 0, 160, 180)
+        g.fillStyle = '#e8e8e8'
+        g.fillRect(160, 0, 160, 180)
+      }
+      const capa = s().addLayer(foto.toDataURL('image/png'), 'foto.png', 'image')
+      s().selectLayer(capa)
+      const mapa = document.createElement('canvas')
+      mapa.width = 160
+      mapa.height = 90
+      const m = mapa.getContext('2d')
+      if (tipoMapa === 'ruido') {
+        // Ruido grueso alrededor del gris medio, estable (sin azar).
+        for (let y = 0; y < 90; y += 2) {
+          for (let x = 0; x < 160; x += 2) {
+            const v = 128 + (((x * 7 + y * 13) % 5) - 2) * 34
+            m.fillStyle = `rgb(${v},${v},${v})`
+            m.fillRect(x, y, 2, 2)
+          }
+        }
+      } else {
+        m.fillStyle = '#000000'
+        m.fillRect(0, 0, 80, 90)
+        m.fillStyle = '#ffffff'
+        m.fillRect(80, 0, 80, 90)
+      }
+      window.__depth.set(s().layers[0].imageUrl, mapa)
+      await new Promise((r) => setTimeout(r, 400))
+    }, [tipoFoto, tipoMapa])
+
+  await escena('plana', 'ruido')
+  await efecto('depthView', { mix: 1 })
+  const conRuido = await franja(0.3, 0.7)
+  await ajustar({ edge: 1 })
+  const sinRuido = await franja(0.3, 0.7)
+  check(
+    'pegar a la imagen suaviza el ruido del mapa donde la foto es lisa',
+    sinRuido.varianza < conRuido.varianza * 0.5,
+    `varianza ${conRuido.varianza.toFixed(0)} → ${sinRuido.varianza.toFixed(0)}`,
+  )
+
+  await escena('partida', 'escalon')
+  await efecto('depthView', { mix: 1 })
+  await ajustar({ edge: 1 })
+  const izquierda = await franja(0.35, 0.45)
+  const derecha = await franja(0.55, 0.65)
+  check(
+    'y respeta el borde: no difumina de un lado al otro',
+    derecha.media - izquierda.media > 200,
+    `${izquierda.media.toFixed(0)} vs ${derecha.media.toFixed(0)}`,
+  )
+  await ajustar(null)
+
   // --- Vídeo: un mapa por FOTOGRAMA ---------------------------------------------------
   // El modelo se sustituye por un doble que devuelve un mapa plano con el rojo
   // medio del fotograma: así, con un vídeo que pasa de rojo a verde, el mapa
@@ -321,16 +394,17 @@ try {
       }
     }, t)
 
-  // Un cuarto del vídeo (rojo) y tres cuartos (verde).
-  const cerca = await brilloEn(duracion * 0.25)
-  const lejos = await brilloEn(duracion * 0.8)
+  // El vídeo es mitad rojo y mitad verde, pero MediaRecorder recorta el final:
+  // se mira cerca de los extremos para no caer justo en el cambio de color.
+  const cerca = await brilloEn(duracion * 0.15)
+  const lejos = await brilloEn(duracion * 0.95)
   check('en vídeo, el mapa del fotograma rojo deja ver la capa', cerca > 40, cerca.toFixed(1))
   check('y el del fotograma verde la recorta entera', lejos < 5, lejos.toFixed(1))
 
   // Y en la vista previa, sin esperar a nada: el mapa se renueva solo.
   const previa = await pagina.evaluate(async () => {
     const e = window.__engine
-    const t = window.__dur * 0.25
+    const t = window.__dur * 0.15
     await e.seekVideos(t)
     for (let i = 0; i < 40; i++) {
       e.renderFrame(1 / 30, t)

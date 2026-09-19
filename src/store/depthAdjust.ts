@@ -18,13 +18,25 @@ export interface DepthAdjust {
   far: number
   near: number
   invert: boolean
+  /**
+   * Cuánto se pegan los bordes del mapa a los de la imagen (0 = el mapa tal
+   * como sale del modelo).
+   *
+   * El modelo trabaja siempre a 518 px de lado largo y el mapa se estira
+   * después, así que en el pelo, las ramas o una silueta contra el cielo los
+   * bordes del mapa van medio píxel por detrás de los de la foto. Esto lo
+   * arregla mezclando cada punto del mapa con los vecinos QUE SE LE PARECEN EN
+   * COLOR: donde la imagen cambia de golpe, el mapa cambia con ella. Cuesta
+   * ocho lecturas más por píxel, y por eso se paga solo cuando se sube.
+   */
+  edge: number
 }
 
-export const DEFAULT_DEPTH_ADJUST: DepthAdjust = { far: 0, near: 1, invert: false }
+export const DEFAULT_DEPTH_ADJUST: DepthAdjust = { far: 0, near: 1, invert: false, edge: 0 }
 
 /** Si es el ajuste de siempre, no hace falta guardarlo en el documento. */
 export function isDefaultDepthAdjust(a: DepthAdjust): boolean {
-  return a.far === 0 && a.near === 1 && !a.invert
+  return a.far === 0 && a.near === 1 && !a.invert && !a.edge
 }
 
 /** Completa un ajuste venga como venga (documento de otra máquina, o viejo). */
@@ -36,6 +48,7 @@ export function normalizeDepthAdjust(raw: unknown): DepthAdjust | null {
     far: num(o.far, 0),
     near: num(o.near, 1),
     invert: o.invert === true,
+    edge: num(o.edge, 0),
   }
   return isDefaultDepthAdjust(ajuste) ? null : ajuste
 }

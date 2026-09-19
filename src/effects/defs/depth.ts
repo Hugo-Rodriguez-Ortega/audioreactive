@@ -20,12 +20,15 @@ uniform float uHasDepth;
 uniform float uDFar;
 uniform float uDNear;
 uniform float uDInv;
+uniform float uDEdge;
+uniform float uDPxX;
+uniform float uDPxY;
 /**
  * Profundidad en una coordenada de filtro (0 lejos, 1 cerca), ya con los
  * ajustes del mapa de la capa. La misma cuenta que \`remapDepth()\` en
  * \`store/depthAdjust.ts\`, que es donde se prueba sin GPU.
  */
-float prof(vec2 uv) {
+float profCruda(vec2 uv) {
     float d = texture(uDepth, uvToCanvas(uv)).r;
     float rango = uDNear - uDFar;
     // Con los dos extremos pegados no hay reparto: se corta en seco. El divisor
@@ -35,17 +38,58 @@ float prof(vec2 uv) {
     float k = clamp(t, 0.0, 1.0);
     return uDInv > 0.5 ? 1.0 - k : k;
 }
+
+/**
+ * La profundidad de un punto, con los bordes pegados a los de la IMAGEN.
+ *
+ * El mapa sale del modelo a 518 px de lado largo y se estira, así que en el
+ * pelo o en una silueta contra el cielo va medio píxel por detrás de la foto.
+ * Con \`uDEdge\` por encima de cero, cada punto se mezcla con sus ocho vecinos
+ * PESANDO CUÁNTO SE LE PARECEN EN COLOR: donde la imagen cambia de golpe, los
+ * vecinos del otro lado no pesan y el mapa corta ahí. Es un bilateral guiado,
+ * el mismo principio que usan los refinados de máscara.
+ *
+ * Apagado no cuesta nada (la rama es la misma para todos los píxeles); cuesta
+ * ocho lecturas del mapa y ocho de la imagen cuando se sube.
+ */
+float prof(vec2 uv) {
+    if (uDEdge < 0.01) return profCruda(uv);
+    vec3 c0 = sampleAt(uv).rgb;
+    float radio = mix(0.5, 3.0, clamp(uDEdge, 0.0, 1.0));
+    vec2 paso = vec2(uDPxX, uDPxY) * radio;
+    float suma = profCruda(uv);
+    float peso = 1.0;
+    for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7853981;
+        vec2 off = vec2(cos(a), sin(a)) * paso;
+        vec3 c = sampleAt(uv + off).rgb;
+        vec3 dc = c - c0;
+        // Cuanto más se parece el color, más pesa. El 30 sale de que una
+        // diferencia de ~0,2 en color ya deja al vecino casi sin voto.
+        float w = exp(-dot(dc, dc) * 30.0);
+        suma += profCruda(uv + off) * w;
+        peso += w;
+    }
+    return suma / peso;
+}
 `
 
 /** Un filtro con el mapa de profundidad como textura prestada (no suya). */
 function depthShader<K extends string>(name: string, fragment: string, uniforms: Record<K, number>) {
-  return new ShaderFilter<K | 'uHasDepth' | 'uDFar' | 'uDNear' | 'uDInv'>(
+  type Comunes = 'uHasDepth' | 'uDFar' | 'uDNear' | 'uDInv' | 'uDEdge' | 'uDPxX' | 'uDPxY'
+  return new ShaderFilter<K | Comunes>(
     name,
     `${PRELUDIO}\n${fragment}`,
-    { ...uniforms, uHasDepth: 0, uDFar: 0, uDNear: 1, uDInv: 0 } as Record<
-      K | 'uHasDepth' | 'uDFar' | 'uDNear' | 'uDInv',
-      number
-    >,
+    {
+      ...uniforms,
+      uHasDepth: 0,
+      uDFar: 0,
+      uDNear: 1,
+      uDInv: 0,
+      uDEdge: 0,
+      uDPxX: 0,
+      uDPxY: 0,
+    } as Record<K | Comunes, number>,
     {},
     false,
     { uDepth: Texture.WHITE.source },
@@ -66,6 +110,11 @@ function conMapa(f: ShaderFilter<string>, ctx: RenderContext) {
   f.set('uDFar', a?.far ?? 0)
   f.set('uDNear', a?.near ?? 1)
   f.set('uDInv', a?.invert ? 1 : 0)
+  f.set('uDEdge', a?.edge ?? 0)
+  // Un píxel del formato, en la coordenada del filtro: el radio del refinado va
+  // en píxeles de la MESA, no de la vista previa, o cambiaría con el zoom.
+  f.set('uDPxX', 1 / ctx.width)
+  f.set('uDPxY', 1 / ctx.height)
 }
 
 export const DEPTH_EFFECTS: EffectDef[] = [

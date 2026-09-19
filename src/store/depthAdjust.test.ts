@@ -13,31 +13,31 @@ describe('ajustes del mapa de profundidad', () => {
   })
 
   it('estira el tramo elegido a todo el rango', () => {
-    const a = { far: 0.5, near: 0.75, invert: false }
+    const a = { far: 0.5, near: 0.75, invert: false, edge: 0 }
     expect(remapDepth(0.5, a)).toBeCloseTo(0)
     expect(remapDepth(0.625, a)).toBeCloseTo(0.5)
     expect(remapDepth(0.75, a)).toBeCloseTo(1)
   })
 
   it('lo que queda fuera se aplana en los extremos', () => {
-    const a = { far: 0.5, near: 0.75, invert: false }
+    const a = { far: 0.5, near: 0.75, invert: false, edge: 0 }
     expect(remapDepth(0.1, a)).toBe(0)
     expect(remapDepth(0.99, a)).toBe(1)
   })
 
   it('invertir da la vuelta a lo que ya se ha estirado', () => {
-    const a = { far: 0.5, near: 0.75, invert: true }
+    const a = { far: 0.5, near: 0.75, invert: true, edge: 0 }
     expect(remapDepth(0.5, a)).toBeCloseTo(1)
     expect(remapDepth(0.75, a)).toBeCloseTo(0)
   })
 
   it('con los extremos al revés, el mapa se invierte', () => {
-    const a = { far: 1, near: 0, invert: false }
+    const a = { far: 1, near: 0, invert: false, edge: 0 }
     expect(remapDepth(0.25, a)).toBeCloseTo(0.75)
   })
 
   it('con los extremos pegados, corta en seco y no divide por cero', () => {
-    const a = { far: 0.5, near: 0.5, invert: false }
+    const a = { far: 0.5, near: 0.5, invert: false, edge: 0 }
     expect(remapDepth(0.49, a)).toBe(0)
     expect(remapDepth(0.51, a)).toBe(1)
   })
@@ -50,11 +50,15 @@ describe('ajustes del mapa de profundidad', () => {
       far: 0.2,
       near: 0.8,
       invert: true,
+      edge: 0,
     })
   })
 
   it('reconoce el ajuste de siempre', () => {
     expect(isDefaultDepthAdjust(DEFAULT_DEPTH_ADJUST)).toBe(true)
-    expect(isDefaultDepthAdjust({ far: 0, near: 0.9, invert: false })).toBe(false)
+    // Pegar los bordes a la imagen también es un ajuste: no se puede perder.
+    expect(isDefaultDepthAdjust({ ...DEFAULT_DEPTH_ADJUST, edge: 0.5 })).toBe(false)
+    expect(normalizeDepthAdjust({ edge: 0.5 })).toEqual({ far: 0, near: 1, invert: false, edge: 0.5 })
+    expect(isDefaultDepthAdjust({ far: 0, near: 0.9, invert: false, edge: 0 })).toBe(false)
   })
 })
