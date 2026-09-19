@@ -72,6 +72,20 @@ export function removeKeyAt(keys: readonly Keyframe[], t: number): Keyframe[] {
   return i < 0 ? [...keys] : keys.filter((_, j) => j !== i)
 }
 
+/**
+ * Mueve el keyframe de `from` a `to`. Si en `to` ya había otro, el que llega lo
+ * sustituye (dos keyframes en el mismo instante no significan nada). Sin
+ * keyframe en `from`, la lista no cambia.
+ */
+export function moveKeyTime(keys: readonly Keyframe[], from: number, to: number): Keyframe[] {
+  const i = keyIndexAt(keys, from)
+  if (i < 0) return [...keys]
+  const movido = { ...keys[i], t: Math.max(0, to) }
+  return [...keys.filter((k, j) => j !== i && Math.abs(k.t - movido.t) > KEY_EPSILON), movido].sort(
+    (a, b) => a.t - b.t,
+  )
+}
+
 /** El keyframe anterior o siguiente a `t` (para saltar de uno a otro). */
 export function neighbourKey(
   keys: readonly Keyframe[],

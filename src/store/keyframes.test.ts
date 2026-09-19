@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   baseAt,
   keyIndexAt,
+  moveKeyTime,
   neighbourKey,
   normalizeKeys,
   removeKeyAt,
@@ -129,5 +130,17 @@ describe('normalizeKeys', () => {
   })
   it('una curva desconocida se lee como lineal', () => {
     expect(normalizeKeys([{ t: 0, v: 0, ease: 'rara' }])).toEqual([k(0, 0)])
+  })
+})
+
+describe('moveKeyTime', () => {
+  it('mueve el keyframe y reordena', () => {
+    expect(moveKeyTime([k(1, 0), k(3, 1), k(5, 2)], 3, 6).map((x) => x.t)).toEqual([1, 5, 6])
+  })
+  it('si cae sobre otro, lo sustituye', () => {
+    expect(moveKeyTime([k(1, 0), k(3, 1)], 3, 1)).toEqual([k(1, 1)])
+  })
+  it('sin keyframe en el origen no cambia nada', () => {
+    expect(moveKeyTime([k(1, 0)], 2, 5)).toEqual([k(1, 0)])
   })
 })

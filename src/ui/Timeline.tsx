@@ -39,7 +39,10 @@ function fmtTime(t: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`
 }
 
-type DragMode = 'in' | 'out' | 'scrub' | 'spanIn' | 'spanOut' | null
+type DragMode = 'in' | 'out' | 'scrub' | 'spanIn' | 'spanOut' | 'key' | null
+
+/** Gestos de arrastrar rombos: uno por gesto, para deshacerlo de una vez. */
+let gestosClave = 0
 
 /** Qué está entrando en directo y desde cuándo. */
 function LiveStrip() {
@@ -95,6 +98,9 @@ export function Timeline() {
   const nodo = useStore(selectedLayer)
   const span = nodo?.span ?? null
   const setNodeSpan = useStore((s) => s.setNodeSpan)
+  const moveNodeKeys = useStore((s) => s.moveNodeKeys)
+  /** El rombo que se arrastra: dónde está ahora, si se ha movido y la clave del gesto. */
+  const rombo = useRef<{ t: number; movido: boolean; clave: string; x0: number } | null>(null)
   const tempo = useStore((s) => s.tempo)
   // Cuándo tiene keyframes la capa seleccionada, en cualquiera de sus mandos.
   const tiemposClave = nodo ? keyTimes(nodo) : []
@@ -145,7 +151,16 @@ export function Timeline() {
     // Los bordes del tramo de la capa van antes que los corchetes del bucle:
     // si coinciden, lo que se está editando es la capa seleccionada.
     let mode: DragMode = 'scrub'
-    if (span && Math.abs(x - (span.start / duration) * rect.width) <= HANDLE_HIT) mode = 'spanIn'
+    // Un rombo de keyframe (fila de arriba de la barra) va antes que nada.
+    const y = e.clientY - rect.top
+    const tocado =
+      y < rect.height / 2
+        ? tiemposClave.find((t) => Math.abs(x - (t / duration) * rect.width) <= HANDLE_HIT / 2 + 2)
+        : undefined
+    if (tocado !== undefined) {
+      mode = 'key'
+      rombo.current = { t: tocado, movido: false, clave: `keys:${++gestosClave}`, x0: e.clientX }
+    } else if (span && Math.abs(x - (span.start / duration) * rect.width) <= HANDLE_HIT) mode = 'spanIn'
     else if (span && Math.abs(x - (span.end / duration) * rect.width) <= HANDLE_HIT) mode = 'spanOut'
     else if (Math.abs(x - xIn) <= HANDLE_HIT) mode = 'in'
     else if (Math.abs(x - xOut) <= HANDLE_HIT) mode = 'out'
@@ -157,6 +172,21 @@ export function Timeline() {
 
   function applyDrag(clientX: number, libre = false) {
     const t = timeAt(clientX)
+    if (drag.current === 'key') {
+      const r = rombo.current
+      if (!r || !nodo) return
+      const destino = clamp(libre ? t : snapToBeat(t, tempo.bpm, tempo.offset), 0, duration)
+      // Hasta que el ratón no se mueve de verdad no es un arrastre: un clic
+      // quieto es «ir aquí», y con el imán al pulso un clic sobre un rombo que
+      // no está en el pulso lo movería sin querer.
+      if (!r.movido && Math.abs(clientX - r.x0) < 3) return
+      if (Math.abs(destino - r.t) > 1e-6) {
+        moveNodeKeys(nodo.id, r.t, destino, r.clave)
+        r.t = destino
+        r.movido = true
+      }
+      return
+    }
     if ((drag.current === 'spanIn' || drag.current === 'spanOut') && span && nodo) {
       // Al pulso, que es donde se corta sobre música; con ⌥, donde caiga.
       const pegado = libre ? t : snapToBeat(t, tempo.bpm, tempo.offset)
@@ -187,6 +217,14 @@ export function Timeline() {
   }
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    // Clic en un rombo sin arrastrarlo: la cabeza va a ese keyframe.
+    if (drag.current === 'key' && rombo.current && !rombo.current.movido) {
+      const t = rombo.current.t
+      setTime(t)
+      audioEngine.seek(t)
+      if (!useStore.getState().isPlaying) void engineRef.current?.previewAt(t)
+    }
+    rombo.current = null
     drag.current = null
     trackRef.current!.releasePointerCapture(e.pointerId)
   }

@@ -46,7 +46,7 @@ import {
 } from './tree'
 import { siguienteNombre } from './tree'
 import { TRANSFORM_PARAM_MAP } from './transform'
-import { baseAt, keyIndexAt, playhead, toggleKey, writeValue } from './keyframes'
+import { baseAt, keyIndexAt, moveKeyTime, playhead, toggleKey, writeValue } from './keyframes'
 import {
   normalizeEffectRandom,
   normalizeFonts,
@@ -597,6 +597,11 @@ interface AppState extends Doc {
   toggleTransformKey: (channel: keyof LayerTransform) => void
   toggleShapeKey: (key: string) => void
   toggleTextKey: (key: string) => void
+  /**
+   * Mueve TODOS los keyframes de un nodo que caen en `from` a `to` (arrastrar
+   * un rombo en la línea de tiempo). Agrupado por gesto con `coalesceKey`.
+   */
+  moveNodeKeys: (id: string, from: number, to: number, coalesceKey?: string | null) => void
   /** Cambia la curva del keyframe que cae en la cabeza (hacia el siguiente). */
   setKeyEase: (target: ParamTarget, ease: Keyframe['ease']) => void
   setParamAmount: (id: string, key: string, value: number) => void
@@ -1369,6 +1374,30 @@ export const useStore = create<AppState>((set, get) => {
       patchTransform(channel, (p) => toggleKey(p, playhead()) as NumberParam, null),
     toggleShapeKey: (key) => patchShape(key, (p) => toggleKey(p, playhead()) as NumberParam, null),
     toggleTextKey: (key) => patchTextNum(key, (p) => toggleKey(p, playhead()) as NumberParam, null),
+    moveNodeKeys: (id, from, to, coalesceKey = null) => {
+      const mover = (p: ParamState): ParamState =>
+        isNumberParam(p) && p.keys?.length ? { ...p, keys: moveKeyTime(p.keys, from, to) } : p
+      const params = (ps: Record<string, ParamState>) =>
+        Object.fromEntries(Object.entries(ps).map(([k, p]) => [k, mover(p)]))
+      commit(
+        {
+          layers: mapNode(get().layers, id, (node) => {
+            const movido = {
+              ...node,
+              transform: params(node.transform as unknown as Record<string, ParamState>) as unknown as LayerTransform,
+              effects: node.effects.map((e) => ({ ...e, params: params(e.params) })),
+            } as LayerNode
+            if (isGroup(movido)) return movido
+            return {
+              ...movido,
+              shape: movido.shape ? { ...movido.shape, params: params(movido.shape.params) } : null,
+              text: movido.text ? { ...movido.text, params: params(movido.text.params) } : null,
+            }
+          }),
+        },
+        coalesceKey,
+      )
+    },
     setKeyEase: (target, ease) => {
       const fn = (p: NumberParam): NumberParam => {
         const i = p.keys ? keyIndexAt(p.keys, playhead()) : -1

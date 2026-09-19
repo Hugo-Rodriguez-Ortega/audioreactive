@@ -169,6 +169,32 @@ try {
   // --- La línea de tiempo enseña los keyframes de la capa -------------------------
   check('la línea de tiempo dibuja los keyframes de la capa', (await pagina.locator('.track-key').count()) >= 3)
 
+  // --- Arrastrar un rombo en la línea de tiempo ------------------------------------
+  // La capa tiene keyframes en 1, 3 y 5 (Brillo) y en 1 y 2 (X). Se arrastra el
+  // de 3 hasta cerca de 4: se pega al pulso (120 BPM por defecto → 4,0).
+  await pagina.evaluate(() => window.__store.setState({ tempo: { bpm: 120, offset: 0, beatsPerBar: 4, detected: false } }))
+  await pagina.waitForTimeout(150)
+  const pista = await pagina.locator('.track').boundingBox()
+  const dur = await pagina.evaluate(() => window.__store.getState().duration)
+  const xDe = (seg) => pista.x + (seg / dur) * pista.width
+  const yRombo = pista.y + 6
+  await pagina.mouse.move(xDe(3), yRombo)
+  await pagina.mouse.down()
+  await pagina.mouse.move(xDe(3.93), yRombo, { steps: 5 })
+  await pagina.mouse.up()
+  const tras = (await claves(fx))?.map((x) => x.t)
+  check('arrastrar un rombo mueve el keyframe, pegado al pulso', tras?.length === 3 && Math.abs(tras[1] - 4) < 0.001, JSON.stringify(tras))
+  await pagina.evaluate(() => window.__store.getState().undo())
+  const deshecho = (await claves(fx))?.map((x) => x.t)
+  check('deshacer devuelve el arrastre entero de una vez', Math.abs(deshecho[1] - 3) < 0.05, JSON.stringify(deshecho))
+
+  // Un clic quieto en un rombo lleva la cabeza a él.
+  await cabeza(0.2)
+  await pagina.mouse.click(xDe(5), yRombo)
+  await pagina.waitForTimeout(150)
+  const cab = await pagina.evaluate(() => window.__audio.currentTime)
+  check('un clic en un rombo lleva la cabeza a ese keyframe', Math.abs(cab - 5) < 0.05, cab.toFixed(3))
+
   check('sin errores en la consola del navegador', erroresConsola.length === 0, erroresConsola[0])
 } finally {
   await navegador.close()
