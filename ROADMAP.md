@@ -1861,7 +1861,7 @@ editor, 15-25 h) y **editar el texto en el lienzo** (cursor, selección y métri
 | # | Qué | Coste | Notas |
 |---|---|---|---|
 | 10 | Depth map · **spike ✅ 2026-09-19** · implementación pendiente | 17-24 h | Informe en `docs/SPIKE-DEPTH-MAP.md`. **Viable:** Depth Anything V2 Small (Apache-2.0) con transformers.js y WebGPU en el Mac de Hugo: ~160 ms por fotograma a 518 px, ~35 ms a 252 px; WASM, 5,6 s. Fotos: una vez y gratis. Vídeo: vista previa a resolución reducida y export offline a calidad completa (+~14 min en un tema de 3 min). Efectos que salen: desenfoque por profundidad, niebla, recorte por profundidad y paralaje 2.5D. **Falta:** ver la calidad con material real de Hugo antes de comprometer la parte de vídeo. |
-| 11 | Separar el audio en stems (3-4 pistas) | spike de 12 h | Familia Demucs en un worker. Descartarlo por escrito también es un resultado válido. Antes, preguntar al hermano de Álvaro. |
+| 11 | Stems · **spike ✅ 2026-09-19** · implementación pendiente | 11-17 h | Informe en `docs/SPIKE-STEMS.md`. **Viable por Spleeter** (MIT): 2 stems medidos a 15 ms por trozo de 11,6 s con WebGPU (un tema entero en menos de un segundo). HTDemucs no arranca en el navegador tal como está publicado (operadores de secuencias) y la licencia de sus pesos es dudosa; UMX-L es no comercial. Clave del diseño: para modular basta el ESPECTROGRAMA de cada stem, sin reconstruir audio, y el motor ya trabaja con espectrogramas. Siguiente paso: convertir el Spleeter de 4 stems a ONNX. **Pendiente de Hugo:** preguntar al hermano de Álvaro. |
 
 ### Bloque F — el diferencial que solo llega con escritorio
 
