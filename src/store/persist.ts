@@ -186,6 +186,7 @@ export type FileKey =
   | `p:${string}:audio`
   | `p:${string}:layer:${string}`
   | `p:${string}:font:${string}`
+  | `p:${string}:depth:${string}`
 
 export const audioKey = (projectId: string): FileKey => `p:${projectId}:audio`
 export const layerKey = (projectId: string, layerId: string): FileKey =>
@@ -200,6 +201,18 @@ export const layerKey = (projectId: string, layerId: string): FileKey =>
  */
 export const fontKey = (projectId: string, fontId: string): FileKey =>
   `p:${projectId}:font:${fontId}`
+
+/**
+ * El MAPA de profundidad ya calculado de una capa de foto.
+ *
+ * No es un fichero del usuario, pero se guarda igual que uno: calcularlo cuesta
+ * unos segundos y, la primera vez de cada sesión, descargar 50 MB de modelo.
+ * Guardado, un proyecto ya calibrado se abre al momento y sin conexión — y,
+ * como toda clave con el prefijo del proyecto, se borra, se duplica y se
+ * empaqueta en el `.arproj` sin escribir nada más.
+ */
+export const depthKey = (projectId: string, layerId: string): FileKey =>
+  `p:${projectId}:depth:${layerId}`
 
 export function saveFileBlob(key: FileKey, file: SavedFile) {
   return withStore(FILES, 'readwrite', (s) => s.put(file, key))

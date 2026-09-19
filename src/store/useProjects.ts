@@ -8,6 +8,7 @@ import {
   deleteProject,
   duplicateProject,
   getActiveProjectId,
+  depthKey,
   layerKey,
   listProjects,
   loadFileBlob,
@@ -22,6 +23,7 @@ import {
 } from './persist'
 import { exportProjectFile, importProjectFile, projectFileName } from './projectFile'
 import { migrateDoc, DOC_VERSION } from './migrations'
+import { setDepthMap } from '../engine/depth'
 import { forgetFonts } from '../fonts'
 import {
   LAYER_URL_PREFIX,
@@ -147,6 +149,29 @@ async function openRecord(record: ProjectRecord) {
   const doc = migrateDoc<SavedDoc>(record.doc)
   const audio = await loadFileBlob(audioKey(record.id))
 
+  /**
+   * Devuelve al motor el mapa de profundidad guardado de una capa.
+   *
+   * Se dibuja en un lienzo porque es lo que espera `setDepthMap` (y lo que ya
+   * usan los tests): un fallo aquí no puede impedir abrir el proyecto, así que
+   * si el PNG no se puede leer, simplemente se recalculará.
+   */
+  const restaurarMapa = async (proyecto: string, capa: string, url: string) => {
+    const guardado = await loadFileBlob(depthKey(proyecto, capa))
+    if (!guardado) return
+    try {
+      const bitmap = await createImageBitmap(guardado.blob)
+      const lienzo = document.createElement('canvas')
+      lienzo.width = bitmap.width
+      lienzo.height = bitmap.height
+      lienzo.getContext('2d')!.drawImage(bitmap, 0, 0)
+      bitmap.close()
+      setDepthMap(url, lienzo)
+    } catch {
+      // Mapa ilegible: que lo calcule otra vez quien lo necesite.
+    }
+  }
+
   const restoreNodes = async (nodes: LayerNode[]): Promise<LayerNode[]> =>
     Promise.all(
       nodes.map(async (saved) => {
@@ -154,11 +179,15 @@ async function openRecord(record: ProjectRecord) {
           return { ...saved, children: await restoreNodes(saved.children) }
         }
         const file = await loadFileBlob(layerKey(record.id, saved.id))
+        const imageUrl = file
+          ? adoptObjectUrl(layerUrlKey(saved.id), URL.createObjectURL(file.blob))
+          : null
+        // El mapa de profundidad guardado, si lo hay: así un proyecto ya
+        // calibrado se abre al momento, sin recalcular ni descargar el modelo.
+        if (imageUrl) await restaurarMapa(record.id, saved.id, imageUrl)
         return {
           ...saved,
-          imageUrl: file
-            ? adoptObjectUrl(layerUrlKey(saved.id), URL.createObjectURL(file.blob))
-            : null,
+          imageUrl,
           imageName: file ? saved.imageName : null,
         }
       }),

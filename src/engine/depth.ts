@@ -47,6 +47,17 @@ const cache = new Map<string, Entrada>()
 const oyentes = new Set<() => void>()
 const avisar = () => oyentes.forEach((cb) => cb())
 
+/**
+ * Quién se queda con un mapa recién calculado (la sesión, para guardarlo en el
+ * proyecto). Se avisa con el LIENZO, no con la textura: quien guarda quiere
+ * bytes, no GPU.
+ */
+let alCalcular: ((url: string, lienzo: HTMLCanvasElement) => void) | null = null
+
+export function onDepthComputed(cb: ((url: string, lienzo: HTMLCanvasElement) => void) | null) {
+  alCalcular = cb
+}
+
 /** Avisa cuando cambia el estado de algún mapa (para la interfaz). */
 export function subscribeDepth(cb: () => void): () => void {
   oyentes.add(cb)
@@ -168,14 +179,16 @@ export function requestDepth(url: string): void {
   avisar()
   entrada.promesa = (async () => {
     try {
-      const tf = await import('@huggingface/transformers')
-      const img = await tf.RawImage.fromURL(url)
+      // Con el doble de los tests no se carga la librería (ni su trozo).
+      const img = doble ? url : await (await import('@huggingface/transformers')).RawImage.fromURL(url)
       const depth = await estimar(img, DEPTH_FULL)
       const lienzo = document.createElement('canvas')
       aLienzo(depth, lienzo)
       if (cache.get(url) !== entrada) return
       entrada.texture = Texture.from(lienzo)
       entrada.status = 'ready'
+      // Calcularlo cuesta segundos: quien sepa a qué capa pertenece lo guarda.
+      alCalcular?.(url, lienzo)
     } catch (error) {
       console.warn('No se pudo calcular la profundidad:', error)
       entrada.status = 'error'

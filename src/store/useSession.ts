@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useStore } from './useStore'
+import { allNodes } from './tree'
 import { useProjects, currentDoc } from './useProjects'
 import {
   audioKey,
   deleteFileBlob,
+  depthKey,
   layerKey,
   loadFileBlob,
   saveFileBlob,
 } from './persist'
+import { onDepthComputed } from '../engine/depth'
 import { watchProjectFonts } from '../fonts/project'
 
 const SAVE_DELAY = 400 // ms de calma antes de guardar (arrastrar un slider dispara muchos cambios)
@@ -94,6 +97,25 @@ export function rememberAudio(file: File) {
   if (id) saveFileBlob(audioKey(id), { blob: file, name: file.name })
 }
 
+/**
+ * Guarda cada mapa de profundidad recién calculado en su capa.
+ *
+ * Se engancha una sola vez, al cargar el módulo: `depth.ts` avisa con la URL de
+ * la foto y aquí se busca de qué capa es. Si el proyecto cambia a mitad de
+ * cálculo, la capa ya no se encuentra y no se guarda nada — se recalculará.
+ */
+onDepthComputed((url, lienzo) => {
+  const id = activeId()
+  if (!id) return
+  const capa = allNodes(useStore.getState().layers).find(
+    (n) => n.kind === 'layer' && n.imageUrl === url,
+  )
+  if (!capa) return
+  lienzo.toBlob((blob) => {
+    if (blob) void saveFileBlob(depthKey(id, capa.id), { blob, name: 'profundidad.png' })
+  }, 'image/png')
+})
+
 /** Guarda la imagen de una capa en el proyecto activo. */
 export function rememberLayerImage(layerId: string, file: File) {
   const id = activeId()
@@ -111,7 +133,10 @@ export function rememberLayerImage(layerId: string, file: File) {
  */
 export function forgetLayerImage(layerId: string) {
   const id = activeId()
-  if (id) deleteFileBlob(layerKey(id, layerId))
+  if (!id) return
+  deleteFileBlob(layerKey(id, layerId))
+  // El mapa es de esa foto: sin ella no sirve de nada.
+  deleteFileBlob(depthKey(id, layerId))
 }
 
 /**
@@ -123,4 +148,7 @@ export async function duplicateLayerImage(oldId: string, newId: string) {
   if (!id) return
   const file = await loadFileBlob(layerKey(id, oldId))
   if (file) await saveFileBlob(layerKey(id, newId), file)
+  // Y su mapa, si ya estaba calculado: la copia es la misma foto.
+  const mapa = await loadFileBlob(depthKey(id, oldId))
+  if (mapa) await saveFileBlob(depthKey(id, newId), mapa)
 }

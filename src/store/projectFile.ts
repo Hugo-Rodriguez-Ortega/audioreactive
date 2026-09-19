@@ -24,6 +24,7 @@
 import {
   createProject,
   deleteProject,
+  depthKey,
   layerKey,
   audioKey,
   fontKey,
@@ -144,7 +145,9 @@ export async function importProjectFile(file: File | Blob): Promise<ProjectRecor
             ? layerKey(record.id, entry.key.slice('layer:'.length))
             : entry.key.startsWith('font:')
               ? fontKey(record.id, entry.key.slice('font:'.length))
-              : null
+              : entry.key.startsWith('depth:')
+                ? depthKey(record.id, entry.key.slice('depth:'.length))
+                : null
       if (key) await saveFileBlob(key, { blob, name: entry.name })
     }
   } catch (error) {

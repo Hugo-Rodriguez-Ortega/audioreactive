@@ -71,6 +71,9 @@ Una vez hay una textura de profundidad por capa, los efectos son shaders normale
 | 3 | Vídeo en vista previa a resolución reducida y paralaje 2.5D | 5-8 | ✅ 2026-09-19 |
 | **Total** | | **17-24** | |
 
+**Añadido después:** el mapa de cada foto se guarda en el proyecto, así que solo se calcula una
+vez en la vida del montaje (y un proyecto ya calibrado se abre sin conexión).
+
 **Medido al implementarlo (2026-09-19), con el modelo de verdad y el camino del export:** ~140 ms
 por fotograma a 518 px y 9,2 s el primero (cargar el modelo). Es el orden de magnitud que decía
 este informe. En la vista previa el mapa se rehace a 252 px como mucho cada 0,06 s de vídeo.
