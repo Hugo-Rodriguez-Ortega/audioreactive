@@ -15,8 +15,8 @@ exige la guía docente 26-27.
 
 ## 1. Resumen
 
-- **7 dependencias de ejecución** (6 hasta el 2026-09-19), todas con licencias compatibles con
-  GPL-3.0 (cinco MIT, una MPL-2.0 y una Apache-2.0).
+- **8 dependencias de ejecución** (6 hasta el 2026-09-19), todas con licencias compatibles con
+  GPL-3.0 (seis MIT, una MPL-2.0 y una Apache-2.0).
 - **~24.300 líneas de código propio** en `src/` (sin contar tests), más ~12.300 de tests (3.900
   unitarias, 7.700 de extremo a extremo y 640 de fotogramas de referencia).
 - **De los 61 efectos, 32 son propios** (shaders GLSL escritos para el proyecto o lógica del
@@ -36,6 +36,7 @@ exige la guía docente 26-27.
 | `pixi.js` | 8.19.0 | MIT | Motor WebGL: árbol de escena, texturas, filtros, render a textura. | No compensa. Es la base del render; reescribirlo sería otro proyecto. |
 | `pixi-filters` | 6.1.5 | MIT | 25 de los filtros de efecto (desenfoques, glitch, CRT, bloom, ASCII…). | Sí, uno a uno. Ver §4. |
 | `mediabunny` | 1.51.0 | **MPL-2.0** | Empaquetar MP4/WebM y hablar con WebCodecs en el export offline. | Con Tauri, en parte (codificador nativo). En el navegador no hay alternativa razonable. |
+| `ag-psd` | 31.0.2 | MIT | *(Desde el 2026-09-19.)* Leer `.psd` con sus capas separadas al importarlos. Se carga a demanda: quien no importe un PSD no la descarga. Arrastra `pako` (MIT, descomprimir) y `base64-js` (MIT). | Sí, pero caro: el formato de Photoshop está documentado pero es enorme. No compensa. |
 | `react`, `react-dom` | 19.2.8 | MIT | La interfaz. | No tiene sentido. |
 | `zustand` | 5.0.14 | MIT | El store del documento (con historial y agrupación de cambios propios encima). | Sí (es pequeño), pero no aporta nada hacerlo. |
 | `@huggingface/transformers` | 3.7.1 | Apache-2.0 | *(Desde el 2026-09-19.)* El mapa de profundidad (Depth Anything V2 Small, Apache-2.0) en el navegador, sobre onnxruntime-web (MIT). Se carga a demanda en su propio trozo. | Sí: se podría usar onnxruntime-web directamente con el preproceso escrito a mano (~1 día). |

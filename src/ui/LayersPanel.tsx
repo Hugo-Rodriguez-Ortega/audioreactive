@@ -15,6 +15,7 @@ import {
 } from '../store/useStore'
 import { SHAPES } from '../shapes'
 import { svgATrazados } from '../shapes/svgImport'
+import { psdANodos, MAX_CAPAS_PSD, type NodoImportado } from '../store/psdImport'
 import { rememberLayerImage, forgetLayerImage } from '../store/useSession'
 import { adoptObjectUrl, layerUrlKey } from '../store/objectUrls'
 import { activateCamera } from '../engine/cameras'
@@ -79,7 +80,8 @@ export function LayersPanel() {
   const addCamera = useStore((s) => s.addCamera)
   const groupSelected = useStore((s) => s.groupSelected)
   const [errorCamara, setErrorCamara] = useState<string | null>(null)
-  const [avisoSvg, setAvisoSvg] = useState<string | null>(null)
+  /** Lo que haya que contar tras importar (SVG o PSD): cuántas capas, o el error. */
+  const [avisoImportar, setAvisoImportar] = useState<string | null>(null)
 
   /**
    * Crea una capa de cámara. La cámara se abre AQUÍ, dentro del clic, porque es
@@ -104,7 +106,7 @@ export function LayersPanel() {
    * y volver a curvarlos deformaría el dibujo.
    */
   async function importarSvg(file: File) {
-    setAvisoSvg(null)
+    setAvisoImportar(null)
     const st = useStore.getState()
     try {
       const { paths, descartados } = svgATrazados(await file.text())
@@ -125,10 +127,87 @@ export function LayersPanel() {
         if (grupo) useStore.getState().renameLayer(grupo, nombre)
       }
       if (descartados > 0) {
-        setAvisoSvg(`Se importaron ${ids.length} trazados; ${descartados} se quedaron fuera (eran los más pequeños).`)
+        setAvisoImportar(`Se importaron ${ids.length} trazados; ${descartados} se quedaron fuera (eran los más pequeños).`)
       }
     } catch (error) {
-      setAvisoSvg(error instanceof Error ? error.message : 'No se pudo importar el SVG')
+      setAvisoImportar(error instanceof Error ? error.message : 'No se pudo importar el SVG')
+    }
+  }
+
+  /**
+   * Importa un `.psd` con sus capas separadas (nota de Hugo, 2026-09-19).
+   *
+   * Cada capa de Photoshop entra como una capa de aquí —con su sitio, su
+   * opacidad, su fusión y su visibilidad— y cada grupo, como un grupo. Se crean
+   * de abajo arriba porque una capa nueva nace siempre encima de la pila, y los
+   * grupos se montan de dentro afuera con el mismo «agrupar» del panel.
+   *
+   * `ag-psd` se carga a demanda: quien no importe un PSD no se descarga nada.
+   */
+  async function importarPsd(file: File) {
+    setAvisoImportar(null)
+    try {
+      const { readPsd } = await import('ag-psd')
+      const psd = readPsd(await file.arrayBuffer(), {
+        skipCompositeImageData: true,
+        skipThumbnail: true,
+        useImageData: false,
+      })
+      const { format } = useStore.getState()
+      const { nodos, descartadas } = psdANodos(psd, format)
+      if (nodos.length === 0) throw new Error('El PSD no tiene capas con imagen')
+
+      const crear = async (lista: NodoImportado[]): Promise<string[]> => {
+        const ids: string[] = []
+        // Del final al principio: lo último que se crea queda arriba del todo.
+        for (const nodo of lista.slice().reverse()) {
+          let id: string
+          if (nodo.hijos) {
+            const dentro = await crear(nodo.hijos)
+            if (dentro.length === 0) continue
+            useStore.getState().selectLayers(dentro, dentro[0])
+            useStore.getState().groupSelected()
+            id = useStore.getState().selectedLayerId!
+          } else if (nodo.lienzo) {
+            const blob = await new Promise<Blob | null>((r) => nodo.lienzo!.toBlob(r, 'image/png'))
+            if (!blob) continue
+            const png = new File([blob], `${nodo.nombre}.png`, { type: 'image/png' })
+            const url = URL.createObjectURL(png)
+            id = useStore.getState().addLayer(url, png.name, 'image')
+            adoptObjectUrl(layerUrlKey(id), url)
+            rememberLayerImage(id, png)
+            useStore.getState().selectLayer(id)
+            const st = useStore.getState()
+            st.setTransformBase('x', nodo.x ?? 0)
+            st.setTransformBase('y', nodo.y ?? 0)
+            st.setTransformBase('scale', nodo.escala ?? 1)
+          } else {
+            continue
+          }
+          const st = useStore.getState()
+          st.renameLayer(id, nodo.nombre)
+          st.setLayerBlend(id, nodo.blend)
+          st.setTransformBase('opacity', nodo.opacidad)
+          if (!nodo.visible) st.toggleLayerVisible(id)
+          ids.push(id)
+        }
+        // Devuelto en el orden de la lista (arriba primero), que es el que
+        // espera «agrupar» para no darle la vuelta a la pila.
+        return ids.reverse()
+      }
+
+      const raiz = await crear(nodos)
+      if (raiz.length > 1) {
+        useStore.getState().selectLayers(raiz, raiz[0])
+        useStore.getState().groupSelected()
+        const grupo = useStore.getState().selectedLayerId
+        if (grupo) useStore.getState().renameLayer(grupo, file.name.replace(/\.psd$/i, ''))
+      }
+      if (descartadas > 0) {
+        setAvisoImportar(`El PSD traía más de ${MAX_CAPAS_PSD} capas: se importaron las primeras y ${descartadas} se quedaron fuera.`)
+      }
+    } catch (error) {
+      setAvisoImportar(error instanceof Error ? error.message : 'No se pudo importar el PSD')
     }
   }
 
@@ -137,6 +216,7 @@ export function LayersPanel() {
 
   const fileInput = useRef<HTMLInputElement>(null)
   const svgInput = useRef<HTMLInputElement>(null)
+  const psdInput = useRef<HTMLInputElement>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const [drop, setDrop] = useState<DropTarget | null>(null)
 
@@ -275,6 +355,15 @@ export function LayersPanel() {
         >
           ⬡ SVG
         </button>
+        {/* Un PSD entra con sus capas separadas, para poder darle efectos a
+            cada una: es lo que no da exportar un PNG desde Photoshop. */}
+        <button
+          className="add-effect-btn"
+          onClick={() => psdInput.current?.click()}
+          title="Importar un PSD con sus capas separadas"
+        >
+          ⧉ PSD
+        </button>
         {/* Un texto es otro tipo de capa dibujada: mismo sitio que las formas. */}
         <button className="add-effect-btn" onClick={() => addText()} title="Crear una capa de texto">
           T Texto
@@ -299,7 +388,7 @@ export function LayersPanel() {
       </div>
 
       {errorCamara && <p className="hint no-margin warn-hint">{errorCamara}</p>}
-      {avisoSvg && <p className="hint no-margin warn-hint">{avisoSvg}</p>}
+      {avisoImportar && <p className="hint no-margin warn-hint">{avisoImportar}</p>}
 
       {layers.length === 0 && (
         <p className="hint no-margin">
@@ -391,6 +480,18 @@ export function LayersPanel() {
           const file = e.target.files?.[0]
           e.target.value = ''
           if (file) void importarSvg(file)
+        }}
+      />
+
+      <input
+        ref={psdInput}
+        type="file"
+        accept=".psd,image/vnd.adobe.photoshop"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) void importarPsd(file)
         }}
       />
     </section>
