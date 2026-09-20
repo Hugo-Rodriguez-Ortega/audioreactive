@@ -1915,11 +1915,11 @@ export class VisualEngine {
       const desfase = wrapDiff(esperado - video.currentTime, tramo.length)
 
       if (Math.abs(desfase) > 0.5) {
-        // Salto gordo (un scrub, un cambio de bucle): se busca y punto.
+        // A big jump (a scrub, a loop change): it seeks and that is that.
         video.currentTime = esperado
         video.playbackRate = view.speedNow
       } else {
-        // Desfases pequenos se corrigen ACELERANDO O FRENANDO, no buscando:
+        // Small lags are corrected by SPEEDING UP OR SLOWING DOWN, not seeking:
         // every seek empties the decoder and, if the video is already tight,
         // the cure is worse than the disease. The effect's speed is the BASE of
         // the correction: without it, a video at ×2 would pile up half a second
@@ -2701,8 +2701,7 @@ export class VisualEngine {
     // Changing the scale invalidates the trail and mask textures. Rebuilding
     // them is not enough: the tree has to be assembled again, because the
     // sprites and the clipping filter still point at the old ones (already
-    // destroyed) and the
-    // render se queda colgado.
+    // destroyed) and the render hangs.
     this.syncLayers(useStore.getState().layers)
     // The trails move to the export's resolution KEEPING their accumulation.
     this.refreshTrails()
