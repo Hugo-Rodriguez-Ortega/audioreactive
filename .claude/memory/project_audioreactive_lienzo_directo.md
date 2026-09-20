@@ -10,6 +10,15 @@ El **12 de agosto de 2026** Hugo pidió poder colocar las capas **sobre el lienz
 
 **Why:** las decisiones no se deducen del código. **El 2026-09-18 Hugo dio la vuelta a la decisión de agosto** (antes el clic no seleccionaba y se arrastraba lo del panel desde cualquier punto): ahora el lienzo **selecciona con clic, como Figma**. Clic coge lo de debajo en el nivel actual (un grupo entero desde fuera; hermanos directos ya dentro), clic en vacío quita la selección, doble clic entra en el grupo. Sigue en pie lo demás: se mueven **todas** las seleccionadas, las asas de esquina escalan y las de lado estiran, y el marco sigue **lo que se ve** (el valor ya modulado), no el valor base.
 
+**Con VARIAS capas marcadas (decidido por Hugo el 2026-09-20):** las asas son las del CONJUNTO, no
+las de la capa activa — antes se pintaba un marco por capa y las asas movían una sola. El marco del
+conjunto es el rectángulo **recto** que las envuelve (con varias rotaciones distintas no hay una a
+la que seguir) y va a trazos; el de cada capa se sigue viendo, más fino. Y escalar el conjunto
+**separa las capas del centro común**, no las hace crecer cada una en su sitio: eso lo eligió Hugo
+frente a la alternativa, viendo las dos dibujadas. Por eso posición y tamaño se escriben JUNTOS con
+`transformNodes`, que es lo que mantiene el gesto en una sola entrada de historial; escribirlos por
+separado daría dos entradas y deshacer devolvería medio gesto.
+
 **How to apply:**
 
 - Todo gesto escribe la **BASE** del canal, nunca el valor pintado: una capa cuya X cuelga del audio se recoloca sin perder su reacción.

@@ -1961,6 +1961,61 @@ tocando la interfaz. Por eso el detalle vive en el hub UDIT y aquí queda el res
 | **Investigación UI** — fuentes de calidad (libros, vídeos, documentación) para aprender antes de diseñar la interfaz | El guion ya existía desde el 19 con su bibliografía académica; lo que faltaba —y es lo que pedía la nota— era el material **audiovisual y de documentación**. Añadido: seis charlas ordenadas por rentabilidad (Bret Victor, Engelbart, Alan Kay, el rediseño de Blender 2.8), documentación en línea, tres libros de oficio y cómo conseguirlo sin gastar | Ya hecho (la lectura, aparte) | **Ahora**, es lo que alimenta todo lo demás | UDIT · `investigacion_ui.md` §4 bis |
 | **Notion frente a Obsidian** — solo quería saber, sin intención de migrar | Contestado. La conclusión útil: **el hub UDIT ya es una bóveda de Obsidian** (carpeta de Markdown enlazado con Git), así que instalarlo no migraría nada, solo añadiría una ventana encima. El reparto actual es el correcto: Notion para capturar, el repo para redactar y razonar | — | **No cambiar nada** | UDIT · `00_General/notion_vs_obsidian.md` |
 
+### Transformar varias capas a la vez ✅ *(2026-09-20)*
+
+Con varias capas marcadas se pintaba un marco por capa pero las asas seguían siendo las de la capa
+activa: tirar de una esquina escalaba una sola. Ahora aparece **un marco a trazos que las
+envuelve** —el rectángulo recto que las contiene, como en Figma e Illustrator, porque con varias
+rotaciones distintas no hay una a la que seguir— y las asas son las suyas. El marco de cada capa
+se sigue viendo, más fino, porque es lo que dice qué está marcado cuando las capas están lejos.
+
+La decisión de producto la tomó Hugo: **escalar el conjunto separa las capas del centro común**,
+no las hace crecer cada una en su sitio. Por eso posición y tamaño viajan en la MISMA escritura
+(`transformNodes`), que es también lo que hace que el gesto entero sea una sola entrada de
+historial. Girar las lleva alrededor de ese mismo centro; un lado estira solo en su eje. Arrastrar
+ya movía todas y sigue igual. e2e `seleccion-multiple.mjs`.
+
+### Importar PSD y .ai · lo que Hugo probó el 2026-09-20
+
+Probó los dos importadores con material suyo. Sale un fallo de verdad, un límite
+que no es un fallo, y una carencia con veredicto.
+
+**✅ Arreglado — el `.ai` metía un fondo blanco.** Todas las capas entraban con un rectángulo
+blanco detrás aunque el documento no tuviera fondo, y tapaba lo que hubiera debajo. La causa:
+pdf.js pinta la página de blanco por defecto, que es lo correcto para una página y lo peor posible
+para una capa. Se rasteriza ya con fondo transparente. Un PDF que sí lleve un blanco dibujado —una
+mesa de trabajo rellena en Illustrator— lo sigue trayendo, y debe ser así. Comprobado en e2e con
+un PDF cuya mitad no se pinta.
+
+**✅ Mejorado — el `.ai` entra en una sola capa si en Illustrator no están sueltas.** No es un
+fallo: un `.ai` normal no lleva capas de PDF, así que entra como un dibujo. El aviso dice ahora
+cómo conseguirlas: Archivo › Guardar como › Adobe PDF, marcando «Crear capas de Acrobat a partir
+de capas de nivel superior», y que lo que esté dentro de un grupo o de una subcapa entra junto.
+
+**Los estilos de capa del PSD: análisis y veredicto.** Sombra, resplandor o trazo **no son píxeles
+guardados en el fichero**: son una receta que Photoshop ejecuta al pintar, y por eso al importar
+las capas se pierden. No es que Adobe no deje — no hay nada que leer. `ag-psd` sí entrega los
+PARÁMETROS de cada estilo, así que reproducirlos es posible uno a uno:
+
+| Estilo | ¿Hay equivalente aquí? | Coste |
+|---|---|---:|
+| Sombra paralela | **Sí, 1:1.** El efecto «Sombra paralela» ya tiene distancia, ángulo, tamaño, opacidad y color, que son exactamente los cinco campos que da `ag-psd` | 2-3 h |
+| Superposición de color | Sí, con los efectos de color (color + opacidad + modo de fusión) | 1-2 h |
+| Resplandor exterior | A medias: el «Resplandor» de aquí es un bloom sobre las luces, no un halo desde la silueta. Habría que comprobar si se parece lo bastante | 2-4 h, con riesgo |
+| Trazo | No hay. Habría que escribir el efecto (dilatar el alfa y teñirlo) | 4-6 h |
+| Sombra interior · Bisel · Satinado · Degradado · Motivo | No, y no compensan | — |
+
+**Veredicto: se apunta, no se hace ahora.** Cubrir sombra y superposición de color son 4-6 h para
+dos estilos de los diez, y el importador es una puerta de entrada, no el núcleo del producto.
+Contra eso, lo que sí se hizo cuesta veinte minutos y resuelve los diez: **Photoshop tiene
+Capa › Estilo de capa › Crear capas**, que convierte cada sombra, resplandor o trazo en una capa
+de verdad — entra perfecta aquí y se sigue pudiendo mover. El aviso lo recomienda ahora por delante
+de «Rasterizar estilo de capa», que también vale pero funde el estilo con la capa y ya no se
+separa. Si algún día la importación de PSD se vuelve un camino de uso frecuente, la tabla de arriba
+ya dice qué hacer y cuánto cuesta.
+
+**Sigue pendiente de Hugo:** probarlo a fondo con más material suyo y decir qué falla.
+
 ### Aparcado a propósito
 
 Música por live coding con una LLM (es un segundo proyecto: va a líneas futuras de la

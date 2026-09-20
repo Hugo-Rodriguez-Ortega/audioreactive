@@ -219,7 +219,7 @@ export function LayersPanel() {
       }
       if (sinSoporte.estilos.length) {
         avisos.push(
-          `Con estilos de capa que no se pueden importar (${sinSoporte.estilos.slice(0, 4).join(', ')}${sinSoporte.estilos.length > 4 ? '…' : ''}): en Photoshop, clic derecho › Rasterizar estilo de capa y vuelve a guardar.`,
+          `Con estilos de capa que no se pueden importar (${sinSoporte.estilos.slice(0, 4).join(', ')}${sinSoporte.estilos.length > 4 ? '…' : ''}): en Photoshop, Capa › Estilo de capa › Crear capas — convierte cada sombra, resplandor o trazo en una capa de verdad, que sí entra aquí y se sigue pudiendo mover. «Rasterizar estilo de capa» también vale, pero funde el estilo con la capa y ya no se separa.`,
         )
       }
       if (sinSoporte.ajustes.length) {
