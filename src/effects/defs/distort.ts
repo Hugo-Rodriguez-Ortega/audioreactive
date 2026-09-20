@@ -101,42 +101,45 @@ export const DISTORT_EFFECTS: EffectDef[] = [
   },
   {
     /**
-     * Giro 3D: vuelca la capa sobre su eje horizontal o vertical, con perspectiva.
+     * 3D turn: it tips the layer over its horizontal or vertical axis, with
+     * perspective.
      *
-     * Esto NO es un truco ni una aproximación: una superficie PLANA girada en el
-     * espacio y proyectada con perspectiva es, matemáticamente, una homografía —
-     * así que se resuelve exacta en una sola pasada. Para cada píxel de salida se
-     * lanza el rayo que sale de la cámara, se corta contra el plano girado y se
-     * lee la capa en ese punto. No hay geometría, ni malla, ni segundo render.
+     * This is NOT a trick or an approximation: a FLAT surface rotated in space
+     * and projected with perspective is, mathematically, a homography — so it
+     * is solved exactly in a single pass. For each output pixel the ray leaving
+     * the camera is cast, intersected with the rotated plane, and the layer is
+     * read at that point. There is no geometry, no mesh, no second render.
      *
-     * Lo que NO hace, y conviene tenerlo claro antes de pedírselo:
+     * What it does NOT do, worth being clear about before asking it to:
      *
-     *  - **No da grosor.** La capa sigue siendo infinitamente fina: de perfil
-     *    (90°) desaparece, como una hoja de papel de canto. Es lo correcto.
-     *  - **No sombrea.** Girar no oscurece la cara que se aleja; si se quiere ese
-     *    efecto se pone un brillo por debajo, modulado por el mismo LFO.
-     *  - **No entrelaza capas en profundidad.** Dos capas giradas no se cruzan
-     *    una a través de la otra: cada una se compone plana en su sitio de la
-     *    pila. Eso ya es un motor 3D, no un filtro.
+     *  - **It gives no thickness.** The layer is still infinitely thin: edge-on
+     *    (90°) it disappears, like a sheet of paper seen edgewise. That is
+     *    correct.
+     *  - **It does not shade.** Turning does not darken the face going away; if
+     *    you want that, put a brightness underneath, modulated by the same LFO.
+     *  - **It does not interleave layers in depth.** Two turned layers do not
+     *    pass through each other: each is composed flat in its place in the
+     *    stack. That is a 3D engine, not a filter.
      *
-     * Pasado de 90° se ve el DORSO, y sale reflejado — que es exactamente lo que
-     * hace una carta al darse la vuelta, y sale gratis de la propia matemática.
+     * Past 90° you see the BACK, and it comes out mirrored — which is exactly
+     * what a card does when it flips over, and it falls out of the maths for
+     * free.
      *
-     * Es el efecto que más gana con un LFO bipolar: un vaivén de −20° a +20° en
-     * «Giro horizontal» es el balanceo que con la señal del sonido (que solo
-     * empuja hacia un lado) no se podía expresar.
+     * It is the effect that gains most from a bipolar LFO: a sway from −20° to
+     * +20° on «Giro horizontal» is the rocking that the sound's signal (which
+     * only pushes one way) could not express.
      */
     type: 'rotate3d',
     label: 'Giro 3D',
     category: 'Distorsión',
     kind: 'filter',
     params: [
-      // Sobre el eje VERTICAL: la capa se va de lado, como una puerta.
+      // About the VERTICAL axis: the layer swings sideways, like a door.
       param('turn', 'Giro horizontal', { min: -180, max: 180, step: 1, default: 0, amount: 35 }),
-      // Sobre el eje HORIZONTAL: se tumba hacia delante o hacia atrás.
+      // About the HORIZONTAL axis: it tips forwards or backwards.
       param('tilt', 'Giro vertical', { min: -180, max: 180, step: 1, default: 0, amount: 35 }),
-      // Cuánto se nota la profundidad: 0 es casi una proyección plana (la capa
-      // solo se estrecha), 100 es un gran angular con la fuga muy marcada.
+      // How much the depth shows: 0 is almost a flat projection (the layer just
+      // narrows), 100 is a wide angle with a very marked vanishing point.
       param('depth', 'Perspectiva', { min: 0, max: 100, step: 1, default: 50, amount: 0 }),
     ],
     create: () =>
@@ -155,9 +158,10 @@ vec4 leerMesa(vec2 q) {
 }
 
 void main(void) {
-    // Espacio centrado y corregido por la proporción del formato: sin esto, en
-    // 16:9 un giro sobre el eje vertical estrecharía la capa de forma distinta
-    // que el mismo giro en 9:16, y el ángulo dejaría de significar lo mismo.
+    // A centred space corrected for the format's aspect ratio: without this, in
+    // 16:9 a turn about the vertical axis would narrow the layer differently
+    // from the same turn in 9:16, and the angle would stop meaning the same
+    // thing.
     vec2 forma = vec2(uAspect, 1.0);
     vec2 p = (uvToCanvas(vTextureCoord) - 0.5) * forma;
 
@@ -166,33 +170,35 @@ void main(void) {
     float cx = cos(ax), sx = sin(ax);
     float cy = cos(ay), sy = sin(ay);
 
-    // Las tres COLUMNAS de la rotación R = Ry·Rx, o sea dónde acaban los ejes
-    // del plano. Al ser ortonormal, proyectar sobre ellas es invertirla: no hay
-    // que resolver ningún sistema.
-    vec3 e0 = vec3(cy, 0.0, -sy);          // el eje horizontal de la capa
-    vec3 e1 = vec3(sy * sx, cx, cy * sx);  // el vertical
-    vec3 n  = vec3(sy * cx, -sx, cy * cx); // su normal
+    // The three COLUMNS of the rotation R = Ry·Rx, that is, where the plane's
+    // axes end up. Being orthonormal, projecting onto them is inverting it: no
+    // system has to be solved.
+    vec3 e0 = vec3(cy, 0.0, -sy);          // the layer's horizontal axis
+    vec3 e1 = vec3(sy * sx, cx, cy * sx);  // the vertical one
+    vec3 n  = vec3(sy * cx, -sx, cy * cx); // its normal
 
-    // Cámara en (0,0,d) mirando a la mesa. Cuanto más cerca, más fuga. El plano
-    // sin girar está en z=0, así que a 0° la cuenta da la identidad exacta y el
-    // efecto en reposo no toca un solo píxel.
+    // The camera at (0,0,d) looking at the stage. The closer, the stronger the
+    // perspective. The unturned plane sits at z=0, so at 0° the arithmetic gives
+    // the exact identity and the effect at rest touches not a single pixel.
     float d = mix(8.0, 1.2, clamp(uDepth, 0.0, 1.0));
 
-    // Corte del rayo cámara→píxel contra el plano girado.
+    // The camera→pixel ray's intersection with the turned plane.
     float denom = n.z * d - n.x * p.x - n.y * p.y;
-    // Denominador a cero = el rayo va paralelo al plano: se ve de canto y no hay
-    // nada que pintar. Sin esta guarda saldría una división infinita y PixiJS
-    // pintaría basura en toda la banda del horizonte.
+    // A zero denominator = the ray runs parallel to the plane: it is seen
+    // edge-on and there is nothing to paint. Without this guard there would be
+    // an infinite division and PixiJS would paint rubbish across the whole
+    // horizon band.
     if (abs(denom) < 1e-4) { finalColor = vec4(0.0); return; }
 
     float t = (n.z * d) / denom;
-    // t <= 0 es el trozo de plano que queda DETRÁS de la cámara. Sin descartarlo
-    // aparece la imagen repetida y del revés más allá de la línea de fuga.
+    // t <= 0 is the piece of plane BEHIND the camera. Without discarding it,
+    // the image appears repeated and upside down past the vanishing line.
     if (t <= 0.0) { finalColor = vec4(0.0); return; }
 
     vec3 X = vec3(t * p.x, t * p.y, d * (1.0 - t));
-    // Coordenadas DENTRO de la capa. Pasados los 90° esto sale negado, o sea la
-    // imagen reflejada: es el dorso, y es lo que hace una carta al voltearse.
+    // Coordinates INSIDE the layer. Past 90° this comes out negated, that is,
+    // the mirrored image: it is the back, and it is what a card does when it
+    // flips.
     vec2 plano = vec2(dot(X, e0), dot(X, e1));
 
     finalColor = leerMesa(plano / forma + 0.5);
@@ -227,29 +233,26 @@ void main(void) {
   },
   {
     /**
-     * Calor: el aire tembloroso sobre el asfalto en verano — el «Heat
-     * Distortion» de After Effects. Un campo de turbulencia ASCENDENTE desvía
-     * de dónde se lee cada píxel: la imagen ondula, se arruga y sube, como
-     * vista a través de aire caliente.
+     * Heat: the shimmering air over summer asphalt — After Effects' «Heat
+     * Distortion». A RISING turbulence field shifts where each pixel is read
+     * from: the image ripples, crumples and rises, as seen through hot air.
      *
-     * La turbulencia son tres octavas de ruido de valor (sobre el `hash21` del
-     * preámbulo): la grande da las ondulaciones anchas, las pequeñas el hervor
-     * fino. Con una sola octava el aire parece gelatina. Son DOS campos, uno
-     * por eje, derivando en direcciones distintas: un solo campo movería todos
-     * los píxeles en bloque y se leería como un temblor de cámara, no como
-     * remolinos.
+     * The turbulence is three octaves of value noise (over the preamble's
+     * `hash21`): the large one gives the wide ripples, the small ones the fine
+     * boil. With a single octave the air looks like jelly. There are TWO fields,
+     * one per axis, drifting in different directions: a single field would move
+     * every pixel in a block and would read as camera shake, not as eddies.
      *
-     * El reloj es el TIEMPO DE CANCIÓN, no el del motor: el efecto es una
-     * función pura del instante, así que la preview coincide con el export, un
-     * scrub lo recoloca y exportar dos veces da el mismo fichero — la misma
-     * garantía que los LFOs. El precio: en pausa, el aire se congela, como todo
-     * lo demás.
+     * The clock is SONG TIME, not the engine's: the effect is a pure function of
+     * the instant, so the preview matches the export, a scrub repositions it and
+     * exporting twice gives the same file — the same guarantee as the LFOs. The
+     * price: while paused, the air freezes, like everything else.
      *
-     * «Agitación» y «Ascenso» entran ESTÁTICOS a propósito: la fase es t·v, no
-     * la integral de v, así que modularlos con el audio daría saltos de fase en
-     * cada golpe en vez de acelerar el hervor. El mando pensado para el sonido
-     * es la «Intensidad», que sí escala en el sitio sin romper nada — el
-     * espejismo que se agita con el bombo.
+     * «Agitación» and «Ascenso» come in STATIC on purpose: the phase is t·v,
+     * not the integral of v, so modulating them with the audio would give phase
+     * jumps on every beat instead of speeding up the boil. The control meant for
+     * the sound is «Intensidad», which does scale in place without breaking
+     * anything — the mirage that shimmers with the kick.
      */
     type: 'heat',
     label: 'Calor',
@@ -257,8 +260,8 @@ void main(void) {
     kind: 'filter',
     params: [
       param('amount', 'Intensidad', { min: 0, max: 60, step: 0.5, default: 12, amount: 60 }),
-      // Tamaño de los remolinos, en píxeles del formato: independiente de la
-      // resolución de la preview y del 16:9 vs 9:16.
+      // The eddies' size, in format pixels: independent of the preview's
+      // resolution and of 16:9 vs 9:16.
       param('size', 'Tamaño', { min: 20, max: 400, step: 1, default: 120, amount: 20 }),
       param('speed', 'Agitación', { min: 0, max: 4, step: 0.05, default: 1, amount: 0 }),
       param('rise', 'Ascenso', { min: 0, max: 3, step: 0.05, default: 1, amount: 0 }),
@@ -276,7 +279,7 @@ uniform float uBoil;
 uniform float uRise;
 uniform float uSeed;
 
-/** Ruido de valor 0..1 con interpolación suave. */
+/** Value noise 0..1 with smooth interpolation. */
 float ruido(vec2 p) {
     vec2 i = floor(p);
     vec2 f = fract(p);
@@ -288,46 +291,48 @@ float ruido(vec2 p) {
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
-/** Tres octavas, cada una a doble frecuencia y mitad de peso. */
+/** Three octaves, each at double the frequency and half the weight. */
 float turbulencia(vec2 p) {
     float s = ruido(p) * 0.5 + ruido(p * 2.03 + 17.1) * 0.25 + ruido(p * 4.01 + 47.7) * 0.125;
     return s / 0.875;
 }
 
 void main(void) {
-    // Coordenada en CELDAS de turbulencia (el formato entre «Tamaño»), con la
-    // semilla como desplazamiento del dominio: dos tarjetas de Calor en la
-    // misma capa no hierven al unísono.
+    // A coordinate in turbulence CELLS (the format divided by «Tamaño»), with
+    // the seed as a domain offset: two Heat cards on the same layer do not boil
+    // in unison.
     vec2 p = uvToCanvas(vTextureCoord) * vec2(uFx, uFy) + uSeed;
 
-    // El campo entero sube (muestrear cada vez más ABAJO del dominio hace que
-    // el dibujo aparezca cada vez más arriba) mientras cada eje deriva hacia un
-    // lado distinto: de ahí el remolino en vez del temblor en bloque.
+    // The whole field rises (sampling further and further DOWN the domain makes
+    // the drawing appear higher and higher) while each axis drifts a different
+    // way: hence the swirl instead of a block-wide shake.
     vec2 sube = vec2(0.0, uRise);
     float nx = turbulencia(p + sube + vec2(uBoil, 0.0));
     float ny = turbulencia(p + sube * 1.31 + vec2(-uBoil * 0.7, 51.3));
 
-    // De 0..1 a −1..1: el aire empuja en los dos sentidos, no solo hacia un lado.
+    // From 0..1 to −1..1: the air pushes both ways, not just one.
     vec2 desvio = (vec2(nx, ny) - 0.5) * 2.0 * vec2(uAx, uAy);
 
-    // BORDES FIJADOS — el "Pin All Edges" del Turbulent Displace de After
-    // Effects. El desvío se apaga en una rampa del ancho de su propio alcance
-    // al acercarse al borde de la capa: en el borde mismo es exactamente cero.
-    // Sin esto, desviar la lectura más allá del borde devuelve transparente y
-    // el ENCUADRE de la capa (o de la mesa entera, si la capa la llena) sale
-    // recortado y bailando — y el calor debe agitar el contenido, no el marco.
-    // El alcance se pasa de fracción de mesa a la escala uv del filtro con la
-    // misma parte lineal que usa canvasToUv, para restarlo contra uInputClamp.
+    // PINNED EDGES — After Effects' Turbulent Displace "Pin All Edges". The
+    // shift is faded out over a ramp as wide as its own reach as it nears the
+    // layer's edge: at the edge itself it is exactly zero. Without this,
+    // shifting the read past the edge returns transparent and the layer's FRAME
+    // (or the whole stage's, if the layer fills it) comes out cropped and
+    // dancing — and heat should shimmer the content, not the frame. The reach is
+    // converted from a fraction of the stage to the filter's uv scale with the
+    // same linear part canvasToUv uses, so it can be subtracted against
+    // uInputClamp.
     vec2 alcance = vec2(uAx, uAy) * uOutputTexture.xy / uInputSize.xy;
     vec2 borde = min(vTextureCoord - uInputClamp.xy, uInputClamp.zw - vTextureCoord);
-    // La rampa arranca UN TEXEL por dentro (zona muerta): sin ella, el píxel
-    // pegado al borde recibe un desvío infinitesimal pero no nulo, y el filtro
-    // bilineal lo convierte en un parpadeo de un píxel en todo el contorno.
+    // The ramp starts ONE TEXEL inside (a dead zone): without it, the pixel
+    // against the edge gets an infinitesimal but non-zero shift, and the
+    // bilinear filter turns that into a one-pixel flicker all around the
+    // outline.
     vec2 rampa = clamp((borde - pixelSize()) / max(alcance, vec2(1e-5)), 0.0, 1.0);
-    // Rampa LINEAL (corregido el 2026-09-19): con el smoothstep que había,
-    // pasada la mitad el valor supera al lineal y el desvío llegaba a salirse
-    // de la capa, abriendo huecos en el contorno con intensidades altas. Lineal,
-    // el desvío nunca pasa de la distancia al borde.
+    // A LINEAR ramp (fixed on 2026-09-19): with the smoothstep that was there,
+    // past the halfway point the value exceeds the linear one and the shift
+    // could leave the layer, opening gaps in the outline at high intensities.
+    // Linear, the shift never exceeds the distance to the edge.
     float pin = min(rampa.x, rampa.y);
 
     finalColor = sampleAt(canvasToUv(uvToCanvas(vTextureCoord) + desvio * pin));
@@ -338,31 +343,33 @@ void main(void) {
       const size = Math.max(20, v.size)
       s.set('uFx', ctx.width / size)
       s.set('uFy', ctx.height / size)
-      // La intensidad va en píxeles del formato; aquí se pasa a la fracción del
-      // lienzo que espera el shader, eje a eje para no deformar los remolinos.
+      // The intensity is in format pixels; here it is converted to the fraction
+      // of the canvas the shader expects, axis by axis so the eddies are not
+      // deformed.
       s.set('uAx', v.amount / ctx.width)
       s.set('uAy', v.amount / ctx.height)
       s.set('uBoil', ctx.songTime * v.speed * 0.6)
-      // El ascenso va en celdas/segundo derivado de píxeles/segundo (~60 px/s a
-      // 1): remolinos pequeños suben visiblemente igual que los grandes.
+      // The rise is in cells/second derived from pixels/second (~60 px/s at 1):
+      // small eddies rise as visibly as large ones.
       s.set('uRise', (ctx.songTime * v.rise * 60) / size)
       s.set('uSeed', ctx.seed * 97)
     },
   },
 
   /**
-   * Onda senoidal: cada fila se desplaza en X según su altura, y cada columna
-   * en Y según su posición — la bandera, el agua, la señal de vídeo que ondula.
+   * Sine wave: each row shifts in X according to its height, and each column in
+   * Y according to its position — the flag, the water, the wobbling video
+   * signal.
    *
-   * Pendiente desde el 2026-07-29 («Aplazado a propósito»), entró el
-   * 2026-09-19. Longitudes y amplitudes en PÍXELES del formato, como «Calor»:
-   * la onda mide lo mismo en la preview al 50 % que en el export, y en 16:9 que
-   * en 9:16.
+   * Pending since 2026-07-29 («Deliberately postponed»), it landed on
+   * 2026-09-19. Wavelengths and amplitudes in format PIXELS, like «Calor»: the
+   * wave measures the same in the preview at 50 % as in the export, and in 16:9
+   * as in 9:16.
    *
-   * El reloj es el tiempo de canción (preview = export, el scrub la recoloca).
-   * «Velocidad» entra ESTÁTICA por el mismo motivo que la «Agitación» del
-   * Calor: la fase es t·v, así que modularla daría saltos en cada golpe. Lo que
-   * se mueve con el sonido son las amplitudes.
+   * The clock is song time (preview = export, a scrub repositions it).
+   * «Velocidad» comes in STATIC for the same reason as Heat's «Agitación»: the
+   * phase is t·v, so modulating it would give jumps on every beat. What moves
+   * with the sound are the amplitudes.
    */
   {
     type: 'sineWave',
@@ -388,17 +395,17 @@ uniform float uFase;
 
 void main(void) {
     vec2 c = uvToCanvas(vTextureCoord);
-    // X depende de la ALTURA y Y de la posición horizontal: es lo que dibuja
-    // la onda. Con las dos amplitudes a la vez sale el agua.
+    // X depends on the HEIGHT and Y on the horizontal position: that is what
+    // draws the wave. With both amplitudes at once you get water.
     vec2 desvio = vec2(
         sin(c.y * uKy + uFase) * uAx,
         sin(c.x * uKx + uFase * 1.13) * uAy
     );
-    // Bordes fijados, como en «Calor»: la onda mueve el contenido, no el marco
-    // de la capa. La rampa es LINEAL a propósito: así el desvío nunca pasa de
-    // la distancia al borde. Con el smoothstep del Calor, a partir de la mitad
-    // de la rampa se pasa, y una onda —que llega a su amplitud máxima una y
-    // otra vez— leía fuera de la capa y dejaba huecos en el contorno.
+    // Pinned edges, as in «Calor»: the wave moves the content, not the layer's
+    // frame. The ramp is LINEAR on purpose: that way the shift never exceeds the
+    // distance to the edge. With Heat's smoothstep, past the ramp's halfway
+    // point it does, and a wave — which reaches its maximum amplitude over and
+    // over — read outside the layer and left gaps in the outline.
     vec2 alcance = vec2(uAx, uAy) * uOutputTexture.xy / uInputSize.xy;
     vec2 borde = min(vTextureCoord - uInputClamp.xy, uInputClamp.zw - vTextureCoord);
     vec2 rampa = clamp((borde - pixelSize()) / max(alcance, vec2(1e-5)), 0.0, 1.0);
@@ -409,8 +416,8 @@ void main(void) {
     apply: (f, v, ctx) => {
       const s = f as ShaderFilter
       const largo = Math.max(8, v.length)
-      // El shader trabaja en fracción de mesa (0..1): se pasan las amplitudes
-      // y los números de onda eje a eje para que la onda no se deforme.
+      // The shader works in stage fractions (0..1): the amplitudes and the wave
+      // numbers are passed axis by axis so the wave is not deformed.
       s.set('uAx', v.ampX / ctx.width)
       s.set('uAy', v.ampY / ctx.height)
       s.set('uKx', (2 * Math.PI * ctx.width) / largo)
@@ -420,12 +427,13 @@ void main(void) {
   },
 
   /**
-   * Desenfoque de movimiento: la imagen se arrastra en UNA dirección.
+   * Motion blur: the image smears in ONE direction.
    *
-   * Va en fuerza + ángulo, no en desplazamiento X e Y — la misma decisión que
-   * ya se tomó con la Sombra paralela, y por el mismo motivo: un barrido se
-   * piensa como «hacia dónde», y con dos ejes hay que resolver a mano una
-   * trigonometría cada vez que quieres girarlo sin cambiar la fuerza.
+   * It goes as strength + angle, not as an X and Y displacement — the same
+   * decision already taken with the Drop shadow, and for the same reason: a
+   * smear is thought of as «which way», and with two axes you have to solve a
+   * bit of trigonometry by hand every time you want to turn it without changing
+   * the strength.
    */
   {
     type: 'motionBlur',
@@ -446,12 +454,12 @@ void main(void) {
   },
 
   /**
-   * Reflejo: la mitad de abajo se convierte en el reflejo ondulado de la de
-   * arriba, como el agua.
+   * Reflection: the bottom half becomes the rippling reflection of the top one,
+   * like water.
    *
-   * El reloj es `songTime` y no el del motor, así que la onda es función pura
-   * del instante de la canción: la preview coincide con el export y un scrub la
-   * recoloca (la misma regla que «Calor» y «Película antigua»).
+   * The clock is `songTime` and not the engine's, so the ripple is a pure
+   * function of the song instant: the preview matches the export and a scrub
+   * repositions it (the same rule as «Calor» and «Película antigua»).
    */
   {
     type: 'reflection',
@@ -462,8 +470,8 @@ void main(void) {
       param('boundary', 'Horizonte', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 20 }),
       param('amplitude', 'Onda', { min: 0, max: 60, step: 0.5, default: 12, amount: 60 }),
       param('wavelength', 'Largo de onda', { min: 4, max: 200, step: 1, default: 40, amount: 30 }),
-      // A 1 el reflejo se dibuja del revés (un espejo de verdad); a 0 se repite
-      // la imagen tal cual, que sirve para bucles de tira.
+      // At 1 the reflection is drawn upside down (a real mirror); at 0 the
+      // image simply repeats, which is useful for strip loops.
       param('mirror', 'Espejo', { min: 0, max: 1, step: 1, default: 1, amount: 0 }),
     ],
     create: () => new ReflectionFilter(),
@@ -478,14 +486,13 @@ void main(void) {
   },
 
   /**
-   * Maqueta (tilt-shift): una franja nítida y el resto desenfocado, que es lo
-   * que hace que una escena real parezca de juguete.
+   * Miniature (tilt-shift): one sharp band and the rest blurred, which is what
+   * makes a real scene look like a toy.
    *
-   * La franja se describe con «Posición» y «Grosor» en vez de con los dos
-   * puntos que pide el filtro: los puntos van en píxeles del lienzo, así que
-   * cambiar de formato movería la franja de sitio. Aquí se recalculan contra el
-   * tamaño de la mesa en cada fotograma, como ya hacen los efectos anclados al
-   * centro.
+   * The band is described with «Posición» and «Grosor» instead of with the two
+   * points the filter wants: the points are in canvas pixels, so changing format
+   * would move the band. Here they are recomputed against the stage's size on
+   * every frame, as the effects anchored to the centre already do.
    */
   {
     type: 'tiltShift',
@@ -509,11 +516,11 @@ void main(void) {
   },
 
   /**
-   * Ruido simplex: nubes orgánicas que empujan el color.
+   * Simplex noise: organic clouds that push the colour around.
    *
-   * `offsetZ` es la tercera dimensión del ruido: moverla con el instante de
-   * canción hace que las nubes se deformen sin desplazarse, que es lo que
-   * distingue esto de arrastrar una textura por la pantalla.
+   * `offsetZ` is the noise's third dimension: moving it with the song instant
+   * makes the clouds deform without travelling, which is what sets this apart
+   * from dragging a texture across the screen.
    */
   {
     type: 'simplexNoise',
@@ -530,19 +537,20 @@ void main(void) {
       const s = f as SimplexNoiseFilter
       s.strength = v.strength
       s.noiseScale = v.scale
-      // Igual que en «Calor»: la deriva entra ESTÁTICA de fábrica porque la
-      // fase es `t · v` y no la integral de `v` — modularla con el audio daría
-      // un salto de fase en cada golpe. El mando para el sonido es la fuerza.
+      // As in «Calor»: the drift comes in STATIC by default because the phase
+      // is `t · v` and not the integral of `v` — modulating it with the audio
+      // would give a phase jump on every beat. The control for the sound is the
+      // strength.
       s.offsetZ = ctx.songTime * v.speed
     },
   },
 
   /**
-   * Rayos de sol atravesando la escena.
+   * Sun rays crossing the scene.
    *
-   * `gain` y `lacunarity` son los dos que cambian el carácter: el primero,
-   * cuánta luz pasa; el segundo, si son pocos rayos anchos o muchos finos.
-   * Reloj de canción, como el resto de los animados.
+   * `gain` and `lacunarity` are the two that change its character: the first,
+   * how much light gets through; the second, whether there are a few wide rays
+   * or many thin ones. Song clock, like the rest of the animated ones.
    */
   {
     type: 'godray',

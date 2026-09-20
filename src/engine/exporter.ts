@@ -9,16 +9,16 @@ import { depthReady } from './depth'
 import { pickRecordingFormat, type RecordingFormat } from './recordingFormat'
 
 /**
- * Export de vídeo.
+ * Video export.
  *
- * La grabación es EN TIEMPO REAL (canvas.captureStream + MediaRecorder): dura
- * lo mismo que el fragmento. Es a propósito — toda la reacción visual se cocina
- * con el análisis FFT en vivo, así que renderizar más rápido que el reloj
- * exigiría rehacer el análisis en un OfflineAudioContext y desacoplar el motor
- * del ticker. Mientras el export sea de segundos, no compensa.
+ * The recording is REAL TIME (canvas.captureStream + MediaRecorder): it lasts as
+ * long as the fragment. That is deliberate — all the visual reaction is cooked
+ * with the live FFT analysis, so rendering faster than the clock would mean
+ * redoing the analysis in an OfflineAudioContext and decoupling the engine from
+ * the ticker. While the export is a matter of seconds, it does not pay off.
  */
 
-/** Qué se produce: un vídeo, una secuencia, o el fotograma actual como imagen. */
+/** What is produced: a video, a sequence, or the current frame as an image. */
 export type ExportFormat = 'mp4' | 'seq' | 'png' | 'jpeg'
 
 export const IS_VIDEO: Record<ExportFormat, boolean> = {
@@ -29,12 +29,12 @@ export const IS_VIDEO: Record<ExportFormat, boolean> = {
 }
 
 /**
- * Formatos que recorren el fragmento entero en vez de capturar un instante.
+ * The formats that walk the whole fragment instead of capturing one instant.
  *
- * Va aparte de `IS_VIDEO` porque una secuencia comparte con el vídeo casi todo
- * —el rango, los fotogramas por segundo, el bucle de render— pero no es un
- * fichero ni lleva audio, y tratarla como vídeo la metería por el camino del
- * codificador.
+ * It is kept apart from `IS_VIDEO` because a sequence shares nearly everything
+ * with a video — the range, the frame rate, the render loop — but it is neither
+ * a file nor does it carry audio, and treating it as a video would send it down
+ * the encoder's path.
  */
 export const IS_SEQUENCE: Record<ExportFormat, boolean> = {
   mp4: false,
@@ -44,9 +44,9 @@ export const IS_SEQUENCE: Record<ExportFormat, boolean> = {
 }
 
 /**
- * Candidatos de MP4 según lleve audio o no. Sin audio hay que pedir un mime
- * SOLO de vídeo: si se pide `avc1,mp4a` y no se adjunta pista de audio,
- * MediaRecorder falla al arrancar.
+ * MP4 candidates depending on whether it carries audio. With no audio a
+ * VIDEO-ONLY mime has to be requested: if `avc1,mp4a` is asked for and no audio
+ * track is attached, MediaRecorder fails to start.
  */
 const MP4_CANDIDATES = {
   withAudio: [
@@ -57,14 +57,14 @@ const MP4_CANDIDATES = {
   videoOnly: ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4'],
 }
 
-/** Mejor mime de MP4 disponible, o `null` si el navegador no puede grabarlo. */
+/** The best MP4 mime available, or `null` if the browser cannot record it. */
 export function pickMimeType(withAudio: boolean): string | null {
   if (typeof MediaRecorder === 'undefined') return null
   const list = MP4_CANDIDATES[withAudio ? 'withAudio' : 'videoOnly']
   return list.find((m) => MediaRecorder.isTypeSupported(m)) ?? null
 }
 
-/** ¿Puede este navegador grabar vídeo MP4? (para pintar la UI) */
+/** Can this browser record MP4 video? (for painting the UI) */
 export function supportsMp4(): boolean {
   return pickMimeType(true) !== null || pickMimeType(false) !== null
 }
@@ -77,29 +77,30 @@ export interface ExportOptions {
   isCancelled: () => boolean
 }
 
-/** Una grabación en tiempo real en marcha. */
+/** A real-time recording in progress. */
 export interface RealtimeRecording {
-  /** Bytes producidos hasta ahora. */
+  /** Bytes produced so far. */
   readonly bytes: number
   readonly format: RecordingFormat
   /**
-   * Termina y devuelve el vídeo. Con `sink` ya está escrito en el disco y
-   * devuelve `null`.
+   * Finishes and returns the video. With `sink` it is already written to disk
+   * and it returns `null`.
    */
   stop(): Promise<Blob | null>
-  /** Termina sin quedarse nada (y borra lo escrito a medias en el `sink`). */
+  /** Finishes keeping nothing (and deletes what was half-written into the `sink`). */
   cancel(): Promise<void>
 }
 
 /**
- * Empieza a grabar lo que se ve (y lo que suena) hasta que se llame a `stop`.
+ * Starts recording what is seen (and what is heard) until `stop` is called.
  *
- * No sabe nada de rangos ni de pistas: es la pieza común del export en tiempo
- * real de un fragmento y del botón ⏺ Grabar del directo, que no tiene final.
+ * It knows nothing about ranges or tracks: it is the piece shared by the
+ * real-time export of a fragment and the live ⏺ Record button, which has no
+ * end.
  *
- * Los trozos salen cada segundo. Con `sink` se escriben en el disco según llegan
- * —en orden, encadenados, porque juntos SON el fichero—; sin él se juntan en
- * memoria.
+ * The chunks come out every second. With `sink` they are written to disk as they
+ * arrive — in order, chained, because together they ARE the file; without it
+ * they are joined in memory.
  */
 export function startRealtimeRecording(opts: {
   fps: number
@@ -160,8 +161,8 @@ export function startRealtimeRecording(opts: {
     await escritura
     if (cerrado) return
     cerrado = true
-    // Solo la pista de vídeo: la de audio cuelga de un nodo permanente y
-    // detenerla dejaría mudas las grabaciones siguientes.
+    // The video track only: the audio one hangs from a permanent node and
+    // stopping it would leave the following recordings mute.
     for (const track of stream.getVideoTracks()) track.stop()
     engine.endExport()
   }
@@ -190,7 +191,7 @@ export function startRealtimeRecording(opts: {
   }
 }
 
-/** Graba el fragmento indicado. Devuelve `null` si el usuario lo cancela. */
+/** Records the given fragment. It returns `null` if the user cancels. */
 export async function exportVideo(opts: ExportOptions): Promise<Blob | null> {
   if (!engineRef.current) throw new Error('El motor visual todavía no está listo')
 
@@ -202,7 +203,7 @@ export async function exportVideo(opts: ExportOptions): Promise<Blob | null> {
   const { start, end } = opts.range
   if (!(end > start)) throw new Error('El fragmento a exportar está vacío')
 
-  // Durante la grabación no hay bucle: la pasada es de un solo tiro.
+  // During the recording there is no loop: the pass is a single take.
   const previousLoop = audioEngine.loopRange
   audioEngine.setLoop(null)
 
@@ -228,7 +229,7 @@ export async function exportVideo(opts: ExportOptions): Promise<Blob | null> {
   }
 }
 
-/** Espera a que la reproducción alcance `end`. Devuelve `true` si se canceló. */
+/** Waits for playback to reach `end`. It returns `true` if it was cancelled. */
 function playUntil(
   end: number,
   start: number,
@@ -246,33 +247,33 @@ function playUntil(
   })
 }
 
-/** ¿Puede este navegador codificar sin grabar en tiempo real? */
+/** Can this browser encode without recording in real time? */
 export function supportsOffline(): boolean {
   return typeof VideoEncoder !== 'undefined'
 }
 
 /**
- * Códecs de vídeo que se pueden ofrecer, y con qué contenedor.
+ * The video codecs that can be offered, and with which container.
  *
- * **La lista de lo que `mediabunny` sabe empaquetar NO es la lista de lo que se
- * puede exportar.** El contenedor solo pone el sobre; quien codifica es el
- * navegador, y ahí la disponibilidad cambia por versión, por sistema y hasta por
- * si hay aceleración por hardware. Prometer H.265 o ProRes porque aparezcan en
- * una tabla de tipos es prometer lo que no se puede cumplir.
+ * **The list of what `mediabunny` knows how to package is NOT the list of what
+ * can be exported.** The container only provides the envelope; the one encoding
+ * is the browser, and there availability changes by version, by system and even
+ * by whether there is hardware acceleration. Promising H.265 or ProRes because
+ * they appear in a table of types is promising what cannot be delivered.
  *
- * Por eso esto no es una lista fija: se le PREGUNTA al navegador con
- * `VideoEncoder.isConfigSupported` y se ofrece lo que conteste que sí. Cuando
- * Chrome añada uno nuevo, aparecerá solo.
+ * That is why this is not a fixed list: the browser is ASKED with
+ * `VideoEncoder.isConfigSupported` and whatever it says yes to is offered. When
+ * Chrome adds a new one, it will show up by itself.
  */
 export interface CodecOption {
   id: string
   label: string
   hint: string
-  /** Cadena de códec que entiende WebCodecs, para preguntar y para configurar. */
+  /** The codec string WebCodecs understands, for asking and for configuring. */
   codecString: string
-  /** Qué contenedor le corresponde. */
+  /** Which container it belongs to. */
   container: 'mp4' | 'webm'
-  /** Nombre del códec en el vocabulario de mediabunny. */
+  /** The codec's name in mediabunny's vocabulary. */
   mediabunny: 'avc' | 'hevc' | 'vp9' | 'av1' | 'vp8'
 }
 
@@ -312,10 +313,10 @@ const CANDIDATOS: CodecOption[] = [
 ]
 
 /**
- * Los códecs que ESTA máquina puede codificar de verdad.
+ * The codecs THIS machine can really encode.
  *
- * Se pregunta una sola vez y se cachea: la respuesta no cambia durante la
- * sesión, y `isConfigSupported` puede tardar en el primer uso.
+ * It is asked once and cached: the answer does not change during the session,
+ * and `isConfigSupported` can be slow on first use.
  */
 let codecsCache: Promise<CodecOption[]> | null = null
 export function supportedCodecs(): Promise<CodecOption[]> {
@@ -334,8 +335,8 @@ export function supportedCodecs(): Promise<CodecOption[]> {
           })
           if (r.supported) salida.push(c)
         } catch {
-          // Una cadena de códec que el navegador ni reconoce lanza en vez de
-          // contestar que no. Es un "no" igualmente.
+          // A codec string the browser does not even recognise throws instead
+          // of answering no. It is a "no" all the same.
         }
       }
       return salida
@@ -345,14 +346,14 @@ export function supportedCodecs(): Promise<CodecOption[]> {
 }
 
 /**
- * ¿Puede este navegador exportar vídeo CON TRANSPARENCIA?
+ * Can this browser export video WITH TRANSPARENCY?
  *
- * Hoy, en Chrome, la respuesta es que no: el alfa en WebM va como un flujo VP9
- * aparte y el codificador no acepta `alpha: 'keep'`. Se pregunta en vez de
- * darlo por hecho, para que el día que lo admita aparezca solo.
+ * Today, in Chrome, the answer is no: alpha in WebM travels as a separate VP9
+ * stream and the encoder does not accept `alpha: 'keep'`. It is asked rather
+ * than assumed, so that the day it is supported it shows up by itself.
  *
- * Mientras tanto, quien necesite transparencia tiene la SECUENCIA PNG, que la
- * lleva de serie y es además lo que piden After Effects y Resolve.
+ * In the meantime, whoever needs transparency has the PNG SEQUENCE, which
+ * carries it natively and is besides what After Effects and Resolve ask for.
  */
 export async function supportsAlphaVideo(): Promise<boolean> {
   if (typeof VideoEncoder === 'undefined') return false
@@ -373,45 +374,45 @@ export async function supportsAlphaVideo(): Promise<boolean> {
 
 export interface OfflineOptions extends ExportOptions {
   onStage: (stage: 'analizando' | 'renderizando' | 'cerrando') => void
-  /** Supermuestreo: se dibuja a este factor y se reduce al codificar. */
+  /** Supersampling: it is drawn at this factor and scaled down when encoding. */
   scale: number
-  /** Bits por segundo del vídeo. */
+  /** The video's bits per second. */
   bitrate: number
-  /** Códec elegido. Sin él, H.264 en MP4, que es lo de siempre. */
+  /** The chosen codec. Without one, H.264 in MP4, which is the usual. */
   codec?: CodecOption
   /**
-   * Fichero ya abierto donde escribir SEGÚN SE CODIFICA (ver `writeAt`). Sin él,
-   * el vídeo se junta en memoria y se devuelve entero al final.
+   * An already-open file to write into AS IT ENCODES (see `writeAt`). Without
+   * it, the video is joined in memory and returned whole at the end.
    */
   sink?: WritableSink
 }
 
 /**
- * Lo que devuelve el export offline: el vídeo entero, `'en-disco'` si se fue
- * escribiendo en el fichero según salía, o `null` si se canceló.
+ * What the offline export returns: the whole video, `'en-disco'` if it was
+ * written into the file as it came out, or `null` if it was cancelled.
  */
 export type OfflineResult = Blob | 'en-disco' | null
 
 /**
- * Bitrate recomendado para un tamaño y unos fotogramas por segundo.
+ * The recommended bitrate for a size and a frame rate.
  *
- * Se calcula por BITS POR PÍXEL, no con un número fijo: lo que come bitrate es
- * la cantidad de píxeles nuevos por segundo. 0.12 bpp es sobrado para imagen
- * limpia; esto genera grano, trazados y glitch, que es justo lo que peor
- * comprime, así que se va bastante por encima.
+ * It is computed by BITS PER PIXEL, not with a fixed number: what eats bitrate
+ * is the amount of new pixels per second. 0.12 bpp is plenty for clean imagery;
+ * this generates grain, paths and glitch, which is precisely what compresses
+ * worst, so it goes well above that.
  */
 export function suggestedBitrate(width: number, height: number, fps: number): number {
   return Math.round(width * height * fps * 0.22)
 }
 
 /**
- * Export OFFLINE: analiza el audio entero, luego dibuja y codifica fotograma a
- * fotograma con marcas de tiempo exactas.
+ * OFFLINE export: it analyses the whole audio, then draws and encodes frame by
+ * frame with exact timestamps.
  *
- * La diferencia con la grabación en tiempo real es de fondo: MediaRecorder va
- * contra el reloj de pared, así que un fotograma lento queda cocido en el
- * vídeo como un tirón. Aquí cada fotograma vale exactamente 1/fps pase lo que
- * pase, tarde lo que tarde en dibujarse.
+ * The difference from real-time recording is fundamental: MediaRecorder runs
+ * against the wall clock, so a slow frame is baked into the video as a stutter.
+ * Here each frame is worth exactly 1/fps whatever happens, however long it takes
+ * to draw.
  */
 export async function exportVideoOffline(opts: OfflineOptions): Promise<OfflineResult> {
   const {
@@ -454,8 +455,8 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<OfflineR
         bitrate: opts.bitrate,
       })
       output.addVideoTrack(video, { frameRate: fps })
-      // El contenedor manda sobre el códec de audio: AAC no va en WebM, y Opus
-      // es lo que ese contenedor espera.
+      // The container rules the audio codec: AAC does not go in WebM, and Opus
+      // is what that container expects.
       const pista = opts.withAudio
         ? new AudioBufferSource({ codec: webm ? 'opus' : 'aac', bitrate: QUALITY_HIGH })
         : null
@@ -482,15 +483,15 @@ export async function exportVideoOffline(opts: OfflineOptions): Promise<OfflineR
 }
 
 /**
- * El bucle determinista del render offline, común a todo destino.
+ * The offline render's deterministic loop, shared by every destination.
  *
- * Analiza el audio del fragmento, dibuja cada fotograma en su instante exacto
- * de canción y se lo pasa al destino. Devuelve `false` si se canceló; el
- * destino se cancela solo (en el `finally`) si no se llegó al final.
+ * It analyses the fragment's audio, draws each frame at its exact song instant
+ * and hands it to the destination. It returns `false` if it was cancelled; the
+ * destination cancels itself (in the `finally`) if the end was not reached.
  *
- * Cada fotograma vale exactamente 1/fps pase lo que pase, tarde lo que tarde en
- * dibujarse: esa es la diferencia de fondo con la grabación en tiempo real,
- * donde un fotograma lento queda cocido en el vídeo como un tirón.
+ * Each frame is worth exactly 1/fps whatever happens, however long it takes to
+ * draw: that is the fundamental difference from real-time recording, where a
+ * slow frame is baked into the video as a stutter.
  */
 async function renderOffline(
   opts: {
@@ -513,13 +514,14 @@ async function renderOffline(
   const buffer = await audioEngine.decode()
   const spectrogram = await spectrogramClient.rows(start, end, opts.fps)
 
-  // Se para la reproducción: en offline no suena nada, se lee de las muestras.
+  // Playback is stopped: offline nothing sounds, it is read from the samples.
   audioEngine.pause()
 
   const { format } = useStore.getState()
   const canvas = engine.beginOffline(opts.scale, start)
-  // El destino recibe SIEMPRE el tamaño final: si se supermuestrea, se dibuja
-  // grande y se reduce aquí, que es de donde sale la nitidez.
+  // The destination ALWAYS receives the final size: if it is supersampled, it
+  // is drawn large and scaled down here, which is where the sharpness comes
+  // from.
   const salida = opts.scale > 1 ? downscale(canvas, format) : canvas
   const contexto = opts.scale > 1 ? salida.getContext('2d')! : null
 
@@ -535,19 +537,20 @@ async function renderOffline(
     })
 
     opts.onStage('renderizando')
-    // Los shaders se compilan en el primer uso: si eso cae dentro del vídeo,
-    // se ve como un parón. Se hace antes de empezar a contar fotogramas.
+    // The shaders compile on first use: if that falls inside the video it shows
+    // as a freeze. It is done before frames start being counted.
     audioEngine.setFrozenSpectrum(spectrogram[0], buffer.sampleRate)
-    // Y los mapas de tiempo de los vídeos con efecto de velocidad tienen que
-    // estar terminados ANTES del primer fotograma: si no, los primeros
-    // saldrían con la tabla vieja (o a velocidad natural) y el resto con la
-    // nueva, y ese corte quedaría grabado en el fichero.
+    // And the time maps of the videos with a speed effect have to be finished
+    // BEFORE the first frame: otherwise the first ones would come out with the
+    // old table (or at natural speed) and the rest with the new one, and that
+    // cut would be baked into the file.
     await engine.timeMapsReady()
-    // Y las fuentes: si una terminara de cargar a mitad del render, el salto de
-    // la letra de repuesto a la de verdad quedaría grabado dentro del fichero.
+    // And the fonts: if one finished loading halfway through the render, the
+    // jump from the fallback typeface to the real one would be baked into the
+    // file.
     await fontsReady()
-    // Y los mapas de profundidad: sin ellos, los primeros fotogramas saldrían
-    // sin el efecto y el resto con él.
+    // And the depth maps: without them, the first frames would come out with no
+    // effect and the rest with it.
     await depthReady()
     engine.warmUp()
     await preRollEcho(engine, start, 1 / opts.fps)
@@ -556,17 +559,17 @@ async function renderOffline(
     for (let i = 0; i < spectrogram.length; i++) {
       if (opts.isCancelled()) return false
       audioEngine.setFrozenSpectrum(spectrogram[i], buffer.sampleRate)
-      // Las capas de vídeo no se reproducen aquí: hay que llevarlas al
-      // fotograma exacto y esperar a que estén, o se codificaría el anterior.
+      // The video layers do not play here: they have to be taken to the exact
+      // frame and awaited, or the previous one would be encoded.
       await engine.seekVideos(start + i * dt)
-      // Y, si alguna capa de vídeo usa la profundidad, el mapa de ESTE
-      // fotograma: en la vista previa puede ir uno por detrás, en el fichero no.
+      // And, if any video layer uses depth, THIS frame's map: in the preview it
+      // may run one behind, in the file it may not.
       await engine.depthFramesReady()
-      // El instante de canción de ESTE fotograma, no el número de fotogramas
-      // dibujados: es lo que hace que los LFOs caigan en el mismo sitio del
-      // compás que en la vista previa. Sin esto, exportar un fragmento que
-      // empieza en el segundo 30 los arrancaría desde cero y el vídeo saldría
-      // desfasado respecto a lo que se había ajustado en pantalla.
+      // THIS frame's song instant, not the number of frames drawn: it is what
+      // makes the LFOs land at the same place in the bar as in the preview.
+      // Without this, exporting a fragment starting at second 30 would start
+      // them from zero and the video would come out out of step with what had
+      // been tuned on screen.
       engine.renderFrame(dt, start + i * dt)
       if (contexto) contexto.drawImage(canvas, 0, 0, format.width, format.height)
       await destino.frame(i, i * dt, dt)
@@ -584,23 +587,23 @@ async function renderOffline(
   }
 }
 
-/** Recorta el trozo de audio del fragmento exportado. */
+/** Trims the audio slice of the exported fragment. */
 /**
- * Llena el eco antes de empezar a contar fotogramas.
+ * Fills the echo before frames start being counted.
  *
- * El eco no recalcula el pasado, lo archiva (ver `EchoState`), así que exportar
- * un fragmento que empieza en el minuto 2 arrancaría con las copias vacías y se
- * irían llenando a la vista — algo que en la previsualización no pasa, porque
- * allí la reproducción ya venía de antes. Aquí se dibujan en silencio los
- * segundos que el eco necesita, sin emitirlos a ningún sitio.
+ * The echo does not recompute the past, it archives it (see `EchoState`), so
+ * exporting a fragment that starts at minute 2 would begin with the copies empty
+ * and they would fill up in plain sight — something that does not happen in the
+ * preview, because there playback was already running. Here the seconds the echo
+ * needs are drawn silently, emitted nowhere.
  *
- * **La aproximación, declarada:** estos fotogramas se dibujan con el espectro
- * del PRIMER instante del rango, no con el que de verdad sonaba entonces. El
- * espectrograma se calcula solo para el trozo que se exporta, y alargarlo hacia
- * atrás obligaría a reindexar el bucle entero. El desajuste dura lo que tarda el
- * eco en renovarse (pasos × separación, décimas de segundo) y solo afecta a
- * exportar un fragmento suelto; exportar desde el principio no lo toca, porque
- * ahí tampoco hay pasado que recordar.
+ * **The approximation, stated:** these frames are drawn with the spectrum of the
+ * range's FIRST instant, not the one that really sounded back then. The
+ * spectrogram is computed only for the slice being exported, and extending it
+ * backwards would mean reindexing the whole loop. The mismatch lasts as long as
+ * the echo takes to renew itself (steps × spacing, tenths of a second) and only
+ * affects exporting a loose fragment; exporting from the beginning does not
+ * touch it, because there is no past to remember there either.
  */
 async function preRollEcho(engine: VisualEngine, start: number, dt: number) {
   const segundos = engine.echoPreRoll()
@@ -629,49 +632,49 @@ function sliceBuffer(buffer: AudioBuffer, start: number, end: number): AudioBuff
   return out
 }
 
-/** Captura el fotograma actual como imagen. */
+/** Captures the current frame as an image. */
 export async function exportFrame(format: 'png' | 'jpeg', scale = 1): Promise<Blob> {
   const engine = engineRef.current
   if (!engine) throw new Error('El motor visual todavía no está listo')
-  // El JPEG no tiene transparencia; la calidad 0.92 es la del propio navegador.
+  // JPEG has no transparency; quality 0.92 is the browser's own.
   return engine.snapshot(format === 'png' ? 'image/png' : 'image/jpeg', 0.92, scale)
 }
 
-// El guardado del fichero vive ahora en `saveTarget.ts`: hay que elegir el
-// destino ANTES de exportar (mientras el clic del usuario sigue vigente), así
-// que ya no puede ser una función suelta que se llama al final.
+// Saving the file now lives in `saveTarget.ts`: the destination has to be
+// chosen BEFORE exporting (while the user's click is still valid), so it can no
+// longer be a loose function called at the end.
 
 /**
- * Secuencia de imágenes: un PNG por fotograma, escritos según salen.
+ * An image sequence: one PNG per frame, written as they come out.
  *
- * Es lo primero que se pide para meter esto en After Effects o Resolve, y por
- * dentro es el MISMO bucle determinista que el vídeo — mismo espectrograma
- * pre-calculado, mismos instantes de canción, mismos mapas de tiempo. Solo
- * cambia dónde acaba cada fotograma. Reutilizarlo no es pereza: dos bucles
- * distintos acabarían dando dos resultados distintos, y descubrirlo costaría
- * comparar un vídeo con una secuencia fotograma a fotograma.
+ * It is the first thing asked for in order to take this into After Effects or
+ * Resolve, and inside it is the SAME deterministic loop as the video — the same
+ * precomputed spectrogram, the same song instants, the same time maps. Only
+ * where each frame ends up changes. Reusing it is not laziness: two different
+ * loops would end up giving two different results, and discovering that would
+ * mean comparing a video with a sequence frame by frame.
  *
- * Los fotogramas se escriben UNO A UNO en la carpeta, no se acumulan: 3.600
- * fotogramas de 4K en PNG son varios gigas y guardarlos para el final tumbaría
- * la pestaña justo al terminar el render.
+ * The frames are written ONE BY ONE into the folder, not accumulated: 3,600
+ * frames of 4K PNG are several gigabytes and keeping them until the end would
+ * bring the tab down right as the render finished.
  *
- * No lleva audio: una secuencia de imágenes no tiene dónde meterlo, y quien la
- * exporta ya trae su pista en el montaje de destino.
+ * It carries no audio: an image sequence has nowhere to put it, and whoever
+ * exports one already has their track in the destination montage.
  */
 export interface SequenceOptions extends Omit<ExportOptions, 'withAudio'> {
   onStage: (stage: 'analizando' | 'renderizando' | 'cerrando') => void
   scale: number
-  /** Nombre base de cada fichero: `<base>_0001.png`. */
+  /** The base name of each file: `<base>_0001.png`. */
   baseName: string
   target: SequenceTarget
 }
 
-/** Devuelve cuántos fotogramas se escribieron, o `null` si se canceló. */
+/** It returns how many frames were written, or `null` if it was cancelled. */
 export async function exportPngSequence(opts: SequenceOptions): Promise<number | null> {
   let lienzo: HTMLCanvasElement | null = null
-  // Cuántos dígitos necesita el número de fotograma. Con menos, el orden
-  // alfabético del explorador pondría el 10 antes que el 2 y la secuencia
-  // entraría desordenada en el montaje.
+  // How many digits the frame number needs. With fewer, the explorer's
+  // alphabetical order would put 10 before 2 and the sequence would enter the
+  // montage out of order.
   let digitos = 4
   let escritos = 0
 
@@ -690,8 +693,9 @@ export async function exportPngSequence(opts: SequenceOptions): Promise<number |
       await opts.target.writeFrame(`${opts.baseName}_${String(i + 1).padStart(digitos, '0')}.png`, blob)
       escritos = i + 1
     },
-    // Cada fotograma ya está escrito según sale: no hay nada que cerrar, y lo
-    // escrito antes de cancelar se queda (son ficheros sueltos y válidos).
+    // Each frame is already written as it comes out: there is nothing to close,
+    // and whatever was written before cancelling stays (they are loose, valid
+    // files).
     async finish() {},
     async cancel() {},
   }
