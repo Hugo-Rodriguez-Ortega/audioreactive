@@ -1,27 +1,27 @@
 import { Texture } from 'pixi.js'
 
 /**
- * El mapa de PROFUNDIDAD de una foto o de un vídeo (punto 10 del plan).
+ * The DEPTH map of a photo or of a video (item 10 of the plan).
  *
- * Depth Anything V2 Small (Apache-2.0) con transformers.js, sobre WebGPU si el
- * navegador lo tiene y sobre WASM si no (ver `docs/SPIKE-DEPTH-MAP.md`: ~0,2 s
- * con la GPU del Mac, ~6 s sin ella). Se calcula UNA vez por foto y se guarda:
- * los efectos de profundidad solo leen la textura.
+ * Depth Anything V2 Small (Apache-2.0) with transformers.js, over WebGPU if the
+ * browser has it and over WASM if not (see `docs/SPIKE-DEPTH-MAP.md`: ~0.2 s
+ * with the Mac's GPU, ~6 s without it). It is computed ONCE per photo and
+ * stored: the depth effects only read the texture.
  *
- * La librería se carga a demanda, en su propio trozo: quien no use estos
- * efectos no descarga nada. El modelo (~50 MB) se baja de Hugging Face la
- * primera vez y el navegador lo guarda en su caché.
+ * The library is loaded on demand, in its own chunk: whoever does not use these
+ * effects downloads nothing. The model (~50 MB) is fetched from Hugging Face the
+ * first time and the browser keeps it in its cache.
  *
- * El mapa va de 0 (lejos) a 1 (cerca), normalizado por imagen: el modelo da una
- * profundidad RELATIVA, sin metros, y así «Foco al 0,8» significa lo mismo en
- * cualquier imagen.
+ * The map runs from 0 (far) to 1 (near), normalised per image: the model gives a
+ * RELATIVE depth, with no metres, and that way «Focus at 0.8» means the same
+ * thing on any image.
  *
- * **Vídeo (2026-09-19):** un mapa por fotograma, con `VideoDepth`. En la vista
- * previa se calcula a 252 px y de forma asíncrona (el mapa puede ir uno o dos
- * fotogramas por detrás, lo que no se nota); al exportar se calcula a 518 px y
- * el bucle ESPERA a cada uno, así que el fichero sale exacto. Cada fotograma se
- * normaliza solo (nada de medias con los anteriores): el mapa depende solo del
- * fotograma, que es lo que mantiene el export determinista.
+ * **Video (2026-09-19):** one map per frame, with `VideoDepth`. In the preview it
+ * is computed at 252 px and asynchronously (the map can run one or two frames
+ * behind, which does not show); when exporting it is computed at 518 px and the
+ * loop WAITS for each one, so the file comes out exact. Each frame normalises
+ * itself (no averaging with the previous ones): the map depends only on the
+ * frame, which is what keeps the export deterministic.
  */
 
 export type DepthStatus = 'loading' | 'ready' | 'error'
@@ -34,23 +34,23 @@ interface Entrada {
 
 const MODELO = 'onnx-community/depth-anything-v2-small'
 /**
- * Lado largo de la entrada al modelo, en píxeles (el procesador lo redondea a
- * múltiplos de 14). Medido en el Mac de Hugo: 518 → ~160 ms por fotograma,
- * 252 → ~35 ms (ver `docs/SPIKE-DEPTH-MAP.md`). Por eso la vista previa de
- * vídeo baja a 252 y el export se queda en la calidad de serie.
+ * The long side of the model's input, in pixels (the processor rounds it to
+ * multiples of 14). Measured on Hugo's Mac: 518 → ~160 ms per frame, 252 →
+ * ~35 ms (see `docs/SPIKE-DEPTH-MAP.md`). That is why the video preview drops to
+ * 252 and the export stays at the standard quality.
  */
 export const DEPTH_FULL = 518
 export const DEPTH_PREVIEW = 252
-/** Cada cuánto vídeo, como mucho, se rehace el mapa en la vista previa. */
+/** How much video, at most, between rebuilds of the map in the preview. */
 const PASO_PREVIA = 0.06
 const cache = new Map<string, Entrada>()
 const oyentes = new Set<() => void>()
 const avisar = () => oyentes.forEach((cb) => cb())
 
 /**
- * Quién se queda con un mapa recién calculado (la sesión, para guardarlo en el
- * proyecto). Se avisa con el LIENZO, no con la textura: quien guarda quiere
- * bytes, no GPU.
+ * Who takes a freshly computed map (the session, to store it in the project).
+ * The announcement carries the CANVAS, not the texture: whoever is saving wants
+ * bytes, not GPU.
  */
 let alCalcular: ((url: string, lienzo: HTMLCanvasElement) => void) | null = null
 
@@ -58,7 +58,7 @@ export function onDepthComputed(cb: ((url: string, lienzo: HTMLCanvasElement) =>
   alCalcular = cb
 }
 
-/** Avisa cuando cambia el estado de algún mapa (para la interfaz). */
+/** Announces when some map's state changes (for the interface). */
 export function subscribeDepth(cb: () => void): () => void {
   oyentes.add(cb)
   return () => oyentes.delete(cb)
@@ -68,17 +68,17 @@ export function depthStatus(url: string): DepthStatus | null {
   return cache.get(url)?.status ?? null
 }
 
-/** La textura del mapa, o `null` si todavía no está (o falló). */
+/** The map's texture, or `null` if it is not there yet (or failed). */
 export function depthTexture(url: string): Texture | null {
   return cache.get(url)?.texture ?? null
 }
 
-/** Espera a todos los mapas pedidos: el export no puede empezar sin ellos. */
+/** Waits for every requested map: the export cannot start without them. */
 export async function depthReady(): Promise<void> {
   await Promise.all([...cache.values()].map((e) => e.promesa))
 }
 
-/** El mapa que devuelve el modelo: un byte por píxel, ya de 0 a 255. */
+/** The map the model returns: one byte per pixel, already from 0 to 255. */
 interface Mapa {
   width: number
   height: number
@@ -99,7 +99,7 @@ function cargarModelo() {
       try {
         return (await tf.pipeline('depth-estimation', MODELO, gpu ? { device: 'webgpu', dtype: 'fp16' } : { dtype: 'q8' })) as never
       } catch {
-        // Hay `navigator.gpu` pero sin adaptador (o el WebGPU falla): WASM.
+        // There is `navigator.gpu` but no adapter (or WebGPU fails): WASM.
         return (await tf.pipeline('depth-estimation', MODELO, { dtype: 'q8' })) as never
       }
     })()
@@ -108,19 +108,19 @@ function cargarModelo() {
 }
 
 /**
- * Las estimaciones van de una en una.
+ * The estimations go one at a time.
  *
- * Hay un solo modelo cargado y el tamaño de entrada se le cambia justo antes de
- * cada llamada: si dos capas de vídeo pidieran su mapa a la vez, la segunda le
- * cambiaría el tamaño a la primera a mitad de camino. Encolar también evita que
- * la vista previa amontone trabajo en la GPU.
+ * There is a single model loaded and its input size is changed right before each
+ * call: if two video layers asked for their map at once, the second would change
+ * the first one's size halfway through. Queueing also keeps the preview from
+ * piling work onto the GPU.
  */
 let cola: Promise<unknown> = Promise.resolve()
 
 /**
- * Sustituto del modelo, para los tests: así no hay que descargar 50 MB ni
- * depender de la GPU de la máquina donde corran. Recibe lo mismo que el modelo
- * y devuelve un mapa.
+ * A stand-in for the model, for the tests: that way there is no need to
+ * download 50 MB nor to depend on the GPU of whatever machine they run on. It
+ * takes the same as the model and returns a map.
  */
 let doble: ((entrada: unknown, size: number) => Mapa) | null = null
 
@@ -132,8 +132,8 @@ async function estimar(imagen: unknown, size: number): Promise<Mapa> {
   const siguiente = cola.then(async () => {
     if (doble) return doble(imagen, size)
     const modelo = await cargarModelo()
-    // El procesador de los DPT conserva la proporción y redondea a múltiplos de
-    // 14: basta con decirle el lado y él calcula el otro.
+    // The DPT processor keeps the aspect ratio and rounds to multiples of 14:
+    // telling it one side is enough and it works out the other.
     const tam = modelo.processor?.image_processor
     if (tam) tam.size = { width: size, height: size }
     const { depth } = await modelo(imagen)
@@ -144,10 +144,10 @@ async function estimar(imagen: unknown, size: number): Promise<Mapa> {
 }
 
 /**
- * Pasa el mapa (un byte por píxel) a un lienzo en gris.
+ * Turns the map (one byte per pixel) into a greyscale canvas.
  *
- * El modelo ya devuelve cada mapa normalizado de 0 a 255 sobre SU imagen, así
- * que aquí solo se reparte el valor en los tres canales.
+ * The model already returns each map normalised from 0 to 255 over ITS image, so
+ * here the value is only spread across the three channels.
  */
 function aLienzo(depth: Mapa, lienzo: HTMLCanvasElement) {
   lienzo.width = depth.width
@@ -164,14 +164,14 @@ function aLienzo(depth: Mapa, lienzo: HTMLCanvasElement) {
   ctx.putImageData(pix, 0, 0)
 }
 
-/** Un mapa ya hecho a mano (los tests lo usan para no descargar el modelo). */
+/** A map already made by hand (the tests use it to avoid downloading the model). */
 export function setDepthMap(url: string, canvas: HTMLCanvasElement | OffscreenCanvas) {
   cache.get(url)?.texture?.destroy(true)
   cache.set(url, { status: 'ready', texture: Texture.from(canvas as HTMLCanvasElement), promesa: Promise.resolve() })
   avisar()
 }
 
-/** Pide el mapa de una foto. Idempotente: la segunda vez devuelve lo mismo. */
+/** Requests a photo's map. Idempotent: the second time it returns the same. */
 export function requestDepth(url: string): void {
   if (cache.has(url)) return
   const entrada: Entrada = { status: 'loading', texture: null, promesa: Promise.resolve() }
@@ -179,7 +179,7 @@ export function requestDepth(url: string): void {
   avisar()
   entrada.promesa = (async () => {
     try {
-      // Con el doble de los tests no se carga la librería (ni su trozo).
+      // With the tests' stand-in the library (and its chunk) is not loaded.
       const img = doble ? url : await (await import('@huggingface/transformers')).RawImage.fromURL(url)
       const depth = await estimar(img, DEPTH_FULL)
       const lienzo = document.createElement('canvas')
@@ -187,7 +187,7 @@ export function requestDepth(url: string): void {
       if (cache.get(url) !== entrada) return
       entrada.texture = Texture.from(lienzo)
       entrada.status = 'ready'
-      // Calcularlo cuesta segundos: quien sepa a qué capa pertenece lo guarda.
+      // Computing it costs seconds: whoever knows which layer it belongs to stores it.
       alCalcular?.(url, lienzo)
     } catch (error) {
       console.warn('No se pudo calcular la profundidad:', error)
@@ -198,24 +198,24 @@ export function requestDepth(url: string): void {
 }
 
 /**
- * El mapa de profundidad de un VÍDEO, fotograma a fotograma.
+ * A VIDEO's depth map, frame by frame.
  *
- * Una instancia por capa de vídeo con efectos de profundidad; el motor la crea
- * y la suelta en `ensureDepth`. Dos formas de usarla, por eso hay dos métodos:
+ * One instance per video layer with depth effects; the engine creates and
+ * releases it in `ensureDepth`. Two ways of using it, hence two methods:
  *
- * - **Vista previa** (`refresh`): se lanza el cálculo y se sigue dibujando. Si
- *   ya hay uno en marcha no se encola otro, así que con un vídeo a 30 fps y
- *   ~35 ms por mapa se renueva más o menos cada dos fotogramas y el mapa puede
- *   ir un pelín por detrás de la imagen. Es el precio de que la vista previa no
- *   se atasque, y no se ve: la profundidad de un vídeo cambia despacio.
- * - **Export** (`frame`): se ESPERA al mapa del fotograma exacto, a resolución
- *   completa, antes de dibujarlo. El fichero no hereda la aproximación de la
- *   vista previa.
+ * - **Preview** (`refresh`): the computation is launched and drawing carries on.
+ *   If one is already running another is not queued, so with a video at 30 fps
+ *   and ~35 ms per map it is renewed roughly every two frames and the map can
+ *   run a touch behind the image. That is the price of the preview not
+ *   clogging, and it does not show: a video's depth changes slowly.
+ * - **Export** (`frame`): the exact frame's map is AWAITED, at full resolution,
+ *   before drawing it. The file does not inherit the preview's
+ *   approximation.
  */
 export class VideoDepth {
   texture: Texture | null = null
   status: DepthStatus = 'loading'
-  /** Los vivos, por capa, para que la interfaz pueda decir cómo van. */
+  /** The live ones, per layer, so the interface can say how they are doing. */
   private static readonly vivos = new Map<string, VideoDepth>()
 
   private readonly nodeId: string
@@ -229,7 +229,7 @@ export class VideoDepth {
     return VideoDepth.vivos.get(nodeId)?.status ?? null
   }
 
-  /** El instante de vídeo del mapa que hay ahora mismo (−1: todavía ninguno). */
+  /** The video instant of the map currently held (−1: none yet). */
   private hecho = -1
   private trabajando: Promise<void> | null = null
   private readonly entrada = document.createElement('canvas')
@@ -237,11 +237,12 @@ export class VideoDepth {
   private muerto = false
 
   /**
-   * Pide el mapa del fotograma de ahora, sin esperarlo.
+   * Requests the current frame's map, without waiting for it.
    *
-   * No se recalcula por menos de `PASO_PREVIA` de vídeo: a 30 fps saldrían 30
-   * peticiones por segundo para un mapa que apenas cambia, y cada una ocupa la
-   * GPU que está pintando. Con el vídeo en pausa no se recalcula nada.
+   * It is not recomputed for less than `PASO_PREVIA` of video: at 30 fps that
+   * would be 30 requests per second for a map that barely changes, and each one
+   * occupies the GPU that is painting. With the video paused nothing is
+   * recomputed.
    */
   refresh(video: HTMLVideoElement, size = DEPTH_PREVIEW): void {
     if (this.muerto || this.trabajando || !this.utilizable(video)) return
@@ -249,11 +250,11 @@ export class VideoDepth {
     void this.calcular(video, size)
   }
 
-  /** El mapa de ESTE fotograma, esperando a que esté. */
+  /** THIS frame's map, waiting for it to be there. */
   async frame(video: HTMLVideoElement, size = DEPTH_FULL): Promise<void> {
     if (this.muerto || !this.utilizable(video)) return
-    // Puede haber uno en marcha de la vista previa, con otro tamaño: se espera
-    // a que acabe antes de pedir el bueno.
+    // There may be one running from the preview, at another size: it is awaited
+    // before asking for the good one.
     while (this.trabajando) await this.trabajando
     if (this.muerto || video.currentTime === this.hecho) return
     await this.calcular(video, size)
@@ -274,15 +275,16 @@ export class VideoDepth {
     const t = video.currentTime
     const tarea = (async () => {
       try {
-        // El fotograma se copia ya reducido: el modelo lo escalaría de todas
-        // formas, y así el mapa vuelve al tamaño de esta copia y no al del
-        // vídeo entero (el reescalado grande es lo caro, ver el spike).
+        // The frame is copied already scaled down: the model would rescale it
+        // anyway, and this way the map comes back at this copy's size and not at
+        // the whole video's (the large rescale is the expensive part, see the
+        // spike).
         const escala = Math.min(1, size / Math.max(video.videoWidth, video.videoHeight))
         this.entrada.width = Math.max(14, Math.round(video.videoWidth * escala))
         this.entrada.height = Math.max(14, Math.round(video.videoHeight * escala))
         const ctx = this.entrada.getContext('2d')!
         ctx.drawImage(video, 0, 0, this.entrada.width, this.entrada.height)
-        // Con el doble de los tests no se carga la librería (ni su trozo).
+        // With the tests' stand-in the library (and its chunk) is not loaded.
         const entrada = doble
           ? this.entrada
           : (await import('@huggingface/transformers')).RawImage.fromCanvas(this.entrada)
@@ -310,7 +312,7 @@ export class VideoDepth {
   }
 }
 
-/** Cómo va el mapa de una capa de VÍDEO (`null`: esa capa no lo usa). */
+/** How a VIDEO layer's map is doing (`null`: that layer does not use it). */
 export function videoDepthStatus(nodeId: string): DepthStatus | null {
   return VideoDepth.status(nodeId)
 }
