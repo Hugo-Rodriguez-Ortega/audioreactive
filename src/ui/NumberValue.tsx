@@ -1,24 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 
 /**
- * El número que acompaña a un deslizador, editable a mano.
+ * The number next to a slider, editable by hand.
  *
- * El deslizador es cómodo para buscar, pero pésimo para acertar: si quieres
- * exactamente 45° o una escala de 1.5, arrastrar es una lotería. Esto deja
- * clicar el número y escribirlo.
+ * A slider is comfortable for hunting, but terrible for hitting: if you want
+ * exactly 45° or a scale of 1.5, dragging is a lottery. This lets you click the
+ * number and type it.
  *
- * Detalles que hacen que se comporte bien y que no son evidentes:
+ * Details that make it behave well and are not obvious:
  *
- *  - **Mientras escribes NO se toca el documento.** Hay un borrador local: si
- *    cada tecla se enviara al store, escribir «-0.5» pasaría por «-» (no es un
- *    número), por «-0» y por «-0.», y el valor iría dando tumbos — además de
- *    llenar el historial de deshacer. Se confirma al salir o con Enter.
- *  - **Escape cancela** y devuelve el valor de antes.
- *  - **Al enfocar se selecciona todo**, para poder teclear encima sin borrar.
- *  - **Flechas arriba/abajo** mueven un paso (con ⇧, diez), como en cualquier
- *    campo numérico.
- *  - Fuera del foco muestra SIEMPRE el valor del documento: si el deslizador
- *    (o el audio) lo mueve, el número lo refleja al momento.
+ *  - **While you type the document is NOT touched.** There is a local draft: if
+ *    every keystroke went to the store, typing «-0.5» would pass through «-»
+ *    (not a number), «-0» and «-0.», and the value would lurch about — as well
+ *    as filling the undo history. It is committed on leaving or with Enter.
+ *  - **Escape cancels** and brings back the previous value.
+ *  - **Focusing selects everything**, so you can type over it without deleting.
+ *  - **Up/down arrows** move one step (with ⇧, ten), as in any numeric field.
+ *  - Out of focus it ALWAYS shows the document's value: if the slider (or the
+ *    audio) moves it, the number reflects that at once.
  */
 export function NumberValue({
   value,
@@ -30,16 +29,17 @@ export function NumberValue({
   onChange,
   title,
 }: {
-  /** Valor tal como vive en el documento. */
+  /** The value as it lives in the document. */
   value: number
   min: number
   max: number
   step: number
-  /** Se pinta detrás del número y no forma parte de lo editable. */
+  /** Drawn after the number and not part of what is editable. */
   unit?: string
   /**
-   * Factor entre lo que se ve y lo que se guarda. El umbral y la opacidad se
-   * enseñan en % (0–100) pero por dentro van de 0 a 1: `scale = 100`.
+   * The factor between what is shown and what is stored. The threshold and the
+   * opacity are shown as % (0–100) but internally run from 0 to 1:
+   * `scale = 100`.
    */
   scale?: number
   onChange: (value: number) => void
@@ -48,32 +48,32 @@ export function NumberValue({
   const [draft, setDraft] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   /**
-   * Marca que la salida del campo es una CANCELACIÓN.
+   * Marks that leaving the field is a CANCELLATION.
    *
-   * Escape tiene que soltar el foco, y soltar el foco dispara `onBlur`, que
-   * normalmente confirma. Sin esta marca, cancelar acababa guardando justo lo
-   * que se quería descartar: React aún no ha repintado cuando llega el `blur`,
-   * así que el campo sigue teniendo el texto tecleado.
+   * Escape has to drop focus, and dropping focus fires `onBlur`, which normally
+   * commits. Without this flag, cancelling ended up saving precisely what was
+   * to be discarded: React has not repainted yet when the `blur` arrives, so the
+   * field still holds the typed text.
    */
   const cancelling = useRef(false)
 
-  // Cuántos decimales tiene sentido enseñar, deducido del paso ya escalado.
+  // How many decimals it makes sense to show, deduced from the scaled step.
   const shown = step * scale
   const decimals = Math.max(0, Math.min(4, -Math.floor(Math.log10(shown))))
 
   const format = (v: number) => {
     let s = (v * scale).toFixed(decimals)
-    // Sin ceros de relleno: «1» en vez de «1.00», pero «1.25» intacto.
+    // No padding zeros: «1» instead of «1.00», but «1.25» untouched.
     if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '')
     return s === '-0' ? '0' : s
   }
 
   const clamp = (v: number) => Math.max(min, Math.min(max, v))
 
-  /** Pasa lo tecleado al documento. Si no es un número, no cambia nada. */
+  /** Passes what was typed to the document. If it is not a number, nothing changes. */
   function commit(text: string) {
-    // Se aceptan la coma decimal y un '%' o unidad pegada, que es lo que sale
-    // de copiar y pegar un valor de otro sitio.
+    // A decimal comma and a trailing '%' or unit are accepted, which is what
+    // comes of copying and pasting a value from somewhere else.
     const limpio = text.replace(',', '.').replace(/[^\d.eE+-]/g, '')
     const n = Number(limpio)
     if (limpio !== '' && Number.isFinite(n)) onChange(clamp(n / scale))
@@ -84,10 +84,10 @@ export function NumberValue({
     onChange(clamp(value + direction * step * (big ? 10 : 1)))
   }
 
-  // Al entrar en el campo, todo seleccionado: teclear sustituye.
+  // On entering the field, everything is selected: typing replaces.
   useEffect(() => {
     if (draft !== null) input.current?.select()
-    // Solo al pasar de "no editando" a "editando".
+    // Only when going from "not editing" to "editing".
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft === null])
 
@@ -98,9 +98,9 @@ export function NumberValue({
         type="text"
         inputMode="decimal"
         className="num-input"
-        // Fuera del foco manda el documento; dentro, lo que estés escribiendo.
+        // Out of focus the document rules; inside, whatever you are typing.
         value={draft ?? format(value)}
-        // El ancho sigue al contenido para que no baile al cambiar de cifras.
+        // The width follows the content so it does not dance as the digits change.
         size={Math.max(2, (draft ?? format(value)).length)}
         onFocus={() => setDraft(format(value))}
         onChange={(e) => setDraft(e.target.value)}
@@ -113,7 +113,7 @@ export function NumberValue({
           commit(e.target.value)
         }}
         onKeyDown={(e) => {
-          // Sin esto, ⌫ dentro del campo borraría la capa seleccionada.
+          // Without this, ⌫ inside the field would delete the selected layer.
           e.stopPropagation()
           if (e.key === 'Enter') {
             commit(e.currentTarget.value)
@@ -127,7 +127,7 @@ export function NumberValue({
             nudge(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey)
           }
         }}
-        // Clicar el número no debe seleccionar la tarjeta ni arrastrarla.
+        // Clicking the number must neither select the card nor drag it.
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       />

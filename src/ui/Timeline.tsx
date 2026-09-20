@@ -6,8 +6,8 @@ import { MIN_SPAN, snapToBeat } from '../store/nodeSpan'
 import { isGroup, type LayerNode } from '../store/tree'
 
 /**
- * Los instantes con keyframe de un nodo, en todos sus mandos numéricos
- * (colocación, efectos, forma y texto), sin repetir.
+ * A node's keyframed instants, across all its numeric controls (placement,
+ * effects, shape and text), deduplicated.
  */
 function keyTimes(node: LayerNode): number[] {
   const tiempos = new Set<number>()
@@ -27,8 +27,8 @@ import { togglePlayback } from './transport'
 import { RecordButton } from './RecordButton'
 import './live.css'
 
-const HANDLE_HIT = 10 // margen de agarre de los corchetes (px)
-const MIN_LOOP = 0.15 // duración mínima de la región (s)
+const HANDLE_HIT = 10 // grab margin for the brackets (px)
+const MIN_LOOP = 0.15 // minimum region length (s)
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 
@@ -41,15 +41,15 @@ function fmtTime(t: number): string {
 
 type DragMode = 'in' | 'out' | 'scrub' | 'spanIn' | 'spanOut' | 'key' | null
 
-/** Gestos de arrastrar rombos: uno por gesto, para deshacerlo de una vez. */
+/** Diamond-dragging gestures: one per gesture, so it is undone in one go. */
 let gestosClave = 0
 
-/** Qué está entrando en directo y desde cuándo. */
+/** What is coming in live and since when. */
 function LiveStrip() {
   const live = useStore((s) => s.live)
   const tiempo = useRef<HTMLSpanElement>(null)
-  // El contador va por el reloj central y escribe en el DOM: repintar la barra
-  // entera por React en cada fotograma no aporta nada.
+  // The counter runs on the central clock and writes to the DOM: repainting the
+  // whole bar through React on every frame adds nothing.
   useTick(() => {
     if (tiempo.current) tiempo.current.textContent = fmtTime(audioEngine.liveElapsed)
   })
@@ -73,11 +73,11 @@ function LiveStrip() {
 }
 
 /**
- * Barra de transporte: play/pausa + línea de tiempo con corchetes de bucle.
+ * The transport bar: play/pause + a timeline with loop brackets.
  *
- * Los corchetes delimitan la región que suena: al llegar al corchete de salida
- * la reproducción vuelve al de entrada. Arrastrar un corchete activa el bucle;
- * el botón ⟲ lo desactiva sin perder la selección.
+ * The brackets mark off the region that plays: on reaching the out bracket,
+ * playback goes back to the in one. Dragging a bracket switches the loop on; the
+ * ⟲ button switches it off without losing the selection.
  */
 export function Timeline() {
   const audioName = useStore((s) => s.audioName)
@@ -92,37 +92,37 @@ export function Timeline() {
   const duration = useStore((s) => s.duration)
   const setDuration = useStore((s) => s.setDuration)
   const isExporting = useStore((s) => s.isExporting)
-  // El tramo de la capa seleccionada (punto 8 del plan): se dibuja encima de la
-  // barra y sus bordes se arrastran. Solo el de la seleccionada, para no llenar
-  // la barra de rayas que no se sabe de quién son.
+  // The selected layer's span (item 8 of the plan): it is drawn over the bar
+  // and its edges can be dragged. Only the selected one's, so the bar does not
+  // fill with stripes nobody can attribute.
   const nodo = useStore(selectedLayer)
   const span = nodo?.span ?? null
   const setNodeSpan = useStore((s) => s.setNodeSpan)
   const moveNodeKeys = useStore((s) => s.moveNodeKeys)
   const copyNodeKeys = useStore((s) => s.copyNodeKeys)
-  /** El rombo que se arrastra: dónde está ahora, si se ha movido y la clave del gesto. */
+  /** The diamond being dragged: where it is now, whether it moved, and the gesture's key. */
   const rombo = useRef<{ t: number; movido: boolean; duplicado: boolean; clave: string; x0: number } | null>(null)
   const tempo = useStore((s) => s.tempo)
-  // Cuándo tiene keyframes la capa seleccionada, en cualquiera de sus mandos.
+  // When the selected layer has keyframes, on any of its controls.
   const tiemposClave = nodo ? keyTimes(nodo) : []
 
   const [time, setTime] = useState(0)
   const trackRef = useRef<HTMLDivElement>(null)
   const drag = useRef<DragMode>(null)
 
-  // `loopEnd: null` significa "hasta el final"; se resuelve al saber la duración.
+  // `loopEnd: null` means "to the end"; it is resolved once the duration is known.
   const inT = loopStart
   const outT = loopEnd ?? duration
 
-  // Refresco de la posición mientras suena, por el reloj central.
+  // Refreshing the position while it plays, on the central clock.
   useTick(() => {
     if (drag.current !== 'scrub') setTime(audioEngine.currentTime)
-    // La duración solo cambia al cargar un audio; publicarla si es nueva.
+    // The duration only changes when audio is loaded; publish it if it is new.
     const d = audioEngine.duration
     if (d !== useStore.getState().duration) setDuration(d)
   })
 
-  // Traslada la región al motor de audio (que es quien hace saltar el bucle).
+  // Passes the region to the audio engine (which is what makes the loop jump).
   useEffect(() => {
     audioEngine.setLoop(
       loopEnabled && duration > 0
@@ -131,7 +131,7 @@ export function Timeline() {
     )
   }, [loopEnabled, loopStart, loopEnd, duration])
 
-  // Durante el export manda el exportador: la barra queda en solo lectura.
+  // During an export the exporter is in charge: the bar becomes read-only.
   const disabled = !audioName || duration === 0 || isExporting
   const pct = (t: number) => (duration > 0 ? clamp(t / duration, 0, 1) * 100 : 0)
 
@@ -147,12 +147,12 @@ export function Timeline() {
     const xIn = (inT / duration) * rect.width
     const xOut = (outT / duration) * rect.width
 
-    // Primero los corchetes: son objetivos pequeños y tienen prioridad sobre
-    // el arrastre de la cabeza de reproducción.
-    // Los bordes del tramo de la capa van antes que los corchetes del bucle:
-    // si coinciden, lo que se está editando es la capa seleccionada.
+    // The brackets first: they are small targets and take priority over
+    // dragging the playhead.
+    // The layer span's edges come before the loop brackets: if they coincide,
+    // what is being edited is the selected layer.
     let mode: DragMode = 'scrub'
-    // Un rombo de keyframe (fila de arriba de la barra) va antes que nada.
+    // A keyframe diamond (the bar's top row) comes before anything else.
     const y = e.clientY - rect.top
     const tocado =
       y < rect.height / 2
@@ -177,13 +177,13 @@ export function Timeline() {
       const r = rombo.current
       if (!r || !nodo) return
       const destino = clamp(libre ? t : snapToBeat(t, tempo.bpm, tempo.offset), 0, duration)
-      // Hasta que el ratón no se mueve de verdad no es un arrastre: un clic
-      // quieto es «ir aquí», y con el imán al pulso un clic sobre un rombo que
-      // no está en el pulso lo movería sin querer.
+      // It is not a drag until the mouse really moves: a still click means «go
+      // here», and with snapping on, a click on a diamond that is off the beat
+      // would move it by accident.
       if (!r.movido && Math.abs(clientX - r.x0) < 3) return
       if (Math.abs(destino - r.t) > 1e-6) {
-        // ⌘ duplica en vez de mover, igual que en los carriles: una sola vez,
-        // y después se arrastra la copia.
+        // ⌘ duplicates instead of moving, just as in the lanes: once only, and
+        // the copy is dragged afterwards.
         if (duplicar && !r.duplicado) {
           copyNodeKeys(nodo.id, r.t, destino, r.clave)
           r.duplicado = true
@@ -196,7 +196,7 @@ export function Timeline() {
       return
     }
     if ((drag.current === 'spanIn' || drag.current === 'spanOut') && span && nodo) {
-      // Al pulso, que es donde se corta sobre música; con ⌥, donde caiga.
+      // To the beat, which is where you cut on music; with ⌥, wherever it lands.
       const pegado = libre ? t : snapToBeat(t, tempo.bpm, tempo.offset)
       if (drag.current === 'spanIn') {
         setNodeSpan(nodo.id, { ...span, start: clamp(pegado, 0, span.end - MIN_SPAN) })
@@ -214,8 +214,8 @@ export function Timeline() {
     } else if (drag.current === 'scrub') {
       setTime(t)
       audioEngine.seek(t)
-      // En pausa, el visual salta al fotograma de ese instante (analizado de
-      // las muestras): eliges el fotograma mirándolo, no adivinando.
+      // Paused, the visual jumps to that instant's frame (analysed from the
+      // samples): you choose the frame by looking at it, not by guessing.
       if (!useStore.getState().isPlaying) void engineRef.current?.previewAt(t)
     }
   }
@@ -225,7 +225,7 @@ export function Timeline() {
   }
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
-    // Clic en un rombo sin arrastrarlo: la cabeza va a ese keyframe.
+    // Clicking a diamond without dragging it: the playhead goes to that keyframe.
     if (drag.current === 'key' && rombo.current && !rombo.current.movido) {
       const t = rombo.current.t
       setTime(t)
@@ -238,9 +238,9 @@ export function Timeline() {
   }
 
   /*
-    En directo no hay línea de tiempo: nada que reproducir, rebobinar ni meter en
-    bucle. La barra pasa a decir qué está sonando y desde cuándo, y conserva
-    Grabar, que es justo lo que se hace con un directo.
+    Live there is no timeline: nothing to play, rewind or loop. The bar becomes
+    a statement of what is playing and since when, and it keeps Record, which is
+    exactly what you do with a live take.
   */
   if (enDirecto) {
     return (

@@ -1,10 +1,10 @@
 /**
- * Cara del hilo principal del worker de espectrograma.
+ * The spectrogram worker's main-thread face.
  *
- * Esconde tres cosas que ninguno de los tres sitios que piden un análisis (el
- * arrastre de la cabeza, los mapas de tiempo y el export) debería tener que
- * saber: que hay un worker, que las muestras se le mandan una sola vez por
- * pista, y qué hacer si la pista cambia a mitad de una petición.
+ * It hides three things none of the three places that ask for an analysis
+ * (dragging the playhead, the time maps and the export) should have to know:
+ * that there is a worker, that the samples are sent to it once per track, and
+ * what to do if the track changes mid-request.
  */
 
 import { audioEngine } from './audio'
@@ -13,12 +13,12 @@ import { toMono } from './fft'
 import type { PeticionWorker, RespuestaWorker } from './spectrogram.worker'
 
 /**
- * `Omit` sobre una unión se queda con las claves COMUNES y tira el resto, así
- * que hay que repartirlo miembro a miembro para no perder `mono` ni el rango.
+ * `Omit` over a union keeps the COMMON keys and throws the rest away, so it has
+ * to be distributed member by member to avoid losing `mono` or the range.
  */
 type SinId<T> = T extends { id: number } ? Omit<T, 'id'> : never
 
-/** La respuesta útil de `rows`, ya descartados el acuse de carga y el fallo. */
+/** `rows`'s useful answer, with the load acknowledgement and the failure discarded. */
 type FilasListas = Extract<RespuestaWorker, { data: Uint8Array }>
 const filasDe = (r: RespuestaWorker): FilasListas | null =>
   r.type === 'rows' && !('missing' in r) ? r : null
@@ -27,9 +27,9 @@ class SpectrogramClient {
   private worker: Worker | null = null
   private seq = 0
   private pendientes = new Map<number, (r: RespuestaWorker) => void>()
-  /** Pista cuyas muestras tiene ya el worker. */
+  /** The track whose samples the worker already has. */
   private cargada: string | null = null
-  /** Carga en curso, para que dos peticiones a la vez no manden el audio dos veces. */
+  /** The load in progress, so two simultaneous requests do not send the audio twice. */
   private cargando: Promise<string | null> | null = null
 
   private arrancar(): Worker {
@@ -57,12 +57,12 @@ class SpectrogramClient {
   }
 
   /**
-   * Se asegura de que el worker tiene las muestras de la pista actual, y
-   * devuelve su clave.
+   * Makes sure the worker has the current track's samples, and returns its
+   * key.
    *
-   * La mezcla a mono se hace aquí, una vez por pista, y el resultado se
-   * TRANSFIERE: el hilo principal no lo necesita después, y copiarlo serían
-   * decenas de megas por cada análisis.
+   * The mixdown to mono happens here, once per track, and the result is
+   * TRANSFERRED: the main thread does not need it afterwards, and copying it
+   * would be tens of megabytes per analysis.
    */
   private async asegurarCargada(): Promise<string | null> {
     const key = audioEngine.sourceUrl
@@ -73,7 +73,7 @@ class SpectrogramClient {
     this.cargando = (async () => {
       try {
         const buffer = await audioEngine.decode()
-        // La pista pudo cambiar mientras se decodificaba.
+        // The track may have changed while it was being decoded.
         const actual = audioEngine.sourceUrl
         if (!actual) return null
         const mono = toMono(buffer)
@@ -91,24 +91,26 @@ class SpectrogramClient {
   }
 
   /**
-   * Espectro de cada 1/fps entre `start` y `end`, calculado en el worker.
+   * The spectrum every 1/fps between `start` and `end`, computed in the worker.
    *
-   * Devuelve vistas sobre un único buffer, no arrays sueltos: un export largo
-   * son decenas de miles de filas y crear un `Uint8Array` por cada una cuesta
-   * más que el propio análisis. Son de solo lectura para quien las recibe.
+   * It returns views over a single buffer, not loose arrays: a long export is
+   * tens of thousands of rows and creating a `Uint8Array` for each one costs
+   * more than the analysis itself. They are read-only for whoever receives
+   * them.
    */
   async rows(start: number, end: number, fps: number): Promise<Uint8Array[]> {
     const key = await this.asegurarCargada()
     if (!key) return []
 
-    // La corrección de sonoridad viaja con la petición: el worker desplaza la
-    // ventana de decibelios igual que el analizador en vivo, o el vídeo
-    // exportado reaccionaría distinto de la preview.
+    // The loudness correction travels with the request: the worker shifts the
+    // decibel window just as the live analyser does, or the exported video would
+    // react differently from the preview.
     const offsetDb = audioEngine.autoGainDb
     let listas = filasDe(await this.pedir({ type: 'rows', key, start, end, fps, offsetDb }))
 
-    // La pista cambió entre la carga y la petición: se recarga y se reintenta
-    // UNA vez. Sin el tope, dos cambios de pista seguidos dejarían esto girando.
+    // The track changed between the load and the request: it reloads and
+    // retries ONCE. Without the cap, two track changes in a row would leave this
+    // spinning.
     if (!listas) {
       this.cargada = null
       const otra = await this.asegurarCargada()
@@ -124,22 +126,22 @@ class SpectrogramClient {
   }
 
   /**
-   * Mide la sonoridad de la pista y la publica en el store.
+   * Measures the track's loudness and publishes it in the store.
    *
-   * Aquí solo se MIDE. Aplicar o no la corrección lo decide la interfaz, que es
-   * la que conoce el ajuste del documento — si esto la aplicara por su cuenta,
-   * habría dos sitios mandando sobre el mismo número.
+   * Only MEASURING happens here. Whether to apply the correction is the
+   * interface's call, since it is the one that knows the document's setting —
+   * if this applied it on its own, two places would rule over the same number.
    *
-   * Falla en silencio a propósito: sin medida no se corrige, que es exactamente
-   * cómo se comportaba la aplicación antes.
+   * It fails silently on purpose: with no measurement there is no correction,
+   * which is exactly how the application behaved before.
    */
   async medirSonoridad(): Promise<number | null> {
     const key = await this.asegurarCargada()
     if (!key) return null
     const respuesta = await this.pedir({ type: 'lufs', key })
     if (respuesta.type !== 'lufs') return null
-    // La pista pudo cambiar mientras se medía: publicar ahora el número de la
-    // anterior sería peor que no tener ninguno.
+    // The track may have changed while it was being measured: publishing the
+    // previous one's number now would be worse than having none.
     if (audioEngine.sourceUrl !== key) return null
     useStore.getState().setTrackLufs(Number.isFinite(respuesta.lufs) ? respuesta.lufs : null)
     return respuesta.lufs
@@ -149,15 +151,15 @@ class SpectrogramClient {
 export const spectrogramClient = new SpectrogramClient()
 
 /**
- * Al cambiar de pista se vuelve a medir su sonoridad.
+ * When the track changes, its loudness is measured again.
  *
- * Se cablea aquí y no en `audio.ts` porque la dependencia solo puede ir en este
- * sentido. Y se hace al cargar, no la primera vez que alguien pida un análisis:
- * durante la reproducción normal nadie pide espectrogramas, así que esperar
- * dejaría el auto-gain sin aplicar justo cuando más se nota.
+ * It is wired here and not in `audio.ts` because the dependency can only run
+ * this way. And it happens on load, not the first time someone asks for an
+ * analysis: during normal playback nobody asks for spectrograms, so waiting
+ * would leave auto-gain unapplied exactly when it is most noticeable.
  */
 audioEngine.onTrackChanged(() => {
-  // La medida vieja no vale para la pista nueva.
+  // The old measurement is no good for the new track.
   useStore.getState().setTrackLufs(null)
   void spectrogramClient.medirSonoridad().catch(() => {})
 })

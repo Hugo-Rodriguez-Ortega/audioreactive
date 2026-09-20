@@ -7,36 +7,37 @@ import { TRANSFORM_PARAM_MAP } from '../store/transform'
 import type { LayerTransform } from '../store/tree'
 
 /**
- * El marco de lo seleccionado, dibujado ENCIMA del lienzo.
+ * The selection frame, drawn ON TOP of the canvas.
  *
- * Va en SVG sobre el canvas y no dentro de PixiJS a propósito. Metido en el
- * árbol del motor tendría que excluirse a mano de cada export —y de las estelas,
- * y de las máscaras, y de las texturas de recorte—, y bastaría con olvidarse en
- * un sitio para que el marco acabara grabado dentro de un vídeo. Fuera del
- * render no puede pasar: el motor ni se entera de que existe.
+ * It is SVG over the canvas and not inside PixiJS on purpose. Put into the
+ * engine's tree it would have to be excluded by hand from every export — and
+ * from the trails, and the masks, and the clipping textures — and forgetting it
+ * in one single place would be enough for the frame to end up baked into a
+ * video. Outside the render that cannot happen: the engine does not even know it
+ * exists.
  *
- * Sigue lo que se VE, no lo que dice el documento: la caja se mide sobre la
- * matriz con la que se pintó el último fotograma, así que un nodo cuya escala
- * cuelga del bombo tiene un marco que late con él. Las asas, en cambio,
- * escriben la BASE del canal, igual que el arrastre y que los deslizadores.
+ * It follows what is SEEN, not what the document says: the box is measured
+ * against the matrix the last frame was painted with, so a node whose scale
+ * hangs off the kick has a frame that pulses with it. The handles, on the other
+ * hand, write the channel's BASE, just as dragging and the sliders do.
  */
 
 type Quad = { id: string; points: { x: number; y: number }[] }
 
-/** Qué está haciendo el asa que se está arrastrando. */
+/** What the handle being dragged is doing. */
 type Gesto = {
   canal: keyof LayerTransform
-  /** Centro del nodo en pantalla, congelado al agarrar: es el pivote. */
+  /** The node's centre on screen, frozen on grab: it is the pivot. */
   cx: number
   cy: number
-  /** Valor del canal cuando empezó el gesto. */
+  /** The channel's value when the gesture started. */
   base: number
-  /** Distancia (o proyección) inicial, contra la que se mide el factor. */
+  /** The initial distance (or projection), which the factor is measured against. */
   ref: number
-  /** Dirección del lado, para las asas que estiran por un eje. */
+  /** The side's direction, for the handles that stretch along one axis. */
   dirX: number
   dirY: number
-  /** Ángulo inicial del ratón alrededor del centro (solo al girar). */
+  /** The mouse's initial angle around the centre (rotation only). */
   ang0: number
 }
 
@@ -55,7 +56,7 @@ const acotar = (v: number, canal: keyof LayerTransform) => {
   return Math.max(def.min, Math.min(def.max, v))
 }
 
-/** Firma redondeada: solo se vuelve a pintar si la caja se ha movido de verdad. */
+/** A rounded signature: it only repaints if the box really moved. */
 const firma = (quads: Quad[]) =>
   quads
     .map((q) => `${q.id}:${q.points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}`)
@@ -63,16 +64,16 @@ const firma = (quads: Quad[]) =>
 
 export function SelectionFrame() {
   const activo = useStore((s) => s.selectedLayerId)
-  // Con la pluma en marcha, los puntos del trazado son lo que se toca: el marco
-  // y sus asas solo estorbarían.
+  // With the pen running, the path's points are what you touch: the frame and
+  // its handles would only get in the way.
   const conPluma = useStore((s) => s.pathEditing !== null)
   const [quads, setQuads] = useState<Quad[]>([])
   const gesto = useRef<Gesto | null>(null)
 
   /*
-    Se remide en cada fotograma y se compara la firma antes de tocar el estado.
-    Sin esa comparación, React volvería a pintar el marco 60 veces por segundo
-    aunque no se moviera nada; con ella, un montaje quieto no cuesta un render.
+    It is re-measured every frame and the signature is compared before touching
+    state. Without that comparison React would repaint the frame 60 times a
+    second even with nothing moving; with it, a still montage costs no render.
   */
   useEffect(() => {
     let vivo = true
@@ -100,16 +101,16 @@ export function SelectionFrame() {
     punto: { x: number; y: number },
     centro: { x: number; y: number },
   ) => {
-    // Sin esto, el gesto llegaría también al lienzo y el asa MOVERÍA la capa
-    // además de escalarla.
+    // Without this the gesture would reach the canvas too and the handle would
+    // MOVE the layer as well as scaling it.
     e.stopPropagation()
     e.preventDefault()
     const nodo = activo ? findNode(useStore.getState().layers, activo) : null
     if (!nodo) return
 
-    // El asa se agarra en coordenadas del hueco del lienzo, pero el ratón se
-    // lee en coordenadas de la ventana: se guarda el desfase para poder
-    // comparar manzanas con manzanas durante todo el gesto.
+    // The handle is grabbed in canvas-viewport coordinates, but the mouse is
+    // read in window coordinates: the offset is kept so apples can be compared
+    // with apples throughout the gesture.
     const caja = (e.currentTarget.ownerSVGElement ?? e.currentTarget).getBoundingClientRect()
     const cx = centro.x + caja.left
     const cy = centro.y + caja.top
@@ -142,21 +143,22 @@ export function SelectionFrame() {
     if (g.canal === 'rotation') {
       const grados = ((Math.atan2(dy, dx) - g.ang0) * 180) / Math.PI
       const bruto = g.base + grados
-      // ⇧ engancha a pasos de 15°: los ángulos redondos a mano no salen.
+      // ⇧ snaps to 15° steps: round angles do not happen by hand.
       set('rotation', acotar(e.shiftKey ? Math.round(bruto / 15) * 15 : bruto, 'rotation'))
       return
     }
 
     /*
-      Escalar mide la DISTANCIA al centro; estirar mide solo lo que avanza en la
-      dirección de su lado. Es la diferencia entre tirar de una esquina —que
-      agranda entero— y tirar de un lado, que solo ensancha por ahí.
+      Scaling measures the DISTANCE to the centre; stretching measures only
+      how far it advances along its side's direction. It is the difference
+      between pulling a corner — which grows the whole thing — and pulling a
+      side, which only widens it that way.
     */
     const avance =
       g.canal === 'scale' ? Math.hypot(dx, dy) : dx * g.dirX + dy * g.dirY
     const factor = avance / g.ref
-    // Cruzar el centro daría un factor negativo y la capa saldría del revés sin
-    // que se pueda volver: el canal se planta en su mínimo.
+    // Crossing the centre would give a negative factor and the layer would come
+    // out flipped with no way back: the channel stops at its minimum.
     set(g.canal, acotar(g.base * Math.max(factor, 0), g.canal))
   }
 
@@ -186,13 +188,13 @@ export function SelectionFrame() {
 }
 
 /**
- * Las asas del nodo activo.
+ * The active node's handles.
  *
- * Las esquinas escalan (uniforme) y los lados estiran por su eje, que es
- * exactamente el reparto que ya tienen los canales de Colocación: `scale`,
- * `stretchX` y `stretchY`. Girar no lleva asa propia — se hace por FUERA de las
- * esquinas, en una zona invisible que se dibuja ANTES para que, donde se solapan,
- * gane el asa de escalar.
+ * The corners scale (uniformly) and the sides stretch along their axis, which is
+ * exactly the split the Placement channels already have: `scale`, `stretchX` and
+ * `stretchY`. Rotation has no handle of its own — it happens OUTSIDE the
+ * corners, in an invisible zone drawn BEFORE them so that, where they overlap,
+ * the scaling handle wins.
  */
 function Asas({
   quad,
@@ -213,8 +215,8 @@ function Asas({
   const [tl, tr, br, bl] = quad.points
   const centro = centroDe(quad.points)
 
-  // Los lados, en semántica LOCAL del nodo: arriba y abajo estiran en Y,
-  // izquierda y derecha en X. Así el reparto no depende de cómo esté girado.
+  // The sides, in the node's LOCAL semantics: top and bottom stretch in Y, left
+  // and right in X. That way the split does not depend on how it is rotated.
   const lados: { p: { x: number; y: number }; canal: keyof LayerTransform }[] = [
     { p: medio(tl, tr), canal: 'stretchY' },
     { p: medio(tr, br), canal: 'stretchX' },
@@ -222,7 +224,7 @@ function Asas({
     { p: medio(bl, tl), canal: 'stretchX' },
   ]
 
-  /** El punto de girar: la esquina, empujada 16 px hacia fuera del centro. */
+  /** The rotation point: the corner, pushed 16 px outwards from the centre. */
   const fuera = (p: { x: number; y: number }) => {
     const dx = p.x - centro.x
     const dy = p.y - centro.y
@@ -231,10 +233,10 @@ function Asas({
   }
 
   /*
-    La clave es el SITIO del asa (esquina 0, lado 2…), nunca sus coordenadas.
-    Con una clave que dependa de la posición, mover el asa la destruye y la
-    vuelve a crear — y con ella se va la captura del puntero, así que el gesto
-    se cortaría en el primer píxel de arrastre.
+    The key is the handle's PLACE (corner 0, side 2…), never its coordinates.
+    With a key that depends on the position, moving the handle destroys and
+    recreates it — and the pointer capture goes with it, so the gesture would be
+    cut off on the first pixel of the drag.
   */
   const asa = (
     clave: string,
