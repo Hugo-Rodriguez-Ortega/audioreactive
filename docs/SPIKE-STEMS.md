@@ -120,6 +120,31 @@ le impone al resto del proyecto** y hay que comprobar que no rompe nada de lo qu
 fuera. La medida se hizo en Chrome sin cabeza; en el Chrome de Hugo, con GPU de verdad, WebGPU
 podría comportarse mejor, pero el plan no debería depender de ello.
 
+**Comprobada la condición COOP/COEP antes de escribir nada (2026-09-20).** Era el riesgo que
+podía tumbar el plan, porque WASM solo usa hilos si la página está aislada entre orígenes, y ese
+aislamiento puede romper lo que se cargue de fuera. Dos hallazgos:
+
+1. **La aplicación no carga NADA de fuera**: las cinco fuentes van embebidas, no hay CDN ni script
+   externo en el `index.html`. Por ahí no hay problema.
+2. **Salvo una cosa, y es importante:** el mapa de profundidad baja los pesos del modelo del CDN
+   de Hugging Face en tiempo de ejecución, y ese CDN **no manda la cabecera
+   `Cross-Origin-Resource-Policy`** (comprobado con `curl -I`: manda `Access-Control-Allow-Origin`
+   pero no `CORP`). Con `Cross-Origin-Embedder-Policy: require-corp` esa descarga **se bloquea** y
+   la profundidad deja de funcionar.
+
+Así que **no se puede usar `require-corp`**. La salida es
+**`Cross-Origin-Embedder-Policy: credentialless`**, que deja pasar los recursos de fuera pedidos
+sin credenciales y sigue habilitando `SharedArrayBuffer`. Lo soporta Chrome —que es el navegador
+del proyecto— y no Safari, que de todos modos tampoco es objetivo hoy.
+
+La alternativa de fondo, y que hay que hacer igual para el paquete que se distribuye y para Tauri,
+es **servir los pesos del modelo de profundidad desde el propio origen** en vez del CDN. El día
+que se haga, `require-corp` vuelve a ser posible y el proyecto deja de depender de que Hugging Face
+siga en pie.
+
+**La cabecera hay que ponerla en dos sitios:** el servidor de desarrollo (`vite.config.ts`, que
+Hugo arranca) y el despliegue del paquete distribuible.
+
 **La licencia también se cierra, y a favor.** El registro de Zenodo que publica los pesos
 (`10.5281/zenodo.6513062`, *KUIELab-MDX-Net: A Two-Stream Neural Network for Music Demixing*) está
 bajo **Creative Commons Attribution 4.0**: se pueden redistribuir, también en un producto, con
