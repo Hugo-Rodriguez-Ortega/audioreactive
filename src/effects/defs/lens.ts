@@ -16,7 +16,7 @@ export const LENS_EFFECTS: EffectDef[] = [
     category: 'Distorsión',
     kind: 'filter',
     params: [
-      // Negativo hunde la imagen (cóncavo); positivo la abomba (ojo de pez).
+      // Negative sinks the image (concave); positive bulges it (fish eye).
       param('strength', 'Curvatura', { min: -1, max: 1, step: 0.01, default: 0.4 }),
       param('radius', 'Radio', { min: 5, max: 100, step: 1, default: 60, amount: 30 }),
     ],
@@ -24,12 +24,12 @@ export const LENS_EFFECTS: EffectDef[] = [
     apply: (f, v, ctx) => {
       const lens = f as BulgePinchFilter
       lens.strength = v.strength
-      // El radio va en % del lado corto: así el efecto se ve igual en 16:9 que
-      // en 9:16, en vez de depender de los píxeles del formato.
+      // The radius goes as a % of the short side: that way the effect looks the
+      // same in 16:9 as in 9:16, instead of depending on the format's pixels.
       lens.radius = (Math.min(ctx.width, ctx.height) * v.radius) / 100
-      // OJO: este filtro quiere el centro NORMALIZADO (0..1), no en píxeles —
-      // al revés que Retorcer o Zoom borroso. Pasarlo en píxeles lo mandaba
-      // fuera del lienzo y la deformación no se veía.
+      // CAREFUL: this filter wants the centre NORMALISED (0..1), not in pixels
+      // — the other way round from Twist or Zoom blur. Passing it in pixels sent
+      // it off the canvas and the deformation was invisible.
       lens.center = { x: 0.5, y: 0.5 }
     },
   },
@@ -40,7 +40,7 @@ export const LENS_EFFECTS: EffectDef[] = [
     kind: 'filter',
     params: [
       param('angle', 'Ángulo', { min: 0, max: 60, step: 0.5, default: 0, amount: 50 }),
-      // Hasta dónde llega el giro, en % del lado corto. 100 = todo el lienzo.
+      // How far the twist reaches, as a % of the short side. 100 = the whole canvas.
       param('radius', 'Alcance', { min: 5, max: 100, step: 1, default: 100, amount: 30 }),
     ],
     create: () => new RadialBlurFilter(),
@@ -54,11 +54,12 @@ export const LENS_EFFECTS: EffectDef[] = [
   },
   {
     /**
-     * Aberración cromática RADIAL: los canales se separan abriéndose desde el
-     * centro, que es lo que hace de verdad una lente barata.
+     * RADIAL chromatic aberration: the channels separate fanning out from the
+     * centre, which is what a cheap lens really does.
      *
-     * No es lo mismo que «Separación RGB», que desplaza los tres canales en
-     * línea recta: aquel es el look de glitch digital, éste el de óptica.
+     * It is not the same as «Separación RGB», which shifts the three channels
+     * in a straight line: that one is the digital glitch look, this one the
+     * optical one.
      */
     type: 'chromatic',
     label: 'Aberración cromática',
@@ -66,7 +67,7 @@ export const LENS_EFFECTS: EffectDef[] = [
     kind: 'filter',
     params: [
       param('amount', 'Cantidad', { min: 0, max: 8, step: 0.05, default: 1, amount: 60 }),
-      // Con qué rapidez crece hacia los bordes: 1 = lineal, 2 = solo esquinas.
+      // How fast it grows towards the edges: 1 = linear, 2 = corners only.
       param('falloff', 'Caída', { min: 0.5, max: 4, step: 0.05, default: 2, amount: 20 }),
     ],
     create: () =>
@@ -78,16 +79,16 @@ uniform float uAmount;
 uniform float uFalloff;
 
 void main(void) {
-    // En coordenadas de MESA, para que el centro sea el centro del lienzo y no
-    // el de un trozo cualquiera de la textura del pool.
+    // In STAGE coordinates, so the centre is the canvas's centre and not that
+    // of some arbitrary slice of the pooled texture.
     vec2 p = uvToCanvas(vTextureCoord);
     vec2 desdeCentro = p - 0.5;
-    // La separación crece hacia los bordes: en el centro no hay aberración,
-    // igual que en una lente real.
+    // The separation grows towards the edges: at the centre there is no
+    // aberration, just as in a real lens.
     float caida = pow(clamp(length(desdeCentro) * 2.0, 0.0, 1.0), uFalloff);
     vec2 empuje = desdeCentro * caida * uAmount * 0.02;
 
-    // Rojo hacia dentro, azul hacia fuera; el verde se queda de referencia.
+    // Red inwards, blue outwards; green stays as the reference.
     float r = sampleAt(canvasToUv(p - empuje)).r;
     vec4  g = sampleAt(vTextureCoord);
     float b = sampleAt(canvasToUv(p + empuje)).b;
@@ -102,30 +103,30 @@ void main(void) {
   },
   {
     /**
-     * Rejilla de cristal: una cuadrícula de paneles biselados por delante de la
-     * capa, con la imagen REFRACTADA dentro de cada uno.
+     * Glass grid: a grid of bevelled panels in front of the layer, with the
+     * image REFRACTED inside each one.
      *
-     * Cómo funciona, que es lo que hace que se vea a cristal y no a cuadrícula
-     * dibujada encima: para cada píxel se calcula en qué celda cae y con qué
-     * inclinación tiene ahí la superficie del panel (plana en el centro,
-     * inclinada en el bisel de los bordes). Esa inclinación hace tres cosas a
-     * la vez, igual que un vidrio real:
+     * How it works, which is what makes it look like glass and not like a grid
+     * drawn on top: for each pixel it works out which cell it falls in and how
+     * inclined the panel's surface is there (flat in the centre, sloped on the
+     * edges' bevel). That inclination does three things at once, just like real
+     * glass:
      *
-     *  1. desvía de dónde se lee el píxel (refracción), y además cada panel
-     *     hace de lupa alrededor de su propio centro (de ahí que el trozo de
-     *     imagen de cada celda salga desplazado e independiente del vecino);
-     *  2. separa los canales de color SOLO donde está inclinada, así que la
-     *     aberración cromática se concentra en los cantos y no ensucia el
-     *     centro de la celda;
-     *  3. recibe la luz de una fuente fija arriba-izquierda, lo que da el canto
-     *     claro y el canto oscuro que separan un panel del de al lado.
+     *  1. it shifts where the pixel is read from (refraction), and each panel
+     *     also acts as a magnifier around its own centre (hence each cell's
+     *     slice of image coming out displaced and independent of its
+     *     neighbour's);
+     *  2. it separates the colour channels ONLY where it is sloped, so the
+     *     chromatic aberration concentrates on the edges and does not dirty the
+     *     cell's centre;
+     *  3. it receives light from a fixed source at the top left, which gives the
+     *     bright edge and the dark edge that separate one panel from the next.
      *
-     * Todo es de UNA pasada y en espacio de pantalla: no hay geometría, ni
-     * mapa de desplazamiento que cargar, ni segundo muestreo del fondo. El
-     * "fondo" que se ve a través del cristal es la propia capa — si lo que se
-     * quiere es un vídeo detrás de la rejilla, la rejilla va sobre la capa de
-     * ese vídeo (o sobre el grupo que lo contenga, y entonces refracta la
-     * mezcla entera).
+     * It is all ONE pass and in screen space: there is no geometry, no
+     * displacement map to load, no second sampling of the background. The
+     * "background" seen through the glass is the layer itself — if what you want
+     * is a video behind the grid, the grid goes on that video's layer (or on the
+     * group containing it, and then it refracts the whole mix).
      */
     type: 'glassGrid',
     label: 'Rejilla de cristal',
@@ -135,9 +136,9 @@ void main(void) {
       param('columns', 'Columnas', { min: 1, max: 24, step: 1, default: 6, amount: 25 }),
       param('rows', 'Filas', { min: 1, max: 24, step: 1, default: 4, amount: 25 }),
       param('refraction', 'Refracción', { min: 0, max: 2, step: 0.01, default: 0.6 }),
-      // Cuánto aumenta cada panel lo que tiene detrás. 1 = no aumenta.
+      // How much each panel magnifies what is behind it. 1 = no magnification.
       param('magnify', 'Aumento', { min: 0.5, max: 2, step: 0.01, default: 1.15, amount: 30 }),
-      // Qué parte de la celda ocupa el canto inclinado, de borde a centro.
+      // How much of the cell the sloped edge takes, from border to centre.
       param('bevel', 'Bisel', { min: 0.02, max: 0.6, step: 0.01, default: 0.18, amount: 20 }),
       param('highlight', 'Brillo del canto', { min: 0, max: 2, step: 0.01, default: 0.7 }),
       param('dispersion', 'Aberración', { min: 0, max: 4, step: 0.05, default: 1, amount: 30 }),
@@ -164,19 +165,19 @@ uniform float uHighlight;
 uniform float uDispersion;
 
 void main(void) {
-    // En coordenadas de MESA: la rejilla tiene que estar clavada al lienzo, no
-    // al trozo de textura del pool que le haya tocado a este filtro.
+    // In STAGE coordinates: the grid has to be nailed to the canvas, not to
+    // whichever slice of the pooled texture this filter happened to get.
     vec2 p = uvToCanvas(vTextureCoord);
     vec2 celdas = vec2(max(1.0, floor(uCols)), max(1.0, floor(uRows)));
 
     vec2 rejilla = p * celdas;
     vec2 id = floor(rejilla);
-    // -1..1 desde el centro de SU celda: así el bisel se mide igual en las
-    // cuatro esquinas sin casos especiales.
+    // -1..1 from ITS cell's centre: that way the bevel measures the same in all
+    // four corners with no special cases.
     vec2 dentro = fract(rejilla) * 2.0 - 1.0;
 
-    // Inclinación de la superficie del panel. Plana en el centro (0) y
-    // creciendo hacia el canto: es la "normal" del cristal, aplanada a 2D.
+    // The panel surface's inclination. Flat at the centre (0) and growing
+    // towards the edge: it is the glass's "normal", flattened to 2D.
     float b = clamp(uBevel, 0.001, 0.9);
     vec2 pendiente = vec2(
         smoothstep(1.0 - b, 1.0, abs(dentro.x)) * sign(dentro.x),
@@ -184,34 +185,34 @@ void main(void) {
     );
     float canto = max(abs(pendiente.x), abs(pendiente.y));
 
-    // Cada panel hace de lupa alrededor de su propio centro. Esto es lo que
-    // hace que el trozo de imagen de cada celda vaya por libre.
+    // Each panel acts as a magnifier around its own centre. This is what makes
+    // each cell's slice of image go its own way.
     vec2 centro = (id + 0.5) / celdas;
     vec2 leido = centro + (p - centro) / max(0.05, uMagnify);
 
-    // Refracción: donde la superficie está inclinada, la luz se desvía. El
-    // desvío se mide en fracción de CELDA, así que la rejilla se comporta
-    // igual con 3 columnas que con 20, y en 16:9 igual que en 9:16.
+    // Refraction: where the surface is sloped, the light bends. The bend is
+    // measured as a fraction of a CELL, so the grid behaves the same with 3
+    // columns as with 20, and in 16:9 as in 9:16.
     leido -= pendiente * uRefraction * 0.35 / celdas;
 
-    // Aberración cromática SOLO en el canto: se multiplica por "canto", que
-    // vale 0 en el centro del panel. Los canales se separan a lo largo de la
-    // propia inclinación, que es la dirección en la que refracta el vidrio.
+    // Chromatic aberration ONLY on the edge: it is multiplied by "canto", which
+    // is 0 at the panel's centre. The channels separate along the inclination
+    // itself, which is the direction the glass refracts in.
     vec2 dispersion = pendiente * uDispersion * 0.004 * canto;
     float r = sampleAt(canvasToUv(leido + dispersion)).r;
     vec4  g = sampleAt(canvasToUv(leido));
     float azul = sampleAt(canvasToUv(leido - dispersion)).b;
     vec4 color = vec4(r, g.g, azul, g.a);
 
-    // Luz fija arriba-izquierda. El canto que mira a la luz se aclara y el de
-    // enfrente se apaga: sin esto la rejilla se lee como un mosaico plano.
+    // A fixed light at the top left. The edge facing the light brightens and
+    // the opposite one dims: without this the grid reads as a flat mosaic.
     vec2 luz = normalize(vec2(-0.55, -0.83));
     float lambert = dot(pendiente, luz) * canto;
     color.rgb += lambert * uHighlight * 0.6 * color.a;
-    // Filo claro en la arista misma, que es lo que separa un panel del vecino.
+    // A bright sliver on the ridge itself, which is what separates one panel from its neighbour.
     color.rgb += pow(canto, 6.0) * uHighlight * 0.25 * color.a;
 
-    // Premultiplicado: el color nunca puede pasarse de su propio alfa.
+    // Premultiplied: the colour can never exceed its own alpha.
     finalColor = vec4(min(max(color.rgb, 0.0), vec3(color.a)), color.a);
 }`,
       }),
