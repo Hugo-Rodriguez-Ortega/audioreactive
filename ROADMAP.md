@@ -1841,11 +1841,26 @@ dos correcciones:
 | 5b | ~~**La sensibilidad en los dos sentidos**~~ | ✅ 2026-09-18 | Nota de Hugo del 2026-09-18 («Fix para el tfg»). Hoy el audio solo EMPUJA el mando hacia un lado: la Sensibilidad va de 0 a +600 % y la señal del sonido de 0 a 1, así que no hay forma de que un golpe BAJE un valor (achicar en vez de agrandar, oscurecer en vez de aclarar). `modulate()` ya admite una sensibilidad negativa y el store no la recorta: el tope está solo en el panel. Falta decidir cómo se presenta (ver «Lo que espera algo de Hugo»). Vale igual para el LFO. |
 | 5c | ~~Distorsión por onda senoidal~~ | ✅ 2026-09-19 | Efecto «Onda senoidal» (`sineWave`, Distorsión): onda en X, onda en Y, largo de onda en px del formato y velocidad (estática, como la Agitación del Calor). Bordes fijados con rampa LINEAL. En el golden de shaders. El 2026-09-19 «Calor» pasa también a rampa LINEAL: su smoothstep dejaba que, pasada la mitad de la rampa, el desvío se saliera de la capa. Medido antes y después, con ruido no se llegaba nunca a ese caso (0 huecos en el borde en las dos versiones), así que es una garantía, no un arreglo visible; el fotograma de referencia no se mueve. |
 
-### Bloque C — la deuda que se encarece cada semana
+### Bloque C — la limpieza profunda *(APARCADA por Hugo el 2026-09-20)*
+
+> **Decisión de Hugo (2026-09-20), tras hacerse la mitad del punto 6:** todo este
+> bloque —traducir, limpiar, optimizar, i18n— se **aparca hasta que el software
+> esté mucho más avanzado**, y entonces se hace UNA limpieza profunda, detallada
+> aparte, con todo lo que se quiera traducir y optimizar de una vez.
+>
+> El motivo es de fondo y manda sobre la estimación: haciéndolo ahora habría que
+> traducir y limpiar cada cosa nueva según se escribe, en cada sesión, para
+> siempre. El coste real no son las 12-20 h del punto 6, son esas horas MÁS un
+> impuesto permanente sobre todo lo que venga después.
+>
+> Lo ya hecho se queda (no estorba y no hay que deshacerlo); lo que falta NO se
+> retoma hasta esa limpieza. El bloque C deja de ser «la deuda que se encarece
+> cada semana»: mientras se desarrolla, no se encarece — solo crece, que es otra
+> cosa.
 
 | # | Qué | Coste | Notas |
 |---|---|---|---|
-| 6 | Pasar el código al inglés | 12-20 h | ~100 ficheros con identificadores en español. La interfaz sigue en español: eso es i18n, otra cosa. Hacerlo entre dos bloques y de una vez, nunca a medias. |
+| 6 | Pasar el código al inglés | ~6 h hechas · **el resto, aparcado** | **Comentarios: ✅ hechos el 2026-09-20.** Los ~5.900 comentarios y JSDoc de los 130 ficheros de `src/` están en inglés (24 commits, 464 tests verdes y `tsc`/`oxlint` limpios en cada uno). **Pendiente y aparcado:** los ~250 identificadores en español (`lienzo`, `agarre`, `acotar`, `PASO_TRAZO`…), el renombrado de `engine/rescateAudio.ts` → `audioRescue.ts`, el getter público `estadoSalida` con sus claves (lo lee un e2e), y las variables españolas de los 34 e2e. Tres avisos para cuando se retome: (1) un `sed` a pelo NO vale, porque `alto`, `ancho`, `color` y `paso` también aparecen dentro de strings de interfaz en español, que no se tocan; (2) nada de lo que se serializa está en español (los `type` de los efectos y las claves de parámetro ya estaban en inglés), así que **los `.arproj` no corren riesgo y no hace falta migración**; (3) los `label` en español NO son parte de esto: son i18n, el punto 13d. |
 | 7 | Huella de IA y ~~auditoría de dependencias~~ | auditoría ✅ 2026-09-19 · huella: antes de publicar | Auditoría en `docs/AUDITORIA-DEPENDENCIAS.md`: 6 dependencias de ejecución, todas compatibles con GPL-3.0 (mediabunny es MPL-2.0, por fichero, y no se modifica); ~24.300 líneas propias; 26 de 54 efectos propios; candidatos a reescribir (Brillo/Contraste/Saturación en un solo pase, Pixelar/Granulado/Semitono, Glitch/RGB) y pendientes de empaquetado (textos OFL de las fuentes, versiones exactas). La limpieza de huella se deja para justo antes de abrir el repo, o habría que repetirla. |
 
 ### Bloque D — la partida grande (Fase 3)
@@ -1886,7 +1901,7 @@ el lienzo mientras se escribe y se cierra con Esc, ⌘Intro o clic fuera (e2e
 | 13a | ~~Export offline escrito a disco según se codifica~~ | ✅ 2026-09-19 | Con carpeta elegida, mediabunny escribe en el fichero por POSICIÓN y en trozos (`StreamTarget`), en vez de juntar el vídeo en memoria. Cancelar a mitad aborta el fichero. Sin selector (Descargas, Firefox, Safari), como antes. e2e `export-a-disco.mjs`. |
 | 13b | **Exportar lo tocado en directo con calidad de export** | 12-20 h | **Elegido por Hugo (2026-09-18), para más adelante.** ⏺ Grabar guarda lo que ENTRÓ (el audio y la cámara como vídeo), eso se convierte en un proyecto normal y se exporta en offline con todo: supermuestreo, PNG con alfa, cualquier códec, 4K. Descartada por ahora la otra vía, que era dar ajustes a Grabar (códec, bitrate, 60 fps) codificando en tiempo real: más barata (6-10 h), pero su calidad depende de lo que aguante la máquina. |
 | 13c | Una carpeta por proyecto en el disco | 20-30 h en el navegador, 8-12 h con Tauri | **Pedido expresamente por Hugo** en julio («Dónde vive el trabajo»), no estaba en el plan. En el navegador exige reconceder el permiso cada sesión y decidir qué manda si disco y navegador discrepan; con Tauri son ficheros normales. Recomendación: hacerlo DESPUÉS del 12. |
-| 13d | Idiomas de la interfaz (i18n) | 8-12 h | De la Fase 3 original. Distinto del 6: aquí se traduce lo que se VE. |
+| 13d | Idiomas de la interfaz (i18n) | 8-12 h · **aparcado** | De la Fase 3 original. Distinto del 6: aquí se traduce lo que se VE. **Entra en la limpieza profunda aparcada el 2026-09-20** (ver el bloque C): traducir la interfaz ahora obligaría a mantener las cadenas de cada mando nuevo en dos idiomas desde el primer día. |
 | 14 | Empaquetado open source | 8-12 h | GPL-3.0, CONTRIBUTING, CI, README, presets como archivos y galería. |
 
 ### Bloque G — cuando el rendimiento apriete

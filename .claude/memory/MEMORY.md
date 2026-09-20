@@ -29,6 +29,7 @@
 
 ## Cómo trabajar
 
+- [La limpieza profunda está aparcada](feedback_audioreactive_limpieza_aparcada.md) — traducir, optimizar e i18n esperan a que el software esté muy avanzado; no proponerlo.
 - [El dev server lo arranca Hugo](feedback_audioreactive_dev_server.md) — no levantarlo ni rearrancarlo por iniciativa propia; pedir ⌘⇧R antes de que pruebe algo recién hecho.
 - [Versionado por tags](feedback_audioreactive_versionado_tags.md) — tag anotado antes de cada cambio grande; `v0.01` es la primera versión piloto. Remoto privado en GitHub.
 - [Registro de uso de IA del TFG](project_audioreactive_uso_ia.md) — cada sesión con IA, una fila en `docs/USO-IA.md`; sin declarar, la guía lo trata como plagio. Falta rellenar lo anterior al 2026-09-14.
