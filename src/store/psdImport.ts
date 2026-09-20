@@ -1,24 +1,25 @@
 import type { BlendMode } from './tree'
 
 /**
- * Importar un `.psd` con sus CAPAS separadas (nota de Hugo, 2026-09-19).
+ * Importing a `.psd` with its LAYERS separated (Hugo's note, 2026-09-19).
  *
- * La idea que traía la nota: montar o probar algo en Photoshop y traerlo aquí
- * para aplicarle lo que este programa sabe hacer. Por eso no se importa la
- * imagen aplanada —para eso basta exportar un PNG— sino una capa del proyecto
- * por cada capa del PSD, con su sitio, su opacidad, su fusión y sus grupos.
+ * The idea the note carried: putting something together or trying it out in
+ * Photoshop and bringing it here to apply what this program knows how to do.
+ * That is why the flattened image is not imported — exporting a PNG is enough
+ * for that — but one project layer per PSD layer, with its place, its opacity,
+ * its blending and its groups.
  *
- * Esta parte es PURA salvo por los lienzos: recibe lo que ha leído `ag-psd` y
- * devuelve la lista de capas ya colocadas en las unidades del documento, así
- * que la colocación se puede probar sin abrir un PSD de verdad.
+ * This part is PURE apart from the canvases: it receives what `ag-psd` read and
+ * returns the list of layers already placed in document units, so the placement
+ * can be tested without opening a real PSD.
  */
 
-/** Como mucho, para no montar un proyecto imposible de manejar. */
+/** At most, so as not to assemble a project impossible to handle. */
 export const MAX_CAPAS_PSD = 60
-/** Lado máximo de cada capa: por encima, la GPU no la admitiría como textura. */
+/** Each layer's maximum side: above it, the GPU would not take it as a texture. */
 export const MAX_LADO_PSD = 4096
 
-/** Lo que `ag-psd` devuelve de cada capa, reducido a lo que se usa aquí. */
+/** What `ag-psd` returns for each layer, cut down to what is used here. */
 export interface CapaLeida {
   name?: string
   left?: number
@@ -31,7 +32,7 @@ export interface CapaLeida {
   clipping?: boolean
   canvas?: HTMLCanvasElement
   children?: CapaLeida[]
-  /** Máscara de capa: su caja es del DOCUMENTO, no de la capa. */
+  /** A layer mask: its box belongs to the DOCUMENT, not to the layer. */
   mask?: {
     left?: number
     top?: number
@@ -41,26 +42,26 @@ export interface CapaLeida {
     disabled?: boolean
     canvas?: HTMLCanvasElement
   }
-  /** Estilos de capa (sombra, resplandor, trazo…): vienen como DATOS. */
+  /** Layer styles (shadow, glow, stroke…): they come as DATA. */
   effects?: Record<string, unknown>
-  /** Capa de ajuste (curvas, niveles, tono…): no tiene píxeles propios. */
+  /** An adjustment layer (curves, levels, hue…): it has no pixels of its own. */
   adjustment?: unknown
 }
 
 export interface NodoImportado {
   nombre: string
   visible: boolean
-  /** 0-100, como el canal de colocación del proyecto. */
+  /** 0-100, like the project's placement channel. */
   opacidad: number
   blend: BlendMode
-  /** Solo las capas con imagen; un grupo trae `hijos`. */
+  /** Only the layers with an image; a group carries `hijos`. */
   lienzo?: HTMLCanvasElement
-  /** Colocación en el proyecto: x/y en % del formato, escala relativa. */
+  /** Placement in the project: x/y as a % of the format, relative scale. */
   x?: number
   y?: number
   escala?: number
   hijos?: NodoImportado[]
-  /** La máscara de la capa, ya en coordenadas de SU lienzo. */
+  /** The layer's mask, already in ITS canvas's coordinates. */
   mascara?: { lienzo: HTMLCanvasElement; x: number; y: number; fuera: number }
 }
 
@@ -70,22 +71,23 @@ export interface PsdImportado {
   alto: number
   descartadas: number
   /**
-   * Lo que Photoshop hace y aquí no se puede reproducir, por nombre de capa.
+   * What Photoshop does and cannot be reproduced here, by layer name.
    *
-   * Los estilos de capa (sombra, resplandor, trazo) y las capas de ajuste
-   * (curvas, niveles, tono) viven en el PSD como PARÁMETROS, no como píxeles:
-   * reproducirlos sería reimplementar Photoshop. En vez de importarlos a medias
-   * y que el montaje salga distinto sin explicación, se dicen por su nombre.
+   * Layer styles (shadow, glow, stroke) and adjustment layers (curves, levels,
+   * hue) live in the PSD as PARAMETERS, not as pixels: reproducing them would be
+   * reimplementing Photoshop. Instead of importing them half way and having the
+   * montage come out different with no explanation, they are named.
    */
   sinSoporte: { estilos: string[]; ajustes: string[]; recortadas: string[] }
 }
 
 /**
- * Los modos de fusión de Photoshop que este programa tiene.
+ * The Photoshop blend modes this program has.
  *
- * Los que no están (luz suave, diferencia, tono…) entran como «normal»: es
- * mejor que la capa se vea bien colocada aunque se mezcle distinto, y así
- * queda claro qué falta si algún día se amplían los modos del proyecto.
+ * The ones that are missing (soft light, difference, hue…) come in as
+ * «normal»: better that the layer is correctly placed even if it blends
+ * differently, and that way it is clear what is missing if the project's modes
+ * are ever extended.
  */
 const FUSION: Record<string, BlendMode> = {
   normal: 'normal',
@@ -98,14 +100,14 @@ const FUSION: Record<string, BlendMode> = {
   add: 'add',
 }
 
-/** ¿Tiene esta capa píxeles que enseñar? */
+/** Does this layer have pixels to show? */
 function tienePixeles(capa: CapaLeida): boolean {
   const w = (capa.right ?? 0) - (capa.left ?? 0)
   const h = (capa.bottom ?? 0) - (capa.top ?? 0)
   return !!capa.canvas && w > 0 && h > 0
 }
 
-/** Cuenta capas con imagen, para saber si hay que recortar la lista. */
+/** Counts layers with an image, to know whether the list has to be trimmed. */
 export function contarCapas(capas: CapaLeida[]): number {
   let n = 0
   for (const capa of capas) {
@@ -116,12 +118,12 @@ export function contarCapas(capas: CapaLeida[]): number {
 }
 
 /**
- * Coloca una capa del PSD en el proyecto.
+ * Places a PSD layer in the project.
  *
- * Las capas del proyecto se ajustan solas al formato («caben enteras»), así que
- * para que una capa recortada caiga donde estaba hay que deshacer ese ajuste:
- * la escala es la del documento entero respecto a la suya, y la posición, la
- * distancia de su centro al centro del documento, en % del formato.
+ * The project's layers fit themselves to the format («they fit whole»), so for
+ * a cropped layer to land where it was, that fit has to be undone: the scale is
+ * the whole document's against its own, and the position is the distance from
+ * its centre to the document's centre, as a % of the format.
  */
 export function colocar(
   capa: { left: number; top: number; ancho: number; alto: number },
@@ -140,10 +142,10 @@ export function colocar(
 }
 
 /**
- * Convierte el árbol de `ag-psd` en nodos listos para el store.
+ * Turns `ag-psd`'s tree into nodes ready for the store.
  *
- * Se conserva el orden de Photoshop —abajo del todo primero— dándole la vuelta:
- * aquí el índice 0 es la capa de ARRIBA.
+ * Photoshop's order — bottom first — is preserved by reversing it: here index 0
+ * is the TOP layer.
  */
 export function psdANodos(
   psd: { width: number; height: number; children?: CapaLeida[] },
@@ -156,7 +158,7 @@ export function psdANodos(
 
   const convertir = (capas: CapaLeida[]): NodoImportado[] => {
     const out: NodoImportado[] = []
-    // De arriba abajo: en el PSD el último hijo es el que se dibuja encima.
+    // Top to bottom: in the PSD the last child is the one drawn on top.
     for (const capa of capas.slice().reverse()) {
       const comun = {
         nombre: capa.name?.trim() || 'Capa',
@@ -164,8 +166,8 @@ export function psdANodos(
         opacidad: Math.round(Math.max(0, Math.min(1, capa.opacity ?? 1)) * 100),
         blend: FUSION[(capa.blendMode ?? 'normal').toLowerCase()] ?? 'normal',
       }
-      // Lo que Photoshop resuelve y aquí no: se anota para decirlo, no se
-      // ignora en silencio.
+      // What Photoshop resolves and this does not: it is noted to be said, not
+      // silently ignored.
       if (capa.effects && Object.keys(capa.effects).some((k) => k !== 'disabled' && k !== 'scale')) {
         sinSoporte.estilos.push(comun.nombre)
       }
@@ -174,7 +176,7 @@ export function psdANodos(
 
       if (capa.children?.length) {
         const hijos = convertir(capa.children)
-        // Un grupo vacío (o cuyos hijos se han descartado) no aporta nada.
+        // An empty group (or one whose children were discarded) adds nothing.
         if (hijos.length) out.push({ ...comun, hijos })
         continue
       }
@@ -188,8 +190,8 @@ export function psdANodos(
       const top = capa.top ?? 0
       const ancho = (capa.right ?? 0) - left
       const alto = (capa.bottom ?? 0) - top
-      // La máscara de capa se guarda con su caja del documento; aquí se pasa a
-      // coordenadas del lienzo de la capa, que es donde hay que aplicarla.
+      // The layer mask is stored with its document box; here it is converted to
+      // the layer canvas's coordinates, which is where it has to be applied.
       const m = capa.mask
       const mascara =
         m?.canvas && !m.disabled
@@ -197,7 +199,7 @@ export function psdANodos(
               lienzo: m.canvas,
               x: (m.left ?? 0) - left,
               y: (m.top ?? 0) - top,
-              // Qué pasa FUERA de la caja de la máscara: 0 oculta, 255 enseña.
+              // What happens OUTSIDE the mask's box: 0 hides, 255 shows.
               fuera: m.defaultColor ?? 0,
             }
           : undefined
@@ -216,12 +218,12 @@ export function psdANodos(
 }
 
 /**
- * El lienzo de una capa con su MÁSCARA ya aplicada.
+ * A layer's canvas with its MASK already applied.
  *
- * En Photoshop la máscara es un canal aparte que no se ve en los píxeles de la
- * capa: sin aplicarla, una capa enmascarada entra entera y el montaje no se
- * parece a lo que se veía. El gris de la máscara pasa a ser el alfa de la capa,
- * multiplicándose con el que ya tuviera.
+ * In Photoshop the mask is a separate channel that does not show in the layer's
+ * pixels: without applying it, a masked layer comes in whole and the montage
+ * does not look like what was on screen. The mask's grey becomes the layer's
+ * alpha, multiplying with whatever it already had.
  */
 export function conMascara(nodo: NodoImportado): HTMLCanvasElement | undefined {
   const base = nodo.lienzo
@@ -235,8 +237,8 @@ export function conMascara(nodo: NodoImportado): HTMLCanvasElement | undefined {
   ctx.drawImage(base, 0, 0)
   const pix = ctx.getImageData(0, 0, salida.width, salida.height)
 
-  // La máscara, recolocada sobre el mismo lienzo: lo que quede fuera de su caja
-  // toma el color de relleno que diga el PSD (casi siempre negro = oculto).
+  // The mask, repositioned over the same canvas: whatever falls outside its box
+  // takes the fill colour the PSD states (almost always black = hidden).
   const cajaM = document.createElement('canvas')
   cajaM.width = salida.width
   cajaM.height = salida.height

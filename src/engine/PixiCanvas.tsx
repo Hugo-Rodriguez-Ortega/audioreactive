@@ -15,24 +15,24 @@ export function PixiCanvas() {
   const localEngine = useRef<VisualEngine | null>(null)
   const format = useStore((s) => s.format)
   /**
-   * La HUELLA de la estructura, no la pila de capas.
+   * The structure's FINGERPRINT, not the layer stack.
    *
-   * Suscribirse a `layers` volvía a renderizar este componente y a reconciliar
-   * el motor entero en cada cambio del documento, incluido cada tic de un
-   * deslizador (~60/s). Con la huella, arrastrar un mando no produce ni un
-   * render ni un reconciliado: el valor nuevo lo lee `animate` del store en el
-   * fotograma siguiente, que es por donde ya pasaba.
+   * Subscribing to `layers` re-rendered this component and reconciled the whole
+   * engine on every document change, including every tick of a slider (~60/s).
+   * With the fingerprint, dragging a control produces neither a render nor a
+   * reconciliation: the new value is read by `animate` from the store on the
+   * next frame, which is where it already passed through.
    */
   const estructura = useStore((s) => structuralKey(s.layers))
   const canvasColor = useStore((s) => s.canvasColor)
   const previewQuality = useStore((s) => s.previewQuality)
-  /** La capa de texto que se está editando sobre el lienzo (doble clic). */
+  /** The text layer being edited over the canvas (double click). */
   const [editando, setEditando] = useState<string | null>(null)
   const cerrarEdicion = useCallback(() => setEditando(null), [])
-  /** El trazado que se dibuja o se edita con la pluma. */
+  /** The path being drawn or edited with the pen. */
   const pathEditing = useStore((s) => s.pathEditing)
 
-  // Crear el motor una sola vez.
+  // Creating the engine once only.
   useEffect(() => {
     let disposed = false
     let dejarCamaras: (() => void) | null = null
@@ -44,28 +44,28 @@ export function PixiCanvas() {
         return
       }
       localEngine.current = engine
-      // Publicar el motor para quien vive fuera de React (el exportador).
+      // Publishing the engine for whoever lives outside React (the exporter).
       engineRef.current = engine
       engine.setPreviewQuality(useStore.getState().previewQuality)
-      // Restaurar la pila de capas ya presente antes de montar.
+      // Restoring the layer stack already present before mounting.
       engine.syncLayers(useStore.getState().layers)
       notifyEngineChanged()
-      // Al conceder permiso de cámara, las capas que lo esperaban reintentan.
+      // When camera permission is granted, the layers waiting for it try again.
       dejarCamaras = onCameraPermissionChanged(() => engine.syncLayers(useStore.getState().layers))
 
       /**
-       * Pérdida del contexto de WebGL.
+       * Losing the WebGL context.
        *
-       * Pasa de verdad: un export a ×3 con texturas grandes, el sistema
-       * recuperando la GPU, o el portátil cambiando de tarjeta. Sin escucharlo,
-       * la aplicación se queda muerta enseñando el último fotograma — sin error,
-       * sin aviso, y con el usuario esperando a que termine un render que ya no
-       * avanza.
+       * It really happens: an export at ×3 with large textures, the system
+       * reclaiming the GPU, or the laptop switching graphics card. Without
+       * listening for it, the application sits there dead showing the last frame
+       * — no error, no warning, and the user waiting for a render that is no
+       * longer advancing.
        *
-       * `preventDefault()` es obligatorio: sin él el navegador ni siquiera
-       * intenta restaurar el contexto. Aun así, rehacer texturas, shaders y
-       * estelas es un trabajo que aquí no se hace, así que lo honesto es
-       * decirlo y pedir que se recargue en vez de fingir que se sigue.
+       * `preventDefault()` is mandatory: without it the browser does not even
+       * try to restore the context. Even so, rebuilding textures, shaders and
+       * trails is work that is not done here, so the honest thing is to say so
+       * and ask for a reload instead of pretending to carry on.
        */
       const lienzo = engine.app.canvas as HTMLCanvasElement
       lienzo.addEventListener('webglcontextlost', (e) => {
@@ -80,34 +80,34 @@ export function PixiCanvas() {
     const host = hostRef.current!
 
     /*
-      Rueda y trackpad. Tres gestos llegan por el MISMO evento 'wheel' y se
-      distinguen por la tecla que los acompaña:
+      Wheel and trackpad. Three gestures arrive through the SAME 'wheel' event
+      and are told apart by the key accompanying them:
 
-      - Pellizco del trackpad: macOS lo manda como rueda con ctrlKey → zoom.
-      - ⌘ + rueda del ratón → zoom.
-      - Sin tecla: dos dedos en el trackpad, o la rueda del ratón → desplazar.
+      - Trackpad pinch: macOS sends it as a wheel with ctrlKey → zoom.
+      - ⌘ + mouse wheel → zoom.
+      - No key: two fingers on the trackpad, or the mouse wheel → pan.
 
-      El zoom va hacia el cursor, no hacia el centro: lo que se quiere mirar de
-      cerca es lo que hay debajo del puntero.
+      The zoom goes towards the cursor, not towards the centre: what you want to
+      look at closely is what is under the pointer.
     */
     const onWheel = (e: WheelEvent) => {
       const engine = localEngine.current
       if (!engine) return
-      // Dentro del cuadro de editar texto, la rueda desplaza el texto.
+      // Inside the text editing box, the wheel scrolls the text.
       if (e.target instanceof Element && e.target.closest('.text-edit-overlay')) return
       e.preventDefault()
-      // deltaMode 1 son líneas (Firefox con ratón) y 2 páginas: a píxeles.
+      // deltaMode 1 is lines (Firefox with a mouse) and 2 pages: to pixels.
       const unidad = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? host.clientHeight : 1
       if (e.ctrlKey || e.metaKey) {
-        // Un pellizco manda deltas de unos pocos píxeles y una muesca de rueda,
-        // unos cien: sin acotar, cada muesca multiplicaría el zoom por 2,7.
+        // A pinch sends deltas of a few pixels and a wheel notch about a
+        // hundred: unclamped, each notch would multiply the zoom by 2.7.
         const paso = Math.max(-50, Math.min(50, e.deltaY * unidad))
         engine.zoomAt(Math.exp(-paso * 0.01), e.clientX, e.clientY)
       } else {
         engine.panBy(-e.deltaX * unidad, -e.deltaY * unidad)
       }
     }
-    /** El punto del puntero en coordenadas del hueco, que son las del marco. */
+    /** The pointer's point in viewport coordinates, which are the frame's. */
     const enHueco = (e: MouseEvent) => {
       const caja = host.getBoundingClientRect()
       return { x: e.clientX - caja.left, y: e.clientY - caja.top }
@@ -116,10 +116,10 @@ export function PixiCanvas() {
     const oculto = (id: string) => localEngine.current?.isOutOfSpan(id) ?? false
 
     /*
-      Doble clic: sobre un grupo seleccionado, entra y coge el hijo de debajo
-      (como Figma). En vacío ajusta la mesa, que es lo que hacía siempre. Sobre
-      una capa no hace nada: ajustar la vista al querer tocar una capa
-      desencuadraría justo lo que se estaba mirando.
+      Double click: on a selected group, it enters and picks the child
+      underneath (like Figma). On empty space it fits the stage, which is what it
+      always did. On a layer it does nothing: fitting the view when you meant to
+      touch a layer would reframe precisely what you were looking at.
     */
     const onDblClick = (e: MouseEvent) => {
       const engine = localEngine.current
@@ -128,7 +128,7 @@ export function PixiCanvas() {
       const p = enHueco(e)
       const s = useStore.getState()
       const activo = s.selectedLayerId ? findNode(s.layers, s.selectedLayerId) : null
-      // Doble clic sobre un TRAZADO: se editan sus puntos.
+      // Double click on a PATH: its points are edited.
       if (
         activo &&
         !isGroup(activo) &&
@@ -138,7 +138,7 @@ export function PixiCanvas() {
         s.setPathEditing({ id: activo.id, mode: 'edit' })
         return
       }
-      // Doble clic sobre una capa de TEXTO: se edita ahí mismo.
+      // Double click on a TEXT layer: it is edited right there.
       if (
         activo &&
         !isGroup(activo) &&
@@ -160,13 +160,12 @@ export function PixiCanvas() {
     host.addEventListener('dblclick', onDblClick)
 
     /*
-      Espacio. Mantenido, el arrastre desplaza la vista en vez de mover la
-      selección (como Figma); un toque corto sin arrastrar reproduce o pausa
-      (como Ableton).
+      Space. Held down, dragging pans the view instead of moving the selection
+      (like Figma); a short tap with no drag plays or pauses (like Ableton).
 
-      «Corto» tiene tope a propósito: quien mantiene Espacio para desplazarse y
-      se lo piensa antes de hacer clic no quiere que al soltar arranque la
-      música. Solo cuenta como toque si se suelta antes de `TOQUE_MS`.
+      «Short» has a cap on purpose: someone holding Space to pan and thinking
+      twice before clicking does not want the music to start when they let go. It
+      only counts as a tap if it is released before `TOQUE_MS`.
     */
     const TOQUE_MS = 500
     let espacio: { desde: number; usado: boolean } | null = null
@@ -181,7 +180,7 @@ export function PixiCanvas() {
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || escribiendo(e.target)) return
-      // Si no, el navegador desplazaría la página o pulsaría el botón con el foco.
+      // Otherwise the browser would scroll the page or press the focused button.
       e.preventDefault()
       if (e.repeat || espacio) return
       espacio = { desde: performance.now(), usado: false }
@@ -194,43 +193,44 @@ export function PixiCanvas() {
       soltarEspacio()
       if (toque && canTogglePlayback()) void togglePlayback()
     }
-    // Cambiar de ventana con Espacio pulsado: el keyup no llega nunca, y el
-    // lienzo se quedaría para siempre en modo mano.
+    // Switching window with Space held: the keyup never arrives, and the canvas
+    // would be stuck in hand mode forever.
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', soltarEspacio)
 
-    // El botón central, en Windows y Linux, arranca el autodesplazamiento del
-    // navegador en `mousedown`; prevenirlo en `pointerdown` no basta.
+    // The middle button, on Windows and Linux, starts the browser's autoscroll
+    // on `mousedown`; preventing it on `pointerdown` is not enough.
     const onMouseDown = (e: MouseEvent) => {
       if (e.button === 1) e.preventDefault()
     }
     host.addEventListener('mousedown', onMouseDown)
 
-    /** Desplazamiento de la vista en curso (Espacio + arrastrar, o botón central). */
+    /** A view pan in progress (Space + drag, or the middle button). */
     let paneo: { pointerId: number; lastX: number; lastY: number } | null = null
 
     /*
-      Seleccionar y arrastrar en el lienzo, como en Figma (Hugo, 2026-09-18).
+      Selecting and dragging on the canvas, as in Figma (Hugo, 2026-09-18).
 
-      Un clic coge lo que hay debajo (ver `canvasPick`) y el mismo gesto lo
-      arrastra; un clic en vacío quita la selección. Si el clic cae dentro de
-      la caja de lo que YA está seleccionado, se arrastra eso aunque haya otra
-      capa por encima: si no, una capa a sangre tapando a otra haría imposible
-      mover la de debajo.
+      A click picks what is underneath (see `canvasPick`) and the same gesture
+      drags it; a click on empty space clears the selection. If the click falls
+      inside the box of what is ALREADY selected, that is what gets dragged even
+      if another layer sits on top: otherwise a full-bleed layer covering another
+      would make the one below impossible to move.
 
-      ⇧ (o ⌘) sobre algo sin seleccionar lo añade, y el arrastre mueve el
-      conjunto. Sobre algo ya seleccionado, ⇧ es el bloqueo de eje si se
-      arrastra, y solo lo QUITA de la selección si se suelta sin moverse: si
-      quitara al pulsar, ⇧ + arrastrar dejaría de bloquear el eje.
+      ⇧ (or ⌘) on something unselected adds it, and the drag moves the whole
+      set. On something already selected, ⇧ is the axis lock if you drag, and it
+      only REMOVES it from the selection if released without moving: if it
+      removed on press, ⇧ + drag would stop locking the axis.
 
-      Se acierta por la CAJA de la capa, no por sus píxeles: una zona
-      transparente de la capa la coge igual, que es lo que se ve en el marco.
+      The hit test goes by the layer's BOX, not by its pixels: a transparent area
+      of the layer picks it just the same, which is what the frame shows.
 
-      Se lleva la cuenta de DOS acumulados en píxeles de pantalla: el que se
-      pide y el que ya se ha escrito. Sin esa pareja, ⇧ no podría soltarse a
-      mitad de gesto: al bloquear el eje habría que tirar lo andado en el otro,
-      y al soltar ⇧ la capa daría un salto en vez de recuperar su sitio.
+      TWO accumulated totals are tracked in screen pixels: the one being asked
+      for and the one already written. Without that pair, ⇧ could not be
+      released mid-gesture: locking the axis would mean throwing away what was
+      travelled on the other, and on releasing ⇧ the layer would jump instead of
+      recovering its place.
     */
     let gestos = 0
     let gesto: {
@@ -242,38 +242,38 @@ export function PixiCanvas() {
       escritoX: number
       escritoY: number
       clave: string
-      /** Hubo movimiento de verdad (un clic quieto no es un arrastre). */
+      /** There was real movement (a still click is not a drag). */
       movido: boolean
-      /** Qué hacer si se suelta sin haberse movido (un clic, no un arrastre). */
+      /** What to do if it is released without moving (a click, not a drag). */
       alSoltarQuieto: (() => void) | null
     } | null = null
 
     const onPointerDown = (e: PointerEvent) => {
-      // Desplazar la vista tiene prioridad sobre mover la selección.
+      // Panning the view takes priority over moving the selection.
       if ((espacio && e.button === 0) || e.button === 1) {
-        // Con Espacio pulsado y un clic, soltar Espacio ya no es un toque.
+        // With Space held and a click, releasing Space is no longer a tap.
         if (espacio) espacio.usado = true
         paneo = { pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY }
         host.setPointerCapture(e.pointerId)
         host.classList.add('panando')
         e.preventDefault()
-        // Que no llegue a React: un asa del marco bajo el cursor escucharía el
-        // mismo gesto y escalaría la capa mientras se desplaza la vista.
+        // Keep it from reaching React: a frame handle under the cursor would
+        // hear the same gesture and scale the layer while the view pans.
         e.stopPropagation()
         return
       }
-      // Solo el botón principal. Con Ctrl, macOS emula el botón derecho.
+      // The primary button only. With Ctrl, macOS emulates the right button.
       if (e.button !== 0 || e.ctrlKey) return
       /*
-        Un asa del marco no arrastra la capa además de escalarla.
+        A frame handle does not drag the layer as well as scaling it.
 
-        No basta con que el asa llame a `stopPropagation`: React engancha sus
-        manejadores en la RAÍZ de la aplicación, que está por encima de este
-        hueco, así que este listener nativo se dispara ANTES de que el asa se
-        entere de nada. Hay que mirar de dónde viene el gesto.
+        The handle calling `stopPropagation` is not enough: React attaches its
+        handlers at the application's ROOT, which sits above this viewport, so
+        this native listener fires BEFORE the handle hears anything at all. Where
+        the gesture comes from has to be checked.
       */
       if (e.target instanceof Element && e.target.closest('.selection-frame')) return
-      // El cuadro de editar texto y la pluma son de la interfaz, no del lienzo.
+      // The text editing box and the pen belong to the interface, not to the canvas.
       if (e.target instanceof Element && e.target.closest('.text-edit-overlay, .path-editor')) return
       const engine = localEngine.current
       if (!engine) return
@@ -286,8 +286,8 @@ export function PixiCanvas() {
       let alSoltarQuieto: (() => void) | null = null
 
       if (bajoSeleccion.length > 0) {
-        // Se arrastra lo seleccionado tal cual; lo que cambie la selección
-        // espera a saber si esto era un clic.
+        // What is selected is dragged as it is; anything that changes the
+        // selection waits to find out whether this was a click.
         const tocado = bajoSeleccion[0].id
         if (aditivo) {
           alSoltarQuieto = () => {
@@ -317,9 +317,9 @@ export function PixiCanvas() {
         pedidoY: 0,
         escritoX: 0,
         escritoY: 0,
-        // Clave única por gesto: con una fija, dos arrastres seguidos se
-        // fundirían en una sola entrada del historial y deshacer devolvería los
-        // dos de golpe.
+        // A unique key per gesture: with a fixed one, two drags in a row would
+        // merge into a single history entry and undo would bring both back at
+        // once.
         clave: `tr:drag:${++gestos}`,
         movido: false,
         alSoltarQuieto,
@@ -339,15 +339,15 @@ export function PixiCanvas() {
       const engine = localEngine.current
       if (!gesto || !engine || e.pointerId !== gesto.pointerId) return
 
-      // ⌥ divide el recorrido: el mismo gesto mueve la cuarta parte, que es lo
-      // que hace falta para colocar algo al píxel con el zoom bajo.
+      // ⌥ divides the travel: the same gesture moves a quarter as far, which is
+      // what is needed to place something to the pixel at low zoom.
       const fino = e.altKey ? 0.25 : 1
       gesto.pedidoX += (e.clientX - gesto.lastX) * fino
       gesto.pedidoY += (e.clientY - gesto.lastY) * fino
       gesto.lastX = e.clientX
       gesto.lastY = e.clientY
 
-      // ⇧ bloquea el eje que más se ha recorrido.
+      // ⇧ locks the axis that has travelled furthest.
       let objetivoX = gesto.pedidoX
       let objetivoY = gesto.pedidoY
       if (e.shiftKey) {
@@ -362,8 +362,8 @@ export function PixiCanvas() {
       gesto.escritoY = objetivoY
       gesto.movido = true
 
-      // Un delta POR NODO: cada uno puede colgar de un grupo distinto, y el
-      // mismo empujón de ratón significa otro número dentro de un grupo girado.
+      // One delta PER NODE: each can hang from a different group, and the same
+      // mouse push means another number inside a rotated group.
       const deltas = seleccionMovible().map((id) => ({ id, ...engine.dragDelta(id, incX, incY) }))
       useStore.getState().moveNodes(deltas, gesto.clave)
     }
@@ -408,24 +408,24 @@ export function PixiCanvas() {
     }
   }, [])
 
-  // Reaccionar a cambios de formato.
+  // Reacting to format changes.
   useEffect(() => {
     localEngine.current?.resize()
   }, [format])
 
-  // Reaccionar a los cambios de ESTRUCTURA de la pila (altas, bajas, orden,
-  // efectos, máscaras, medios…): el motor reconcilia lo que haga falta. Los
-  // valores de los mandos no entran aquí a propósito — ver `structuralKey`.
+  // Reacting to the stack's STRUCTURAL changes (additions, removals, order,
+  // effects, masks, media…): the engine reconciles whatever is needed. The
+  // controls' values deliberately do not come in here — see `structuralKey`.
   useEffect(() => {
     localEngine.current?.syncLayers(useStore.getState().layers)
   }, [estructura])
 
-  // Reaccionar a cambios de la calidad de previsualización.
+  // Reacting to preview quality changes.
   useEffect(() => {
     localEngine.current?.setPreviewQuality(previewQuality)
   }, [previewQuality])
 
-  // Reaccionar a cambios del color de mesa.
+  // Reacting to stage colour changes.
   useEffect(() => {
     localEngine.current?.setCanvasColor(canvasColor)
   }, [canvasColor])
