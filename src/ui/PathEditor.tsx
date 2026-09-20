@@ -45,15 +45,19 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
   // The shape's own settings, read from the document (not modulated): the line
   // is edited as it was set up, and the ghost has to fall where the guide is
   // drawn.
-  const forma = useStore((s) => {
+  //
+  // One selector per value, and each returns a NUMBER: a selector that builds an
+  // object returns a different one on every call, and Zustand 5 —which compares
+  // by identity— then re-renders without end until React gives up. It cost an
+  // afternoon once; it is not worth saving a line here.
+  const base = (s: ReturnType<typeof useStore.getState>, k: string) => {
     const n = findNode(s.layers, id)
-    if (!n || n.kind !== 'layer' || !n.shape) return { suavizado: 0, cerrado: false }
-    const base = (k: string) => {
-      const p = n.shape!.params[k]
-      return p && p.kind === 'number' ? p.base : 0
-    }
-    return { suavizado: base('smooth'), cerrado: Math.round(base('closed')) === 1 }
-  })
+    if (!n || n.kind !== 'layer' || !n.shape) return 0
+    const p = n.shape.params[k]
+    return p && p.kind === 'number' ? p.base : 0
+  }
+  const suavizado = useStore((s) => base(s, 'smooth'))
+  const cerrado = useStore((s) => Math.round(base(s, 'closed')) === 1)
   const setPathPoints = useStore((s) => s.setPathPoints)
   const setPathEditing = useStore((s) => s.setPathEditing)
   const [pantalla, setPantalla] = useState<{ x: number; y: number }[]>([])
@@ -191,7 +195,7 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
         if (fantasma) setFantasma(null)
         return
       }
-      const cerca = nearestOnPath(pantalla, forma.cerrado, forma.suavizado, p)
+      const cerca = nearestOnPath(pantalla, cerrado, suavizado, p)
       const vale = cerca && cerca.dist <= AGARRE_LINEA
       if (!vale) {
         if (fantasma) setFantasma(null)
@@ -234,7 +238,7 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
         {pantalla.length > 1 && (
           <polyline
             className="path-guide"
-            points={samplePath(pantalla, forma.cerrado, forma.suavizado)
+            points={samplePath(pantalla, cerrado, suavizado)
               .map((p) => `${p.x},${p.y}`)
               .join(' ')}
           />

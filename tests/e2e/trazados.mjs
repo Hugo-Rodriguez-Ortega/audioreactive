@@ -42,6 +42,36 @@ const trazado = () =>
     return n ? { id: n.id, points: n.shape.points, closed: n.shape.params.closed.base } : null
   })
 
+/**
+ * El punto de la línea DIBUJADA más cercano a uno de la página.
+ *
+ * La guía del editor es la misma polilínea que se pinta, así que preguntarle a
+ * ella evita que el test tenga que repetir la interpolación del trazado.
+ */
+const sobreLaLinea = async (objetivo) =>
+  pagina.evaluate(({ x, y }) => {
+    const guia = document.querySelector('.path-guide')
+    const svg = guia.ownerSVGElement.getBoundingClientRect()
+    const muestras = guia
+      .getAttribute('points')
+      .trim()
+      .split(' ')
+      .map((par) => {
+        const [mx, my] = par.split(',').map(Number)
+        return { x: svg.left + mx, y: svg.top + my }
+      })
+    let mejor = muestras[0]
+    let dist = Infinity
+    for (const m of muestras) {
+      const d = Math.hypot(m.x - x, m.y - y)
+      if (d < dist) {
+        dist = d
+        mejor = m
+      }
+    }
+    return mejor
+  }, objetivo)
+
 /** Píxeles claros del lienzo (la línea es blanca sobre negro). */
 const claros = () =>
   pagina.evaluate(async () => {
@@ -124,9 +154,11 @@ try {
   check('deshacer devuelve el arrastre de una vez', Math.abs(deshecho.x - antes.x) < 1e-6, JSON.stringify(deshecho))
 
   // --- Insertar un punto en mitad de un tramo (2026-09-20) ---------------------------
-  // Sigue en modo edición. El lado de arriba del triángulo va de (0.3,0.3) a
-  // (0.7,0.3): se apunta a su mitad, un poco por encima de la línea.
-  const enLaLinea = en(0.5, 0.3)
+  // Sigue en modo edición. Se apunta a la mitad del lado de arriba del
+  // triángulo, pero SOBRE la línea dibujada: con «Suavizado» la curva se comba
+  // y no pasa por la recta que une los dos puntos, así que el sitio se saca de
+  // la propia guía en vez de calcularlo a mano.
+  const enLaLinea = await sobreLaLinea(en(0.5, 0.3))
   await pagina.mouse.move(enLaLinea.x, enLaLinea.y)
   await pagina.waitForTimeout(120)
   check('al pasar por la línea aparece el punto que se añadiría', (await pagina.locator('.path-point.fantasma').count()) === 1)
