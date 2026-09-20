@@ -6,9 +6,10 @@ import { optionParam, param, type EffectDef } from '../types'
 export const PATTERN_EFFECTS: EffectDef[] = [
   {
     /**
-     * Caleidoscopio: parte el lienzo en N sectores y repite el primero
-     * espejado. Es de los efectos que más rinden en audio-reactivo — mover el
-     * número de sectores con el bombo desmonta y remonta la imagen entera.
+     * Kaleidoscope: it splits the canvas into N sectors and repeats the first
+     * one mirrored. It is one of the effects that pay off most in audio-reactive
+     * work — moving the sector count with the kick takes the whole image apart
+     * and puts it back together.
      */
     type: 'kaleido',
     label: 'Caleidoscopio',
@@ -17,7 +18,7 @@ export const PATTERN_EFFECTS: EffectDef[] = [
     params: [
       param('sides', 'Sectores', { min: 2, max: 24, step: 1, default: 6, amount: 40 }),
       param('spin', 'Giro', { min: -180, max: 180, step: 1, default: 0, amount: 30 }),
-      // Desde dónde se lee el sector que se repite: acerca o aleja el motivo.
+      // Where the repeated sector is read from: it brings the motif closer or further.
       param('zoom', 'Acercar', { min: 0.2, max: 3, step: 0.01, default: 1, amount: 25 }),
     ],
     create: () =>
@@ -34,13 +35,13 @@ const float TAU = 6.2831853;
 void main(void) {
     vec2 p = uvToCanvas(vTextureCoord) - 0.5;
 
-    // A polares para poder plegar el ángulo.
+    // To polar coordinates so the angle can be folded.
     float radio = length(p);
     float angulo = atan(p.y, p.x) + radians(uSpin);
 
-    // Se pliega el ángulo dentro de UN sector y se refleja en su mitad: el
-    // reflejo es lo que crea la simetría de espejo del caleidoscopio (sin él
-    // sería un simple repetido en abanico).
+    // The angle is folded inside ONE sector and mirrored at its midpoint: the
+    // mirroring is what creates the kaleidoscope's mirror symmetry (without it,
+    // it would be a plain fan repeat).
     float sector = TAU / max(2.0, uSides);
     angulo = mod(angulo, sector);
     angulo = abs(angulo - sector * 0.5);
@@ -58,28 +59,28 @@ void main(void) {
   },
   {
     /**
-     * Duplicar: reparte COPIAS de la capa (o del grupo) por la mesa, desde una
-     * cuadrícula exacta hasta un desparramo al azar, con el mismo mando.
+     * Duplicate: it spreads COPIES of the layer (or of the group) across the
+     * stage, from an exact grid to a random scatter, with the same control.
      *
-     * Las copias se componen de verdad, una encima de otra, en vez de plegar la
-     * coordenada como haría un mosaico. Cuesta una lectura de textura por copia
-     * —de ahí el tope de 36— pero es lo que permite que se SOLAPEN, giren y
-     * cambien de tamaño; plegando, cada copia viviría presa en su casilla y al
-     * desordenarlas se recortarían contra la casilla vecina.
+     * The copies are really composed, one on top of another, instead of folding
+     * the coordinate as a mosaic would. It costs one texture read per copy —
+     * hence the cap of 36 — but it is what lets them OVERLAP, turn and change
+     * size; by folding, each copy would live trapped in its cell and scattering
+     * them would clip them against the neighbouring cell.
      *
-     * «Desorden» no es un interruptor entre dos modos sino el camino entre los
-     * dos: a 0 es la cuadrícula clavada, a 1 las copias caen donde quieren, y en
-     * medio hay una cuadrícula que se desarma. Es lo que hace que valga la pena
-     * modularlo con el audio — la rejilla estalla con el bombo y se recompone.
+     * «Desorden» is not a switch between two modes but the path between them:
+     * at 0 it is the grid nailed down, at 1 the copies land wherever they like,
+     * and in between there is a grid coming apart. That is what makes it worth
+     * modulating with the audio — the grid explodes with the kick and puts
+     * itself back together.
      *
-     * RETARDO ESCALONADO (2026-09-19, punto 4 del plan): cada columna (o fila)
-     * enseña la capa como estaba un paso antes que la anterior, así que un
-     * movimiento recorre las copias de izquierda a derecha. Viaja con el retardo
-     * todo lo que le LLEGA a este efecto: el fotograma del vídeo y los efectos
-     * que están por debajo en la cadena (los de encima se aplican después, al
-     * conjunto). El pasado se guarda, no se recalcula (ver `DelayRingFilter`).
-     * Como mucho `MAX_PASOS` pasos distintos: una columna más allá repite el
-     * último.
+     * STAGGERED DELAY (2026-09-19, item 4 of the plan): each column (or row)
+     * shows the layer as it was one step before the previous one, so a movement
+     * travels across the copies from left to right. Everything that REACHES this
+     * effect travels with the delay: the video's frame and the effects below it
+     * in the chain (the ones above are applied afterwards, to the whole). The
+     * past is stored, not recomputed (see `DelayRingFilter`). At most `MAX_PASOS`
+     * distinct steps: a column beyond that repeats the last one.
      */
     type: 'duplicate',
     label: 'Duplicar',
@@ -88,13 +89,13 @@ void main(void) {
     params: [
       param('columns', 'Columnas', { min: 1, max: 6, step: 1, default: 3, amount: 30 }),
       param('rows', 'Filas', { min: 1, max: 6, step: 1, default: 3, amount: 30 }),
-      // 0 = cuadrícula exacta · 1 = cada copia donde le da la gana.
+      // 0 = an exact grid · 1 = each copy wherever it pleases.
       param('scatter', 'Desorden', { min: 0, max: 1, step: 0.01, default: 0, amount: 60 }),
-      // Tamaño de cada copia dentro de su hueco. Por encima de 1 se solapan.
+      // Each copy's size within its cell. Above 1 they overlap.
       param('size', 'Tamaño', { min: 0.1, max: 2, step: 0.01, default: 1, amount: 30 }),
       param('spin', 'Giro', { min: -180, max: 180, step: 1, default: 0, amount: 40 }),
-      // Segundos entre un paso y el siguiente. A 0 no hay retardo (y no se
-      // guarda nada): es el Duplicar de siempre, con el mismo fotograma.
+      // Seconds between one step and the next. At 0 there is no delay (and
+      // nothing is stored): it is the usual Duplicate, on the same frame.
       param('delay', 'Retardo (s)', { min: 0, max: 1, step: 0.01, default: 0, amount: 0 }),
       optionParam(
         'delayDir',
@@ -104,10 +105,10 @@ void main(void) {
           'Derecha → izquierda',
           'Arriba → abajo',
           'Abajo → arriba',
-          // Pedido por Hugo el 2026-09-19: con los cuatro de arriba, todas las
-          // copias de una misma columna (o fila) enseñan el MISMO momento. Este
-          // reparte un paso por copia, en orden de lectura, que es la cascada
-          // que se espera al ver la rejilla.
+          // Asked for by Hugo on 2026-09-19: with the four above, every copy in
+          // the same column (or row) shows the SAME moment. This one hands out
+          // one step per copy, in reading order, which is the cascade you expect
+          // on seeing the grid.
           'Copia a copia',
         ],
         0,
@@ -127,15 +128,16 @@ uniform float uAspect;
 uniform float uRetardo;
 uniform float uDir;
 
-// Tope de copias. No es un capricho: cada copia es una lectura de textura POR
-// PÍXEL, así que el coste crece con el producto de columnas por filas.
+// The copy cap. It is not a whim: each copy is one texture read PER PIXEL, so
+// the cost grows with the product of columns and rows.
 const int MAX_COPIAS = 36;
 
 /**
- * Lee la capa en coordenadas de MESA, y nada fuera de ella.
+ * Reads the layer in STAGE coordinates, and nothing outside it.
  *
- * El corte explícito importa: sin él, una copia desplazada leería lo que haya
- * al lado en la textura del pool y arrastraría un churro en vez de terminar.
+ * The explicit clipping matters: without it, a shifted copy would read whatever
+ * is next to it in the pooled texture and would smear a mess instead of
+ * ending.
  */
 vec4 leerMesa(vec2 q) {
     if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return vec4(0.0);
@@ -143,9 +145,9 @@ vec4 leerMesa(vec2 q) {
 }
 
 /**
- * Igual, pero de hace PASO pasos. Sin retardo, o con la ranura aún vacía (acaba
- * de empezar, o hubo un salto), enseña el presente: mejor una copia adelantada
- * que un hueco.
+ * The same, but from PASO steps ago. With no delay, or with the slot still
+ * empty (it has just started, or there was a jump), it shows the present: better
+ * a copy running ahead than a gap.
  */
 vec4 leerMesaEn(vec2 q, float paso) {
     if (uRetardo < 0.5 || paso < 0.5) return leerMesa(q);
@@ -158,19 +160,19 @@ vec4 leerMesaEn(vec2 q, float paso) {
 }
 
 void main(void) {
-    // Todo se hace en un espacio corregido por la proporción del formato. Es
-    // lo que hace que una copia sea una COPIA: si se trabajara en 0..1 sobre la
-    // mesa, meter el lienzo entero en una casilla lo aplastaría a la forma de
-    // esa casilla, y en 16:9 con 4×2 las copias saldrían estiradas.
+    // Everything is done in a space corrected for the format's aspect ratio.
+    // That is what makes a copy a COPY: working in 0..1 over the stage, fitting
+    // the whole canvas into a cell would squash it into that cell's shape, and
+    // in 16:9 with 4×2 the copies would come out stretched.
     vec2 forma = vec2(uAspect, 1.0);
     vec2 p = (uvToCanvas(vTextureCoord) - 0.5) * forma;
 
     int columnas = int(max(1.0, floor(uCols)));
     int filas = int(max(1.0, floor(uRows)));
     vec2 celda = vec2(float(columnas), float(filas));
-    // Con dos enteros a mano, y no con min(): el compilador de GLSL de algunos
-    // controladores no resuelve la sobrecarga entera de min y aborta con
-    // "no matching overloaded function", dejando el efecto sin filtro.
+    // With two integers by hand, and not with min(): some drivers' GLSL
+    // compiler does not resolve min's integer overload and aborts with "no
+    // matching overloaded function", leaving the effect with no filter.
     int total = columnas * filas;
     if (total > MAX_COPIAS) total = MAX_COPIAS;
 
@@ -185,32 +187,33 @@ void main(void) {
         int fila = i / columnas;
         int columna = i - fila * columnas;
 
-        // Sitio que le tocaría en la cuadrícula...
+        // The place it would be due in the grid...
         vec2 enRejilla = ((vec2(float(columna), float(fila)) + 0.5) / celda - 0.5) * forma;
-        // ...y sitio al azar, estable para esta copia y este efecto (la semilla
-        // sale del id, así que el mismo proyecto se ve siempre igual).
+        // ...and a random place, stable for this copy and this effect (the
+        // seed comes from the id, so the same project always looks the same).
         float r1 = hash21(vec2(float(i) + 1.0, uSeed * 37.0));
         float r2 = hash21(vec2(float(i) + 11.0, uSeed * 53.0));
         float r3 = hash21(vec2(float(i) + 23.0, uSeed * 71.0));
         float r4 = hash21(vec2(float(i) + 41.0, uSeed * 97.0));
 
         vec2 centro = mix(enRejilla, (vec2(r1, r2) - 0.5) * forma, uScatter);
-        // Al desordenar, cada copia gira y cambia de tamaño por su cuenta: si
-        // no, un montón de copias idénticas movidas de sitio sigue leyéndose
-        // como una cuadrícula rota.
+        // When scattering, each copy turns and changes size on its own:
+        // otherwise a pile of identical copies moved around still reads as a
+        // broken grid.
         float giroCopia = giro + (r3 - 0.5) * uScatter * 3.14159;
         float escalaCopia = escala * (1.0 + (r4 - 0.5) * uScatter * 0.8);
 
-        // Reducción UNIFORME: la que hace que la mesa entera quepa en la
-        // casilla más apretada de las dos. Encoger distinto en cada eje llenaría
-        // mejor el hueco, pero deformaría la copia.
+        // A UNIFORM reduction: the one that makes the whole stage fit the
+        // tighter of the two cell dimensions. Shrinking differently per axis
+        // would fill the cell better, but would deform the copy.
         float encoge = min(1.0 / celda.x, 1.0 / celda.y) * max(0.05, escalaCopia);
 
-        // Del punto de la mesa a la coordenada dentro de ESTA copia.
+        // From the stage point to the coordinate inside THIS copy.
         vec2 rel = rotate2d(p - centro, -giroCopia) / encoge;
 
-        // Qué paso de retardo le toca a esta copia, según la dirección. El
-        // último modo no va por ejes: una copia, un paso, en orden de lectura.
+        // Which delay step this copy is due, according to the direction. The
+        // last mode does not go by axes: one copy, one step, in reading
+        // order.
         float paso = uDir < 0.5 ? float(columna)
             : uDir < 1.5 ? float(columnas - 1 - columna)
             : uDir < 2.5 ? float(fila)
@@ -219,7 +222,7 @@ void main(void) {
         paso = min(paso, ${MAX_PASOS}.0);
         vec4 muestra = leerMesaEn(rel / forma + 0.5, paso);
 
-        // Encima de lo acumulado, con el color ya premultiplicado.
+        // On top of the accumulation, with the colour already premultiplied.
         acumulado = muestra + acumulado * (1.0 - muestra.a);
     }
 
@@ -252,9 +255,9 @@ void main(void) {
       const retardo = v.delay > 0.005
       s.set('uRetardo', retardo ? 1 : 0)
       s.set('uDir', dir)
-      // Lo que tiene que guardar el anillo: tantos pasos como copias (o como
-      // columnas o filas, según el modo) detrás de la primera, con el tope de
-      // ranuras. Pedir menos ahorra una textura del tamaño de la capa por paso.
+      // What the ring has to store: as many steps as there are copies (or
+      // columns or rows, depending on the mode) behind the first, up to the slot
+      // cap. Asking for fewer saves one layer-sized texture per step.
       s.ahora = ctx.songTime
       s.espaciado = retardo ? v.delay : 0
       const escalones = dir >= 4 ? columnas * filas : dir < 2 ? columnas : filas
@@ -263,27 +266,28 @@ void main(void) {
   },
   {
     /**
-     * Simetría: refleja la capa sobre UNA línea que se puede mover y girar.
+     * Symmetry: it mirrors the layer over ONE line that can be moved and
+     * turned.
      *
-     * Es el caleidoscopio reducido a lo esencial y, por eso mismo, mucho más
-     * manejable: el caleidoscopio pliega el ángulo en N sectores alrededor del
-     * centro y no deja decir DÓNDE está el eje. Aquí el eje es una recta con su
-     * ángulo y su desplazamiento, así que se puede colocar sobre un rasgo
-     * concreto de la imagen — y girándola salen la simetría vertical, la
-     * horizontal y todas las diagonales sin cambiar de efecto.
+     * It is the kaleidoscope reduced to essentials and, for that very reason,
+     * far more manageable: the kaleidoscope folds the angle into N sectors
+     * around the centre and gives no say in WHERE the axis is. Here the axis is
+     * a line with its angle and its offset, so it can be placed over a specific
+     * feature of the image — and turning it gives vertical symmetry, horizontal
+     * symmetry and every diagonal without changing effect.
      *
-     * Trabaja en un espacio corregido por la proporción del formato: sin eso,
-     * un eje a 45° saldría torcido en cuanto la mesa no fuera cuadrada, y el
-     * reflejo dejaría de ser perpendicular al eje.
+     * It works in a space corrected for the format's aspect ratio: without that,
+     * an axis at 45° would come out crooked as soon as the stage was not square,
+     * and the reflection would stop being perpendicular to the axis.
      */
     type: 'mirror',
     label: 'Simetría',
     category: 'Copias y simetría',
     kind: 'filter',
     params: [
-      // 0 = eje vertical (espejo izquierda/derecha). 90 = horizontal.
+      // 0 = a vertical axis (left/right mirror). 90 = horizontal.
       param('angle', 'Ángulo del eje', { min: -180, max: 180, step: 1, default: 0, amount: 30 }),
-      // Dónde cae el eje, en % del lado corto desde el centro.
+      // Where the axis falls, as a % of the short side from the centre.
       param('offset', 'Posición del eje', {
         min: -100,
         max: 100,
@@ -291,7 +295,7 @@ void main(void) {
         default: 0,
         amount: 25,
       }),
-      // Qué mitad es la buena y cuál se sustituye por su reflejo.
+      // Which half is the good one and which is replaced by its reflection.
       param('flip', 'Lado espejado', { min: 0, max: 1, step: 1, default: 0, amount: 0 }),
     ],
     create: () =>
@@ -310,21 +314,21 @@ vec4 leerMesa(vec2 q) {
 }
 
 void main(void) {
-    // Espacio corregido por proporción y centrado: aquí una recta es una recta
-    // y un reflejo es perpendicular de verdad.
+    // An aspect-corrected, centred space: here a line is a line and a
+    // reflection is genuinely perpendicular.
     vec2 forma = vec2(uAspect, 1.0);
     vec2 p = (uvToCanvas(vTextureCoord) - 0.5) * forma;
 
-    // La normal del eje. Con ángulo 0 apunta en X, o sea eje VERTICAL.
+    // The axis's normal. At angle 0 it points along X, that is, a VERTICAL axis.
     float a = radians(uAngle);
     vec2 normal = vec2(cos(a), sin(a));
 
-    // Distancia con signo del píxel al eje: negativa a un lado, positiva al
-    // otro. Es lo único que hace falta para saber a quién hay que reflejar.
+    // The pixel's signed distance to the axis: negative on one side, positive on
+    // the other. It is all that is needed to know who has to be mirrored.
     float d = dot(p, normal) - uOffset;
 
-    // uFlip elige qué mitad se conserva; la otra se sustituye por el reflejo
-    // de la primera, restando dos veces la distancia a lo largo de la normal.
+    // uFlip picks which half is kept; the other is replaced by the first one's
+    // reflection, subtracting twice the distance along the normal.
     float lado = uFlip > 0.5 ? -1.0 : 1.0;
     if (d * lado > 0.0) p -= 2.0 * d * normal;
 
@@ -334,15 +338,15 @@ void main(void) {
     apply: (f, v, ctx) => {
       const s = f as ShaderFilter
       s.set('uAngle', v.angle)
-      // El desplazamiento va en % del lado CORTO para que el recorrido del
-      // mando sea el mismo en 16:9 que en 9:16.
+      // The offset goes as a % of the SHORT side so the control's travel is the
+      // same in 16:9 as in 9:16.
       s.set('uOffset', (v.offset / 100) * (Math.min(ctx.width, ctx.height) / ctx.height) * 0.5)
       s.set('uFlip', v.flip >= 0.5 ? 1 : 0)
       s.set('uAspect', ctx.width / ctx.height)
     },
   },
   {
-    /** Reduce el número de niveles de color: aspecto de serigrafía o de GIF. */
+    /** Reduces the number of colour levels: a screen-print or GIF look. */
     type: 'posterize',
     label: 'Posterizar',
     category: 'Color',
@@ -357,8 +361,8 @@ uniform float uLevels;
 
 void main(void) {
     vec4 c = texture(uTexture, vTextureCoord);
-    // Hay que des-premultiplicar antes de escalonar: si no, los píxeles medio
-    // transparentes caen en un escalón que no les toca.
+    // It has to be un-premultiplied before stepping: otherwise half-transparent
+    // pixels land on a step that is not theirs.
     vec3 rgb = c.a > 0.0 ? c.rgb / c.a : c.rgb;
     float n = max(2.0, floor(uLevels));
     rgb = floor(rgb * n) / (n - 1.0);
@@ -370,7 +374,7 @@ void main(void) {
     },
   },
   {
-    /** Oscurece los bordes hacia el centro. Enfoca la mirada sin tocar nada más. */
+    /** Darkens the edges towards the centre. It focuses the eye without touching anything else. */
     type: 'vignette',
     label: 'Viñeta',
     category: 'Luz y sombra',
@@ -390,8 +394,8 @@ uniform float uSize;
 void main(void) {
     vec4 c = texture(uTexture, vTextureCoord);
     vec2 p = uvToCanvas(vTextureCoord) - 0.5;
-    // Se mide en diagonal para que las esquinas caigan a la vez en cualquier
-    // formato, y no antes en el lado largo.
+    // It is measured diagonally so the corners fall together in any format, and
+    // not earlier on the long side.
     float d = length(p) / 0.7071;
     float sombra = 1.0 - uAmount * smoothstep(uSize * 0.6, uSize * 1.4, d);
     finalColor = c * sombra;

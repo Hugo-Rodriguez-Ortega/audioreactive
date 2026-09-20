@@ -48,24 +48,25 @@ export const STYLE_EFFECTS: EffectDef[] = [
   },
   {
     /**
-     * Median: por cada píxel, la MEDIANA de sus nueve vecinos.
+     * Median: for each pixel, the MEDIAN of its nine neighbours.
      *
-     * No es un difuminado, y la diferencia es justo lo que se le pide. Un
-     * difuminado promedia, así que funde todo por igual y se lleva los bordes
-     * por delante. La mediana ELIGE un valor que ya existía en el vecindario:
-     * unifica las zonas parecidas en manchas planas y deja los bordes en su
-     * sitio. De ahí el acabado entre pintura y plástico, y de ahí que sirva para
-     * limpiar el ruido o el granulado de otro efecto sin desenfocar la imagen.
+     * It is not a blur, and the difference is exactly what is asked of it. A
+     * blur averages, so it melts everything alike and takes the edges with it.
+     * The median CHOOSES a value that already existed in the neighbourhood: it
+     * unifies similar areas into flat patches and leaves the edges in place.
+     * Hence the finish between paint and plastic, and hence its use for cleaning
+     * up the noise or the grain of another effect without blurring the image.
      *
-     * Se calcula con una RED DE ORDENACIÓN, no ordenando los nueve valores: solo
-     * hacen falta las comparaciones que llevan al del medio, y cada `min`/`max`
-     * de GLSL trabaja sobre los cuatro canales a la vez. Ordenar de verdad
-     * costaría el triple para tirar ocho de los nueve resultados.
+     * It is computed with a SORTING NETWORK, not by sorting the nine values:
+     * only the comparisons that lead to the middle one are needed, and each
+     * GLSL `min`/`max` works on all four channels at once. Really sorting would
+     * cost three times as much in order to throw eight of the nine results
+     * away.
      *
-     * «Extensión» separa los puntos que se muestrean en vez de añadir más: el
-     * efecto se agranda sin pasar de nueve lecturas de textura por píxel, que es
-     * lo que de verdad cuesta aquí. A cambio, muy abierto deja de parecer una
-     * mediana y empieza a parecer un mosaico deshecho — que también sirve.
+     * «Extensión» spreads the sampled points apart instead of adding more: the
+     * effect grows without going past nine texture reads per pixel, which is
+     * what really costs here. In exchange, opened wide it stops looking like a
+     * median and starts looking like a broken mosaic — which is also useful.
      */
     type: 'median',
     label: 'Median',
@@ -81,7 +82,7 @@ export const STYLE_EFFECTS: EffectDef[] = [
         fragment: `
 uniform float uSpread;
 
-/** Deja el menor en \`a\` y el mayor en \`b\`, canal por canal. */
+/** Leaves the smaller in \`a\` and the larger in \`b\`, channel by channel. */
 void orden(inout vec4 a, inout vec4 b) {
     vec4 t = min(a, b);
     b = max(a, b);
@@ -91,11 +92,11 @@ void orden(inout vec4 a, inout vec4 b) {
 void main(void) {
     vec2 paso = pixelSize() * max(1.0, uSpread);
 
-    // Los nueve vecinos, DESENROLLADOS a mano. No es por gusto: rellenarlos con
-    // un bucle y un contador propio no compila — el índice de un array solo
-    // puede ser una constante o una variable de bucle ("Index expression can
-    // only contain const or loop symbols"), y el fallo llega como un
-    // "Could not initialize shader" que no dice dónde está el problema.
+    // The nine neighbours, UNROLLED by hand. Not out of preference: filling
+    // them with a loop and a counter of our own does not compile — an array's
+    // index can only be a constant or a loop variable ("Index expression can
+    // only contain const or loop symbols"), and the failure arrives as a "Could
+    // not initialize shader" that does not say where the problem is.
     vec4 v[9];
     v[0] = sampleAt(vTextureCoord + vec2(-1.0, -1.0) * paso);
     v[1] = sampleAt(vTextureCoord + vec2( 0.0, -1.0) * paso);
@@ -107,13 +108,13 @@ void main(void) {
     v[7] = sampleAt(vTextureCoord + vec2( 0.0,  1.0) * paso);
     v[8] = sampleAt(vTextureCoord + vec2( 1.0,  1.0) * paso);
 
-    // Red de ordenación parcial de nueve elementos: cada bloque va descartando
-    // los extremos que ya no pueden ser la mediana, hasta que la tiene v[4]. Son
-    // 19 comparaciones en vez de las ~36 de ordenar los nueve para tirar ocho.
+    // A partial sorting network over nine elements: each block discards the
+    // extremes that can no longer be the median, until v[4] holds it. That is 19
+    // comparisons instead of the ~36 of sorting all nine to throw eight away.
     //
-    // Es la construcción clásica de McGuire y NO se puede reordenar a ojo: da un
-    // resultado plausible pero equivocado, y a simple vista se parece bastante a
-    // una mediana. Está comprobada contra una mediana de verdad, píxel a píxel.
+    // It is McGuire's classic construction and it CANNOT be reordered by eye: it
+    // gives a plausible but wrong result, and at a glance it looks a lot like a
+    // median. It is checked against a real median, pixel by pixel.
     orden(v[0], v[3]); orden(v[1], v[4]); orden(v[2], v[5]);
     orden(v[0], v[1]); orden(v[0], v[2]);
     orden(v[4], v[5]); orden(v[3], v[5]);
@@ -141,7 +142,7 @@ void main(void) {
     category: 'Textura y señal',
     kind: 'filter',
     params: [param('strength', 'Intensidad', { min: 0, max: 8, step: 0.05, default: 1 })],
-    // Sobel: deja los trazados (bordes) en blanco sobre negro.
+    // Sobel: it leaves the outlines (edges) white on black.
     create: () =>
       makeShader({
         name: 'edges',
@@ -194,33 +195,34 @@ void main(void) {
   },
   {
     /**
-     * Relieve: bisel e iluminación sobre EL CONTENIDO de la capa, no sobre su
-     * rectángulo. La imagen se trata como un terreno cuya altura es el alfa
-     * (más el brillo, si se sube «Interior»), se saca la pendiente y se ilumina
-     * con una luz direccional: la cara que mira a la luz se aclara, la opuesta
-     * se oscurece. En un PNG recortado el bisel nace en la SILUETA — que es
-     * exactamente lo pedido: el relieve sigue al dibujo, no al lienzo.
+     * Relief: a bevel and lighting over the layer's CONTENT, not over its
+     * rectangle. The image is treated as terrain whose height is the alpha (plus
+     * the brightness, if «Interior» is raised), the slope is derived and it is
+     * lit with a directional light: the face looking at the light lightens, the
+     * opposite one darkens. On a cut-out PNG the bevel is born on the SILHOUETTE
+     * — which is exactly what was asked for: the relief follows the drawing, not
+     * the canvas.
      *
-     * Y como la altura sale de lo que LLEGA por la cadena, un «Quitar blancos»
-     * o un «Umbral» por debajo cambian dónde está el borde: el bisel se recoloca
-     * solo sobre el recorte nuevo. Con «Interior» a más de 0, la textura de
-     * dentro también bulta — eso es la parte "emboss" del efecto.
+     * And since the height comes from what ARRIVES through the chain, a «Quitar
+     * blancos» or an «Umbral» below change where the edge is: the bevel
+     * repositions itself over the new cut. With «Interior» above 0, the texture
+     * inside bulges too — that is the effect's "emboss" part.
      *
-     * La pendiente se mide con un Sobel cuyos puntos se separan con «Tamaño»,
-     * el mismo truco que la «Extensión» de Median: el bisel se ensancha sin
-     * pasar de ocho lecturas extra. Su límite honesto: no es un bisel por campo
-     * de distancias, así que a partir de ~20 px de tamaño el filo se ablanda en
-     * vez de seguir creciendo como en Photoshop.
+     * The slope is measured with a Sobel whose points are spread apart by
+     * «Tamaño», the same trick as Median's «Extensión»: the bevel widens
+     * without going past eight extra reads. Its honest limit: it is not a
+     * distance-field bevel, so past ~20 px of size the edge softens instead of
+     * going on growing as in Photoshop.
      *
-     * «Luz» es la dirección DE DONDE VIENE: 0° derecha, 90° arriba, 120° la
-     * esquina superior izquierda de Photoshop. Entra estática, pero girarla con
-     * un LFO lento es una fuente de luz dando vueltas alrededor del contenido.
+     * «Luz» is the direction the light COMES FROM: 0° right, 90° up, 120°
+     * Photoshop's top-left corner. It comes in static, but turning it with a
+     * slow LFO is a light source circling the content.
      *
-     * El COLOR del relieve se elige, como en el bisel de Photoshop: uno para la
-     * cara iluminada y otro para la sombra. Con blanco y negro (el default) es
-     * el relieve clásico; con un dorado y un azul oscuro, metal caldeado. Los
-     * defaults reproducen exactamente lo que hacía el efecto antes de tener
-     * color, así que un proyecto guardado no cambia.
+     * The relief's COLOUR is chosen, as in Photoshop's bevel: one for the lit
+     * face and another for the shadow. With white and black (the default) it is
+     * the classic relief; with a gold and a dark blue, heated metal. The
+     * defaults reproduce exactly what the effect did before it had colour, so a
+     * saved project does not change.
      */
     type: 'bevel',
     label: 'Relieve',
@@ -264,10 +266,10 @@ uniform float uSg;
 uniform float uSb;
 
 /**
- * Altura del terreno en un punto: manda el alfa, y el brillo añade el relieve
- * interior. El color premultiplicado juega A FAVOR: c.rgb ya viene multiplicado
- * por el alfa, así que fuera de la silueta la altura es 0 sin ningún caso
- * especial, y \`sampleAt\` devuelve 0 fuera del trozo de textura.
+ * The terrain's height at a point: the alpha rules, and the brightness adds the
+ * interior relief. Premultiplied colour works IN OUR FAVOUR: c.rgb already comes
+ * multiplied by the alpha, so outside the silhouette the height is 0 with no
+ * special case, and \`sampleAt\` returns 0 outside the texture's slice.
  */
 float altura(vec2 uv) {
     vec4 c = sampleAt(uv);
@@ -278,9 +280,9 @@ void main(void) {
     vec4 c = texture(uTexture, vTextureCoord);
     vec2 d = pixelSize() * uSize;
 
-    // Gradiente de la altura por Sobel, con los ocho vecinos separados uSize
-    // píxeles. Desenrollado como en Median: indexar un array con un contador
-    // propio no compila en GLSL.
+    // The height's gradient by Sobel, with the eight neighbours spread uSize
+    // pixels apart. Unrolled as in Median: indexing an array with a counter of
+    // our own does not compile in GLSL.
     float h00 = altura(vTextureCoord + vec2(-d.x, -d.y));
     float h10 = altura(vTextureCoord + vec2( 0.0, -d.y));
     float h20 = altura(vTextureCoord + vec2( d.x, -d.y));
@@ -294,18 +296,20 @@ void main(void) {
         (h02 + 2.0 * h12 + h22) - (h00 + 2.0 * h10 + h20)
     );
 
-    // La cara cuyo terreno SUBE hacia la luz es la que la mira. Con la luz a la
-    // izquierda (uLx = −1), en el borde izquierdo de una silueta la altura crece
-    // hacia la derecha (g.x > 0) y −g·L = +g.x lo ilumina — que es lo que se ve
-    // en el mundo real. El 0.5 escala el Sobel (suma de pesos 4) a una rampa
-    // que satura justo en los filos duros con la intensidad a 1.
+    // The face whose terrain RISES towards the light is the one looking at it.
+    // With the light on the left (uLx = −1), on a silhouette's left edge the
+    // height grows to the right (g.x > 0) and −g·L = +g.x lights it — which is
+    // what you see in the real world. The 0.5 scales the Sobel (weights summing
+    // 4) to a ramp that saturates right at hard edges with the intensity at
+    // 1.
     float shade = -dot(g, vec2(uLx, uLy)) * uStrength * 0.5;
 
     float a = c.a;
     vec3 rgb = a > 0.0 ? c.rgb / a : vec3(0.0);
-    // La cara iluminada funde hacia el color de luz; la opuesta hacia el color
-    // de sombra. Con los defaults (blanco y negro) el segundo mix degenera en
-    // multiplicar hacia el negro, que oscurece conservando el color.
+    // The lit face blends towards the light colour; the opposite one towards
+    // the shadow colour. With the defaults (white and black) the second mix
+    // degenerates into multiplying towards black, which darkens while keeping
+    // the colour.
     vec3 salida = mix(rgb, vec3(uHr, uHg, uHb), clamp(shade, 0.0, 1.0));
     salida = mix(salida, vec3(uSr, uSg, uSb), clamp(-shade, 0.0, 1.0));
     finalColor = vec4(clamp(salida, 0.0, 1.0) * a, a);
@@ -316,8 +320,8 @@ void main(void) {
       s.set('uSize', v.size)
       s.set('uStrength', v.strength)
       const rad = (v.angle * Math.PI) / 180
-      // Vector HACIA la fuente de luz. La Y va negada porque en pantalla la Y
-      // crece hacia abajo y el ángulo se piensa como en una brújula (90° arriba).
+      // A vector TOWARDS the light source. The Y is negated because on screen Y
+      // grows downwards and the angle is thought of as a compass (90° up).
       s.set('uLx', Math.cos(rad))
       s.set('uLy', -Math.sin(rad))
       s.set('uInterior', v.interior)
@@ -338,18 +342,18 @@ void main(void) {
     category: 'Luz y sombra',
     kind: 'filter',
     /**
-     * Sombra proyectada sobre la SILUETA de la capa.
+     * A shadow cast from the layer's SILHOUETTE.
      *
-     * Como toda sombra, necesita saber dónde acaba la figura, y eso lo dice el
-     * canal alfa. Sobre un vídeo opaco no hay silueta que proyectar: el
-     * rectángulo entero es la figura y la sombra queda escondida detrás. Para
-     * eso se pone un «Quitar blancos» o «Quitar negros» POR DEBAJO (que es lo
-     * que se aplica antes), igual que hace el efecto Relleno.
+     * Like any shadow, it needs to know where the figure ends, and that is what
+     * the alpha channel says. Over an opaque video there is no silhouette to
+     * cast: the whole rectangle is the figure and the shadow stays hidden
+     * behind. For that you put a «Quitar blancos» or «Quitar negros» BELOW
+     * (which is what is applied first), just as the Fill effect does.
      *
-     * La distancia va en píxeles y el ángulo en grados en vez de un desplazamiento
-     * en X e Y: mover una sombra se piensa como «de dónde viene la luz», y con
-     * dos ejes hay que resolver a mano una trigonometría cada vez que se quiere
-     * girar sin cambiar la distancia.
+     * The distance goes in pixels and the angle in degrees instead of an X and Y
+     * displacement: moving a shadow is thought of as «where the light comes
+     * from», and with two axes you have to solve a bit of trigonometry by hand
+     * every time you want to turn it without changing the distance.
      */
     params: [
       param('distance', 'Distancia', { min: 0, max: 200, step: 1, default: 12 }),
@@ -361,8 +365,8 @@ void main(void) {
     create: () => new DropShadowFilter(),
     apply: (f, v) => {
       const s = f as DropShadowFilter
-      // El ángulo se lee como una brújula (0° a la derecha, 90° arriba), así que
-      // la Y va negada: en pantalla crece hacia abajo.
+      // The angle reads as a compass (0° right, 90° up), so the Y is negated:
+      // on screen it grows downwards.
       const rad = (v.angle * Math.PI) / 180
       s.offset = { x: Math.cos(rad) * v.distance, y: -Math.sin(rad) * v.distance }
       s.blur = v.size
@@ -372,13 +376,13 @@ void main(void) {
   },
 
   /**
-   * Bloom: las luces se desbordan y contagian a lo que tienen alrededor.
+   * Bloom: the highlights overflow and bleed into what is around them.
    *
-   * El «Umbral» es el mando que hay que modular, y no la intensidad: mueve QUÉ
-   * partes de la imagen cuentan como luz, así que con el bombo el resplandor
-   * brota de los sitios que ya estaban brillando en vez de subir el brillo de
-   * todo por igual — que es lo que hace que parezca luz y no una subida de
-   * exposición.
+   * «Umbral» is the control to modulate, not the intensity: it moves WHICH
+   * parts of the image count as light, so with the kick the glow springs from
+   * the places that were already shining instead of raising everything's
+   * brightness alike — which is what makes it look like light and not like an
+   * exposure bump.
    */
   {
     type: 'bloom',
@@ -400,16 +404,18 @@ void main(void) {
   },
 
   /**
-   * Resplandor: un halo alrededor de la SILUETA, no de las luces.
+   * Glow: a halo around the SILHOUETTE, not around the highlights.
    *
-   * Es lo que lo distingue del Bloom, y por eso están los dos: el bloom mira el
-   * brillo de cada píxel; esto mira el borde del alfa. Sobre un vídeo opaco no
-   * hay silueta que rodear —el rectángulo entero es la figura—, así que va
-   * encima de un «Quitar blancos/negros», igual que la Sombra paralela.
+   * That is what sets it apart from Bloom, and why both exist: bloom looks at
+   * each pixel's brightness; this looks at the alpha's edge. Over an opaque
+   * video there is no silhouette to surround — the whole rectangle is the figure
+   * — so it goes on top of a «Quitar blancos/negros», just like the Drop
+   * shadow.
    *
-   * El «Alcance» NO es un mando: `GlowFilter` lo cuece en el shader y cambiarlo
-   * obliga a recompilar el programa, o sea que modularlo recompilaría sesenta
-   * veces por segundo. Se fija generoso al crear y lo que se mueve es la fuerza.
+   * «Alcance» is NOT a control: `GlowFilter` bakes it into the shader and
+   * changing it forces the program to be recompiled, so modulating it would
+   * recompile sixty times a second. It is set generously at creation and what
+   * moves is the strength.
    */
   {
     type: 'glow',
@@ -431,14 +437,14 @@ void main(void) {
   },
 
   /**
-   * Película antigua: grano, arañazos, sepia y viñeta.
+   * Old film: grain, scratches, sepia and vignette.
    *
-   * Dos cosas que lo hacen reproducible, y las dos son reglas del proyecto ya
-   * escritas: la semilla sale del id del efecto (`ctx.seed`) y no de
-   * `Math.random()`, y el reloj es `songTime` — el mismo de los LFOs—, así que
-   * el arañazo cae en el mismo fotograma en la preview y en el export, y
-   * exportar dos veces da el mismo fichero. El precio, el de siempre: en pausa
-   * el grano se congela.
+   * Two things make it reproducible, and both are project rules already written
+   * down: the seed comes from the effect's id (`ctx.seed`) and not from
+   * `Math.random()`, and the clock is `songTime` — the LFOs' own — so the
+   * scratch lands on the same frame in the preview and in the export, and
+   * exporting twice gives the same file. The price, as always: while paused the
+   * grain freezes.
    */
   {
     type: 'oldFilm',
@@ -458,18 +464,19 @@ void main(void) {
       s.scratch = v.scratch * 2 - 1
       s.sepia = v.sepia
       s.vignetting = v.vignette
-      // El arañazo se recoloca con la semilla; avanzarla con el instante de
-      // canción es lo que lo hace saltar de fotograma en fotograma.
+      // The scratch is repositioned by the seed; advancing it with the song
+      // instant is what makes it jump from frame to frame.
       s.seed = ctx.seed + ctx.songTime
     },
   },
 
   /**
-   * ASCII: la imagen redibujada con caracteres.
+   * ASCII: the image redrawn with characters.
    *
-   * Ojo con lo que se le puede pedir: el juego de caracteres es FIJO y se elige
-   * por brillo. No deja poner el tuyo — para eso está el encargo de las Bolas
-   * con carácter, que es otra cosa y necesita rasterizar un glifo.
+   * Careful about what can be asked of it: the character set is FIXED and chosen
+   * by brightness. It does not let you supply your own — that is what the Balls
+   * with a character commission is for, which is another thing and needs a glyph
+   * rasterised.
    */
   {
     type: 'ascii',
@@ -479,8 +486,8 @@ void main(void) {
     params: [
       param('size', 'Tamaño', { min: 2, max: 40, step: 1, default: 10, amount: 50 }),
       colorParam('color', 'Color', 0xffffff),
-      // A 0 cada carácter conserva el color del trozo de imagen que sustituye;
-      // a 1 se pintan todos del color elegido.
+      // At 0 each character keeps the colour of the image slice it replaces; at
+      // 1 they are all painted in the chosen colour.
       param('tint', 'Teñir', { min: 0, max: 1, step: 1, default: 0, amount: 0 }),
     ],
     create: () => new AsciiFilter(),
@@ -493,15 +500,14 @@ void main(void) {
   },
 
   /**
-   * Desenfoque rápido (Kawase): el mismo aspecto que «Difuminar» por una
-   * fracción del coste.
+   * Fast blur (Kawase): the same look as «Difuminar» for a fraction of the
+   * cost.
    *
-   * No es un capricho de purista. El banco de pruebas de la 2.7 midió el
-   * Difuminar en **37 ms por fotograma a 1080×1080** — más del doble del
-   * presupuesto entero de un fotograma a 60 fps —, así que una capa con un
-   * difuminado ya se come la tasa de refresco. Kawase aproxima el gaussiano con
-   * varias pasadas baratas: cuando lo que se quiere es "que esto esté borroso",
-   * es el que hay que usar.
+   * It is not a purist's whim. 2.7's benchmark measured Difuminar at **37 ms per
+   * frame at 1080×1080** — more than twice a whole frame's budget at 60 fps —
+   * so a single layer with a blur already eats the refresh rate. Kawase
+   * approximates the gaussian with several cheap passes: when what you want is
+   * "make this blurry", it is the one to use.
    */
   {
     type: 'fastBlur',
@@ -518,9 +524,9 @@ void main(void) {
   },
   {
     /**
-     * Repujado: la imagen como grabada en metal. Es un realce de bordes con luz
-     * lateral, así que con la fuerza modulada el relieve «respira» con la
-     * música sin cambiar el encuadre.
+     * Emboss: the image as if stamped into metal. It is an edge enhancement with
+     * side lighting, so with the strength modulated the relief «breathes» with
+     * the music without changing the framing.
      */
     type: 'emboss',
     label: 'Repujado',

@@ -1,67 +1,67 @@
 /**
- * Detección del pulso de la canción: BPM y dónde cae el primer golpe.
+ * Detecting the song's beat: BPM and where the first hit falls.
  *
- * Va OFFLINE, sobre las muestras ya decodificadas, no sobre lo que suena. Es
- * una decisión de fondo: en directo solo se puede mirar el pasado inmediato y
- * el tempo tarda segundos en asentarse, mientras que con la canción entera
- * delante se puede votar sobre los cuatro minutos y acertar mucho más.
+ * It runs OFFLINE, over the already decoded samples, not over what is playing.
+ * That is a fundamental decision: live you can only look at the immediate past
+ * and the tempo takes seconds to settle, whereas with the whole song in front of
+ * you, you can vote over all four minutes and be right far more often.
  *
- * El resultado NO manda sobre nada por sí mismo: rellena los campos de tempo
- * del documento, que son editables. Ningún detector acierta siempre —los dos
- * fallos clásicos están documentados abajo— y un LFO colgado de un número que
- * no puedes corregir es peor que no tener detector. Además, guardar el número
- * en vez de recalcularlo es lo que mantiene el render reproducible.
+ * The result does NOT rule anything by itself: it fills the document's tempo
+ * fields, which are editable. No detector is always right — the two classic
+ * failures are documented below — and an LFO hanging off a number you cannot
+ * correct is worse than having no detector. Besides, storing the number instead
+ * of recomputing it is what keeps the render reproducible.
  *
- * El método es el estándar: flujo espectral → autocorrelación → fase.
+ * The method is the standard one: spectral flux → autocorrelation → phase.
  */
 
 import { fft, toMono } from './fft'
 
-/** Fotogramas por segundo de la curva de golpes. */
+/** The onset curve's frames per second. */
 export const ONSET_FPS = 100
 
-/** Ventana del análisis. La misma que usa el resto del motor. */
+/** The analysis window. The same one the rest of the engine uses. */
 const WINDOW = 1024
 
 /**
- * Solo se mira hasta aquí para detectar golpes.
+ * Only up to here is looked at when detecting onsets.
  *
- * Por encima de ~5 kHz casi todo es siseo y platos, que aportan energía
- * constante y muy poca información de PULSO: dejarlos entrar sube el suelo de
- * la curva y aplasta los picos que se están buscando.
+ * Above ~5 kHz almost everything is hiss and cymbals, which contribute constant
+ * energy and very little BEAT information: letting them in raises the curve's
+ * floor and flattens the peaks being looked for.
  */
 const MAX_HZ = 5000
 
-/** Rango de tempos que se consideran. Fuera de esto no hay música bailable. */
+/** The range of tempos considered. Outside it there is no danceable music. */
 export const MIN_BPM = 60
 export const MAX_BPM = 200
 
 /**
- * Cuánta energía tiene que haber A CONTRATIEMPO para dar por hecho que el pulso
- * real es el doble de rápido. Ver `fixOctave`.
+ * How much energy there has to be OFF THE BEAT to conclude that the real pulse
+ * is twice as fast. See `fixOctave`.
  */
 const OFFBEAT_RATIO = 0.75
 
 export interface TempoEstimate {
   bpm: number
-  /** Segundos hasta el primer pulso. */
+  /** Seconds to the first beat. */
   offset: number
   /**
-   * Lo marcado que está el pulso, de 0 a 1 (pico contra fondo de la
-   * autocorrelación). Por debajo de ~0.25 no hay ritmo que valga: ambient,
-   * orquestal, rubato. La interfaz lo dice en vez de dar un número inventado.
+   * How marked the beat is, from 0 to 1 (peak against the autocorrelation's
+   * floor). Below ~0.25 there is no usable rhythm: ambient, orchestral, rubato.
+   * The interface says so instead of giving an invented number.
    */
   confidence: number
 }
 
 /**
- * Curva de golpes por FLUJO ESPECTRAL: cuánta energía SUBE de una ventana a la
- * siguiente, sumada por bandas.
+ * An onset curve by SPECTRAL FLUX: how much energy RISES from one window to the
+ * next, summed across bands.
  *
- * Se mide la subida y no el volumen porque un golpe es una aparición brusca de
- * energía. Un bajo sostenido tiene muchísimo volumen y no marca ritmo ninguno;
- * una caja tiene poco y lo marca entero. Y solo cuenta lo que SUBE (`max(0,…)`)
- * porque el final de una nota no es un golpe.
+ * The rise is measured and not the volume because an onset is a sudden
+ * appearance of energy. A sustained bass has enormous volume and marks no rhythm
+ * at all; a snare has little and marks all of it. And only what RISES counts
+ * (`max(0,…)`) because the end of a note is not an onset.
  */
 export function onsetCurve(
   samples: Float32Array,
@@ -95,9 +95,10 @@ export function onsetCurve(
     let flujo = 0
     for (let k = 0; k < topBin; k++) {
       const mag = Math.sqrt(re[k] * re[k] + im[k] * im[k])
-      // Compresión logarítmica: sin ella, un tema con el máster muy alto da
-      // una curva con picos gigantes y otro flojo una curva plana, y el mismo
-      // detector se comportaría distinto según lo masterizado que venga.
+      // Logarithmic compression: without it, a track with a very loud master
+      // gives a curve with giant peaks and a quiet one a flat curve, and the
+      // same detector would behave differently depending on how mastered the
+      // material is.
       const comprimida = Math.log1p(mag * 100)
       const subida = comprimida - previa[k]
       if (subida > 0) flujo += subida
@@ -110,16 +111,15 @@ export function onsetCurve(
 }
 
 /**
- * Resta a la curva su propia media móvil y recorta lo negativo.
+ * Subtracts the curve's own moving average and clips the negatives.
  *
- * Es lo que convierte "hay más energía en esta parte del tema" en "aquí hay un
- * golpe": sin esto, un estribillo entero cuenta como un pico gigante y la
- * autocorrelación se queda con la estructura de la canción en vez de con su
- * pulso.
+ * It is what turns "there is more energy in this part of the track" into "there
+ * is an onset here": without it, a whole chorus counts as a giant peak and the
+ * autocorrelation keeps the song's structure instead of its beat.
  */
 export function sharpen(curve: Float32Array, radius: number): Float32Array {
   const out = new Float32Array(curve.length)
-  // Suma acumulada para que la media móvil no cueste O(n·radio).
+  // A running sum so the moving average does not cost O(n·radius).
   const acc = new Float64Array(curve.length + 1)
   for (let i = 0; i < curve.length; i++) acc[i + 1] = acc[i] + curve[i]
 
@@ -133,12 +133,12 @@ export function sharpen(curve: Float32Array, radius: number): Float32Array {
 }
 
 /**
- * Tempo y fase a partir de la curva de golpes.
+ * Tempo and phase from the onset curve.
  *
- * Autocorrelación pura sobre los desfases que caen dentro del rango de tempos,
- * reforzada con sus MÚLTIPLOS: un pulso de verdad se repite también al doble y
- * al triple de distancia, así que sumar esos desfases separa el pulso real de
- * sus divisiones (que correlacionan bien, pero solo consigo mismas).
+ * Plain autocorrelation over the lags falling inside the tempo range, reinforced
+ * with their MULTIPLES: a real beat also repeats at twice and three times the
+ * distance, so summing those lags separates the real beat from its subdivisions
+ * (which correlate well, but only with themselves).
  */
 export function estimateTempo(curve: Float32Array, fps: number = ONSET_FPS): TempoEstimate {
   const afilada = sharpen(curve, Math.round(fps * 0.4))
@@ -147,15 +147,15 @@ export function estimateTempo(curve: Float32Array, fps: number = ONSET_FPS): Tem
   const lagMin = Math.max(2, Math.floor((60 / MAX_BPM) * fps))
   const lagMax = Math.min(n - 1, Math.ceil((60 / MIN_BPM) * fps))
   if (n < lagMax * 3) {
-    // Menos de tres pulsos lentos no da para votar nada.
+    // Fewer than three slow beats is not enough to vote on anything.
     return { bpm: 120, offset: 0, confidence: 0 }
   }
 
   const puntuar = (lag: number): number => {
     let suma = 0
     let peso = 0
-    // El pulso, su doble y su triple. Los pesos bajan porque cuanto más lejos
-    // se mira, más se nota cualquier deriva de tempo del tema.
+    // The beat, its double and its triple. The weights drop because the further
+    // you look, the more any tempo drift in the track shows.
     for (const [mult, w] of [
       [1, 1],
       [2, 0.6],
@@ -188,8 +188,8 @@ export function estimateTempo(curve: Float32Array, fps: number = ONSET_FPS): Tem
   }
 
   const media = cuenta ? total / cuenta : 0
-  // Cuánto sobresale el pico sobre el fondo: en un tema sin pulso la curva de
-  // puntuaciones es casi plana y esto se va a cero.
+  // How far the peak stands out over the floor: in a track with no beat the
+  // score curve is almost flat and this goes to zero.
   const confidence = mejor > 0 ? Math.max(0, Math.min(1, (mejor - media) / mejor)) : 0
 
   const grueso = fixOctave(afilada, refineLag(scores, mejorLag, lagMin, lagMax), fps)
@@ -199,21 +199,20 @@ export function estimateTempo(curve: Float32Array, fps: number = ONSET_FPS): Tem
 }
 
 /**
- * Ajuste fino del periodo: se prueba una horquilla estrecha alrededor del
- * estimado y se queda el que hace que la rejilla cuadre mejor con los golpes
- * A LO LARGO DE TODO EL TEMA.
+ * Fine-tuning the period: a narrow bracket around the estimate is tried and the
+ * one that makes the grid fit the onsets best ACROSS THE WHOLE TRACK is kept.
  *
- * La autocorrelación mide "cada cuánto se parece la señal a sí misma", que no
- * es exactamente lo que se quiere: aquí se optimiza directamente la propiedad
- * que importa, que la rejilla no se despegue. Con un tema de cuatro minutos, un
- * error del 0,2 % —invisible en el número— es medio segundo de deriva al final.
+ * Autocorrelation measures "how often the signal resembles itself", which is not
+ * quite what is wanted: here the property that matters is optimised directly,
+ * that the grid does not come unstuck. On a four-minute track, an error of 0.2 %
+ * — invisible in the number — is half a second of drift by the end.
  *
- * Cuesta una pasada por la curva por candidato, o sea nada comparado con la FFT
- * que ya se ha hecho para llegar hasta aquí.
+ * It costs one pass over the curve per candidate, that is, nothing compared with
+ * the FFT already done to get here.
  */
 function refinePeriod(curve: Float32Array, period: number): number {
-  const RANGO = 0.02 // ±2 %: el grueso ya no se equivoca más que eso
-  const PASOS = 400 // resolución ~0,01 %
+  const RANGO = 0.02 // ±2 %: the coarse pass no longer errs by more than that
+  const PASOS = 400 // ~0.01 % resolution
 
   let mejorPeriodo = period
   let mejor = -1
@@ -230,14 +229,14 @@ function refinePeriod(curve: Float32Array, period: number): number {
 }
 
 /**
- * Afina el pico de la autocorrelación por debajo del fotograma, con una
- * parábola por sus dos vecinos.
+ * Refines the autocorrelation's peak below the frame, with a parabola through
+ * its two neighbours.
  *
- * Sin esto el periodo solo puede ser un número ENTERO de fotogramas, y a 100
- * fps eso son escalones de ~1,6 BPM alrededor de 140: se detectaría 139,5 en
- * vez de 140. Parece un detalle y no lo es — un 0,4 % de error son casi nueve
- * décimas de segundo de deriva al final de un tema de cuatro minutos, o sea un
- * LFO que empieza clavado al beat y acaba visiblemente despegado.
+ * Without this the period can only be a WHOLE number of frames, and at 100 fps
+ * that is steps of ~1.6 BPM around 140: 139.5 would be detected instead of 140.
+ * It looks like a detail and it is not — a 0.4 % error is almost nine tenths of
+ * a second of drift by the end of a four-minute track, that is, an LFO that
+ * starts nailed to the beat and ends visibly adrift.
  */
 function refineLag(scores: Float64Array, lag: number, lagMin: number, lagMax: number): number {
   if (lag <= lagMin || lag >= lagMax) return lag
@@ -245,15 +244,15 @@ function refineLag(scores: Float64Array, lag: number, lagMin: number, lagMax: nu
   const centro = scores[lag]
   const der = scores[lag + 1]
   const denominador = izq - 2 * centro + der
-  // Denominador ~0 = tres puntos en línea: no hay pico que afinar.
+  // A denominator of ~0 = three points in a line: there is no peak to refine.
   if (!Number.isFinite(denominador) || Math.abs(denominador) < 1e-12) return lag
   const delta = (0.5 * (izq - der)) / denominador
-  // La corrección de una parábola por tres puntos vive en ±0,5 muestras; si
-  // sale de ahí es que el máximo no era ese y el ajuste no vale.
+  // A three-point parabola's correction lives within ±0.5 samples; if it comes
+  // out beyond that, the maximum was not that one and the fit does not hold.
   return Math.abs(delta) <= 0.5 ? lag + delta : lag
 }
 
-/** Energía media de la curva en una rejilla de periodo `period` desde `offset`. */
+/** The curve's mean energy on a grid of period `period` starting at `offset`. */
 function gridEnergy(curve: Float32Array, offset: number, period: number): number {
   let suma = 0
   let n = 0
@@ -267,27 +266,28 @@ function gridEnergy(curve: Float32Array, offset: number, period: number): number
 }
 
 /**
- * Corrige el fallo de OCTAVA: decidir si el pulso es el encontrado o el doble.
+ * Fixes the OCTAVE error: deciding whether the beat is the one found or twice
+ * it.
  *
- * La autocorrelación no puede distinguirlos, y no por falta de precisión: los
- * golpes de un tema a 174 caen exactamente en los mismos sitios que los de uno
- * a 87, más los de en medio. Las dos respuestas correlacionan igual de bien.
+ * Autocorrelation cannot tell them apart, and not for lack of precision: the
+ * onsets of a track at 174 land in exactly the same places as those of one at
+ * 87, plus the ones in between. Both answers correlate equally well.
  *
- * Lo que sí las distingue es mirar el CONTRATIEMPO. Con la rejilla puesta a 87,
- * si en los puntos intermedios hay tanta energía como en los de la rejilla, es
- * que allí también había golpes y el pulso real es el de 174. Si están vacíos,
- * el tema va de verdad a 87.
+ * What does tell them apart is looking OFF THE BEAT. With the grid set at 87, if
+ * the intermediate points hold as much energy as the grid's, then there were
+ * onsets there too and the real beat is the 174 one. If they are empty, the
+ * track really runs at 87.
  *
- * Es mejor que el atajo habitual —empujar el resultado hacia una franja
- * "normal" de BPM— porque eso arregla el drum and bass rompiendo el hip-hop
- * lento: es un sesgo, no una medida. Esto mira el audio.
+ * It is better than the usual shortcut — pushing the result towards a "normal"
+ * BPM band — because that fixes drum and bass by breaking slow hip-hop: it is a
+ * bias, not a measurement. This looks at the audio.
  *
- * El tope de `MAX_BPM` es la red de seguridad: un tema con charles a corcheas
- * tiene contratiempo cargado y querría doblar sin parar.
+ * The `MAX_BPM` cap is the safety net: a track with eighth-note hats has a
+ * loaded off-beat and would want to keep doubling forever.
  */
 function fixOctave(curve: Float32Array, lag: number, fps: number): number {
   let period = lag
-  // Como mucho dos duplicaciones: más allá ya no se está midiendo el pulso.
+  // At most two doublings: beyond that the beat is no longer what is measured.
   for (let i = 0; i < 2; i++) {
     const doble = (60 * fps) / (period / 2)
     if (doble > MAX_BPM) break
@@ -303,14 +303,13 @@ function fixOctave(curve: Float32Array, lag: number, fps: number): number {
 }
 
 /**
- * Dónde cae el primer pulso: el desplazamiento de la rejilla que más golpes
- * pilla.
+ * Where the first beat falls: the grid offset that catches the most onsets.
  *
- * OJO con lo que esto NO es: encuentra los PULSOS, no el "1" del compás. Saber
- * cuál de cada cuatro pulsos abre el compás es un problema bastante más duro
- * (armonía, repetición, dónde entra el bombo) y no se intenta aquí. Para el LFO
- * da igual mientras la rejilla esté enganchada al pulso; para cuadrar un
- * compás a mano está el mando de la interfaz.
+ * CAREFUL about what this is NOT: it finds the BEATS, not the bar's "1".
+ * Knowing which of every four beats opens the bar is a considerably harder
+ * problem (harmony, repetition, where the kick enters) and is not attempted
+ * here. For the LFO it makes no difference as long as the grid is locked to the
+ * beat; for lining up a bar by hand there is the interface's control.
  */
 export function bestPhase(curve: Float32Array, period: number): number {
   const n = curve.length
@@ -322,8 +321,9 @@ export function bestPhase(curve: Float32Array, period: number): number {
   for (let o = 0; o < pasos; o++) {
     let suma = 0
     for (let t = o; t < n; t += period) {
-      // Se reparte entre las dos muestras vecinas: el periodo no es entero y
-      // redondear metería un error de hasta medio fotograma en cada pulso.
+      // It is split between the two neighbouring samples: the period is not a
+      // whole number and rounding would introduce an error of up to half a frame
+      // on every beat.
       const i = Math.floor(t)
       const frac = t - i
       suma += (curve[i] ?? 0) * (1 - frac) + (curve[i + 1] ?? 0) * frac
@@ -337,12 +337,12 @@ export function bestPhase(curve: Float32Array, period: number): number {
 }
 
 /**
- * Analiza un audio decodificado entero. Devuelve el tempo propuesto.
+ * Analyses a whole decoded audio buffer. It returns the proposed tempo.
  *
- * Cede el hilo cada pocos miles de fotogramas: son unos cuantos cientos de
- * millones de operaciones y hacerlas de una tirada congela la pestaña justo
- * cuando el usuario acaba de soltar un fichero y espera ver algo. La Fase 2.5
- * se lo lleva a un Worker y entonces esto sobra.
+ * It yields the thread every few thousand frames: this is a few hundred million
+ * operations and doing them in one go freezes the tab exactly when the user has
+ * just dropped a file and is waiting to see something. Phase 2.5 takes it to a
+ * Worker and then this becomes unnecessary.
  */
 export async function analyzeTempo(buffer: AudioBuffer): Promise<TempoEstimate> {
   const mono = toMono(buffer)
@@ -350,26 +350,26 @@ export async function analyzeTempo(buffer: AudioBuffer): Promise<TempoEstimate> 
   return estimateTempo(curve)
 }
 
-/** `onsetCurve` troceada, para no bloquear la interfaz. */
+/** `onsetCurve` in chunks, so as not to block the interface. */
 async function onsetCurveAsync(
   samples: Float32Array,
   sampleRate: number,
 ): Promise<Float32Array> {
   const fps = ONSET_FPS
   const hop = Math.max(1, Math.round(sampleRate / fps))
-  const porTrozo = fps * 20 // 20 segundos de audio por tanda
+  const porTrozo = fps * 20 // 20 seconds of audio per batch
   const total = Math.max(1, Math.floor((samples.length - WINDOW) / hop))
 
   const trozos: Float32Array[] = []
   for (let desde = 0; desde < total; desde += porTrozo) {
     const hasta = Math.min(total, desde + porTrozo)
-    // Se solapa una ventana con el trozo anterior para que el flujo espectral
-    // no vea un salto artificial en la costura.
+    // One window overlaps the previous chunk so the spectral flux does not see
+    // an artificial jump at the seam.
     const inicio = Math.max(0, desde * hop - WINDOW)
     const fin = Math.min(samples.length, hasta * hop + WINDOW)
     const parcial = onsetCurve(samples.subarray(inicio, fin), sampleRate, fps)
-    // La primera muestra de cada trozo no tiene "anterior" con la que comparar:
-    // sale un pico falso que se descarta.
+    // The first sample of each chunk has no "previous" one to compare with: it
+    // produces a false peak that is discarded.
     trozos.push(parcial.subarray(desde === 0 ? 0 : 1))
     await new Promise((r) => setTimeout(r, 0))
   }
