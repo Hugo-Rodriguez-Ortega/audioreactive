@@ -75,9 +75,10 @@ import {
   type LiveState,
 } from '../ui/liveAudioState'
 
-// El modelo de datos del documento (nodos y efectos) vive entero en `tree.ts`,
-// que no depende de nadie: así el módulo de migraciones puede leerlo sin
-// arrastrar el store. Aquí solo se reexporta para no tocar los imports de la UI.
+// The document's data model (nodes and effects) lives entirely in `tree.ts`,
+// which depends on nobody: that way the migrations module can read it without
+// dragging the store along. Here it is only re-exported so the UI's imports do
+// not have to change.
 export type {
   EffectRandom,
   PathPoint,
@@ -140,12 +141,12 @@ let layerUid = 0
 const nextLayerId = () => `ly${++layerUid}`
 
 /**
- * Copia profunda de un nodo con ids NUEVOS para él y sus efectos (el motor
- * indexa filtros y envolventes por id: dos nodos no pueden compartirlos).
+ * A deep copy of a node with NEW ids for it and its effects (the engine indexes
+ * filters and envelopes by id: two nodes cannot share them).
  *
- * Apunta en `pairs` cada CAPA copiada como [idViejo, idNuevo]: la imagen vive
- * en IndexedDB con la clave de su capa, y quien pega/duplica tiene que
- * duplicar también el fichero o la copia perdería su imagen al recargar.
+ * It records every copied LAYER in `pairs` as [oldId, newId]: the image lives in
+ * IndexedDB under its layer's key, and whoever pastes/duplicates has to
+ * duplicate the file too or the copy would lose its image on reload.
  */
 const cloneNode = (node: LayerNode, pairs: [string, string][]): LayerNode => {
   const id = nextLayerId()
@@ -169,9 +170,9 @@ const cloneNode = (node: LayerNode, pairs: [string, string][]): LayerNode => {
 }
 
 /**
- * Al restaurar una sesión hay que adelantar los contadores por encima de los
- * ids ya usados; si no, el siguiente elemento nacería con un id repetido y
- * React mezclaría dos tarjetas distintas.
+ * When restoring a session the counters have to be pushed past the ids already
+ * in use; otherwise the next element would be born with a repeated id and React
+ * would mix up two different cards.
  */
 const bumpUids = (nodes: LayerNode[]) => {
   for (const node of allNodes(nodes)) {
@@ -185,18 +186,19 @@ const bumpUids = (nodes: LayerNode[]) => {
 }
 
 /**
- * Estado inicial de todos los mandos de un efecto, según el registro.
+ * The initial state of all an effect's controls, according to the registry.
  *
- * Un efecto recién añadido arranca con el valor neutro de cada parámetro y su
- * sensibilidad recomendada.
+ * A freshly added effect starts at each param's neutral value and its
+ * recommended sensitivity.
  */
 const defaultParams = (
   type: string,
   /**
-   * `true` deja los mandos ESTÁTICOS (sensibilidad 0) en vez de con la reacción
-   * recomendada. Es lo que hay que usar al completar un efecto que ya existía
-   * en un proyecto guardado: si un mando nuevo naciera reaccionando al audio,
-   * abrir un proyecto viejo lo cambiaría solo, sin que nadie lo haya tocado.
+   * `true` leaves the controls STATIC (sensitivity 0) instead of at the
+   * recommended reaction. It is what to use when completing an effect that
+   * already existed in a saved project: if a new control were born reacting to
+   * the audio, opening an old project would change it by itself, with nobody
+   * having touched it.
    */
   inert = false,
 ): Record<string, ParamState> => {
@@ -206,19 +208,19 @@ const defaultParams = (
 }
 
 /**
- * Da de alta las fuentes DE FÁBRICA a las que apunta el mando de fuente de algún
- * efecto y que el documento todavía no tiene.
+ * Registers the FACTORY fonts some effect's font control points at and that the
+ * document does not have yet.
  *
- * Una capa de texto da de alta su fuente al crearse (`addText`); un efecto no
- * tiene ese momento propio, y le llegan mandos de fuente por muchos caminos:
- * añadirlo, aplicar un preset, pegar una cadena, duplicar una capa o completar
- * un proyecto guardado antes de que el mando existiera. Sin esto, las Bolas
- * nacerían apuntando a Inter sin que Inter se cargara nunca, y las letras
- * saldrían con la de repuesto — que cambia de un ordenador a otro.
+ * A text layer registers its font when it is created (`addText`); an effect has
+ * no such moment of its own, and font controls reach it by many routes: adding
+ * it, applying a preset, pasting a chain, duplicating a layer or completing a
+ * project saved before the control existed. Without this, the Balls would be
+ * born pointing at Inter with Inter never being loaded, and the letters would
+ * come out in the fallback — which changes from one computer to another.
  *
- * Solo las de fábrica: una fuente embebida necesita sus bytes, y esos entran al
- * elegirla en el selector, que ya la da de alta. Devuelve la MISMA lista si no
- * falta ninguna, para no despertar a quien vigila `fonts` por identidad.
+ * Factory ones only: an embedded font needs its bytes, and those arrive when it
+ * is chosen in the picker, which already registers it. It returns the SAME list
+ * if none is missing, so as not to wake whoever watches `fonts` by identity.
  */
 const withEffectFonts = (fonts: ProjectFont[], nodes: LayerNode[]): ProjectFont[] => {
   let out = fonts
@@ -241,39 +243,39 @@ const withEffectFonts = (fonts: ProjectFont[], nodes: LayerNode[]): ProjectFont[
 }
 
 /**
- * Completa los mandos que un efecto guardado todavía no tenía.
+ * Completes the controls a saved effect did not have yet.
  *
- * Cuando una versión nueva añade un parámetro a un efecto que ya existía (los
- * cortes del glitch, la dirección del RGB…), los proyectos guardados no lo
- * traen. Esto NO es una migración — es el código de hoy completando el esquema
- * de hoy — y por eso vive aquí y no en `migrations.ts`, que no puede mirar el
- * registro. El valor por defecto de cada parámetro nuevo se eligió para que sea
- * exactamente lo que hacía la versión anterior, así que el proyecto se ve igual.
+ * When a new version adds a param to an effect that already existed (the
+ * glitch's slices, the RGB's direction…), saved projects do not carry it. This
+ * is NOT a migration — it is today's code completing today's schema — and that
+ * is why it lives here and not in `migrations.ts`, which cannot look at the
+ * registry. Each new param's default value was chosen to be exactly what the
+ * previous version did, so the project looks the same.
  */
 const withRegistryDefaults = (nodes: LayerNode[]): LayerNode[] =>
   nodes.map((node) => {
     const effects = node.effects.map((e) => {
       const def = EFFECT_MAP[e.type]
-      // Tipo desconocido: se deja intacto, con lo que trajera. Ni se completa
-      // ni se borra.
+      // Unknown type: left untouched, with whatever it carried. Neither
+      // completed nor deleted.
       if (!def) return e
-      // Los mandos que faltan entran ESTÁTICOS, en su valor neutro: abrir un
-      // proyecto guardado no puede cambiar cómo se ve.
+      // Missing controls come in STATIC, at their neutral value: opening a
+      // saved project cannot change how it looks.
       return { ...e, params: { ...defaultParams(e.type, true), ...e.params } }
     })
     if (isGroup(node)) {
       return { ...node, effects, children: withRegistryDefaults(node.children) }
     }
-    // Lo mismo con el texto: los mandos que una versión nueva añada entran
-    // ESTÁTICOS y en su valor neutro, para que el proyecto se vea igual.
+    // The same with text: controls a new version adds come in STATIC and at
+    // their neutral value, so the project looks the same.
     if (node.text) {
       const base = Object.fromEntries(
         TEXT_PARAMS.map((p) => [p.key, defaultParamState(p, true)]),
       )
       return { ...node, effects, text: { ...node.text, params: { ...base, ...node.text.params } } }
     }
-    // Lo mismo con la forma: si una versión nueva le añade un mando, el
-    // proyecto guardado no lo trae y entra ESTÁTICO en su valor neutro.
+    // The same with the shape: if a new version adds a control, the saved
+    // project does not carry it and it comes in STATIC at its neutral value.
     const shape = node.shape
     if (!shape) return { ...node, effects }
     const def = SHAPE_MAP[shape.kind]
@@ -283,8 +285,8 @@ const withRegistryDefaults = (nodes: LayerNode[]): LayerNode[] =>
   })
 
 /**
- * Formatos de mesa de trabajo.
- * La resolución es la del render/export; en pantalla se escala para caber.
+ * Stage formats.
+ * The resolution is the render/export one; on screen it is scaled to fit.
  */
 export interface Format {
   id: string
@@ -294,28 +296,28 @@ export interface Format {
 }
 
 /**
- * Límites del tamaño de mesa.
+ * Limits on the stage's size.
  *
- * El máximo real lo pone la GPU (`MAX_TEXTURE_SIZE`, típicamente 4096–16384) y
- * lo consulta el motor; esto es solo el tope duro por si no se puede preguntar.
- * Y ancho y alto van SIEMPRE a par: H.264 no admite dimensiones impares y el
- * export de vídeo fallaría al configurar el codificador.
+ * The real maximum is set by the GPU (`MAX_TEXTURE_SIZE`, typically 4096–16384)
+ * and the engine asks for it; this is only the hard cap in case it cannot be
+ * asked. And width and height are ALWAYS even: H.264 does not take odd
+ * dimensions and the video export would fail when configuring the encoder.
  */
 export const MIN_CANVAS = 64
 export const MAX_CANVAS = 8192
 
 /**
- * Cuántos pasos atrás guarda el historial.
+ * How many steps back the history keeps.
  *
- * Cada entrada es una instantánea COMPLETA del documento (el árbol de capas con
- * sus efectos), así que el coste crece con el tamaño del montaje: sin tope, una
- * tarde de trabajo deja cientos de copias del árbol vivas en memoria.
+ * Each entry is a COMPLETE snapshot of the document (the layer tree with its
+ * effects), so the cost grows with the size of the montage: with no cap, an
+ * afternoon's work leaves hundreds of copies of the tree alive in memory.
  */
 export const MAX_HISTORY = 80
 
 /**
- * Calidad de la previsualización. NO forma parte del proyecto: es una
- * preferencia de esta máquina y esta pantalla, como el zoom.
+ * The preview's quality. It is NOT part of the project: it is a preference of
+ * this machine and this screen, like the zoom.
  */
 export const PREVIEW_QUALITIES = [
   { value: 1, label: 'Nativa' },
@@ -323,7 +325,7 @@ export const PREVIEW_QUALITIES = [
   { value: 0.25, label: 'Baja (muy rápida)' },
 ]
 const QUALITY_KEY = 'audioreactive:previewQuality:v1'
-/** La latencia del equipo de salida: de la máquina, no del proyecto. */
+/** The output equipment's latency: the machine's, not the project's. */
 const DEVICE_LATENCY_KEY = 'audioreactive:deviceLatency:v1'
 const loadDeviceLatency = (): number => {
   try {
@@ -335,17 +337,17 @@ const loadDeviceLatency = (): number => {
 }
 
 /**
- * Qué entrada en directo se usó por última vez EN ESTA MÁQUINA.
+ * Which live input was last used ON THIS MACHINE.
  *
- * En `localStorage` y no en el proyecto, por tres motivos: el `deviceId` es
- * propio de cada navegador y cambia al borrar los datos del sitio; el mismo
- * proyecto se abre en dos ordenadores con interfaces distintas; y la pestaña
- * compartida no se puede recordar de ninguna manera. El proyecto describe la
- * pieza; esto describe el estudio.
+ * In `localStorage` and not in the project, for three reasons: the `deviceId`
+ * belongs to each browser and changes when site data is cleared; the same
+ * project is opened on two computers with different interfaces; and a shared tab
+ * cannot be remembered in any way at all. The project describes the piece; this
+ * describes the studio.
  *
- * Al recargar NO se reabre sola: queda preseleccionada y hace falta pulsar
- * Activar (decisión de Hugo, 2026-09-12). Encender un micrófono sin avisar
- * sorprende, y la pestaña exige un clic de todas formas.
+ * On reload it does NOT reopen by itself: it stays preselected and Activate has
+ * to be pressed (Hugo's decision, 2026-09-12). Switching on a microphone without
+ * warning startles people, and a tab needs a click anyway.
  */
 const AUDIO_INPUT_KEY = 'audioreactive:audioInput:v1'
 
@@ -378,7 +380,7 @@ const saveAudioInputPrefs = (prefs: AudioInputPrefs) => {
   try {
     localStorage.setItem(AUDIO_INPUT_KEY, JSON.stringify(prefs))
   } catch {
-    // Sin localStorage se pierde la preferencia, no la sesión.
+    // With no localStorage the preference is lost, not the session.
   }
 }
 
@@ -398,249 +400,252 @@ export const FORMATS: Format[] = [
   { id: '9:16', label: '9:16 · Reel / Story', width: 1080, height: 1920 },
   { id: '1:1', label: '1:1 · Cuadrado', width: 1080, height: 1080 },
   { id: '4:5', label: '4:5 · Post vertical', width: 1080, height: 1350 },
-  // 4K (2026-09-19, punto 13 del plan). A mano ya se podía escribir cualquier
-  // tamaño; faltaba ofrecerlo. H.264, VP9 y AV1 lo codifican (mediabunny elige
-  // el nivel de H.264 según el tamaño), y el export escribe a disco según sale.
+  // 4K (2026-09-19, item 13 of the plan). By hand any size could already be
+  // typed; what was missing was offering it. H.264, VP9 and AV1 encode it
+  // (mediabunny picks the H.264 level by size), and the export writes to disk as
+  // it goes.
   { id: '16:9-4k', label: '16:9 · 4K', width: 3840, height: 2160 },
   { id: '9:16-4k', label: '9:16 · 4K', width: 2160, height: 3840 },
 ]
 
 /**
- * "Documento": la parte del estado que forma parte del historial de
- * deshacer/rehacer. El audio (reproducción) queda fuera a propósito.
+ * The "document": the part of the state that belongs to the undo/redo history.
+ * The audio (playback) is deliberately left out.
  */
 interface Doc {
   format: Format
   canvasColor: string
   /**
-   * Igualar cuánto reaccionan los efectos entre temas de volumen distinto.
+   * Evening out how much the effects react between tracks of different volume.
    *
-   * Va en el DOCUMENTO y no en las preferencias de la aplicación a propósito:
-   * cambia el resultado del render, así que si dependiera de la máquina el mismo
-   * `.arproj` exportaría vídeos distintos en dos ordenadores.
+   * It lives in the DOCUMENT and not in the application's preferences on
+   * purpose: it changes the render's result, so if it depended on the machine
+   * the same `.arproj` would export different videos on two computers.
    */
   autoGain: boolean
   layers: LayerNode[]
-  /** Nodo ACTIVO: el que edita el panel derecho. Siempre está en la selección. */
+  /** The ACTIVE node: the one the right-hand panel edits. It is always in the selection. */
   selectedLayerId: string | null
-  /** Selección múltiple (⇧ rango, ⌘ suelto): mover/copiar/borrar en bloque. */
+  /** Multiple selection (⇧ range, ⌘ individual): move/copy/delete in bulk. */
   selectedLayerIds: string[]
   /**
-   * Pulso de la canción: lo propone el detector y se puede escribir a mano.
+   * The song's beat: the detector proposes it and it can be written by hand.
    *
-   * Va en el DOCUMENTO y no en el estado de audio a propósito, aunque hable de
-   * la canción: es lo que hace que el montaje se vea igual al reabrirlo y que
-   * el vídeo exportado coincida con la vista previa. Si se recalculara al
-   * cargar, un detector distinto mañana movería los LFOs de un proyecto viejo.
+   * It lives in the DOCUMENT and not in the audio state on purpose, even though
+   * it is about the song: it is what makes the montage look the same when
+   * reopened and the exported video match the preview. If it were recomputed on
+   * load, a different detector tomorrow would move an old project's LFOs.
    */
   tempo: Tempo
   /**
-   * Osciladores del proyecto. Los mandos se ENGANCHAN a ellos por id, así que
-   * dos capas apuntando al mismo LFO respiran en fase y cambiar su división las
-   * mueve a las dos.
+   * The project's oscillators. Controls HOOK to them by id, so two layers
+   * pointing at the same LFO breathe in phase and changing its division moves
+   * both.
    */
   lfos: Lfo[]
   /**
-   * Las fuentes que usa el proyecto.
+   * The fonts the project uses.
    *
-   * Van en el documento, con el montaje, y no en una lista global de la
-   * aplicación: es lo que hace que mandar el proyecto a otro sitio se vea igual.
-   * Los BYTES de las embebidas no están aquí sino en el almacén de ficheros
-   * (`fontKey`), igual que la imagen de una capa.
+   * They live in the document, with the montage, and not in a global
+   * application list: that is what makes sending the project elsewhere look the
+   * same. The embedded ones' BYTES are not here but in the file store
+   * (`fontKey`), like a layer's image.
    */
   fonts: ProjectFont[]
 }
 
 /**
- * Portapapeles único de la sesión (no se guarda). ⌘C copia lo del panel donde
- * estés trabajando: efectos si hay efectos seleccionados, capas si no.
+ * The session's single clipboard (not saved). ⌘C copies from whichever panel
+ * you are working in: effects if effects are selected, layers if not.
  */
 export type Clipboard =
   | { kind: 'effects'; effects: EffectInstance[]; sourceId: string | null }
   | { kind: 'nodes'; nodes: LayerNode[] }
 
 interface AppState extends Doc {
-  // --- Historial ---
+  // --- History ---
   past: Doc[]
   future: Doc[]
 
-  // --- Estado de audio (no forma parte del historial) ---
+  // --- Audio state (not part of the history) ---
   audioName: string | null
   isPlaying: boolean
   /**
-   * Qué ha ido mal con el sonido, ya redactado para leerlo en pantalla.
+   * What went wrong with the sound, already written to be read on screen.
    *
-   * Sin esto, todo fallo de audio —un formato que el navegador no decodifica,
-   * un `play()` bloqueado— se manifestaba como que no pasaba nada al pulsar el
-   * botón. La primera persona ajena que usó la aplicación se quedó ahí.
+   * Without this, every audio failure — a format the browser does not decode, a
+   * blocked `play()` — showed up as nothing happening when the button was
+   * pressed. The first outsider who used the application got stuck right
+   * there.
    */
   audioError: string | null
 
-  // Región de bucle en la línea de tiempo. `loopEnd: null` = hasta el final
-  // (la duración no se conoce hasta que el navegador lee los metadatos).
+  // The loop region on the timeline. `loopEnd: null` = to the end (the duration
+  // is not known until the browser reads the metadata).
   loopEnabled: boolean
   loopStart: number
   loopEnd: number | null
 
-  // Duración del audio (la publica la barra de transporte al leer los metadatos).
+  // The audio's duration (the transport bar publishes it on reading the metadata).
   duration: number
 
-  // --- Entrada en directo (ni documento ni historial: es del estudio, no de la pieza) ---
-  /** De dónde sale lo que mueve la escena: el fichero cargado o una entrada en directo. */
+  // --- Live input (neither document nor history: it belongs to the studio, not the piece) ---
+  /** Where whatever moves the scene comes from: the loaded file or a live input. */
   audioSource: 'file' | 'live'
   live: LiveState
-  /** «Sensibilidad» del directo en dB (ver `audio.setLiveTrimDb`). */
+  /** The live input's «sensitivity» in dB (see `audio.setLiveTrimDb`). */
   liveTrimDb: number
-  /** Nombre del último dispositivo usado, para reencontrarlo si cambia su id. */
+  /** The last device used, by name, to find it again if its id changes. */
   liveDeviceLabel: string | null
-  /** Grabación en tiempo real en curso (botón ⏺ Grabar). */
+  /** A real-time recording in progress (the ⏺ Record button). */
   recording: { startedAt: number; fileName: string } | null
 
-  // --- Export de vídeo (no forma parte del historial) ---
+  // --- Video export (not part of the history) ---
   isExporting: boolean
   exportProgress: number
   /**
-   * La tarjeta gráfica ha perdido el contexto de WebGL.
+   * The graphics card has lost the WebGL context.
    *
-   * No se persiste: describe el estado de ESTA pestaña, no el proyecto. Recargar
-   * es justamente lo que lo arregla.
+   * It is not persisted: it describes THIS tab's state, not the project.
+   * Reloading is precisely what fixes it.
    */
   glLost: boolean
   trackLufs: number | null
 
-  // Último efecto añadido (para abrirlo en el acordeón; fuera del historial).
+  // The last effect added (to open it in the accordion; outside the history).
   lastAddedId: string | null
 
-  /** Resolución a la que se dibuja la previsualización (no va en el proyecto). */
+  /** The resolution the preview is drawn at (it does not go in the project). */
   previewQuality: number
   setPreviewQuality: (quality: number) => void
-  /** Latencia del equipo de salida (auriculares Bluetooth…), en ms. Preferencia de la máquina. */
+  /** The output equipment's latency (Bluetooth headphones…), in ms. A machine preference. */
   deviceLatencyMs: number
   setDeviceLatencyMs: (ms: number) => void
 
-  // Portapapeles único (capas O efectos). No es parte del documento ni se
-  // guarda: vive solo mientras dure la sesión.
+  // The single clipboard (layers OR effects). It is not part of the document
+  // and is not saved: it lives only for the session.
   clipboard: Clipboard | null
 
-  // Efectos seleccionados de la capa activa (⇧/⌘ en el panel derecho). Se
-  // vacía al cambiar de capa; fuera del historial, como el portapapeles.
+  // The active layer's selected effects (⇧/⌘ in the right-hand panel). It is
+  // emptied when the layer changes; outside the history, like the clipboard.
   selectedEffectIds: string[]
 
-  // --- Acciones sobre el documento (se registran en el historial) ---
+  // --- Actions on the document (recorded in the history) ---
   setFormat: (format: Format) => void
-  /** Tamaño de mesa a mano (se redondea a par y se acota). */
+  /** The stage size by hand (rounded to even and clamped). */
   setFormatSize: (width: number, height: number) => void
   setCanvasColor: (color: string, coalesce?: boolean) => void
 
-  // --- Capas y grupos ---
+  // --- Layers and groups ---
   addLayer: (imageUrl: string, imageName: string, mediaType?: 'image' | 'video') => string
-  /** Crea una capa DIBUJADA (rectángulo, elipse…). Devuelve su id. */
+  /** Creates a DRAWN layer (rectangle, ellipse…). It returns its id. */
   addShape: (kind: ShapeKind) => string
-  // Los mandos de la FORMA del nodo seleccionado. Mismos controles que los de
-  // un efecto o un canal de colocación: valor, sensibilidad, banda y respuesta.
+  // The selected node's SHAPE controls. The same controls as an effect's or a
+  // placement channel's: value, sensitivity, band and response.
   setShapeBase: (key: string, value: number) => void
   setShapeAmount: (key: string, value: number) => void
   setShapeBand: (key: string, band: Band, coalesce?: boolean) => void
   setShapeShape: (key: string, patch: Partial<Shape>, coalesce?: boolean) => void
   setShapeSource: (key: string, source: ModSource) => void
   /**
-   * Crea una capa de TEXTO con la fuente indicada (o la primera de fábrica).
-   * Devuelve su id.
+   * Creates a TEXT layer with the given font (or the first factory one). It
+   * returns its id.
    */
   addText: (fontId?: string) => string
-  // Los mandos del TEXTO del nodo seleccionado. Mismos controles que los de una
-  // forma: tamaño, grosor, interletraje… todos modulables.
+  // The selected node's TEXT controls. The same controls as a shape's: size,
+  // weight, letter spacing… all modulatable.
   setTextBase: (key: string, value: number) => void
   setTextAmount: (key: string, value: number) => void
   setTextBand: (key: string, band: Band, coalesce?: boolean) => void
   setTextShape: (key: string, patch: Partial<Shape>, coalesce?: boolean) => void
   setTextSource: (key: string, source: ModSource) => void
-  /** El contenido escrito (mando de texto: no se modula). */
+  /** The written content (a text control: it is not modulated). */
   setTextContent: (value: string) => void
-  /** Los puntos de un trazado. Con `coalesceKey`, un arrastre es una entrada del historial. */
+  /** A path's points. With `coalesceKey`, a drag is one history entry. */
   setPathPoints: (id: string, points: PathPoint[], coalesceKey?: string | null) => void
   /**
-   * El trazado que se está dibujando o editando en el lienzo. Es estado de la
-   * INTERFAZ, no del documento: no entra en el historial ni se guarda.
+   * The path being drawn or edited on the canvas. It is INTERFACE state, not
+   * document state: it neither enters the history nor is saved.
    */
   pathEditing: { id: string; mode: 'draw' | 'edit' } | null
   setPathEditing: (editing: { id: string; mode: 'draw' | 'edit' } | null) => void
-  /** Cambia a qué fuente del proyecto apunta la capa seleccionada. */
+  /** Changes which of the project's fonts the selected layer points at. */
   setTextFont: (fontId: string) => void
   /**
-   * Crea una capa de CÁMARA con la cámara ya abierta (su id y su nombre, que
-   * da la pista del navegador). Devuelve su id.
+   * Creates a CAMERA layer with the camera already open (its id and its name,
+   * which the browser's track provides). It returns its id.
    */
   addCamera: (device: { deviceId: string; label: string }) => string
-  /** Cambia la cámara de una capa. */
+  /** Changes a layer's camera. */
   setCameraDevice: (id: string, device: { deviceId: string; label: string }) => void
   setCameraMirror: (id: string, mirror: boolean) => void
   /**
-   * Da de alta una fuente en el proyecto. Idempotente por id: dos capas que
-   * elijan la misma fuente comparten una sola entrada (y un solo fichero).
+   * Registers a font in the project. Idempotent by id: two layers choosing the
+   * same font share a single entry (and a single file).
    */
   addProjectFont: (font: ProjectFont) => void
   addGroup: () => string
-  /** Agrupa TODA la selección en un grupo nuevo, donde estaba la más alta. */
+  /** Groups the WHOLE selection into a new group, where the highest one was. */
   groupSelected: () => void
-  /** Borra un nodo. Devuelve los ids de CAPA borrados (incluidos los de dentro
-   * de un grupo) para que quien llama olvide sus ficheros guardados. */
+  /** Deletes a node. It returns the deleted LAYER ids (including those inside a
+   * group) so the caller can forget their saved files. */
   removeNode: (id: string) => string[]
-  /** Borra la selección entera. Devuelve los ids de capa borrados (para
-   * olvidar sus ficheros guardados). */
+  /** Deletes the whole selection. It returns the deleted layer ids (so their
+   * saved files can be forgotten). */
   removeSelectedNodes: () => string[]
-  /** Duplica la selección (encima de la capa más alta). Devuelve los pares
-   * [idViejo, idNuevo] de capa para duplicar sus ficheros guardados. */
+  /** Duplicates the selection (above the highest layer). It returns the layer
+   * [oldId, newId] pairs so their saved files can be duplicated. */
   duplicateSelected: () => [string, string][]
   selectLayer: (id: string) => void
-  /** Selección múltiple explícita (la calcula el panel: ⇧ rango, ⌘ suelto). */
+  /** An explicit multiple selection (the panel works it out: ⇧ range, ⌘ individual). */
   selectLayers: (ids: string[], activeId: string) => void
-  /** Sin nada seleccionado: un clic en vacío en el lienzo. */
+  /** Nothing selected: a click on empty space on the canvas. */
   clearSelection: () => void
   toggleLayerVisible: (id: string) => void
   toggleGroupCollapsed: (id: string) => void
-  // La opacidad NO tiene acción propia: es el canal `opacity` de la colocación
-  // y se edita con `setTransformBase` como la escala o la posición.
+  // Opacity has NO action of its own: it is the placement's `opacity` channel
+  // and is edited with `setTransformBase` like the scale or the position.
   setLayerBlend: (id: string, blend: BlendMode) => void
   renameLayer: (id: string, name: string) => void
-  /** Convierte el nodo en máscara del de abajo, o lo devuelve a capa normal. */
+  /** Turns the node into a mask for the one below, or back into a normal layer. */
   setNodeMask: (id: string, mode: MaskMode | null) => void
   /**
-   * Tramo del vídeo que se repite. `null` devuelve el clip entero.
+   * The stretch of video that repeats. `null` gives back the whole clip.
    *
-   * Va por capa y no por efecto porque no transforma nada: dice QUÉ trozo del
-   * material se está usando, igual que la imagen que tiene cargada.
+   * It goes per layer and not per effect because it transforms nothing: it says
+   * WHICH piece of the material is being used, just like the image it has
+   * loaded.
    */
   setClip: (id: string, clip: VideoClip | null) => void
-  /** Bucle de ida y vuelta (A→B→A) del vídeo de la capa. */
-  /** Cuándo existe el nodo en la canción; `null` = toda ella. */
+  /** Out-and-back looping (A→B→A) for the layer's video. */
+  /** When the node exists in the song; `null` = all of it. */
   setNodeSpan: (id: string, span: NodeSpan | null) => void
   setPingPong: (id: string, on: boolean) => void
   toggleMaskInvert: (id: string) => void
   moveNode: (dragId: string, targetId: string, position: DropPosition) => void
 
-  // --- Cadena de efectos (siempre la de la capa seleccionada) ---
+  // --- The effect chain (always the selected layer's) ---
   addEffect: (type: string) => void
   removeEffect: (id: string) => void
   toggleEffect: (id: string) => void
-  // Cada MANDO de cada efecto se ajusta por separado: valor estático, cuánto le
-  // afecta el audio, con qué banda y con qué respuesta.
+  // EACH control of each effect is tuned separately: static value, how much the
+  // audio affects it, with which band and with which response.
   setParamBase: (id: string, key: string, value: number) => void
-  /** Pone o quita un keyframe en la cabeza (el rombo). Igual en los cuatro tipos de mando. */
+  /** Puts or removes a keyframe at the playhead (the diamond). The same on all four control types. */
   toggleParamKey: (id: string, key: string) => void
   toggleTransformKey: (channel: keyof LayerTransform) => void
   toggleShapeKey: (key: string) => void
   toggleTextKey: (key: string) => void
   /**
-   * Mueve TODOS los keyframes de un nodo que caen en `from` a `to` (arrastrar
-   * un rombo en la línea de tiempo). Agrupado por gesto con `coalesceKey`.
+   * Moves ALL of a node's keyframes landing on `from` to `to` (dragging a
+   * diamond on the timeline). Grouped per gesture with `coalesceKey`.
    */
   moveNodeKeys: (id: string, from: number, to: number, coalesceKey?: string | null) => void
-  /** Cambia la curva del keyframe que cae en la cabeza (hacia el siguiente). */
+  /** Changes the curve of the keyframe at the playhead (towards the next one). */
   setKeyEase: (target: ParamTarget, ease: Keyframe['ease']) => void
   /**
-   * Mueve (o, con `copy`, duplica) el keyframe de UN mando de `from` a `to`: los
-   * carriles de la animación. Agrupado por gesto con `coalesceKey`.
+   * Moves (or, with `copy`, duplicates) ONE control's keyframe from `from` to
+   * `to`: the animation lanes. Grouped per gesture with `coalesceKey`.
    */
   moveParamKey: (
     target: ParamTarget,
@@ -649,17 +654,17 @@ interface AppState extends Doc {
     copy?: boolean,
     coalesceKey?: string | null,
   ) => void
-  /** Como `moveNodeKeys`, pero dejando los originales (⌘ al arrastrar un rombo). */
+  /** Like `moveNodeKeys`, but keeping the originals (⌘ while dragging a diamond). */
   copyNodeKeys: (id: string, from: number, to: number, coalesceKey?: string | null) => void
   /**
-   * Pega en un mando de la capa seleccionada los keyframes copiados de otro,
-   * SUSTITUYENDO los que tuviera. Los instantes se conservan tal cual: la
-   * animación está pegada a la canción, no a la capa.
+   * Pastes into a control of the selected layer the keyframes copied from
+   * another, REPLACING whatever it had. The instants are kept as they are: the
+   * animation is glued to the song, not to the layer.
    */
   setParamKeys: (target: ParamTarget, keys: Keyframe[]) => void
   /**
-   * Ajusta el MAPA de profundidad de una capa (`null` = el mapa tal cual). Lo
-   * ven todos sus efectos de profundidad a la vez: es del mapa, no del efecto.
+   * Adjusts a layer's depth MAP (`null` = the map as it comes). All its depth
+   * effects see it at once: it belongs to the map, not to the effect.
    */
   setDepthAdjust: (id: string, patch: Partial<DepthAdjust> | null) => void
   setParamAmount: (id: string, key: string, value: number) => void
@@ -670,19 +675,19 @@ interface AppState extends Doc {
     patch: Partial<Shape>,
     coalesce?: boolean,
   ) => void
-  /** De qué fuente cuelga este mando: del sonido o de uno de los LFOs. */
+  /** Which source this control hangs from: the sound or one of the LFOs. */
   setParamSource: (id: string, key: string, source: ModSource) => void
   /**
-   * Los mandos que no son números y por tanto no se modulan: la rampa de un
-   * degradado y el texto de un sello. Escriben el valor y ya — no hay
-   * sensibilidad, banda ni respuesta que tocar.
+   * The controls that are not numbers and therefore are not modulated: a
+   * gradient's ramp and a stamp's text. They write the value and that is it —
+   * there is no sensitivity, band or response to touch.
    */
   setParamRamp: (id: string, key: string, stops: RampStop[]) => void
   setParamText: (id: string, key: string, value: string) => void
 
-  // --- Colocación del nodo (escala, rotación, posición) ---
-  // Van sobre el NODO seleccionado, no sobre un efecto: no hay que añadir nada
-  // para mover una capa. Cada canal se modula igual que un mando de efecto.
+  // --- The node's placement (scale, rotation, position) ---
+  // They act on the selected NODE, not on an effect: nothing has to be added to
+  // move a layer. Each channel is modulated like an effect control.
   setTransformBase: (channel: keyof LayerTransform, value: number) => void
   setTransformAmount: (channel: keyof LayerTransform, value: number) => void
   setTransformBand: (channel: keyof LayerTransform, band: Band, coalesce?: boolean) => void
@@ -693,75 +698,76 @@ interface AppState extends Doc {
   ) => void
   setTransformSource: (channel: keyof LayerTransform, source: ModSource) => void
   /**
-   * Mueve LO SELECCIONADO por el lienzo: un delta por nodo, en % de mesa.
+   * Moves THE SELECTION around the canvas: one delta per node, as a % of the
+   * stage.
    *
-   * Recibe un delta por nodo y no uno solo para todos porque cada uno puede
-   * colgar de un grupo distinto —girado o escalado— y entonces el mismo gesto
-   * del ratón significa un número distinto para cada uno. Quién hace esa cuenta
-   * es el motor, que es el único que sabe cómo se dibujó el fotograma; aquí solo
-   * se escribe.
+   * It takes a delta per node and not a single one for all because each can hang
+   * from a different group — rotated or scaled — and then the same mouse gesture
+   * means a different number for each. The one doing that arithmetic is the
+   * engine, the only one that knows how the frame was drawn; here it is only
+   * written.
    */
   moveNodes: (
     deltas: ReadonlyArray<{ id: string; dx: number; dy: number }>,
     coalesceKey?: string | null,
   ) => void
-  /** Devuelve el nodo seleccionado a su sitio de fábrica. */
+  /** Returns the selected node to its factory placement. */
   resetTransform: () => void
 
-  // --- Pulso de la canción y osciladores ---
+  // --- The song's beat and the oscillators ---
   setTempo: (patch: Partial<Tempo>, coalesce?: boolean) => void
-  /** Crea un LFO y devuelve su id (para engancharle algo acto seguido). */
+  /** Creates an LFO and returns its id (to hook something to it right away). */
   addLfo: () => string
   /**
-   * Borra un LFO. Los mandos que colgaban de él se quedan APUNTANDO a un id que
-   * ya no existe (señal 0) en vez de volver al sonido: devolverlos ahí les
-   * inventaría una banda y una respuesta que nadie eligió, y el panel puede
-   * enseñar el enganche roto para reasignarlo.
+   * Deletes an LFO. The controls that hung from it keep POINTING at an id that
+   * no longer exists (signal 0) instead of going back to the sound: sending them
+   * there would invent a band and a response nobody chose, and the panel can
+   * show the broken hook so it can be reassigned.
    */
   removeLfo: (id: string) => void
-  /** `coalesce`: `true` agrupa por LFO; una cadena agrupa por ESE gesto. */
+  /** `coalesce`: `true` groups per LFO; a string groups by THAT gesture. */
   setLfo: (id: string, patch: Partial<Lfo>, coalesce?: boolean | string) => void
   /**
-   * Engancha DE GOLPE todos los mandos de un efecto (o de la colocación) a una
-   * fuente. Es el atajo para "que esta tarjeta entera vaya al LFO": el dato
-   * sigue viviendo mando a mando, esto solo escribe en todos a la vez.
+   * Hooks ALL of an effect's (or the placement's) controls to a source AT ONCE.
+   * It is the shortcut for "put this whole card on the LFO": the data still
+   * lives control by control, this only writes to all of them together.
    */
   setEffectSource: (id: string, source: ModSource) => void
-  /** Enciende, ajusta o apaga (`null`) el randomizer de un efecto. */
+  /** Switches on, tunes or switches off (`null`) an effect's randomizer. */
   setEffectRandom: (id: string, random: EffectRandom | null) => void
   setNodeSource: (source: ModSource) => void
-  /** Selección de efectos de la capa activa (el panel calcula rango/suelto). */
+  /** The active layer's effect selection (the panel works out range/individual). */
   selectEffects: (ids: string[]) => void
-  /** Mueve un bloque de efectos junto a `targetId` conservando su orden. */
+  /** Moves a block of effects next to `targetId`, keeping their order. */
   moveEffects: (ids: string[], targetId: string, before: boolean) => void
   removeSelectedEffects: () => void
 
-  /** SUSTITUYE la cadena del nodo seleccionado (preset o dado). */
+  /** REPLACES the selected node's chain (a preset or the dice). */
   applyChain: (specs: EffectSpec[]) => void
-  /** Cadena al azar sobre el nodo seleccionado. */
+  /** A random chain on the selected node. */
   rollChain: () => void
 
-  /** Copia la cadena ENTERA de un nodo al portapapeles (botón ⧉ de la capa). */
+  /** Copies a node's ENTIRE chain to the clipboard (the layer's ⧉ button). */
   copyEffects: (id: string) => void
-  /** ⌘C: efectos seleccionados si los hay; si no, las capas seleccionadas. */
+  /** ⌘C: the selected effects if there are any; otherwise the selected layers. */
   copySelection: () => void
   /**
-   * ⌘V: pega lo que haya en el portapapeles. Efectos → encima de la cadena de
-   * TODAS las capas seleccionadas; capas → arriba de la pila. Devuelve los
-   * pares [idViejo, idNuevo] de capa para duplicar sus ficheros guardados.
+   * ⌘V: pastes whatever is in the clipboard. Effects → on top of the chain of
+   * ALL the selected layers; layers → at the top of the stack. It returns the
+   * layer [oldId, newId] pairs so their saved files can be duplicated.
    */
   pasteClipboard: () => [string, string][]
 
-  // --- Acciones de audio ---
-  // `null` al quitar la pista: un audio que el navegador no ha podido leer no
-  // debe dejar su nombre puesto, o la interfaz dice que hay pista cargada.
+  // --- Audio actions ---
+  // `null` when removing the track: audio the browser could not read must not
+  // leave its name in place, or the interface claims a track is loaded.
   setAudioName: (name: string | null) => void
   setPlaying: (playing: boolean) => void
   setLoopEnabled: (enabled: boolean) => void
   setLoopRange: (start: number, end: number | null) => void
   setDuration: (duration: number) => void
 
-  // --- Entrada en directo (la orquesta `ui/liveAudio.ts`) ---
+  // --- Live input (orchestrated by `ui/liveAudio.ts`) ---
   setAudioSource: (source: 'file' | 'live') => void
   dispatchLive: (event: LiveEvent) => void
   setLiveTrimDb: (db: number) => void
@@ -771,10 +777,10 @@ interface AppState extends Doc {
   // --- Export ---
   setAutoGain: (on: boolean) => void
   /**
-   * Sonoridad medida de la pista (LUFS), o `null` si no hay medida.
+   * The track's measured loudness (LUFS), or `null` if there is no measurement.
    *
-   * Transitorio: se recalcula al cargar el audio y no forma parte del documento
-   * — es una propiedad del fichero, no del montaje.
+   * Transient: it is recomputed when the audio loads and it is not part of the
+   * document — it is a property of the file, not of the montage.
    */
   setTrackLufs: (lufs: number | null) => void
   setExporting: (exporting: boolean) => void
@@ -782,30 +788,31 @@ interface AppState extends Doc {
   setAudioError: (mensaje: string | null) => void
   setExportProgress: (progress: number) => void
 
-  // --- Deshacer / rehacer ---
+  // --- Undo / redo ---
   undo: () => void
   redo: () => void
 
-  /** Restaura una sesión guardada. No entra en el historial (arranca limpio). */
+  /** Restores a saved session. It does not enter the history (it starts clean). */
   hydrate: (doc: Partial<Doc>) => void
 }
 
 /**
- * A qué se engancha un mando. Es lo que elige el selector de fuente del panel:
- * el sonido (con su banda y su respuesta) o uno de los LFOs del proyecto.
+ * What a control hooks to. It is what the panel's source picker chooses: the
+ * sound (with its band and its response) or one of the project's LFOs.
  */
 export type ModSource = { kind: 'audio' } | { kind: 'lfo'; lfoId: string }
 
 /**
- * Envuelve un retoque que solo tiene sentido sobre un mando NUMÉRICO.
+ * Wraps a tweak that only makes sense on a NUMERIC control.
  *
- * Sobre una rampa o un texto no se hace nada y se devuelve el mando intacto, en
- * vez de dar error o dejar a medias una escritura en bloque. No es tolerancia
- * porque sí: el atajo «todos los mandos de esta tarjeta» y los presets escriben
- * sobre la tarjeta entera sin mirar el tipo de cada mando, y con la unión
- * discriminada esa es exactamente la llamada que empezaría a llegar.
+ * On a ramp or a text nothing is done and the control is returned untouched,
+ * rather than raising an error or leaving a bulk write half done. It is not
+ * tolerance for its own sake: the «all the controls on this card» shortcut and
+ * the presets write over the whole card without looking at each control's type,
+ * and with the discriminated union that is exactly the call that would start
+ * arriving.
  */
-/** A qué mando se refiere una acción que vale para los cuatro tipos. */
+/** Which control an action that works on all four types refers to. */
 export type ParamTarget =
   | { kind: 'fx'; id: string; key: string }
   | { kind: 'tr'; channel: keyof LayerTransform }
@@ -818,12 +825,13 @@ const soloNumero =
     isNumberParam(p) ? fn(p) : p
 
 /**
- * Cambia la fuente de un mando conservando la SENSIBILIDAD.
+ * Changes a control's source while keeping the SENSITIVITY.
  *
- * Que el `amount` sobreviva al cambio no es un detalle: es lo que hace que
- * probar "¿y si esto fuera al compás en vez de al bombo?" sea un clic y no
- * volver a ajustar el recorrido a ojo. Lo que no sobrevive es la configuración
- * de la fuente que se abandona (ver `Modulation` en `tree.ts`).
+ * That `amount` survives the change is not a detail: it is what makes trying
+ * "what if this went on the bar instead of the kick?" a single click instead of
+ * tuning the range by eye all over again. What does not survive is the
+ * configuration of the source being abandoned (see `Modulation` in
+ * `tree.ts`).
  */
 const withSourceNum = (p: NumberParam, source: ModSource): NumberParam => {
   const ya =
@@ -841,23 +849,23 @@ const withSourceNum = (p: NumberParam, source: ModSource): NumberParam => {
 }
 
 /**
- * Lo mismo sobre un mando cualquiera. Uno que no es un número no tiene fuente
- * que cambiar y se devuelve intacto, en vez de dar error: el atajo «todos los
- * mandos de esta tarjeta» escribe en todos a la vez y no tiene por qué saber de
- * qué tipo es cada uno.
+ * The same on any control. One that is not a number has no source to change and
+ * is returned untouched, rather than raising an error: the «all the controls on
+ * this card» shortcut writes to all of them at once and has no business knowing
+ * what type each one is.
  */
 const withSource = (p: ParamState, source: ModSource): ParamState =>
   isNumberParam(p) ? withSourceNum(p, source) : p
 
-/** Campos que se pueden parchear de un nodo, sea capa o grupo. */
+/** The fields of a node that can be patched, be it layer or group. */
 type NodePatch = Partial<Omit<Layer, 'kind'> & Omit<Group, 'kind'>>
 
-/** El nodo seleccionado (capa o grupo), o `null` si no hay ninguno. */
+/** The selected node (layer or group), or `null` if there is none. */
 export const selectedLayer = (s: AppState): LayerNode | null =>
   s.selectedLayerId ? findNodeIn(s.layers, s.selectedLayerId) : null
 
 export const useStore = create<AppState>((set, get) => {
-  /** Deja apuntada la entrada en directo elegida (ver `AUDIO_INPUT_KEY`). */
+  /** Notes down the chosen live input (see `AUDIO_INPUT_KEY`). */
   const guardarEntrada = () => {
     const { audioSource, live, liveTrimDb, liveDeviceLabel } = get()
     saveAudioInputPrefs({
@@ -872,16 +880,16 @@ export const useStore = create<AppState>((set, get) => {
   const snapshot = (): Doc => {
     const { format, canvasColor, autoGain, layers, selectedLayerId, selectedLayerIds, tempo, lfos, fonts } =
       get()
-    // El pulso y los LFOs entran en el historial como todo lo demás: cambiar la
-    // división de un LFO mueve la pieza entera, y no poder deshacerlo sería la
-    // única edición del documento sin marcha atrás.
+    // The beat and the LFOs enter the history like everything else: changing an
+    // LFO's division moves the whole piece, and not being able to undo it would
+    // make it the only edit to the document with no way back.
     return { format, canvasColor, autoGain, layers, selectedLayerId, selectedLayerIds, tempo, lfos, fonts }
   }
 
   /**
-   * Selección saneada tras cambiar la estructura del árbol: fuera los ids que
-   * ya no existen; si la activa cayó, pasa a serlo la primera superviviente
-   * (o la primera capa de la pila, como hasta ahora).
+   * A sanitised selection after the tree's structure changes: out go the ids
+   * that no longer exist; if the active one fell, the first survivor becomes it
+   * (or the first layer in the stack, as before).
    */
   const reselect = (nodes: LayerNode[]) => {
     const ids = get().selectedLayerIds.filter((id) => findNodeIn(nodes, id) !== null)
@@ -893,23 +901,24 @@ export const useStore = create<AppState>((set, get) => {
   }
 
   /**
-   * Apila un estado en el historial descartando los más viejos por encima del
-   * tope. Cada entrada es una instantánea del árbol entero: sin tope, una
-   * sesión larga de trabajo lo hace crecer sin límite hasta comerse la memoria.
+   * Pushes a state onto the history, dropping the oldest ones past the cap.
+   * Each entry is a snapshot of the whole tree: with no cap, a long working
+   * session makes it grow without limit until it eats the memory.
    */
   const pushPast = (past: Doc[]): Doc[] => {
     const next = [...past, snapshot()]
     return next.length > MAX_HISTORY ? next.slice(next.length - MAX_HISTORY) : next
   }
 
-  // Aplica un cambio al documento registrando el estado anterior en el historial.
-  // `coalesceKey` agrupa cambios seguidos del mismo tipo (p. ej. arrastrar el
-  // deslizador) en una sola entrada de historial. Admite también campos fuera
-  // del documento (como la selección de efectos) que viajan en el mismo set.
+  // Applies a change to the document, recording the previous state in the
+  // history. `coalesceKey` groups consecutive changes of the same kind (e.g.
+  // dragging the slider) into a single history entry. It also takes fields
+  // outside the document (such as the effect selection) travelling in the same
+  // set.
   let lastCoalesce: string | null = null
   const commit = (partial: Partial<AppState>, coalesceKey: string | null = null) => {
-    // Todo cambio del árbol pasa por aquí, así que es el único sitio donde no se
-    // puede escapar un mando de fuente sin su fuente (ver `withEffectFonts`).
+    // Every change to the tree comes through here, so it is the one place where
+    // a font control cannot escape without its font (see `withEffectFonts`).
     if (partial.layers) {
       const base = partial.fonts ?? get().fonts
       const fonts = withEffectFonts(base, partial.layers)
@@ -923,15 +932,15 @@ export const useStore = create<AppState>((set, get) => {
     set({ past: pushPast(get().past), future: [], ...partial })
   }
 
-  // Actualiza un nodo por id en cualquier nivel del árbol, sin mutar nada.
-  // El parche excluye `kind`: es el discriminante de la unión (su intersección
-  // sería `never`) y además un nodo nunca cambia de naturaleza.
+  // Updates a node by id at any level of the tree, mutating nothing.
+  // The patch excludes `kind`: it is the union's discriminant (its intersection
+  // would be `never`) and besides, a node never changes its nature.
   const patchNode = (id: string, patch: NodePatch): LayerNode[] =>
     mapNode(get().layers, id, (node) => ({ ...node, ...patch }) as LayerNode)
 
   /**
-   * Cambia la cadena de efectos del NODO seleccionado, sea capa o grupo. Todas
-   * las acciones de efectos pasan por aquí: el panel derecho muestra ese nodo.
+   * Changes the selected NODE's effect chain, be it layer or group. Every
+   * effect action comes through here: the right-hand panel shows that node.
    */
   const patchSelectedEffects = (
     fn: (effects: EffectInstance[]) => EffectInstance[],
@@ -944,13 +953,13 @@ export const useStore = create<AppState>((set, get) => {
     commit({ layers: patchNode(id, { effects: fn(node.effects) }) }, coalesceKey)
   }
 
-  /** Cambia UN canal de la colocación del nodo seleccionado. */
+  /** Changes ONE channel of the selected node's placement. */
   /**
-   * Retoca UN mando de la forma del nodo seleccionado.
+   * Tweaks ONE control of the selected node's shape.
    *
-   * Hermano de `patchTransform`: mismo trato, distinto sitio del nodo. No se
-   * pudo reutilizar `patchParam` porque ese busca dentro de la CADENA de
-   * efectos, y una forma no es un efecto.
+   * Sibling of `patchTransform`: same deal, different place in the node.
+   * `patchParam` could not be reused because that one searches inside the effect
+   * CHAIN, and a shape is not an effect.
    */
   const patchShape = (
     key: string,
@@ -974,12 +983,12 @@ export const useStore = create<AppState>((set, get) => {
   }
 
   /**
-   * Toca UN mando del texto del nodo seleccionado.
+   * Touches ONE control of the selected node's text.
    *
-   * A diferencia de `patchShape`, este acepta mandos de cualquier tipo: el
-   * contenido es un `TextParam` y todo lo demás son números. Estrechar aquí a
-   * `NumberParam` —como hace la forma, cuyos mandos son todos numéricos—
-   * dejaría el contenido sin forma de editarse.
+   * Unlike `patchShape`, this one takes controls of any type: the content is a
+   * `TextParam` and everything else is numbers. Narrowing to `NumberParam` here
+   * — as the shape does, whose controls are all numeric — would leave the
+   * content with no way to be edited.
    */
   const patchText = (
     key: string,
@@ -1002,7 +1011,7 @@ export const useStore = create<AppState>((set, get) => {
     )
   }
 
-  /** Lo mismo, pero solo para los mandos numéricos (que son casi todos). */
+  /** The same, but only for the numeric controls (which is almost all of them). */
   const patchTextNum = (
     key: string,
     fn: (param: NumberParam) => NumberParam,
@@ -1011,8 +1020,8 @@ export const useStore = create<AppState>((set, get) => {
 
   const patchTransform = (
     channel: keyof LayerTransform,
-    // Un canal de colocación es siempre numérico (ver `LayerTransform`), así
-    // que aquí no hay ningún tipo que estrechar.
+    // A placement channel is always numeric (see `LayerTransform`), so there is
+    // no type to narrow here.
     fn: (param: NumberParam) => NumberParam,
     coalesceKey: string | null,
   ) => {
@@ -1030,7 +1039,7 @@ export const useStore = create<AppState>((set, get) => {
     )
   }
 
-  /** Cambia UN mando de UN efecto de la capa activa, sin tocar los demás. */
+  /** Changes ONE control of ONE effect on the active layer, touching no others. */
   const patchParam = (
     effectId: string,
     key: string,
@@ -1042,8 +1051,9 @@ export const useStore = create<AppState>((set, get) => {
         effects.map((e) => {
           if (e.id !== effectId) return e
           const current = e.params[key]
-          // El mando puede no existir si el efecto vino de un proyecto guardado
-          // por una versión que no lo tenía; se ignora en vez de crear basura.
+          // The control may not exist if the effect came from a project saved
+          // by a version that did not have it; it is ignored rather than
+          // creating rubbish.
           if (!current) return e
           return { ...e, params: { ...e.params, [key]: fn(current) } }
         }),
@@ -1051,9 +1061,9 @@ export const useStore = create<AppState>((set, get) => {
     )
 
   /**
-   * Cambia UN mando numérico del nodo seleccionado, sea de un efecto, de la
-   * colocación, de la forma o del texto. Lo usan las acciones que valen igual
-   * para los cuatro (la curva de un keyframe, los carriles de la animación).
+   * Changes ONE numeric control of the selected node, whether it belongs to an
+   * effect, the placement, the shape or the text. It is used by the actions that
+   * apply equally to all four (a keyframe's curve, the animation lanes).
    */
   const patchTarget = (
     target: ParamTarget,
@@ -1074,12 +1084,13 @@ export const useStore = create<AppState>((set, get) => {
     selectedLayerId: null,
     selectedLayerIds: [],
     tempo: DEFAULT_TEMPO(),
-    // Se arranca con UN oscilador ya creado. Un proyecto sin ninguno obligaría
-    // a la interfaz a tener un estado más ("todavía no hay LFOs") y al usuario a
-    // crear uno antes de poder probar nada; uno que no usa nadie no hace nada.
+    // It starts with ONE oscillator already created. A project with none would
+    // force the interface to have one more state ("there are no LFOs yet") and
+    // the user to create one before being able to try anything; one nobody uses
+    // does nothing.
     lfos: [DEFAULT_LFO('lfo1', 'LFO 1')],
-    // Vacía: un proyecto sin texto no arrastra ninguna fuente. La primera entra
-    // sola al crear la primera capa de texto.
+    // Empty: a project with no text drags no font along. The first one arrives
+    // by itself when the first text layer is created.
     fonts: [],
 
     past: [],
@@ -1115,7 +1126,7 @@ export const useStore = create<AppState>((set, get) => {
       }
       const w = ajusta(width)
       const h = ajusta(height)
-      // Si coincide con un formato de la lista, se queda con su nombre.
+      // If it matches a format in the list, it keeps its name.
       const conocido = FORMATS.find((f) => f.width === w && f.height === h)
       commit(
         { format: conocido ?? { id: 'custom', label: 'Personalizado', width: w, height: h } },
@@ -1126,7 +1137,7 @@ export const useStore = create<AppState>((set, get) => {
     setCanvasColor: (canvasColor, coalesce = false) =>
       commit({ canvasColor }, coalesce ? 'canvasColor' : null),
 
-    // --- Capas y grupos ---
+    // --- Layers and groups ---
     addShape: (kind) => {
       const def = SHAPE_MAP[kind]
       if (!def) return ''
@@ -1137,8 +1148,8 @@ export const useStore = create<AppState>((set, get) => {
         pingPong: false,
         depth: null,
         id: nextLayerId(),
-        // Serie propia: mezclarlas con «Capa N» haría que los números saltaran
-        // y no se entendería de dónde salen.
+        // A series of its own: mixing them with «Capa N» would make the numbers
+        // jump and there would be no telling where they came from.
         name: siguienteNombre(get().layers, kind === 'path' ? 'Trazado' : 'Forma'),
         imageUrl: null,
         imageName: null,
@@ -1146,12 +1157,12 @@ export const useStore = create<AppState>((set, get) => {
         camera: null,
         shape: {
           kind,
-          // Los mandos de una forma nacen ESTÁTICOS, al revés que los de un
-          // efecto: un efecto se añade para que reaccione, pero una forma se
-          // añade para que esté ahí — y si naciera latiendo, colocarla sería
+          // A shape's controls are born STATIC, unlike an effect's: an effect
+          // is added so that it reacts, but a shape is added so that it is
+          // there — and if it were born pulsing, placing it would be
           // perseguir un blanco móvil.
           params: Object.fromEntries(def.params.map((p) => [p.key, defaultParamState(p, true)])),
-          // Un trazado nace vacío: los puntos los pone la pluma.
+          // A path is born empty: the pen puts the points in.
           ...(kind === 'path' ? { points: [] } : {}),
         },
         visible: true,
@@ -1193,8 +1204,8 @@ export const useStore = create<AppState>((set, get) => {
         pingPong: false,
         depth: null,
         id: nextLayerId(),
-        // Serie propia, como las formas: mezclar los números de tres clases de
-        // capa haría que saltaran sin que se entienda de dónde salen.
+        // A series of its own, like the shapes': mixing the numbers of three
+        // kinds of layer would make them jump with no telling why.
         name: siguienteNombre(get().layers, 'Texto'),
         imageUrl: null,
         imageName: null,
@@ -1202,8 +1213,8 @@ export const useStore = create<AppState>((set, get) => {
         camera: null,
         text: {
           fontId: font.id,
-          // Estáticos, por el mismo motivo que los de una forma: un texto se
-          // añade para colocarlo, y si naciera latiendo, colocarlo sería
+          // Static, for the same reason as a shape's: text is added in order to
+          // be placed, and if it were born pulsing, placing it would be
           // perseguir un blanco móvil.
           params: Object.fromEntries(
             TEXT_PARAMS.map((p) => [p.key, defaultParamState(p, true)]),
@@ -1227,15 +1238,15 @@ export const useStore = create<AppState>((set, get) => {
       return layer.id
     },
     addLayer: (imageUrl, imageName, mediaType = 'image') => {
-      // Nombre por defecto correlativo, no el del fichero. El del fichero suele
-      // ser ruido ("IMG_4471", "export_final_v3") y no dice nada del montaje;
-      // además una capa dibujada o un grupo no tienen fichero del que sacarlo.
-      // El nombre original se conserva en `imageName`, así que no se pierde.
+      // A sequential default name, not the file's. The file's is usually noise
+      // ("IMG_4471", "export_final_v3") and says nothing about the montage;
+      // besides, a drawn layer or a group has no file to take one from. The
+      // original name is kept in `imageName`, so nothing is lost.
       const layer: Layer = {
         kind: 'layer',
         mediaType,
-        // Sin tramo: el clip entero en bucle, que es el comportamiento de
-        // siempre. Se recorta cuando el usuario lo pida.
+        // No stretch: the whole clip looping, which is the usual behaviour. It
+        // is trimmed when the user asks for it.
         clip: null,
         pingPong: false,
         depth: null,
@@ -1254,7 +1265,7 @@ export const useStore = create<AppState>((set, get) => {
         maskInvert: false,
         span: null,
       }
-      // Las capas nuevas entran ARRIBA de la pila y quedan seleccionadas.
+      // New layers enter at the TOP of the stack and end up selected.
       commit({
         layers: [layer, ...get().layers],
         selectedLayerId: layer.id,
@@ -1286,8 +1297,8 @@ export const useStore = create<AppState>((set, get) => {
       })
       return group.id
     },
-    // Mete TODA la selección en un grupo nuevo, colocado donde estaba el nodo
-    // más alto; los seleccionados conservan su orden relativo de la pila.
+    // Puts the WHOLE selection into a new group, placed where the highest node
+    // was; the selected ones keep their relative order in the stack.
     groupSelected: () => {
       const ids = new Set(get().selectedLayerIds)
       if (ids.size === 0) return
@@ -1317,8 +1328,8 @@ export const useStore = create<AppState>((set, get) => {
       const { nodes, removed } = extractNode(get().layers, id)
       if (!removed) return []
       commit({ layers: nodes, ...reselect(nodes), selectedEffectIds: [] })
-      // Todas las CAPAS que se van — también las de dentro del grupo borrado,
-      // que si no dejarían su imagen huérfana en IndexedDB para siempre.
+      // Every LAYER that goes — including those inside the deleted group, which
+      // would otherwise leave their image orphaned in IndexedDB forever.
       return allNodes([removed])
         .filter((n) => !isGroup(n))
         .map((n) => n.id)
@@ -1334,8 +1345,8 @@ export const useStore = create<AppState>((set, get) => {
         selectedLayerIds: first ? [first] : [],
         selectedEffectIds: [],
       })
-      // Todas las CAPAS que se van (también las de dentro de grupos borrados),
-      // para que quien llama olvide sus ficheros guardados.
+      // Every LAYER that goes (including those inside deleted groups), so the
+      // caller can forget their saved files.
       return allNodes(removed)
         .filter((n) => !isGroup(n))
         .map((n) => n.id)
@@ -1345,7 +1356,7 @@ export const useStore = create<AppState>((set, get) => {
       if (picked.length === 0) return []
       const pairs: [string, string][] = []
       const clones = picked.map((id) => cloneNode(findNodeIn(get().layers, id)!, pairs))
-      // Las copias entran justo ENCIMA del nodo más alto de la selección.
+      // The copies enter right ABOVE the highest node in the selection.
       const layers = insertNodes(get().layers, clones, picked[0], 'before')
       commit({
         layers,
@@ -1358,7 +1369,7 @@ export const useStore = create<AppState>((set, get) => {
     selectLayer: (id) =>
       commit(
         { selectedLayerId: id, selectedLayerIds: [id], selectedEffectIds: [] },
-        // Clicar por las capas no debe llenar el historial de entradas.
+        // Clicking around the layers must not fill the history with entries.
         'select',
       ),
     selectLayers: (ids, activeId) => {
@@ -1381,8 +1392,8 @@ export const useStore = create<AppState>((set, get) => {
       const node = findNodeIn(get().layers, id)
       if (!node) return
       const value = !node.visible
-      // Con el nodo dentro de una selección múltiple, el ojo actúa sobre toda
-      // ella (mismo valor final para todas, el que toma el nodo pulsado).
+      // With the node inside a multiple selection, the eye acts on all of it
+      // (the same final value for every one, the one the clicked node takes).
       const ids = get().selectedLayerIds
       const affected = ids.includes(id) && ids.length > 1 ? ids : [id]
       let layers = get().layers
@@ -1394,7 +1405,7 @@ export const useStore = create<AppState>((set, get) => {
     toggleGroupCollapsed: (id) => {
       const node = findNodeIn(get().layers, id)
       if (!node || !isGroup(node)) return
-      // Plegar es cosa de la vista: no ensucia el historial.
+      // Collapsing is a view matter: it does not dirty the history.
       set({ layers: patchNode(id, { collapsed: !node.collapsed }) })
     },
     setLayerBlend: (id, blend) => commit({ layers: patchNode(id, { blend }) }),
@@ -1402,7 +1413,7 @@ export const useStore = create<AppState>((set, get) => {
     setNodeMask: (id, maskMode) => commit({ layers: patchNode(id, { maskMode }) }),
     setClip: (id, clip) => commit({ layers: patchNode(id, { clip }) }, `ly:${id}:clip`),
     setPingPong: (id, on) => commit({ layers: patchNode(id, { pingPong: on }) }),
-    // Agrupado por nodo: arrastrar un borde del tramo son decenas de cambios.
+    // Grouped per node: dragging a span's edge is dozens of changes.
     setNodeSpan: (id, span) => commit({ layers: patchNode(id, { span }) }, `ly:${id}:span`),
     toggleMaskInvert: (id) => {
       const node = findNodeIn(get().layers, id)
@@ -1411,15 +1422,15 @@ export const useStore = create<AppState>((set, get) => {
     },
     moveNode: (dragId, targetId, position) => {
       if (dragId === targetId) return
-      // Arrastrar un nodo de la selección múltiple mueve el BLOQUE entero;
-      // uno de fuera se mueve solo (y no toca la selección).
+      // Dragging a node from the multiple selection moves the WHOLE BLOCK; one
+      // from outside moves on its own (and does not touch the selection).
       const selection = get().selectedLayerIds
       const multi = selection.includes(dragId) && selection.length > 1
       const picked = new Set(
         multi ? topLevelIds(get().layers, new Set(selection)) : [dragId],
       )
-      // Soltar sobre algo que se está moviendo (o sobre un hijo suyo) no
-      // tiene destino válido: desgajaría esa rama del árbol.
+      // Dropping onto something being moved (or onto one of its children) has
+      // no valid destination: it would tear that branch off the tree.
       if (picked.has(targetId)) return
       for (const id of picked) {
         if (isDescendant(get().layers, id, targetId)) return
@@ -1429,7 +1440,7 @@ export const useStore = create<AppState>((set, get) => {
       commit({ layers: insertNodes(nodes, removed, targetId, position) })
     },
 
-    // --- Efectos del nodo seleccionado (capa o grupo) ---
+    // --- The selected node's effects (layer or group) ---
     addEffect: (type) => {
       if (!EFFECT_MAP[type]) return
       const fx: EffectInstance = {
@@ -1439,7 +1450,7 @@ export const useStore = create<AppState>((set, get) => {
         params: defaultParams(type),
         random: null,
       }
-      // Los efectos nuevos aparecen ARRIBA (primeros en la lista y en la cadena).
+      // New effects appear at the TOP (first in the list and in the chain).
       set({ lastAddedId: fx.id })
       patchSelectedEffects((effects) => [fx, ...effects])
     },
@@ -1505,7 +1516,7 @@ export const useStore = create<AppState>((set, get) => {
             return { ...node, depth }
           }),
         },
-        // Mover un extremo es un gesto continuo: una sola entrada de historial.
+        // Moving an end is a continuous gesture: a single history entry.
         patch === null ? null : `depth:${id}`,
       ),
     setParamKeys: (target, keys) =>
@@ -1541,9 +1552,10 @@ export const useStore = create<AppState>((set, get) => {
         soloNumero((p) => ({ ...p, mod: { ...p.mod, amount } })),
         `fx:${id}:${key}:amount`,
       ),
-    // La banda y la respuesta son cosa del SONIDO. Si el mando cuelga de un LFO
-    // no hay nada que ajustar y la acción no hace nada: el panel ni siquiera
-    // dibuja esos controles, pero un atajo de teclado o un test podrían llamarla.
+    // The band and the response belong to the SOUND. If the control hangs from
+    // an LFO there is nothing to tune and the action does nothing: the panel does
+    // not even draw those controls, but a keyboard shortcut or a test could call
+    // it.
     setParamBand: (id, key, band, coalesce = false) =>
       patchParam(
         id,
@@ -1562,9 +1574,9 @@ export const useStore = create<AppState>((set, get) => {
         ),
         coalesce ? `fx:${id}:${key}:shape` : null,
       ),
-    // Los mandos que no son números. No llevan modulación, así que su acción es
-    // solo escribir el valor; la coalescencia es la misma de siempre para que
-    // arrastrar una parada de la rampa no deje 60 entradas en el historial.
+    // The controls that are not numbers. They carry no modulation, so their
+    // action is just writing the value; the coalescing is the usual one so that
+    // dragging a ramp stop does not leave 60 entries in the history.
     setParamRamp: (id, key, stops) =>
       patchParam(
         id,
@@ -1621,9 +1633,9 @@ export const useStore = create<AppState>((set, get) => {
         coalesce ? `tx:${key}:shape` : null,
       ),
     setTextSource: (key, source) => patchTextNum(key, (p) => withSourceNum(p, source), null),
-    // Escribir en el área de texto dispara un cambio por tecla: se coalescen en
-    // una sola entrada del historial, como el arrastre de un deslizador. Sin
-    // esto, deshacer un titular sería deshacerlo letra a letra.
+    // Typing in the text area fires one change per key: they are coalesced into
+    // a single history entry, like a slider's drag. Without this, undoing a
+    // headline would mean undoing it letter by letter.
     setPathPoints: (id, points, coalesceKey = null) =>
       commit(
         {
@@ -1652,14 +1664,15 @@ export const useStore = create<AppState>((set, get) => {
         pingPong: false,
         depth: null,
         id: nextLayerId(),
-        // Serie propia, como las formas y los textos.
+        // A series of its own, like the shapes' and the texts'.
         name: siguienteNombre(get().layers, 'Cámara'),
         imageUrl: null,
         imageName: null,
         shape: null,
         text: null,
-        // Espejo por defecto (decisión de Hugo): quien se pone delante se ve
-        // como en un espejo, que es lo natural para colocarse.
+        // Mirrored by default (Hugo's decision): whoever stands in front sees
+        // themselves as in a mirror, which is the natural way to get in
+        // place.
         camera: { deviceId: device.deviceId, label: device.label, mirror: true },
         visible: true,
         blend: 'normal',
@@ -1689,8 +1702,8 @@ export const useStore = create<AppState>((set, get) => {
     },
     addProjectFont: (font) => {
       const fonts = get().fonts
-      // Ya estaba: no se duplica la ficha ni se pisa la que hay. Dos capas con
-      // la misma fuente comparten entrada Y fichero.
+      // It was already there: the entry is neither duplicated nor overwritten.
+      // Two layers with the same font share an entry AND a file.
       if (fonts.some((f) => f.id === font.id)) return
       commit({ fonts: [...fonts, font] })
     },
@@ -1723,19 +1736,19 @@ export const useStore = create<AppState>((set, get) => {
       if (deltas.length === 0) return
       const layers = get().layers
       /*
-        Selección EFECTIVA, igual que en agrupar, duplicar o borrar: si están
-        marcados un grupo y un hijo suyo, el hijo ya viaja dentro del grupo y
-        moverlo además por su cuenta lo desplazaría el doble. Se filtra aquí y no
-        en quien llama para que ningún camino futuro pueda saltárselo.
+        The EFFECTIVE selection, as in grouping, duplicating or deleting: if a
+        group and one of its children are both marked, the child already travels
+        inside the group and moving it separately would shift it twice. It is
+        filtered here and not in the caller so no future path can skip it.
       */
       const permitidos = new Set(topLevelIds(layers, new Set(deltas.map((d) => d.id))))
       const porId = new Map(deltas.filter((d) => permitidos.has(d.id)).map((d) => [d.id, d]))
       if (porId.size === 0) return
 
       const { x: defX, y: defY } = TRANSFORM_PARAM_MAP
-      // El tope es el del propio mando (±100% de la mesa): arrastrar no puede
-      // llevar una capa a un sitio al que el deslizador no llega, o el número
-      // del panel y lo que se ve dejarían de ser lo mismo.
+      // The cap is the control's own (±100% of the stage): dragging cannot take
+      // a layer somewhere the slider cannot reach, or the panel's number and
+      // what is on screen would stop being the same thing.
       const acotar = (v: number, def: { min: number; max: number }) =>
         Math.max(def.min, Math.min(def.max, v))
       const ahora = playhead()
@@ -1748,18 +1761,18 @@ export const useStore = create<AppState>((set, get) => {
                 ...node,
                 transform: {
                   ...node.transform,
-                  // Se mueve la BASE, no el valor pintado: si X o Y cuelgan del
-                  // audio, la capa se queda latiendo alrededor del sitio nuevo
-                  // en vez de perder su reacción por haberla arrastrado.
-                  // Con keyframes, se mueve el valor animado EN LA CABEZA y se
-                  // graba ahí (auto-key), igual que con el deslizador.
+                  // The BASE is moved, not the painted value: if X or Y hang
+                  // from the audio, the layer keeps pulsing around the new spot
+                  // instead of losing its reaction for having been dragged.
+                  // With keyframes, the animated value is moved AT THE PLAYHEAD
+                  // and recorded there (auto-key), just as with the slider.
                   x: writeValue(node.transform.x, ahora, acotar(baseAt(node.transform.x, ahora) + d.dx, defX)) as NumberParam,
                   y: writeValue(node.transform.y, ahora, acotar(baseAt(node.transform.y, ahora) + d.dy, defY)) as NumberParam,
                 },
               } as LayerNode)
             : node
-          // Un grupo movido arrastra a sus hijos por sí solo (su contenedor los
-          // lleva), así que no hay que bajar a tocarlos.
+          // A moved group drags its children along by itself (its container
+          // carries them), so there is no need to go down and touch them.
           return isGroup(movido) && !d
             ? { ...movido, children: aplicar(movido.children) }
             : movido
@@ -1778,9 +1791,9 @@ export const useStore = create<AppState>((set, get) => {
 
     addLfo: () => {
       const lfos = get().lfos
-      // Id por contador y no por índice: borrar el LFO 2 y crear otro no puede
-      // devolver el mismo id, o los mandos que colgaban del borrado se
-      // engancharían solos al nuevo.
+      // An id from a counter and not from an index: deleting LFO 2 and creating
+      // another cannot give back the same id, or the controls that hung from the
+      // deleted one would hook themselves to the new one.
       const usados = lfos.map((l) => Number(l.id.replace(/^lfo/, '')) || 0)
       const n = Math.max(0, ...usados) + 1
       const lfo = DEFAULT_LFO(`lfo${n}`, `LFO ${lfos.length + 1}`)
@@ -1789,7 +1802,7 @@ export const useStore = create<AppState>((set, get) => {
     },
     removeLfo: (id) => {
       const lfos = get().lfos
-      // Nunca se queda la lista vacía: ver el estado inicial.
+      // The list is never left empty: see the initial state.
       if (lfos.length <= 1) return
       commit({ lfos: lfos.filter((l) => l.id !== id) })
     },
@@ -1800,10 +1813,10 @@ export const useStore = create<AppState>((set, get) => {
       ),
 
     setEffectRandom: (id, random) => {
-      // Solo se agrupan los AJUSTES (arrastrar «Cuánto» son decenas de tics).
-      // Encender y apagar son una entrada cada uno: con la misma clave, apagar
-      // justo después de encender se fundía con el encendido y deshacer se
-      // saltaba el apagado.
+      // Only the TWEAKS are grouped (dragging «Cuánto» is dozens of ticks).
+      // Switching on and off are one entry each: with the same key, switching off
+      // right after switching on merged with the switch-on and undo skipped the
+      // switch-off.
       const nodo = get().selectedLayerId ? findNodeIn(get().layers, get().selectedLayerId!) : null
       const antes = nodo?.effects.find((e) => e.id === id)?.random ?? null
       patchSelectedEffects(
@@ -1829,9 +1842,9 @@ export const useStore = create<AppState>((set, get) => {
       if (!id) return
       const node = findNodeIn(get().layers, id)
       if (!node) return
-      // Canal a canal y no con `Object.fromEntries`: eso devuelve un índice
-      // suelto que solo se puede convertir a `LayerTransform` a la fuerza, y esa
-      // conversión dejaría de avisar el día que se añada un canal.
+      // Channel by channel and not with `Object.fromEntries`: that returns a
+      // loose index that can only be forced into a `LayerTransform`, and that
+      // cast would stop warning the day a channel is added.
       const transform = { ...node.transform }
       for (const canal of Object.keys(transform) as (keyof LayerTransform)[]) {
         transform[canal] = withSourceNum(transform[canal], source)
@@ -1844,7 +1857,7 @@ export const useStore = create<AppState>((set, get) => {
       const wanted = new Set(ids)
       if (wanted.has(targetId)) return
       patchSelectedEffects((effects) => {
-        // El bloque conserva su orden relativo dentro de la cadena.
+        // The block keeps its relative order within the chain.
         const block = effects.filter((e) => wanted.has(e.id))
         if (block.length === 0) return effects
         const rest = effects.filter((e) => !wanted.has(e.id))
@@ -1862,23 +1875,24 @@ export const useStore = create<AppState>((set, get) => {
     },
 
     applyChain: (specs) => {
-      // Ids nuevos siempre: el motor indexa envolventes y filtros por id, así
-      // que dos capas no pueden compartir los del mismo preset.
+      // New ids always: the engine indexes envelopes and filters by id, so two
+      // layers cannot share those of the same preset.
       const effects: EffectInstance[] = specs
         .filter((spec) => EFFECT_MAP[spec.type])
         .map((spec) => ({
           id: nextEffectId(),
           type: spec.type,
           enabled: true,
-          // Se parte de los valores del registro y encima van los del preset:
-          // así un preset guardado antes de que el efecto ganara un mando nuevo
-          // sigue aplicándose, y el mando que le falta toma su valor neutro.
-          // Un spec sin `params` (preset corrupto, JSON ajeno) da el efecto con
-          // sus valores neutros en vez de tumbar la aplicación. Los mandos que
-          // el preset no traiga entran estáticos: el preset debe sonar como se
-          // guardó, no estrenar reacciones que su autor nunca puso.
+          // It starts from the registry's values and the preset's go on top:
+          // that way a preset saved before the effect gained a new control still
+          // applies, and the missing control takes its neutral value.
+          // A spec with no `params` (a corrupt preset, someone else's JSON)
+          // gives the effect at its neutral values instead of bringing the
+          // application down. Controls the preset does not carry come in static:
+          // a preset must sound as it was saved, not debut reactions its author
+          // never put in.
           params: { ...defaultParams(spec.type, true), ...cloneParams(spec.params ?? {}) },
-          // El randomizer viaja con el preset, pasado por la misma criba que al
+          // The randomizer travels with the preset, put through the same sieve as when
           // abrir un proyecto: un preset viejo o ajeno no puede colar basura.
           random: normalizeEffectRandom(spec.random),
         }))
@@ -1888,8 +1902,8 @@ export const useStore = create<AppState>((set, get) => {
       const { effects, transform } = randomChain()
       const id = get().selectedLayerId
       if (!id) return
-      // Cadena y colocación en UNA sola entrada del historial: el dado es un
-      // gesto, y deshacerlo tiene que devolverlo todo de una vez.
+      // Chain and placement in ONE history entry: the dice is a single gesture,
+      // and undoing it has to bring everything back at once.
       get().applyChain(effects)
       set({ layers: patchNode(id, { transform }) })
     },
@@ -1901,7 +1915,7 @@ export const useStore = create<AppState>((set, get) => {
     },
     copySelection: () => {
       const state = get()
-      // Con efectos seleccionados manda el panel de efectos; si no, las capas.
+      // With effects selected the effects panel rules; otherwise the layers do.
       const layer = selectedLayer(state)
       if (state.selectedEffectIds.length > 0 && layer) {
         const chosen = layer.effects.filter((e) => state.selectedEffectIds.includes(e.id))
@@ -1912,7 +1926,7 @@ export const useStore = create<AppState>((set, get) => {
       }
       const picked = topLevelIds(state.layers, new Set(state.selectedLayerIds))
       if (picked.length === 0) return
-      // Instantáneas inmutables: siguen valiendo aunque el original se borre.
+      // Immutable snapshots: they still hold even if the original is deleted.
       set({
         clipboard: {
           kind: 'nodes',
@@ -1926,10 +1940,10 @@ export const useStore = create<AppState>((set, get) => {
 
       if (clip.kind === 'effects') {
         if (clip.effects.length === 0) return []
-        // Se pega ENCIMA de la cadena de TODAS las capas seleccionadas, cada
-        // una con sus propios clones: ids nuevos y copia profunda de banda y
-        // moldeado (el motor indexa envolventes por id, y compartir el objeto
-        // `shape` haría que tocar uno moviera el otro).
+        // It is pasted ON TOP of the chain of ALL the selected layers, each
+        // with its own clones: new ids and a deep copy of the band and the
+        // shaping (the engine indexes envelopes by id, and sharing the `shape`
+        // object would make touching one move the other).
         const targets = new Set(get().selectedLayerIds)
         if (targets.size === 0) return []
         const pasteInto = (list: LayerNode[]): LayerNode[] =>
@@ -1949,8 +1963,8 @@ export const useStore = create<AppState>((set, get) => {
         return []
       }
 
-      // Capas/grupos: los clones entran ARRIBA de la pila y quedan
-      // seleccionados (listos para arrastrarlos a su sitio).
+      // Layers/groups: the clones enter at the TOP of the stack and end up
+      // selected (ready to be dragged into place).
       const pairs: [string, string][] = []
       const clones = clip.nodes.map((node) => cloneNode(node, pairs))
       commit({
@@ -1962,7 +1976,7 @@ export const useStore = create<AppState>((set, get) => {
       return pairs
     },
 
-    // Un audio nuevo invalida la región de bucle del anterior.
+    // New audio invalidates the previous one's loop region.
     setAudioName: (audioName) =>
       set({ audioName, loopEnabled: false, loopStart: 0, loopEnd: null, duration: 0 }),
     setPlaying: (isPlaying) => set({ isPlaying }),
@@ -1993,7 +2007,7 @@ export const useStore = create<AppState>((set, get) => {
       try {
         localStorage.setItem(QUALITY_KEY, String(previewQuality))
       } catch {
-        // Sin localStorage se pierde la preferencia, no la sesión.
+        // With no localStorage the preference is lost, not the session.
       }
     },
 
@@ -2003,7 +2017,7 @@ export const useStore = create<AppState>((set, get) => {
       try {
         localStorage.setItem(DEVICE_LATENCY_KEY, String(deviceLatencyMs))
       } catch {
-        // Sin localStorage se pierde la preferencia, no la sesión.
+        // With no localStorage the preference is lost, not the session.
       }
     },
 
@@ -2031,19 +2045,19 @@ export const useStore = create<AppState>((set, get) => {
         : undefined
       if (layers) bumpUids(layers)
       lastCoalesce = null
-      // Las sesiones guardadas antes de la selección múltiple no la traen.
+      // Sessions saved before multiple selection do not carry it.
       const selectedLayerIds =
         doc.selectedLayerIds ?? (doc.selectedLayerId ? [doc.selectedLayerId] : [])
       set({
         ...doc,
         selectedLayerIds,
         ...(layers ? { layers } : {}),
-        // Un proyecto anterior a la v7 no trae ninguna de las dos cosas, y un
-        // `.arproj` de otra máquina puede traerlas con cualquier valor.
+        // A project older than v7 carries neither of the two, and an `.arproj`
+        // from another machine can carry them with any value at all.
         tempo: normalizeTempo(doc.tempo),
         lfos: normalizeLfos(doc.lfos),
-        // Un proyecto guardado antes de que las Bolas tuvieran fuente la
-        // estrena al completarse sus mandos: se da de alta aquí mismo.
+        // A project saved before the Balls had a font gets one when its
+        // controls are completed: it is registered right here.
         fonts: withEffectFonts(normalizeFonts(doc.fonts), layers ?? get().layers),
         past: [],
         future: [],
