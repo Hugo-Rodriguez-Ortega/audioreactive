@@ -1,42 +1,44 @@
 /**
- * Árbol de capas y grupos.
+ * The tree of layers and groups.
  *
- * Un grupo es una capa que en vez de imagen tiene hijos: se compone aparte y
- * sus efectos se aplican al resultado ya mezclado, no a cada hijo por separado.
- * El orden del array es el de la pila: el índice 0 se dibuja ARRIBA del todo.
+ * A group is a layer that has children instead of an image: it is composed
+ * apart and its effects apply to the already-mixed result, not to each child
+ * separately. The array's order is the stack's: index 0 is drawn at the very
+ * TOP.
  *
- * Aquí solo viven los tipos y las operaciones PURAS sobre el árbol; el store
- * las usa para construir cada nuevo estado sin mutar el anterior.
+ * Only the types and the PURE operations over the tree live here; the store
+ * uses them to build each new state without mutating the previous one.
  */
 
 import type { DepthAdjust } from './depthAdjust'
 
-/** Rango de frecuencias (Hz) que se usa como fuente de modulación. */
+/** The frequency range (Hz) used as a modulation source. */
 export interface Band {
   low: number
   high: number
 }
 
 /**
- * Cómo responde el efecto a la señal cruda de su banda.
+ * How the effect responds to its band's raw signal.
  *
- * La energía del analizador es un valor nervioso y sin forma: seguirla tal cual
- * hace que todo tiemble igual y que nada "golpee". Esto la moldea antes de
- * aplicarla al parámetro.
+ * The analyser's energy is a jittery, shapeless value: following it as it comes
+ * makes everything tremble alike and nothing "hit". This shapes it before
+ * applying it to the param.
  */
 export type ShapeMode = 'follow' | 'trigger'
 
 export interface Shape {
   /**
-   * 'follow' sigue la amplitud (ondula); 'trigger' dispara en los golpes y
-   * cae. Es la diferencia entre que algo respire y que algo pegue.
+   * 'follow' follows the amplitude (it undulates); 'trigger' fires on the beats
+   * and falls. It is the difference between something breathing and something
+   * hitting.
    */
   mode: ShapeMode
-  gain: number // multiplica la energía cruda antes de nada (satura en 1)
-  attack: number // ms en subir hacia un valor mayor (bajo = golpe seco)
-  release: number // ms en caer (alto = estela)
-  curve: number // exponente: >1 apaga lo flojo y deja pegar a los picos
-  threshold: number // 0..1; por debajo, señal = 0 (y se reescala el resto)
+  gain: number // multiplies the raw energy before anything else (saturates at 1)
+  attack: number // ms to rise towards a higher value (low = a sharp hit)
+  release: number // ms to fall (high = a trail)
+  curve: number // exponent: >1 mutes the quiet and lets the peaks hit
+  threshold: number // 0..1; below it, signal = 0 (and the rest is rescaled)
 }
 
 export const DEFAULT_SHAPE: Shape = {
@@ -49,45 +51,46 @@ export const DEFAULT_SHAPE: Shape = {
 }
 
 /**
- * De dónde sale la modulación de un parámetro.
+ * Where a param's modulation comes from.
  *
- * Unión discriminada: el mando no sabe de dónde le llega la señal, solo cuánto
- * le afecta. Aguas abajo el camino es el mismo para todas — `modulate(base,
- * señal, amount, min, max)` —, así que añadir una fuente no toca ni los efectos
- * ni el exportador. La Fase 3 mete aquí `{ kind: 'keyframes' }` por el mismo
- * hueco, sin volver a migrar el documento.
+ * A discriminated union: the control does not know where its signal comes from,
+ * only how much it affects it. Downstream the path is the same for all of them
+ * — `modulate(base, signal, amount, min, max)` — so adding a source touches
+ * neither the effects nor the exporter. Phase 3 slots `{ kind: 'keyframes' }`
+ * into the same gap, with no need to migrate the document again.
  *
- * Se guarda SOLO la fuente activa: cambiar de sonido a LFO se lleva por delante
- * la banda y la respuesta. Es a propósito, y es la misma regla que con la
- * opacidad — dos sitios donde vive lo mismo acaban discrepando, y el día que se
- * editara uno sin el otro el proyecto se vería distinto según por dónde se
- * mirase. El panel recuerda lo anterior mientras dura la sesión.
+ * ONLY the active source is stored: switching from sound to LFO takes the band
+ * and the response with it. That is deliberate, and it is the same rule as with
+ * opacity — two places holding the same thing end up disagreeing, and the day
+ * one was edited without the other the project would look different depending on
+ * where you looked. The panel remembers the previous one for the session.
  */
 export type Modulation = AudioModulation | LfoModulation
 
 export interface AudioModulation {
   kind: 'audio'
-  /** Sensibilidad en % del recorrido del parámetro (0 = estático). */
+  /** Sensitivity as a % of the param's range (0 = static). */
   amount: number
-  /** Rango del ecualizador propio de ESTE parámetro. */
+  /** THIS param's own equaliser range. */
   band: Band
-  /** Moldeado de la señal antes de aplicarla. */
+  /** Shaping applied to the signal before it is used. */
   shape: Shape
 }
 
 /**
- * El mando va enganchado a uno de los LFOs del proyecto.
+ * The control is hooked to one of the project's LFOs.
  *
- * Guarda una REFERENCIA, no una copia de los ajustes: es lo que hace que dos
- * capas enganchadas al mismo LFO respiren en fase y que cambiar la división en
- * un sitio las mueva a las dos. Con un LFO dentro de cada mando habría que
- * repetir los mismos números en cada uno y aun así derivarían por su cuenta.
+ * It stores a REFERENCE, not a copy of the settings: that is what makes two
+ * layers hooked to the same LFO breathe in phase, and what makes changing the
+ * division in one place move both. With an LFO inside each control you would
+ * have to repeat the same numbers in every one and they would still drift apart
+ * on their own.
  */
 export interface LfoModulation {
   kind: 'lfo'
-  /** Sensibilidad en % del recorrido, exactamente igual que con el sonido. */
+  /** Sensitivity as a % of the range, exactly as with the sound. */
   amount: number
-  /** A qué LFO de `doc.lfos` se engancha. Si no existe, la señal es 0. */
+  /** Which LFO of `doc.lfos` it hooks to. If it does not exist, the signal is 0. */
   lfoId: string
 }
 
@@ -99,17 +102,17 @@ export const DEFAULT_MODULATION = (amount: number): AudioModulation => ({
 })
 
 /**
- * Formas de onda del LFO.
+ * The LFO's waveforms.
  *
- * `random` es un *sample & hold*: un valor al azar por ciclo, sostenido hasta
- * el siguiente. No se sortea con `Math.random()` sino a partir del id del LFO y
- * del número de ciclo, como la semilla del granulado: si no, el mismo proyecto
- * se vería distinto en cada carga y no habría test visual que valiera.
+ * `random` is a *sample & hold*: one random value per cycle, held until the
+ * next. It is not drawn with `Math.random()` but from the LFO's id and the cycle
+ * number, like the grain's seed: otherwise the same project would look different
+ * on every load and no visual test would hold.
  *
- * `drift` es ESE MISMO ruido interpolado en vez de sostenido: la diferencia
- * entre un mando que pega tirones al compás y uno que deambula. Comparten
- * semilla a propósito, así que cambiar de una a otra conserva por dónde va el
- * movimiento y solo cambia cómo llega.
+ * `drift` is THAT SAME noise interpolated instead of held: the difference
+ * between a control that lurches on the beat and one that wanders. They share a
+ * seed on purpose, so switching between them keeps where the movement is and
+ * only changes how it gets there.
  */
 export const LFO_WAVES = [
   'sine',
@@ -124,46 +127,46 @@ export const LFO_WAVES = [
 export type LfoWave = (typeof LFO_WAVES)[number]
 
 /**
- * Un oscilador del proyecto: mueve mandos sin que suene nada.
+ * One of the project's oscillators: it moves controls with nothing playing.
  *
- * La velocidad se dice en COMPASES por ciclo (`division`), no en segundos: 1 es
- * un compás entero, 0.25 un cuarto de compás. Así el movimiento va al ritmo de
- * la canción y duplicarlo es moverse un escalón en la lista, que es la forma en
- * que se piensa esto cuando se está montando algo con música.
+ * The speed is stated in BARS per cycle (`division`), not in seconds: 1 is a
+ * whole bar, 0.25 a quarter of one. That way the movement follows the song's
+ * rhythm and doubling it is moving one step in the list, which is how you think
+ * about this when putting something together with music.
  *
- * `sync: false` lo suelta del tempo y pasa a mandar `hz` — para derivas muy
- * lentas o para temas sin pulso, donde cuantizar no significa nada.
+ * `sync: false` frees it from the tempo and `hz` takes over — for very slow
+ * drifts or for tracks with no pulse, where quantising means nothing.
  */
 export interface Lfo {
   id: string
   name: string
   wave: LfoWave
   sync: boolean
-  /** Compases por ciclo. Solo con `sync: true`. */
+  /** Bars per cycle. Only with `sync: true`. */
   division: number
-  /** Ciclos por segundo. Solo con `sync: false`. */
+  /** Cycles per second. Only with `sync: false`. */
   hz: number
-  /** Desfase dentro del ciclo, en % (0..100): dos LFOs iguales, desplazados. */
+  /** Offset within the cycle, as a % (0..100): two identical LFOs, shifted. */
   phase: number
   /**
-   * La curva DIBUJADA A MANO (onda `custom`, 2026-09-19): puntos (fase, valor)
-   * de 0 a 1, ordenados por fase. Es periódica: tras el último punto se vuelve
-   * al primero del ciclo siguiente. Sin la onda `custom`, se ignora (y se
-   * conserva, por si se vuelve a ella).
+   * The HAND-DRAWN curve (`custom` wave, 2026-09-19): (phase, value) points
+   * from 0 to 1, sorted by phase. It is periodic: after the last point it comes
+   * back to the first one of the next cycle. Without the `custom` wave it is
+   * ignored (and kept, in case you go back to it).
    */
   points?: LfoPoint[]
   /**
-   * Bipolar: la señal va de −1 a 1 y el valor del mando oscila A LOS DOS LADOS
-   * de su base. Unipolar (por defecto) va de 0 a 1 y solo empuja hacia un lado,
-   * igual que la señal del sonido.
+   * Bipolar: the signal runs from −1 to 1 and the control's value swings to
+   * BOTH SIDES of its base. Unipolar (the default) runs from 0 to 1 and only
+   * pushes one way, like the sound's signal.
    *
-   * No es un adorno: un balanceo de −5° a +5° es imposible de expresar con una
-   * señal unipolar, y es de los movimientos más habituales.
+   * It is not an ornament: a sway from −5° to +5° is impossible to express
+   * with a unipolar signal, and it is one of the most common movements.
    */
   bipolar: boolean
 }
 
-/** Un punto de la curva dibujada: en la fase `x` del ciclo, vale `y` (los dos de 0 a 1). */
+/** A point on the drawn curve: at phase `x` of the cycle it is worth `y` (both 0 to 1). */
 export interface LfoPoint {
   x: number
   y: number
@@ -181,22 +184,22 @@ export const DEFAULT_LFO = (id: string, name: string): Lfo => ({
 })
 
 /**
- * El pulso de la canción. Lo propone el detector al cargar el audio y se puede
- * escribir a mano encima: ningún detector acierta siempre, y un LFO colgado de
- * un número que no puedes corregir es peor que no tenerlo.
+ * The song's beat. The detector proposes it when the audio loads and it can be
+ * written over by hand: no detector is always right, and an LFO hanging off a
+ * number you cannot correct is worse than no LFO at all.
  *
- * Se guarda en el documento (y no se recalcula al vuelo) por dos razones: el
- * render offline tiene que dar EXACTAMENTE lo mismo que la vista previa, y un
- * proyecto guardado no puede verse distinto mañana porque el detector haya
- * cambiado de opinión.
+ * It is stored in the document (and not recomputed on the fly) for two reasons:
+ * the offline render has to give EXACTLY the same result as the preview, and a
+ * saved project cannot look different tomorrow because the detector changed its
+ * mind.
  */
 export interface Tempo {
   bpm: number
-  /** Segundos hasta el primer pulso: dónde cae "el 1". */
+  /** Seconds to the first beat: where "the 1" falls. */
   offset: number
-  /** Pulsos por compás. 4 = 4/4. */
+  /** Beats per bar. 4 = 4/4. */
   beatsPerBar: number
-  /** Lo puso el detector y nadie lo ha tocado (para poder volver a proponerlo). */
+  /** The detector set it and nobody has touched it (so it can be proposed again). */
   detected: boolean
 }
 
@@ -208,48 +211,49 @@ export const DEFAULT_TEMPO = (): Tempo => ({
 })
 
 /**
- * Estado de UN mando NUMÉRICO: su valor estático y cómo lo modula el audio.
+ * ONE NUMERIC control's state: its static value and how the audio modulates it.
  *
- * Cada parámetro lleva su propia modulación, no una por efecto: eso es lo que
- * permite que el desplazamiento de un glitch siga al bombo mientras su número
- * de cortes sigue a los charles.
+ * Each param carries its own modulation, not one per effect: that is what lets a
+ * glitch's displacement follow the kick while its slice count follows the
+ * hats.
  */
 export interface NumberParam {
   kind: 'number'
   base: number
   mod: Modulation
   /**
-   * Keyframes de la base (punto 9 del plan). Si hay, mandan sobre `base`, que
-   * se queda como el valor de cuando no estaba animado. Ver `store/keyframes`.
+   * Keyframes on the base (item 9 of the plan). If there are any, they rule
+   * over `base`, which stays as the value from when it was not animated. See
+   * `store/keyframes`.
    */
   keys?: Keyframe[]
 }
 
-/** Un keyframe: en el segundo `t` de la canción, el mando vale `v`. */
+/** A keyframe: at second `t` of the song, the control is worth `v`. */
 export interface Keyframe {
   t: number
   v: number
-  /** Cómo va hacia el SIGUIENTE: recta, suave o se queda hasta él. */
+  /** How it travels to the NEXT one: straight, smooth, or holding until it. */
   ease: 'linear' | 'smooth' | 'hold'
 }
 
-/** Una parada de una rampa de color: dónde cae (0..1) y de qué color es. */
+/** A colour ramp's stop: where it falls (0..1) and what colour it is. */
 export interface RampStop {
   at: number
-  /** Empaquetado `0xRRGGBB`, igual que un mando de color. */
+  /** Packed `0xRRGGBB`, just like a colour control. */
   color: number
 }
 
 /**
- * Estado de un mando de RAMPA: una lista de paradas ordenada, con dos como
- * mínimo. Es el primer parámetro que no es un número.
+ * A RAMP control's state: a sorted list of stops, with two as the minimum. It
+ * is the first param that is not a number.
  *
- * **No tiene modulación, y es una decisión, no un olvido.** Qué significa que
- * un COLOR siga al bombo no tiene una respuesta buena: interpolar hacia dónde,
- * desde cuál. Lo que sí se modula es todo lo que rodea a la rampa —la mezcla,
- * el desplazamiento, el contraste— y eso son mandos numéricos normales, que ya
- * sabemos modular desde la Fase 1. Así que "modular un degradado" no necesitó
- * nada nuevo en el modelo: se hace con números, como siempre.
+ * **It has no modulation, and that is a decision, not an oversight.** What it
+ * would mean for a COLOUR to follow the kick has no good answer: interpolate
+ * towards what, from which. What is modulated is everything around the ramp —
+ * the mix, the offset, the contrast — and those are ordinary numeric controls,
+ * which we have known how to modulate since Phase 1. So "modulating a gradient"
+ * needed nothing new in the model: it is done with numbers, as always.
  */
 export interface RampParam {
   kind: 'ramp'
@@ -257,8 +261,8 @@ export interface RampParam {
 }
 
 /**
- * Estado de un mando de TEXTO. Tampoco se modula: es lo que hace falta para
- * que las Bolas puedan sellar un carácter en vez de una esfera.
+ * A TEXT control's state. It is not modulated either: it is what the Balls need
+ * in order to stamp a character instead of a sphere.
  */
 export interface TextParam {
   kind: 'text'
@@ -266,37 +270,36 @@ export interface TextParam {
 }
 
 /**
- * Estado de un mando, sea del tipo que sea.
+ * A control's state, whatever its type.
  *
- * Es una unión DISCRIMINADA, igual que `Modulation`, y por el mismo motivo: el
- * día que haga falta un cuarto tipo (una curva dibujada para el editor visual
- * de LFO) entra por aquí sin volver a migrar el documento. Hasta la v9 esto era
- * `{ base, mod }` a secas y todo lo que no fuera un número —una rampa de
- * colores, un carácter— no tenía dónde vivir.
+ * It is a DISCRIMINATED union, like `Modulation`, and for the same reason: the
+ * day a fourth type is needed (a drawn curve for the visual LFO editor) it comes
+ * in through here with no need to migrate the document again. Up to v9 this was
+ * plain `{ base, mod }` and anything that was not a number — a colour ramp, a
+ * character — had nowhere to live.
  *
- * El truco de la Fase 1 (un color como `0xRRGGBB`, o sea un número disfrazado)
- * llegaba hasta donde llegaba: sirve para UN color, no para una lista de ellos
- * ni para un texto.
+ * Phase 1's trick (a colour as `0xRRGGBB`, that is, a number in disguise) only
+ * went so far: it works for ONE colour, not for a list of them nor for text.
  */
 export type ParamState = NumberParam | RampParam | TextParam
 
-/** Estrecha a los mandos que el motor sabe modular. */
+/** Narrows to the controls the engine knows how to modulate. */
 export const isNumberParam = (p: ParamState): p is NumberParam => p.kind === 'number'
 
-/** Blanco y negro: la rampa que reproduce la imagen en escala de grises. */
+/** Black and white: the ramp that reproduces the image in greyscale. */
 export const DEFAULT_RAMP = (): RampStop[] => [
   { at: 0, color: 0x000000 },
   { at: 1, color: 0xffffff },
 ]
 
 /**
- * Deja una lista de paradas utilizable: ordenada, recortada a 0..1 y con dos
- * como mínimo.
+ * Leaves a usable list of stops: sorted, clamped to 0..1 and with two as the
+ * minimum.
  *
- * Lo hace el modelo y no cada consumidor porque una rampa con una sola parada
- * (o desordenada) no es un caso raro que haya que tolerar: es una división por
- * cero esperando en el interpolador, y aparecería en cuanto alguien borrara la
- * penúltima o arrastrara una parada por encima de otra.
+ * The model does it and not each consumer because a ramp with a single stop (or
+ * out of order) is not an odd case to be tolerated: it is a division by zero
+ * waiting in the interpolator, and it would show up the moment someone deleted
+ * the second-to-last one or dragged a stop past another.
  */
 export function normalizeStops(stops: readonly RampStop[] | undefined | null): RampStop[] {
   const limpio = (stops ?? [])
@@ -307,8 +310,8 @@ export function normalizeStops(stops: readonly RampStop[] | undefined | null): R
     }))
     .sort((a, b) => a.at - b.at)
   if (limpio.length >= 2) return limpio
-  // Con menos de dos no hay entre qué interpolar. Se completa con los extremos
-  // que falten, conservando lo que hubiera.
+  // With fewer than two there is nothing to interpolate between. It is
+  // completed with whichever ends are missing, keeping what was there.
   if (limpio.length === 1) {
     return limpio[0].at < 0.5
       ? [limpio[0], { at: 1, color: 0xffffff }]
@@ -317,42 +320,42 @@ export function normalizeStops(stops: readonly RampStop[] | undefined | null): R
   return DEFAULT_RAMP()
 }
 
-/** Un efecto de la cadena (datos; el filtro de PixiJS vive en el motor). */
+/** One effect in the chain (data; the PixiJS filter lives in the engine). */
 export interface EffectInstance {
   id: string
   type: string
   enabled: boolean
-  /** Estado por clave de parámetro (ver `ParamDef.key` en el registro). */
+  /** State by param key (see `ParamDef.key` in the registry). */
   params: Record<string, ParamState>
-  /** El randomizer del efecto, o `null` si está apagado. */
+  /** The effect's randomizer, or `null` if it is off. */
   random: EffectRandom | null
 }
 
 /**
- * Randomizer de un efecto (pedido por Hugo el 2026-09-18).
+ * An effect's randomizer (asked for by Hugo on 2026-09-18).
  *
- * Cada mando numérico del efecto recibe su PROPIO valor al azar en cada ciclo,
- * sumado encima de lo que ya haga con el sonido o con su LFO. Va en el efecto
- * y no en cada mando porque la intención es «que este efecto no se repita»,
- * no configurar el azar mando a mando.
+ * Each numeric control of the effect gets its OWN random value each cycle, added
+ * on top of whatever it already does with the sound or with its LFO. It lives on
+ * the effect and not on each control because the intent is «do not let this
+ * effect repeat itself», not configuring randomness control by control.
  *
- * No hay nada sorteado guardado: el azar sale de un hash del id del efecto, la
- * clave del mando y el número de ciclo (el mismo que el LFO `random`), así que
- * cada vez que pasas por el mismo compás sale lo mismo, y el export coincide
- * con la vista previa.
+ * Nothing drawn is stored: the randomness comes from a hash of the effect's id,
+ * the control's key and the cycle number (the same one the `random` LFO uses),
+ * so every time you pass the same bar you get the same thing, and the export
+ * matches the preview.
  */
 export interface EffectRandom {
-  /** Cada cuántos compases cambia. */
+  /** How many bars between changes. */
   division: number
-  /** Cuánto se aparta, en % del recorrido de cada mando, a los dos lados. */
+  /** How far it strays, as a % of each control's range, to both sides. */
   amount: number
-  /** Desliza de un valor al siguiente en vez de saltar. */
+  /** It glides from one value to the next instead of jumping. */
   smooth: boolean
 }
 
 export const DEFAULT_EFFECT_RANDOM = (): EffectRandom => ({ division: 1, amount: 25, smooth: false })
 
-/** Un canal de transformación quieto en su valor neutro. */
+/** A transform channel sitting still at its neutral value. */
 const still = (base: number): NumberParam => ({
   kind: 'number',
   base,
@@ -360,8 +363,8 @@ const still = (base: number): NumberParam => ({
 })
 
 /**
- * Transformación neutra: el nodo centrado, a tamaño natural, sin girar y sin
- * reaccionar al audio. Es con lo que nace una capa.
+ * The neutral transform: the node centred, at natural size, unrotated and not
+ * reacting to the audio. It is what a layer is born with.
  */
 export const DEFAULT_TRANSFORM = (): LayerTransform => ({
   scale: still(1),
@@ -373,13 +376,13 @@ export const DEFAULT_TRANSFORM = (): LayerTransform => ({
   opacity: still(100),
 })
 
-/** Copia profunda de una transformación (para duplicar o pegar nodos). */
+/** A deep copy of a transform (for duplicating or pasting nodes). */
 export const cloneTransform = (t: LayerTransform): LayerTransform => {
   const copy = cloneParams(t as unknown as Record<string, ParamState>)
   return copy as unknown as LayerTransform
 }
 
-/** Copia profunda de UN mando, del tipo que sea. */
+/** A deep copy of ONE control, whatever its type. */
 export const cloneParam = (p: ParamState): ParamState => {
   if (p.kind === 'ramp') return { kind: 'ramp', stops: p.stops.map((s) => ({ ...s })) }
   if (p.kind === 'text') return { kind: 'text', value: p.value }
@@ -392,16 +395,16 @@ export const cloneParam = (p: ParamState): ParamState => {
 }
 
 /**
- * Copia profunda de una modulación. Cada fuente tiene lo suyo dentro: la del
- * sonido lleva objetos anidados (banda y respuesta) que hay que clonar aparte,
- * la del LFO es plana porque solo guarda a quién apunta.
+ * A deep copy of a modulation. Each source has its own innards: the sound's
+ * carries nested objects (band and response) that have to be cloned separately,
+ * the LFO's is flat because it only stores what it points at.
  */
 export const cloneModulation = (mod: Modulation): Modulation =>
   mod.kind === 'lfo'
     ? { ...mod }
     : { ...mod, band: { ...mod.band }, shape: { ...mod.shape } }
 
-/** Copia profunda de los parámetros: nada compartido entre dos efectos. */
+/** A deep copy of the params: nothing shared between two effects. */
 export const cloneParams = (
   params: Record<string, ParamState> | undefined | null,
 ): Record<string, ParamState> =>
@@ -412,53 +415,56 @@ export const cloneParams = (
 export const BLEND_MODES = ['normal', 'add', 'screen', 'multiply', 'overlay'] as const
 export type BlendMode = (typeof BLEND_MODES)[number]
 
-/** Qué del nodo-máscara decide lo que se ve: su transparencia o su brillo. */
+/** What about the mask node decides what shows: its transparency or its brightness. */
 export const MASK_MODES = ['alpha', 'luma'] as const
 export type MaskMode = (typeof MASK_MODES)[number]
 
 /**
- * Colocación del nodo en la mesa: SU sitio, no un efecto.
+ * The node's placement on the stage: ITS spot, not an effect.
  *
- * Antes esto vivía como cuatro efectos ('scale', 'rotate', 'posX', 'posY'), lo
- * que obligaba a añadir un efecto solo para mover una capa — y encima mentía,
- * porque en la lista de efectos el orden importa y estos cuatro se acumulaban
- * de forma conmutativa: daba igual dónde los pusieras.
+ * This used to live as four effects ('scale', 'rotate', 'posX', 'posY'), which
+ * forced you to add an effect just to move a layer — and it lied on top of
+ * that, because in the effect list order matters and these four accumulated
+ * commutatively: it made no difference where you put them.
  *
- * Cada canal es un `NumberParam`, así que sigue siendo audio-reactivo con toda
- * la potencia de antes (banda propia y respuesta propia por canal); lo que
- * cambia es que ahora existe SIEMPRE, con su valor estático, sin añadir nada.
+ * Each channel is a `NumberParam`, so it is still audio-reactive with all the
+ * power of before (its own band and its own response per channel); what changes
+ * is that it now exists ALWAYS, with its static value, without adding anything.
  *
- * Se tipan como `NumberParam` y no como `ParamState` a propósito: una posición
- * o una opacidad no van a ser nunca una rampa de colores ni un texto, y
- * declararlo aquí evita que todo el motor tenga que comprobar el tipo de algo
- * que solo puede ser un número.
+ * They are typed as `NumberParam` and not as `ParamState` on purpose: a position
+ * or an opacity is never going to be a colour ramp or a text, and declaring it
+ * here saves the whole engine from having to check the type of something that
+ * can only be a number.
  */
 export interface LayerTransform {
-  scale: NumberParam // multiplicador uniforme; 1 = tamaño natural
-  rotation: NumberParam // grados
-  x: NumberParam // % del ancho de la mesa
-  y: NumberParam // % del alto
+  scale: NumberParam // uniform multiplier; 1 = natural size
+  rotation: NumberParam // degrees
+  x: NumberParam // % of the stage's width
+  y: NumberParam // % of its height
   /**
-   * Estirar/aplastar por eje, MULTIPLICANDO a la escala uniforme.
+   * Stretch/squash per axis, MULTIPLYING the uniform scale.
    *
-   * Se guardan aparte de `scale` en vez de partirla en dos a propósito: el
-   * gesto más común con diferencia es "que la capa palpite con el bombo", y
-   * con dos canales eso obligaría a configurar la misma reacción dos veces.
-   * Así lo común sigue siendo un solo mando y el aplastado queda disponible.
+   * They are kept apart from `scale` instead of splitting it in two on purpose:
+   * the commonest gesture by far is "make the layer pulse with the kick", and
+   * with two channels that would mean configuring the same reaction twice. This
+   * way the common case stays a single control and squashing is still
+   * available.
    */
   stretchX: NumberParam
   stretchY: NumberParam
   /**
-   * Opacidad, en PORCENTAJE (0..100), no en 0..1.
+   * Opacity, as a PERCENTAGE (0..100), not 0..1.
    *
-   * Era una propiedad suelta del nodo con su deslizador en el panel de capas, y
-   * ahí era lo ÚNICO de la colocación que no podía reaccionar al audio: no se
-   * podía hacer que una capa parpadeara con el bombo sin inventarse un efecto.
-   * Al bajarla aquí gana banda y respuesta propias como cualquier otro canal.
+   * It used to be a loose property of the node with its slider in the layers
+   * panel, and there it was the ONLY part of the placement that could not react
+   * to the audio: you could not make a layer flicker with the kick without
+   * inventing an effect. Brought down here it gains its own band and response
+   * like any other channel.
    *
-   * Va en % —y no en 0..1 como se guardaba antes— porque los controles de un
-   * canal son los mismos que los de un mando de efecto y no saben de unidades:
-   * un recorrido 0..100 se lee solo, uno 0..1 obligaría a explicar el número.
+   * It runs as a % — and not 0..1 as it used to be stored — because a channel's
+   * controls are the same as an effect control's and they know nothing about
+   * units: a 0..100 range reads itself, a 0..1 one would need the number
+   * explained.
    */
   opacity: NumberParam
 }
@@ -468,31 +474,31 @@ interface NodeBase {
   name: string
   visible: boolean
   blend: BlendMode
-  /** Dónde y cómo se coloca. Nunca es `undefined` tras migrar. */
+  /** Where and how it is placed. It is never `undefined` after migrating. */
   transform: LayerTransform
   effects: EffectInstance[]
   /**
-   * Si no es `null`, este nodo NO se dibuja: recorta al que tiene justo debajo
-   * en su mismo nivel (que puede ser un grupo entero).
+   * If it is not `null`, this node is NOT drawn: it clips the one right below it
+   * at its own level (which can be a whole group).
    */
   maskMode: MaskMode | null
   maskInvert: boolean
   /**
-   * Cuándo existe en la canción, o `null` para toda ella (punto 8 del plan,
-   * 2026-09-19). Fuera de su tramo el nodo no se dibuja: así una capa aparece o
-   * desaparece en un punto concreto del tema y los cortes secos son solo eso.
-   * En un grupo corta a todo lo que tiene dentro.
+   * When it exists in the song, or `null` for all of it (item 8 of the plan,
+   * 2026-09-19). Outside its span the node is not drawn: that way a layer
+   * appears or disappears at a specific point of the track and hard cuts are
+   * just that. On a group it cuts everything inside it.
    */
   span: NodeSpan | null
 }
 
 /**
- * Tramo de la canción en que existe un nodo, en SEGUNDOS de canción.
+ * The stretch of song a node exists for, in SONG SECONDS.
  *
- * En segundos y no en compases, a diferencia del sub-bucle del vídeo: un corte
- * se coloca donde pasa algo en el tema, que no tiene por qué caer en el
- * compás, y si se cambia el BPM el corte no debe moverse de ese sitio. Al
- * arrastrarlo en la línea de tiempo se ajusta al pulso (con ⌥, libre).
+ * In seconds and not in bars, unlike the video's sub-loop: a cut is placed where
+ * something happens in the track, which need not fall on the bar, and if the BPM
+ * is changed the cut must not move from that spot. Dragging it on the timeline
+ * snaps it to the beat (with ⌥, free).
  */
 export interface NodeSpan {
   start: number
@@ -500,26 +506,27 @@ export interface NodeSpan {
 }
 
 /**
- * Tramo del vídeo que se repite: un bucle DENTRO del bucle del audio.
+ * The stretch of video that repeats: a loop INSIDE the audio's loop.
  *
- * El vídeo nunca ha tenido reloj propio: su posición es una función del tiempo
- * de la canción (`positiveMod(tiempo − inicio, duración)`), y eso es lo que hace
- * que caiga igual en cada pasada y que el export coincida con la preview. Esto
- * no cambia la idea, solo el rango: en vez del clip entero, se repite el tramo.
+ * The video has never had a clock of its own: its position is a function of song
+ * time (`positiveMod(time − start, duration)`), and that is what makes it land
+ * the same on every pass and makes the export match the preview. This does not
+ * change the idea, only the range: instead of the whole clip, the stretch
+ * repeats.
  *
- * Como el origen sigue siendo el arranque del bucle del audio, cuando el bucle
- * padre vuelve al principio el tramo también — que es justo el anidamiento que
- * se busca.
+ * Since the origin is still the audio loop's start, when the parent loop goes
+ * back to the beginning so does the stretch — which is exactly the nesting we
+ * are after.
  */
 export interface VideoClip {
-  /** Segundo del vídeo donde empieza el tramo. */
+  /** The second of the video the stretch starts at. */
   start: number
   /**
-   * Longitud del tramo, en la unidad de `unit`.
+   * The stretch's length, in `unit`'s unit.
    *
-   * En COMPASES es donde esto se vuelve útil de verdad: «repite estos 2
-   * compases» queda clavado al beat sin ajustar milésimas, y sigue cuadrando si
-   * después se corrige el BPM. En segundos, para material que no va a tempo.
+   * In BARS is where this becomes genuinely useful: «repeat these 2 bars» stays
+   * nailed to the beat with no thousandths to tune, and it still fits if the BPM
+   * is corrected afterwards. In seconds, for material that is not on a tempo.
    */
   length: number
   unit: 'seconds' | 'bars'
@@ -527,102 +534,104 @@ export interface VideoClip {
 
 export const DEFAULT_CLIP = (): VideoClip => ({ start: 0, length: 2, unit: 'bars' })
 
-/** Las primitivas que sabe dibujar una capa de forma. */
+/** The primitives a shape layer knows how to draw. */
 export const SHAPE_KINDS = ['rect', 'ellipse', 'polygon', 'star', 'path'] as const
 export type ShapeKind = (typeof SHAPE_KINDS)[number]
 
 /**
- * Una capa que se DIBUJA en vez de venir de un fichero.
+ * A layer that is DRAWN instead of coming from a file.
  *
- * Es la primera de su clase, y la diferencia con un efecto conviene tenerla
- * clara: un efecto transforma píxeles que ya existen, esto los CREA. Por eso no
- * es una entrada más del registro de efectos sino un tipo de capa.
+ * It is the first of its kind, and the difference from an effect is worth being
+ * clear about: an effect transforms pixels that already exist, this one CREATES
+ * them. That is why it is not one more entry in the effect registry but a kind
+ * of layer.
  *
- * Sus mandos son `ParamState` como cualquier otro, así que heredan gratis todo
- * lo montado desde la Fase 1: sensibilidad, banda, respuesta, LFO y compás. Un
- * círculo que late con el bombo no cuesta nada nuevo una vez que la capa existe.
+ * Its controls are `ParamState` like any other, so they inherit everything built
+ * since Phase 1 for free: sensitivity, band, response, LFO and bar. A circle
+ * pulsing with the kick costs nothing new once the layer exists.
  */
 export interface ShapeState {
   kind: ShapeKind
-  /** Por clave de `ParamDef` del registro de formas (`src/shapes/`). */
+  /** By `ParamDef` key from the shape registry (`src/shapes/`). */
   params: Record<string, ParamState>
   /**
-   * Los puntos de un TRAZADO (`kind: 'path'`), marcados con la pluma. En % del
-   * lado corto de la mesa, con el centro de la capa en el origen: la colocación
-   * del nodo los mueve, gira y escala como a cualquier forma.
+   * A PATH's points (`kind: 'path'`), marked with the pen. As a % of the stage's
+   * short side, with the layer's centre at the origin: the node's placement
+   * moves, rotates and scales them like any other shape.
    */
   points?: PathPoint[]
 }
 
-/** Un punto de un trazado. */
+/** A point on a path. */
 export interface PathPoint {
   x: number
   y: number
 }
 
 /**
- * Una fuente que el proyecto usa.
+ * A font the project uses.
  *
- * Vive en el DOCUMENTO y no en una lista global de la aplicación, y esa es la
- * decisión que hace que un proyecto sea portátil: la capa apunta a un id de esta
- * lista, y la lista dice si la fuente viaja dentro del proyecto o la trae el
- * programa. Con una lista global, mandarle el proyecto a otro se vería con otra
- * letra —o con ninguna— según lo que esa máquina tuviera instalado.
+ * It lives in the DOCUMENT and not in a global application list, and that is the
+ * decision that makes a project portable: the layer points at an id in this
+ * list, and the list says whether the font travels inside the project or the
+ * program brings it. With a global list, sending the project to somebody else
+ * would show it in another typeface — or in none — depending on what that
+ * machine had installed.
  */
 export interface ProjectFont {
-  /** Id dentro del proyecto. Es lo que apunta la capa. */
+  /** Its id within the project. It is what the layer points at. */
   id: string
-  /** Cómo se llama para quien la usa: «Inter», «Helvetica Neue». */
+  /** What it is called for whoever uses it: «Inter», «Helvetica Neue». */
   label: string
-  /** Rango del eje de peso, tal como lo quiere `FontFace`: '100 900'. */
+  /** The weight axis's range, as `FontFace` wants it: '100 900'. */
   weight: string
   /**
-   * Sus bytes están guardados en el proyecto (IndexedDB, y dentro del
-   * `.arproj`). Es lo que se hace con cualquier fuente que venga de fuera —del
-   * sistema o de un fichero—, y lo que garantiza que el proyecto se vea igual en
-   * otra máquina y que el export sea reproducible.
+   * Its bytes are stored in the project (IndexedDB, and inside the `.arproj`).
+   * It is what happens with any font coming from outside — from the system or
+   * from a file — and what guarantees the project looks the same on another
+   * machine and that the export is reproducible.
    *
-   * Las de fábrica van a `false`: no hay que copiarlas a ningún sitio porque
-   * viajan dentro de la propia aplicación.
+   * The factory ones are `false`: there is nowhere to copy them to, because they
+   * travel inside the application itself.
    */
   embedded: boolean
-  /** Cuál de las de fábrica es. Solo cuando `embedded` es `false`. */
+  /** Which of the factory ones it is. Only when `embedded` is `false`. */
   bundledId?: string
 }
 
 /**
- * Una capa de TEXTO: se dibuja, como una forma, pero con una tipografía.
+ * A TEXT layer: it is drawn, like a shape, but with a typeface.
  *
- * Sus mandos son `ParamState` como los de todo lo demás, así que el tamaño, el
- * grosor, el interletraje o el grosor del contorno reaccionan al sonido y a los
- * LFOs sin escribir nada específico. El contenido es un mando de texto
- * (`TextParam`), que ya existía desde la v10.
+ * Its controls are `ParamState` like everything else's, so the size, the weight,
+ * the letter spacing or the outline width react to the sound and to the LFOs
+ * with nothing specific written. The content is a text control (`TextParam`),
+ * which has existed since v10.
  *
- * La fuente NO es un mando, es una referencia a un recurso del proyecto — como
- * la imagen de una capa de foto. Por eso vive aquí y no en `params`: un mando se
- * modula y se copia con la capa, y una fuente ni se modula ni se duplica, se
- * comparte.
+ * The font is NOT a control, it is a reference to a project resource — like a
+ * photo layer's image. That is why it lives here and not in `params`: a control
+ * is modulated and copied with the layer, and a font is neither modulated nor
+ * duplicated, it is shared.
  */
 export interface TextState {
-  /** A qué entrada de `doc.fonts` apunta. */
+  /** Which entry of `doc.fonts` it points at. */
   fontId: string
-  /** Por clave de `ParamDef` del registro de texto (`src/text/`). */
+  /** By `ParamDef` key from the text registry (`src/text/`). */
   params: Record<string, ParamState>
 }
 
 /**
- * Una capa de CÁMARA: qué cámara y si se ve en espejo.
+ * A CAMERA layer: which camera and whether it is mirrored.
  *
- * Va en su propio campo, y no en `imageUrl`/`imageName`, porque no hay fichero:
- * al abrir un proyecto, las capas sin fichero guardado se quedan con esos dos
- * campos a `null`, y la cámara perdería su nombre.
+ * It has a field of its own, and not `imageUrl`/`imageName`, because there is no
+ * file: when opening a project, layers with no saved file are left with those
+ * two fields at `null`, and the camera would lose its name.
  */
 export interface CameraState {
-  /** Id del navegador con el que se eligió. Cambia entre ordenadores. */
+  /** The browser id it was chosen with. It changes between computers. */
   deviceId: string
-  /** Nombre de la cámara («Cámara del MacBook Pro»): con él se reencuentra si el id cambió. */
+  /** The camera's name («MacBook Pro Camera»): it is found again by it if the id changed. */
   label: string
-  /** Verse como en un espejo, igual que en FaceTime. */
+  /** Seeing yourself as in a mirror, just as in FaceTime. */
   mirror: boolean
 }
 
@@ -631,44 +640,45 @@ export interface Layer extends NodeBase {
   imageUrl: string | null
   imageName: string | null
   /**
-   * Una capa puede ser una foto, un vídeo, una forma dibujada, un texto o una
-   * cámara en directo; el resto funciona igual — colocación, efectos, máscara y
-   * fusión no se enteran.
+   * A layer can be a photo, a video, a drawn shape, text or a live camera; the
+   * rest works the same — placement, effects, mask and blending never find
+   * out.
    */
   mediaType: 'image' | 'video' | 'shape' | 'text' | 'camera'
-  /** La cámara de la capa, o `null` si no es de cámara. */
+  /** The layer's camera, or `null` if it is not a camera layer. */
   camera: CameraState | null
   /**
-   * Los mandos de la forma, o `null` si la capa viene de un fichero.
+   * The shape's controls, or `null` if the layer comes from a file.
    *
-   * Va en un campo aparte y no dentro de `imageUrl` porque no hay ningún
-   * fichero que apuntar: una forma no se carga, se dibuja en cada fotograma con
-   * los valores que le toquen.
+   * It has a field of its own and not a place inside `imageUrl` because there is
+   * no file to point at: a shape is not loaded, it is drawn on every frame with
+   * whatever values it gets.
    */
   shape: ShapeState | null
-  /** Los mandos del texto, o `null` si la capa no es de texto. */
+  /** The text's controls, or `null` if the layer is not a text layer. */
   text: TextState | null
   /**
-   * Sub-bucle del vídeo. `null` = se repite el clip entero, como siempre.
+   * The video's sub-loop. `null` = the whole clip repeats, as always.
    *
-   * Es `null` y no un tramo que cubra todo el clip a propósito: la duración del
-   * vídeo no se conoce hasta que el navegador lee sus metadatos, así que un
-   * tramo "completo" habría que inventárselo al crear la capa y corregirlo
-   * después. `null` significa "no te metas", que no necesita saber nada.
+   * It is `null` and not a stretch covering the whole clip on purpose: the
+   * video's duration is not known until the browser reads its metadata, so a
+   * "complete" stretch would have to be invented when creating the layer and
+   * corrected afterwards. `null` means "stay out of it", which needs to know
+   * nothing.
    */
   clip: VideoClip | null
   /**
-   * Bucle de ida y vuelta (A→B→A) en vez de volver de golpe al principio.
+   * Out-and-back looping (A→B→A) instead of snapping back to the beginning.
    *
-   * Pedido por Hugo el 2026-09-18: el corte del bucle normal se nota. Vale para
-   * el vídeo entero o para el tramo de `clip`, así que va aparte y no dentro de
-   * él. Solo tiene sentido en un vídeo; en el resto de capas se ignora.
+   * Asked for by Hugo on 2026-09-18: the normal loop's cut shows. It applies to
+   * the whole video or to `clip`'s stretch, so it lives apart and not inside it.
+   * It only makes sense on a video; on other layers it is ignored.
    */
   pingPong: boolean
   /**
-   * Ajustes del mapa de profundidad, o `null` para el mapa tal como sale del
-   * modelo (ver `store/depthAdjust.ts`). Los comparten todos los efectos de
-   * profundidad de la capa: son del MAPA, no de cada efecto.
+   * The depth map's adjustments, or `null` for the map exactly as the model
+   * produces it (see `store/depthAdjust.ts`). Every depth effect on the layer
+   * shares them: they belong to the MAP, not to each effect.
    */
   depth: DepthAdjust | null
 }
@@ -684,11 +694,11 @@ export type LayerNode = Layer | Group
 export const isGroup = (node: LayerNode): node is Group => node.kind === 'group'
 
 /**
- * ¿Se ve alguna capa de cámara? Una capa oculta, o dentro de un grupo oculto, no
- * cuenta: no sale en lo que se exporta.
+ * Is any camera layer visible? A hidden layer, or one inside a hidden group,
+ * does not count: it does not appear in what is exported.
  *
- * Lo pregunta el panel de exportar: una cámara en directo no se puede rebobinar,
- * así que con una a la vista solo se puede grabar en tiempo real.
+ * The export panel asks this: a live camera cannot be rewound, so with one in
+ * view the only option is recording in real time.
  */
 export function hasVisibleCamera(nodes: LayerNode[]): boolean {
   return nodes.some(
@@ -697,13 +707,13 @@ export function hasVisibleCamera(nodes: LayerNode[]): boolean {
 }
 
 /**
- * Dónde cae un nodo al soltarlo sobre otro. Dentro de un grupo hay que
- * distinguir arriba de abajo: con imágenes opacas, entrar siempre por arriba
- * tapa lo que ya había y parece que la capa de debajo ha dejado de funcionar.
+ * Where a node lands when dropped onto another. Inside a group, top has to be
+ * told from bottom: with opaque images, always entering at the top covers what
+ * was there and it looks as if the layer below had stopped working.
  */
 export type DropPosition = 'before' | 'after' | 'inside-top' | 'inside-bottom'
 
-/** Busca un nodo en cualquier nivel del árbol. */
+/** Finds a node at any level of the tree. */
 export function findNode(nodes: LayerNode[], id: string): LayerNode | null {
   for (const node of nodes) {
     if (node.id === id) return node
@@ -716,11 +726,11 @@ export function findNode(nodes: LayerNode[], id: string): LayerNode | null {
 }
 
 /**
- * Los grupos de los que cuelga un nodo, del más externo al más cercano.
+ * The groups a node hangs from, outermost first.
  *
- * Se necesita para traducir un gesto de pantalla en movimiento del nodo: sus
- * padres pueden estar girados o escalados, y entonces arrastrar «a la derecha»
- * no es sumarle a su X. Vacío si el nodo está en la raíz o no existe.
+ * It is needed to translate a screen gesture into movement of the node: its
+ * parents may be rotated or scaled, and then dragging «to the right» is not
+ * adding to its X. Empty if the node is at the root or does not exist.
  */
 export function ancestorsOf(nodes: LayerNode[], id: string): Group[] {
   const camino: Group[] = []
@@ -738,7 +748,7 @@ export function ancestorsOf(nodes: LayerNode[], id: string): Group[] {
   return walk(nodes) ? camino : []
 }
 
-/** Devuelve el árbol con el nodo `id` transformado por `fn` (inmutable). */
+/** Returns the tree with node `id` transformed by `fn` (immutable). */
 export function mapNode(
   nodes: LayerNode[],
   id: string,
@@ -752,11 +762,11 @@ export function mapNode(
 }
 
 /**
- * Sustituye un nodo por otro EN SU SITIO.
+ * Replaces a node with another IN PLACE.
  *
- * Es lo que hace falta para agrupar: no vale insertar el grupo y luego extraer
- * el nodo, porque el extractor borra todas las apariciones de ese id — incluida
- * la copia recién metida dentro del grupo, que se quedaría vacío.
+ * It is what grouping needs: inserting the group and then extracting the node
+ * will not do, because the extractor removes every occurrence of that id —
+ * including the copy just placed inside the group, which would end up empty.
  */
 export function replaceNode(
   nodes: LayerNode[],
@@ -770,7 +780,7 @@ export function replaceNode(
   })
 }
 
-/** Saca un nodo del árbol y lo devuelve aparte. */
+/** Takes a node out of the tree and returns it separately. */
 export function extractNode(
   nodes: LayerNode[],
   id: string,
@@ -791,11 +801,12 @@ export function extractNode(
 }
 
 /**
- * Saca VARIOS nodos del árbol de una vez, en orden de documento.
+ * Takes SEVERAL nodes out of the tree at once, in document order.
  *
- * Un nodo que cuelga de otro también extraído no se toca por separado: viaja
- * dentro de su padre (extraerlo aparte lo duplicaría). Es la pieza de mover,
- * duplicar o borrar una selección múltiple en bloque.
+ * A node hanging from another one also being extracted is not touched
+ * separately: it travels inside its parent (extracting it apart would duplicate
+ * it). It is the piece behind moving, duplicating or deleting a multiple
+ * selection in bulk.
  */
 export function extractNodes(
   nodes: LayerNode[],
@@ -816,7 +827,7 @@ export function extractNodes(
   return { nodes: walk(nodes), removed }
 }
 
-/** Inserta `node` junto a (o dentro de) `targetId`. Sin objetivo, al principio. */
+/** Inserts `node` next to (or inside) `targetId`. With no target, at the start. */
 export function insertNode(
   nodes: LayerNode[],
   node: LayerNode,
@@ -827,8 +838,8 @@ export function insertNode(
 }
 
 /**
- * Inserta un BLOQUE de nodos junto a (o dentro de) `targetId`, conservando su
- * orden relativo. Sin objetivo, al principio de la pila.
+ * Inserts a BLOCK of nodes next to (or inside) `targetId`, keeping their
+ * relative order. With no target, at the top of the stack.
  */
 export function insertNodes(
   nodes: LayerNode[],
@@ -862,9 +873,9 @@ export function insertNodes(
 }
 
 /**
- * Selección "efectiva": los ids dados menos los que cuelgan de otro id dado.
- * Toda operación en bloque (mover, agrupar, duplicar, borrar) trabaja sobre
- * esto: el hijo de un grupo seleccionado viaja con su grupo, no aparte.
+ * The "effective" selection: the given ids minus those hanging from another
+ * given id. Every bulk operation (move, group, duplicate, delete) works on this:
+ * the child of a selected group travels with its group, not separately.
  */
 export function topLevelIds(nodes: LayerNode[], ids: ReadonlySet<string>): string[] {
   const out: string[] = []
@@ -876,13 +887,13 @@ export function topLevelIds(nodes: LayerNode[], ids: ReadonlySet<string>): strin
     }
   }
   walk(nodes, false)
-  return out // en orden de documento (pila de arriba abajo)
+  return out // in document order (the stack from top to bottom)
 }
 
 /**
- * Mete los nodos seleccionados en un grupo nuevo, colocado donde estaba el
- * PRIMERO de ellos (el más alto de la pila). Los seleccionados conservan su
- * orden relativo de documento aunque vinieran de niveles distintos.
+ * Puts the selected nodes into a new group, placed where the FIRST of them was
+ * (the highest in the stack). The selected ones keep their relative document
+ * order even if they came from different levels.
  */
 export function groupNodes(
   nodes: LayerNode[],
@@ -894,15 +905,16 @@ export function groupNodes(
   const first = picked[0]
   const pickedSet = new Set(picked)
 
-  // Recoger los nodos en orden de documento y quitarlos del árbol; el hueco
-  // del primero se marca con un centinela que luego se sustituye por el grupo.
+  // Collect the nodes in document order and take them out of the tree; the
+  // first one's gap is marked with a sentinel that is later replaced by the
+  // group.
   const children: LayerNode[] = []
   const walk = (list: LayerNode[]): LayerNode[] => {
     const out: LayerNode[] = []
     for (const node of list) {
       if (pickedSet.has(node.id)) {
         children.push(node)
-        if (node.id === first) out.push(node) // centinela: se reemplaza abajo
+        if (node.id === first) out.push(node) // sentinel: replaced below
         continue
       }
       out.push(isGroup(node) ? { ...node, children: walk(node.children) } : node)
@@ -915,8 +927,8 @@ export function groupNodes(
 }
 
 /**
- * ¿`maybeDescendantId` cuelga de `nodeId`? Mover un grupo dentro de sí mismo
- * (o de un hijo suyo) desgajaría esa rama del árbol para siempre.
+ * Does `maybeDescendantId` hang from `nodeId`? Moving a group inside itself (or
+ * inside one of its children) would tear that branch off the tree forever.
  */
 export function isDescendant(
   nodes: LayerNode[],
@@ -928,50 +940,52 @@ export function isDescendant(
   return findNode(node.children, maybeDescendantId) !== null
 }
 
-/** Todas las capas (hojas) del árbol, en orden de pila. */
+/** Every layer (leaf) in the tree, in stack order. */
 export function allLayers(nodes: LayerNode[]): Layer[] {
   return nodes.flatMap((node) => (isGroup(node) ? allLayers(node.children) : [node]))
 }
 
-/** Todos los nodos del árbol, sin jerarquía (para barridos rápidos). */
+/** Every node in the tree, with no hierarchy (for quick sweeps). */
 /**
- * Huella de la ESTRUCTURA del árbol: todo menos los valores de los mandos.
+ * A fingerprint of the tree's STRUCTURE: everything except the controls'
+ * values.
  *
- * El motor solo necesita reconciliar —crear y destruir contenedores, cargar
- * medios, rehacer cadenas de filtros, recolocar máscaras— cuando cambia la
- * forma del montaje. Mover un deslizador no cambia la forma: cambia un número
- * que `animate` ya lee del store en cada fotograma. Pero como arrastrar produce
- * un `layers` nuevo ~60 veces por segundo, el reconciliado entero se disparaba
- * a esa velocidad, recorriendo el árbol y alocando `Set`s por el camino.
+ * The engine only needs to reconcile — creating and destroying containers,
+ * loading media, rebuilding filter chains, repositioning masks — when the shape
+ * of the montage changes. Moving a slider does not change the shape: it changes
+ * a number `animate` already reads from the store on every frame. But since
+ * dragging produces a new `layers` ~60 times a second, the whole reconciliation
+ * fired at that rate, walking the tree and allocating `Set`s along the way.
  *
- * **Se construye QUITANDO, no listando.** Enumerar a mano los campos que miran
- * el reconciliado sería correcto hoy y una trampa mañana: el día que un nodo
- * ganara un campo nuevo y a nadie se le ocurriera añadirlo aquí, el motor
- * dejaría de enterarse de ese cambio y el fallo sería invisible —la capa
- * simplemente no se actualizaría— y dificilísimo de atribuir. Quitando
- * `params` y `transform`, cualquier campo futuro entra solo. Como mucho se
- * reconcilia de más, que es el lado bueno del que equivocarse.
+ * **It is built by REMOVING, not by listing.** Enumerating by hand the fields
+ * the reconciliation looks at would be correct today and a trap tomorrow: the
+ * day a node gained a new field and nobody thought to add it here, the engine
+ * would stop hearing about that change and the bug would be invisible — the
+ * layer simply would not update — and extremely hard to attribute. By removing
+ * `params` and `transform`, any future field comes in on its own. At worst it
+ * reconciles too much, which is the good side to be wrong on.
  */
-// `points` (los de un trazado) tampoco: el motor los lee cada fotograma al
-// dibujar la forma, y arrastrar un punto no debe reconciliar el árbol entero.
+// `points` (a path's) are left out too: the engine reads them every frame when
+// drawing the shape, and dragging a point must not reconcile the whole tree.
 const SIN_ESTRUCTURA = new Set(['params', 'transform', 'points'])
 export function structuralKey(nodes: LayerNode[]): string {
   return JSON.stringify(nodes, (clave, valor) => (SIN_ESTRUCTURA.has(clave) ? 0 : valor))
 }
 
 /**
- * Siguiente nombre libre de la serie: «Capa 1», «Capa 2»…
+ * The next free name in the series: «Capa 1», «Capa 2»…
  *
- * Va por el MÁXIMO ya usado y no por la cantidad de nodos: contando, borrar la
- * «Capa 2» de tres y añadir otra daría una segunda «Capa 3», y dos capas con el
- * mismo nombre en el panel es justo lo que un nombre sirve para evitar.
+ * It goes by the HIGHEST already used and not by the number of nodes: by
+ * counting, deleting «Capa 2» out of three and adding another would give a
+ * second «Capa 3», and two layers with the same name in the panel is exactly
+ * what a name is for avoiding.
  *
- * Un nombre puesto a mano deja de contar, así que su número vuelve a quedar
- * libre: renombrar la «Capa 3» y añadir otra da otra vez «Capa 3». No es un
- * descuido — lo que un nombre tiene que garantizar es que no haya DOS iguales en
- * el panel, y eso se cumple. Un contador que no reutilizara nunca exigiría
- * guardarlo en el documento, con su campo y su migración, para evitar algo que
- * no molesta a nadie.
+ * A name set by hand stops counting, so its number becomes free again: renaming
+ * «Capa 3» and adding another gives «Capa 3» once more. It is not an oversight
+ * — what a name has to guarantee is that there are no TWO alike in the panel,
+ * and that holds. A counter that never reused anything would have to be stored
+ * in the document, with its field and its migration, to avoid something that
+ * bothers nobody.
  */
 export function siguienteNombre(nodes: LayerNode[], prefijo: string): string {
   const patron = new RegExp(`^${prefijo} (\\d+)$`)
@@ -987,13 +1001,13 @@ export function allNodes(nodes: LayerNode[]): LayerNode[] {
   return nodes.flatMap((node) => (isGroup(node) ? [node, ...allNodes(node.children)] : [node]))
 }
 
-/** Una fila del panel de capas: el nodo y a qué profundidad se dibuja. */
+/** One row of the layers panel: the node and the depth it is drawn at. */
 export interface FlatRow {
   node: LayerNode
   depth: number
 }
 
-/** Lista plana con profundidad, para pintar el panel con sangrado. */
+/** A flat list with depth, for painting the panel with indentation. */
 export function flatten(nodes: LayerNode[], depth = 0): FlatRow[] {
   return nodes.flatMap((node) => {
     const row: FlatRow = { node, depth }
@@ -1003,42 +1017,42 @@ export function flatten(nodes: LayerNode[], depth = 0): FlatRow[] {
 }
 
 /**
- * A qué nodo apunta de verdad soltar DEBAJO de la fila `index`, sabiendo a qué
- * sangría (`level`) ha llegado el cursor.
+ * Which node dropping BELOW row `index` really points at, given the indentation
+ * (`level`) the cursor has reached.
  *
- * Existe para resolver la única ambigüedad del arrastre en un árbol: soltar
- * después de la ÚLTIMA fila de un grupo. El hueco entre esa fila y la
- * siguiente es un solo punto de la pantalla, pero son varios sitios distintos
- * del árbol — dentro del grupo, dentro del abuelo, o ya en la raíz — y sin
- * poder elegir entre ellos una capa no puede SALIR de su grupo arrastrándola:
- * cualquier destino de esa lista vuelve a caer dentro.
+ * It exists to settle the one ambiguity of dragging in a tree: dropping after a
+ * group's LAST row. The gap between that row and the next is a single point on
+ * screen, but it stands for several different places in the tree — inside the
+ * group, inside the grandparent, or already at the root — and without being able
+ * to choose between them a layer cannot be dragged OUT of its group: every
+ * destination in that list falls back inside.
  *
- * Se resuelve con la posición HORIZONTAL, como cualquier árbol con arrastre:
- * la sangría a la que sueltas elige el nivel, y el objetivo pasa a ser el
- * ANCESTRO que vive en ese nivel. Al devolver el ancestro, el panel pinta la
- * guía en su fila —menos sangrada— y el nivel elegido se ve sin dibujar nada
- * más.
+ * It is settled by the HORIZONTAL position, as in any tree with dragging: the
+ * indentation you drop at picks the level, and the target becomes the ANCESTOR
+ * living at that level. By returning the ancestor, the panel paints the guide on
+ * its row — less indented — and the chosen level shows without drawing anything
+ * else.
  *
- * `level` se recorta al rango posible: no se puede soltar más adentro que la
- * fila de la que se viene, ni más afuera que la fila de debajo (por debajo de
- * ella ya manda ella, no este hueco).
+ * `level` is clamped to the possible range: you cannot drop deeper than the row
+ * you come from, nor shallower than the row below (below it, it rules, not this
+ * gap).
  *
- * Solo actúa hacia ABAJO: soltar ENCIMA de una fila nunca es ambiguo, porque
- * ese punto de inserción es el mismo hueco que el de debajo de la fila
- * anterior, y ahí ya se decide con esta misma cuenta.
+ * It only acts DOWNWARDS: dropping ON a row is never ambiguous, because that
+ * insertion point is the same gap as the one below the previous row, and there
+ * it is already settled by this very calculation.
  */
 export function resolveDropLevel(rows: FlatRow[], index: number, level: number): string {
   const row = rows[index]
   const dentro = row.depth
-  // Sin fila debajo, el hueco llega hasta la raíz.
+  // With no row below, the gap reaches the root.
   const fuera = rows[index + 1]?.depth ?? 0
-  if (fuera >= dentro) return row.node.id // no hay nada que elegir
+  if (fuera >= dentro) return row.node.id // there is nothing to choose
 
   const objetivo = Math.min(dentro, Math.max(fuera, level))
   if (objetivo === dentro) return row.node.id
 
-  // El ancestro a esa profundidad es la última fila anterior que la tiene:
-  // `flatten` emite cada grupo justo antes de sus hijos.
+  // The ancestor at that depth is the last earlier row that has it: `flatten`
+  // emits each group right before its children.
   for (let i = index - 1; i >= 0; i--) {
     if (rows[i].depth === objetivo) return rows[i].node.id
   }
@@ -1046,10 +1060,10 @@ export function resolveDropLevel(rows: FlatRow[], index: number, level: number):
 }
 
 /**
- * La última fila de la RAÍZ, que es a lo que apunta soltar en el hueco vacío
- * del final de la lista. Es la salida de emergencia del grupo único: si lo
- * único que hay en la pila es un grupo, sus hijos no tienen ninguna fila
- * hermana sobre la que soltar y sin esto no podrían salir nunca.
+ * The ROOT's last row, which is what dropping in the empty gap at the end of
+ * the list points at. It is the single group's emergency exit: if all there is
+ * in the stack is one group, its children have no sibling row to drop on and
+ * without this they could never get out.
  */
 export function lastRootId(nodes: LayerNode[]): string | null {
   return nodes.length ? nodes[nodes.length - 1].id : null
