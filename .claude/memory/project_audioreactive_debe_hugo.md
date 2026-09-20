@@ -1,15 +1,18 @@
 ---
 name: project_audioreactive_debe_hugo
-description: Las seis comprobaciones que Hugo tiene pendientes desde el 2026-09-20; recordárselas al volver a la sesión.
+description: Lo que Hugo tiene pendiente de comprobar desde el 2026-09-20; la pasada e2e y los apuntes del crossmix ya están hechos.
 metadata:
   type: project
 ---
 
 Lista que Hugo pidió que se le recordara al volver (2026-09-20, después de comer):
 
-1. **Correr `pnpm test:e2e`** (53 scripts) con su dev server. Parcialmente hecho: el 2026-09-20
-   se corrió `tests/e2e/trazados.mjs` contra su servidor y destapó un fallo real (ver
-   [[project_audioreactive_lienzo_directo]]); los otros 52 siguen sin pasar desde entonces.
+1. ~~Correr `pnpm test:e2e`~~ ✅ **2026-09-20**: los 53 scripts pasados contra su servidor de
+   desarrollo en el 5173 (los scripts aceptan el puerto como argumento). 582 comprobaciones, todo
+   en verde tras dos arreglos que destapó la pasada: el selector de Zustand que bloqueaba la
+   pluma y un selector de fichero desactualizado en `profundidad-guardada.mjs`. La lección es que
+   **la pasada e2e hay que hacerla**, porque lo que rompió la pluma no lo veía ningún test
+   unitario.
 2. **Juzgar la calidad de la profundidad** con sus fotos y sus vídeos. Con «Ver la profundidad»
    para calibrar «Fondo» y «Primer plano» sin adivinar, y «Pegar a la imagen» en pelo, ramas o una
    silueta contra el cielo.
