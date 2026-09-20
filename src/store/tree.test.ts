@@ -28,10 +28,10 @@ import {
 } from './tree'
 
 /**
- * El árbol de capas es donde más fácil es romper algo sin enterarse: mover,
- * agrupar y borrar en bloque son recursivos y todas las operaciones tienen que
- * ser INMUTABLES (el historial guarda instantáneas; si se mutara el árbol, un
- * ⌘Z devolvería el estado ya modificado).
+ * The layer tree is where it is easiest to break something without noticing:
+ * moving, grouping and deleting in bulk are recursive, and every operation has
+ * to be IMMUTABLE (the history keeps snapshots; if the tree were mutated, a ⌘Z
+ * would hand back the already-modified state).
  */
 
 const layer = (id: string, extra: Partial<Layer> = {}): Layer => ({
@@ -73,7 +73,7 @@ const group = (id: string, children: LayerNode[], extra: Partial<Group> = {}): G
   ...extra,
 })
 
-/** a · G[b · H[c]] · d — dos niveles de anidamiento, que es donde falla todo. */
+/** a · G[b · H[c]] · d — two levels of nesting, which is where everything breaks. */
 const tree = (): LayerNode[] => [
   layer('a'),
   group('G', [layer('b'), group('H', [layer('c')])]),
@@ -82,7 +82,7 @@ const tree = (): LayerNode[] => [
 
 const ids = (nodes: LayerNode[]) => nodes.map((n) => n.id)
 
-/** Un mando numérico cualquiera, tomado de la colocación neutra. */
+/** Any numeric control, taken from the neutral placement. */
 const still: ParamState = DEFAULT_TRANSFORM().scale
 
 describe('findNode', () => {
@@ -102,7 +102,7 @@ describe('mapNode', () => {
     const original = tree()
     const next = mapNode(original, 'c', (n) => ({ ...n, name: 'cambiado' }))
     expect(findNode(next, 'c')?.name).toBe('cambiado')
-    // El árbol de partida sigue intacto: es lo que hace fiable el historial.
+    // The starting tree is untouched: that is what makes the history trustworthy.
     expect(findNode(original, 'c')?.name).toBe('c')
   })
 })
@@ -119,7 +119,7 @@ describe('extractNode', () => {
     const { nodes, removed } = extractNode(tree(), 'b')
     expect(removed?.id).toBe('b')
     expect(findNode(nodes, 'b')).toBeNull()
-    // Sus hermanos siguen donde estaban.
+    // Its siblings are where they were.
     expect(findNode(nodes, 'c')?.id).toBe('c')
   })
 
@@ -138,7 +138,7 @@ describe('extractNodes', () => {
   })
 
   it('un hijo de un extraído NO se extrae por separado (viaja con su padre)', () => {
-    // Si 'c' se sacara aparte además de dentro de 'H', acabaría duplicado.
+    // If 'c' were lifted out as well as inside 'H', it would end up duplicated.
     const { removed } = extractNodes(tree(), new Set(['G', 'c']))
     expect(ids(removed)).toEqual(['G'])
     expect(allLayers(removed).map((n) => n.id)).toEqual(['b', 'c'])
@@ -257,8 +257,9 @@ describe('recorridos', () => {
 })
 
 /**
- * Es lo que permite SACAR una capa de un grupo arrastrándola. Sin elegir nivel,
- * todos los destinos del final de un grupo vuelven a caer dentro de él.
+ * This is what makes it possible to DRAG a layer out of a group. Without
+ * choosing a level, every destination at the end of a group falls back inside
+ * it.
  */
 describe('resolveDropLevel', () => {
   // a · G[b · H[c]] · d  →  a(0) G(0) b(1) H(1) c(2) d(0)
@@ -267,25 +268,25 @@ describe('resolveDropLevel', () => {
     resolveDropLevel(rows, rows.findIndex((r) => r.node.id === id), level)
 
   it('debajo de la última fila de un grupo, la sangría elige el nivel', () => {
-    // 'c' es el último de H, que es el último de G: el mismo hueco de pantalla
-    // vale para tres sitios distintos del árbol.
-    expect(bajo('c', 2)).toBe('c') // dentro de H, donde ya estaba
-    expect(bajo('c', 1)).toBe('H') // fuera de H pero dentro de G
-    expect(bajo('c', 0)).toBe('G') // fuera del todo: raíz
+    // 'c' is the last of H, which is the last of G: the same gap on screen
+    // stands for three different places in the tree.
+    expect(bajo('c', 2)).toBe('c') // inside H, where it already was
+    expect(bajo('c', 1)).toBe('H') // out of H but inside G
+    expect(bajo('c', 0)).toBe('G') // all the way out: the root
   })
 
   it('recorta el nivel al rango posible en vez de fallar', () => {
-    // Ni más adentro que la fila de la que se viene, ni más afuera que la de
-    // debajo: el ratón se va de la lista y el destino tiene que seguir siendo
-    // uno de los válidos.
+    // No deeper than the row you come from, no shallower than the one below:
+    // the mouse leaves the list and the destination still has to be one of the
+    // valid ones.
     expect(bajo('c', 9)).toBe('c')
     expect(bajo('c', -3)).toBe('G')
   })
 
   it('sin ambigüedad, el nivel no pinta nada', () => {
-    // 'b' tiene debajo a 'H', hermano suyo: el hueco es un solo sitio.
+    // 'b' has 'H' below it, a sibling: the gap is a single place.
     for (const level of [0, 1, 2]) expect(bajo('b', level)).toBe('b')
-    // 'a' y su siguiente están los dos en la raíz.
+    // 'a' and the next one are both at the root.
     for (const level of [0, 1, 2]) expect(bajo('a', level)).toBe('a')
   })
 
@@ -298,10 +299,10 @@ describe('resolveDropLevel', () => {
 })
 
 /**
- * Desde la v10 un mando puede no ser un número. Lo que se prueba aquí es la
- * pieza que sostiene todo lo demás: una rampa SIEMPRE está ordenada y siempre
- * tiene dos paradas. Sin eso, el interpolador divide por cero en cuanto alguien
- * borra la penúltima o arrastra una parada por encima de otra.
+ * Since v10 a control may not be a number. What is tested here is the piece
+ * holding up everything else: a ramp is ALWAYS sorted and always has two stops.
+ * Without that, the interpolator divides by zero the moment someone deletes the
+ * second-to-last one or drags a stop past another.
  */
 describe('normalizeStops', () => {
   it('ordena las paradas por posición', () => {
@@ -326,8 +327,8 @@ describe('normalizeStops', () => {
   it('completa hasta DOS paradas, que es el mínimo con el que se interpola', () => {
     expect(normalizeStops([]).length).toBe(2)
     expect(normalizeStops(null).length).toBe(2)
-    // Con una sola, se conserva y se le pone la pareja del extremo contrario:
-    // el color elegido no se pierde por haber borrado la otra.
+    // With only one, it is kept and given a partner at the opposite end: the
+    // chosen colour is not lost just because the other was deleted.
     const baja = normalizeStops([{ at: 0.2, color: 0xff0000 }])
     expect(baja.length).toBe(2)
     expect(baja[0]).toEqual({ at: 0.2, color: 0xff0000 })
@@ -350,8 +351,8 @@ describe('cloneParam', () => {
     const original: ParamState = { kind: 'ramp', stops: DEFAULT_RAMP() }
     const copia = cloneParam(original)
     expect(copia).toEqual(original)
-    // Si se compartieran, editar la rampa de un efecto cambiaría la del que se
-    // duplicó — que es exactamente el fallo que `cloneParams` existe para evitar.
+    // If they were shared, editing one effect's ramp would change the one it
+    // was duplicated from — exactly the bug `cloneParams` exists to avoid.
     ;(copia as { stops: RampStop[] }).stops[0].color = 0x123456
     expect((original as { stops: RampStop[] }).stops[0].color).toBe(0x000000)
   })
@@ -365,8 +366,8 @@ describe('cloneParam', () => {
 
 describe('lastRootId', () => {
   it('devuelve el último nodo de la raíz, no el último de la lista plana', () => {
-    // 'c' es la última FILA, pero está dentro de dos grupos. Soltar en el hueco
-    // del final de la lista tiene que apuntar a la raíz.
+    // 'c' is the last ROW, but it sits inside two groups. Dropping in the gap
+    // at the end of the list has to point at the root.
     expect(lastRootId(tree())).toBe('d')
     expect(lastRootId([group('G', [layer('b')])])).toBe('G')
   })
@@ -383,7 +384,7 @@ describe('hasVisibleCamera', () => {
   })
 
   it('oculta, o dentro de un grupo oculto, no cuenta', () => {
-    // No sale en lo que se exporta: no tiene por qué bloquear el export.
+    // It does not appear in what is exported: it has no business blocking the export.
     expect(hasVisibleCamera([layer('c', { mediaType: 'camera', visible: false })])).toBe(false)
     expect(
       hasVisibleCamera([group('G', [layer('c', { mediaType: 'camera' })], { visible: false })]),

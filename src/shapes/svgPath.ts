@@ -1,14 +1,14 @@
 /**
- * De la `d` de un `<path>` de SVG a POLILÍNEAS (2026-09-19).
+ * From an SVG `<path>`'s `d` to POLYLINES (2026-09-19).
  *
- * Las capas de trazado de aquí guardan una lista de puntos por los que pasa la
- * línea, no tiradores de Bézier (ver `shapes/path.ts`): importar un SVG es, por
- * tanto, muestrear sus curvas y quedarse con los puntos justos. «Los justos» lo
- * decide una simplificación por distancia (Douglas-Peucker): en una recta larga
- * sobran todos los intermedios y en una curva cerrada hacen falta varios.
+ * The path layers here keep a list of points the line passes through, not
+ * Bézier handles (see `shapes/path.ts`): importing an SVG is therefore sampling
+ * its curves and keeping just the right points. «Just right» is decided by a
+ * distance-based simplification (Douglas-Peucker): on a long straight every
+ * intermediate point is surplus, and on a tight curve several are needed.
  *
- * Todo puro y en las unidades del propio SVG; quien llama se encarga de
- * colocarlo en la mesa. Así se puede probar sin navegador.
+ * All pure and in the SVG's own units; the caller takes care of placing it on
+ * the stage. That way it can be tested with no browser.
  */
 
 export interface Punto {
@@ -21,10 +21,10 @@ export interface SubTrazado {
   closed: boolean
 }
 
-/** Cuántos trozos por curva antes de simplificar. */
+/** How many pieces per curve before simplifying. */
 const MUESTRAS = 24
 
-/** Los números de la `d`, admitiendo «1-2», «.5.5» y notación científica. */
+/** The numbers in the `d`, allowing «1-2», «.5.5» and scientific notation. */
 function numeros(texto: string): number[] {
   const out: number[] = []
   const re = /-?\d*\.?\d+(?:[eE][-+]?\d+)?/g
@@ -46,12 +46,12 @@ function cubica(p0: Punto, p1: Punto, p2: Punto, p3: Punto, t: number): Punto {
 }
 
 /**
- * Un arco elíptico (`A`) pasado a curvas cúbicas.
+ * An elliptical arc (`A`) turned into cubic curves.
  *
- * Es la conversión estándar de la especificación de SVG: de los extremos y los
- * radios se saca el centro y los ángulos, y cada tramo de 90° o menos se
- * aproxima con una cúbica. Sin esto, cualquier logo con esquinas redondeadas
- * entraría con las esquinas cortadas en recto.
+ * It is the standard conversion from the SVG specification: the centre and the
+ * angles come from the endpoints and the radii, and each stretch of 90° or less
+ * is approximated with a cubic. Without this, any logo with rounded corners
+ * would come in with its corners cut square.
  */
 function arcoACubicas(desde: Punto, rx: number, ry: number, giro: number, grande: boolean, barrido: boolean, hasta: Punto): Punto[][] {
   if (rx === 0 || ry === 0) return [[desde, desde, hasta, hasta]]
@@ -64,8 +64,8 @@ function arcoACubicas(desde: Punto, rx: number, ry: number, giro: number, grande
   const y1 = -sen * dx + cos * dy
   let ax = Math.abs(rx)
   let ay = Math.abs(ry)
-  // Radios demasiado pequeños para llegar: se agrandan lo justo (lo dice la
-  // especificación, y si no la raíz de abajo sale negativa).
+  // Radii too small to reach: they are grown just enough (the specification
+  // says so, and otherwise the square root below comes out negative).
   const sobra = (x1 * x1) / (ax * ax) + (y1 * y1) / (ay * ay)
   if (sobra > 1) {
     const k = Math.sqrt(sobra)
@@ -120,11 +120,11 @@ function arcoACubicas(desde: Punto, rx: number, ry: number, giro: number, grande
 }
 
 /**
- * Los subtrazados de una `d`, ya muestreados.
+ * A `d`'s subpaths, already sampled.
  *
- * Admite los comandos de verdad (`M L H V C S Q T A Z`, en mayúscula absoluta y
- * minúscula relativa) con repetición implícita de parámetros, que es como los
- * escriben Illustrator y Figma.
+ * It takes the real commands (`M L H V C S Q T A Z`, uppercase absolute and
+ * lowercase relative) with implicit parameter repetition, which is how
+ * Illustrator and Figma write them.
  */
 export function parsePathD(d: string): SubTrazado[] {
   const trozos = d.match(/[MmLlHhVvCcSsQqTtAaZz][^MmLlHhVvCcSsQqTtAaZz]*/g) ?? []
@@ -133,7 +133,7 @@ export function parsePathD(d: string): SubTrazado[] {
   let cerrado = false
   let pos: Punto = { x: 0, y: 0 }
   let inicio: Punto = { x: 0, y: 0 }
-  // El último control, para las versiones «suaves» (`S` y `T`), que lo reflejan.
+  // The last control point, for the «smooth» versions (`S` and `T`), which mirror it.
   let ctrlC: Punto | null = null
   let ctrlQ: Punto | null = null
   const espejoDe = (c: Punto | null): Punto => (c ? { x: 2 * pos.x - c.x, y: 2 * pos.y - c.y } : { ...pos })
@@ -222,7 +222,7 @@ export function parsePathD(d: string): SubTrazado[] {
         for (let i = 0; i + 3 < n.length; i += 4) {
           const q = { x: px(n[i]), y: py(n[i + 1]) }
           const fin = { x: px(n[i + 2]), y: py(n[i + 3]) }
-          // Una cuadrática es una cúbica con los controles a dos tercios.
+          // A quadratic is a cubic with its controls at two thirds.
           const c1 = { x: pos.x + (2 / 3) * (q.x - pos.x), y: pos.y + (2 / 3) * (q.y - pos.y) }
           const c2 = { x: fin.x + (2 / 3) * (q.x - fin.x), y: fin.y + (2 / 3) * (q.y - fin.y) }
           curva(c1, c2, fin)
@@ -256,7 +256,7 @@ export function parsePathD(d: string): SubTrazado[] {
         cerrado = true
         pos = { ...inicio }
         cerrar()
-        // Tras cerrar, un trazado nuevo empieza donde acabó el anterior.
+        // After closing, a new subpath starts where the previous one ended.
         actual = [{ ...inicio }]
         ctrlC = ctrlQ = null
         break
@@ -264,17 +264,17 @@ export function parsePathD(d: string): SubTrazado[] {
     }
   }
   cerrar()
-  // El punto suelto que deja un `Z` al final no es un trazado.
+  // The lone point a trailing `Z` leaves behind is not a subpath.
   return out.filter((s) => s.points.length >= 2)
 }
 
 /**
- * Quita los puntos que no cambian la forma (Douglas-Peucker).
+ * Removes the points that do not change the shape (Douglas-Peucker).
  *
- * Muestrear una curva da 24 puntos por tramo, y con eso un logo entraría con
- * miles: imposible de editar a mano y caro de dibujar. Con una tolerancia en
- * las unidades del SVG, una recta larga se queda en sus dos extremos y una
- * curva conserva los que de verdad la describen.
+ * Sampling a curve gives 24 points per stretch, and at that rate a logo would
+ * come in with thousands: impossible to edit by hand and expensive to draw.
+ * With a tolerance in the SVG's units, a long straight is left with its two
+ * endpoints and a curve keeps the ones that really describe it.
  */
 export function simplificar(puntos: readonly Punto[], tolerancia: number): Punto[] {
   if (puntos.length < 3 || tolerancia <= 0) return puntos.map((p) => ({ ...p }))

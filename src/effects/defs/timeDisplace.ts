@@ -3,22 +3,22 @@ import type { ShaderFilter } from '../../engine/shader'
 import { optionParam, param, type EffectDef } from '../types'
 
 /**
- * Desplazamiento de tiempo con un mapa (nota de Hugo, 2026-09-19).
+ * Time displacement with a map (Hugo's note, 2026-09-19).
  *
- * Es el *time displacement* de After Effects: un mapa en blanco y negro dice,
- * PÍXEL A PÍXEL, de qué momento se lee la imagen. Donde el mapa es negro se ve
- * el presente y donde es blanco, lo de hace un rato, así que la imagen se
- * arrastra, se derrite o se barre según la forma del mapa.
+ * It is After Effects' *time displacement*: a black-and-white map says, PIXEL BY
+ * PIXEL, which moment the image is read from. Where the map is black you see the
+ * present and where it is white, what was there a while ago, so the image drags,
+ * melts or sweeps according to the map's shape.
  *
- * El pasado sale del mismo sitio que en «Duplicar»: el anillo de retardo
- * (`engine/delayRing.ts`) guarda la ENTRADA de este filtro cada `paso` segundos
- * de canción. Por eso el retraso máximo son nueve pasos: más allá habría que
- * guardar más texturas del tamaño de la capa.
+ * The past comes from the same place as in «Duplicar»: the delay ring
+ * (`engine/delayRing.ts`) stores this filter's INPUT every `paso` seconds of
+ * song. That is why the maximum delay is nine steps: beyond that, more
+ * layer-sized textures would have to be stored.
  *
- * El mapa no es un fichero: se genera aquí (lineal, radial, diagonal, ruido) o
- * es la propia imagen. Así todos sus mandos —ángulo, escala, cantidad— son
- * mandos normales y **reaccionan al sonido**, que es justo lo que pedía la
- * nota; un mapa importado sería una imagen quieta.
+ * The map is not a file: it is generated here (linear, radial, diagonal, noise)
+ * or it is the image itself. That way all its controls — angle, scale, amount —
+ * are ordinary controls and **react to the sound**, which is exactly what the
+ * note asked for; an imported map would be a still image.
  */
 export const TIME_DISPLACE_EFFECTS: EffectDef[] = [
   {
@@ -33,15 +33,16 @@ export const TIME_DISPLACE_EFFECTS: EffectDef[] = [
         ['Degradado lineal', 'Radial', 'Diagonal', 'Ruido', 'La propia imagen'],
         0,
       ),
-      // Segundos de retraso de lo más blanco del mapa. El anillo guarda un paso
-      // por cada división, así que esto es lo que separa una captura de otra.
+      // Seconds of delay at the whitest part of the map. The ring stores one
+      // step per division, so this is what separates one capture from the
+      // next.
       param('delay', 'Retraso (s)', { min: 0.02, max: 0.5, step: 0.01, default: 0.12, amount: 40 }),
       param('steps', 'Escalones', { min: 1, max: MAX_PASOS, step: 1, default: MAX_PASOS, amount: 40 }),
       param('angle', 'Dirección', { min: 0, max: 360, step: 1, default: 0, amount: 50 }),
       param('scale', 'Escala del mapa', { min: 0.2, max: 6, step: 0.05, default: 1, amount: 50 }),
       param('invert', 'Invertir el mapa', { min: 0, max: 1, step: 0.01, default: 0, amount: 30 }),
-      // Con la mezcla a menos de 1, el presente se ve por encima del pasado: es
-      // la diferencia entre un barrido duro y una estela suave.
+      // With the mix below 1, the present shows over the past: it is the
+      // difference between a hard sweep and a soft trail.
       param('mix', 'Mezcla', { min: 0, max: 1, step: 0.01, default: 1, amount: 30 }),
     ],
     create: () =>
@@ -57,7 +58,7 @@ uniform float uInvertir;
 uniform float uMezcla;
 uniform float uAspect;
 
-/** Ruido suave: el mismo valor en el mismo sitio, interpolado entre celdas. */
+/** Smooth noise: the same value in the same place, interpolated between cells. */
 float ruido(vec2 p) {
     vec2 celda = floor(p);
     vec2 f = fract(p);
@@ -69,14 +70,14 @@ float ruido(vec2 p) {
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-/** El mapa, de 0 (presente) a 1 (lo más antiguo). */
+/** The map, from 0 (the present) to 1 (the oldest). */
 float mapaEn(vec2 uv, vec4 aqui) {
-    // En espacio de MESA y corregido por la proporción: si no, el degradado
-    // diagonal saldría con distinta inclinación en 16:9 que en 1:1.
+    // In STAGE space and corrected for the aspect ratio: otherwise the diagonal
+    // gradient would come out at a different slant in 16:9 than in 1:1.
     vec2 p = (uvToCanvas(uv) - 0.5) * vec2(uAspect, 1.0);
     float v;
     if (uMapa < 0.5) {
-        // Lineal en la dirección elegida, normalizado para que cruce la mesa.
+        // Linear along the chosen direction, normalised to cross the stage.
         v = dot(p, vec2(uDirX, uDirY)) * uEscala + 0.5;
     } else if (uMapa < 1.5) {
         v = length(p) * 2.0 * uEscala;
@@ -85,8 +86,9 @@ float mapaEn(vec2 uv, vec4 aqui) {
     } else if (uMapa < 3.5) {
         v = ruido(p * 4.0 * uEscala + vec2(uDirX, uDirY) * 8.0);
     } else {
-        // La propia imagen: lo claro se retrasa y lo oscuro se queda. Es el uso
-        // clásico del efecto, y el que da el aspecto de imagen derretida.
+        // The image itself: the light parts lag and the dark ones stay. It is
+        // the classic use of the effect, and the one that gives the melted
+        // look.
         v = dot(aqui.rgb, vec3(0.299, 0.587, 0.114)) * uEscala;
     }
     v = clamp(v, 0.0, 1.0);
@@ -98,15 +100,15 @@ void main(void) {
     float m = mapaEn(vTextureCoord, ahora);
     float paso = m * uPasos;
 
-    // Entre dos capturas, mezcladas: con el salto en seco se ven las bandas del
-    // anillo, y esto no cuesta nada porque las dos texturas ya están atadas.
+    // Between two captures, blended: with a hard jump the ring's banding shows,
+    // and this costs nothing because both textures are already bound.
     float bajo = floor(paso);
     float alto = min(bajo + 1.0, uPasos);
     float u = paso - bajo;
     vec4 a = bajo < 0.5 ? ahora : leerPasado(vTextureCoord, bajo);
     vec4 b = alto < 0.5 ? ahora : leerPasado(vTextureCoord, alto);
-    // Mientras el anillo se llena (o tras un salto) esa ranura no tiene nada:
-    // se enseña el presente, como en «Duplicar».
+    // While the ring fills up (or after a jump) that slot holds nothing: the
+    // present is shown, as in «Duplicar».
     if (a.a < 0.0) a = ahora;
     if (b.a < 0.0) b = ahora;
 
@@ -135,8 +137,8 @@ void main(void) {
       s.set('uInvertir', v.invert)
       s.set('uMezcla', v.mix)
       s.set('uAspect', ctx.width / ctx.height)
-      // Lo que el anillo tiene que guardar: `pasos` capturas separadas por el
-      // retraso, que es lo que reparte el mapa entre el presente y lo antiguo.
+      // What the ring has to store: `pasos` captures spaced by the delay, which
+      // is what the map spreads between the present and the oldest.
       s.ahora = ctx.songTime
       s.espaciado = v.delay
       s.pasos = pasos

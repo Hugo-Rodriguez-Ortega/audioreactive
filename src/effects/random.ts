@@ -12,27 +12,27 @@ import {
 import { TRANSFORM_PARAM_MAP } from '../store/transform'
 
 /**
- * Generador de cadenas al azar (el "dado").
+ * Random chain generator (the "dice").
  *
- * No sortea entre todos los efectos por igual: eso da churros la mayoría de las
- * veces. Sortea con una receta — algo que se mueva, algo que ensucie la imagen
- * y, a veces, estela — y con bandas del ecualizador que corresponden a partes
- * reales de una mezcla, no rangos arbitrarios.
+ * It does not draw from every effect equally: that gives rubbish most of the
+ * time. It draws to a recipe — something that moves, something that dirties the
+ * image and, sometimes, a trail — and with equaliser bands that match real
+ * parts of a mix, not arbitrary ranges.
  */
 
-/** La cadena que devuelve el dado; el store le pone los ids. */
+/** The chain the dice returns; the store assigns the ids. */
 export interface EffectSpec {
   type: string
   params: Record<string, ParamState>
-  /** El randomizer del efecto, si el preset lo guardó encendido. */
+  /** The effect's randomizer, if the preset saved it switched on. */
   random?: EffectRandom | null
 }
 
 /**
- * Canales de colocación entre los que sortea el movimiento.
+ * Placement channels the movement is drawn from.
  *
- * Ya no son efectos: el dado devuelve APARTE la transformación, porque mover
- * una capa dejó de ser algo que se añade a la cadena.
+ * They are no longer effects: the dice returns the transform SEPARATELY,
+ * because moving a layer stopped being something you add to the chain.
  */
 const MOVIMIENTO: (keyof LayerTransform)[] = ['scale', 'rotation', 'x', 'y']
 const TEXTURA = [
@@ -50,13 +50,13 @@ const TEXTURA = [
   'saturation',
 ]
 
-/** Rangos que se corresponden con partes reales de una mezcla. */
+/** Ranges that match real parts of a mix. */
 const BANDAS: Band[] = [
-  { low: 20, high: 160 }, // bombo
-  { low: 60, high: 250 }, // graves
-  { low: 250, high: 900 }, // cuerpo
-  { low: 800, high: 4000 }, // voces
-  { low: 4000, high: 12000 }, // aire, charles
+  { low: 20, high: 160 }, // kick
+  { low: 60, high: 250 }, // low end
+  { low: 250, high: 900 }, // body
+  { low: 800, high: 4000 }, // vocals
+  { low: 4000, high: 12000 }, // air, hats
 ]
 
 const alAzar = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)]
@@ -80,15 +80,16 @@ function specDe(type: string): EffectSpec {
   const def = EFFECT_MAP[type]!
   const params: Record<string, ParamState> = {}
 
-  // Cada mando se sortea por separado, y cada uno con SU banda: eso es lo que
-  // produce cadenas que antes no existían — el desplazamiento de un glitch
-  // siguiendo al bombo mientras sus cortes siguen a los charles.
+  // Each control is drawn separately, and each with ITS OWN band: that is what
+  // produces chains that did not exist before — a glitch's displacement
+  // following the kick while its slices follow the hats.
   for (const [i, p] of def.params.entries()) {
-    // Lo que no es un número no se sortea: una rampa de colores al azar es
-    // barro, y un carácter al azar no significa nada. Entran con lo que declara
-    // el registro, que es lo que el efecto considera su punto de partida.
-    // Una elección DISCRETA tampoco: sortearle una reacción al audio la haría
-    // saltar de un caso a otro con el bombo, que es un fallo y no un mando.
+    // Anything that is not a number is not drawn: a random colour ramp is mud,
+    // and a random character means nothing. They come in with whatever the
+    // registry declares, which is what the effect considers its starting point.
+    // A DISCRETE choice is not drawn either: giving it an audio reaction would
+    // make it jump from one case to another on the kick, which is a bug and not
+    // a control.
     if (
       p.control === 'ramp' ||
       p.control === 'text' ||
@@ -98,15 +99,15 @@ function specDe(type: string): EffectSpec {
       params[p.key] = defaultParamState(p)
       continue
     }
-    // El valor estático se queda cerca del neutro del efecto: lo que tiene que
-    // llamar la atención es la reacción al audio, no el punto de partida.
+    // The static value stays near the effect's neutral: what has to draw the
+    // eye is the reaction to the audio, not the starting point.
     const recorrido = p.max - p.min
     const base = Math.min(
       p.max,
       Math.max(p.min, p.default + (Math.random() - 0.5) * recorrido * 0.12),
     )
-    // El primer mando es el "principal" y se lleva la reacción fuerte; los
-    // secundarios se mueven menos, o el resultado es ruido sin forma.
+    // The first control is the "main" one and takes the strong reaction; the
+    // secondary ones move less, or the result is shapeless noise.
     const principal = i === 0
     params[p.key] = {
       kind: 'number',
@@ -127,29 +128,29 @@ function specDe(type: string): EffectSpec {
   return { type, params }
 }
 
-/** Lo que produce el dado: una cadena de efectos Y una colocación. */
+/** What the dice produces: a chain of effects AND a placement. */
 export interface RandomRoll {
   effects: EffectSpec[]
   transform: LayerTransform
 }
 
 /**
- * Una tirada completa: la capa se mueve por un canal y se ensucia con 1–3
- * efectos, con pinta de haber sido elegidos a mano.
+ * A full roll: the layer moves along one channel and gets dirtied with 1–3
+ * effects, looking as if they had been picked by hand.
  */
 export function randomChain(): RandomRoll {
   const tipos: string[] = [alAzar(TEXTURA)]
 
   if (aVeces(0.45)) {
-    // La estela va SIEMPRE acompañada de su transformación: sola es un borrón.
+    // The trail ALWAYS comes with its transform: on its own it is a smudge.
     tipos.push('trail')
     if (aVeces(0.7)) tipos.push(aVeces(0.5) ? 'trailZoom' : 'trailSpin')
   } else if (aVeces(0.5)) {
     tipos.push(alAzar(TEXTURA.filter((t) => t !== tipos[0])))
   }
 
-  // El movimiento va por la colocación del nodo, no por la cadena. Se mueve UN
-  // canal: moverlos todos a la vez sale mareado, no interesante.
+  // The movement goes through the node's placement, not the chain. ONE channel
+  // moves: moving them all at once comes out dizzying, not interesting.
   const transform = DEFAULT_TRANSFORM()
   const canal = alAzar(MOVIMIENTO)
   const def = TRANSFORM_PARAM_MAP[canal]

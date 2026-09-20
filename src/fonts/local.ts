@@ -1,19 +1,20 @@
 /**
- * Las fuentes instaladas en la máquina de quien usa la aplicación.
+ * The fonts installed on the machine of whoever is using the application.
  *
- * Se leen con la **Local Font Access API** (`queryLocalFonts`), que pide permiso
- * explícito la primera vez y solo existe en Chrome y derivados. Nada de esto es
- * un requisito: sin permiso, o en Firefox y Safari, quedan las cinco fuentes de
- * fábrica y el camino de arrastrar un fichero — que no pide permiso a nadie y
- * funciona en cualquier navegador.
+ * They are read with the **Local Font Access API** (`queryLocalFonts`), which
+ * asks for explicit permission the first time and only exists in Chrome and its
+ * derivatives. None of this is a requirement: with no permission, or in Firefox
+ * and Safari, there are still the five factory fonts and the route of dragging
+ * in a file — which asks nobody for permission and works in any browser.
  *
- * **El permiso se pide al abrir el desplegable, no al arrancar.** Un permiso que
- * salta nada más entrar, sin que se vea para qué, se deniega — y una vez
- * denegado, el navegador no lo vuelve a preguntar. Pedido dentro del selector de
- * fuente, con el botón delante, se entiende qué se está concediendo.
+ * **Permission is asked for when the dropdown is opened, not at startup.** A
+ * permission prompt that fires the moment you walk in, with no visible reason,
+ * gets denied — and once denied, the browser never asks again. Asked for inside
+ * the font picker, with the button right there, it is clear what is being
+ * granted.
  */
 
-/** Lo que devuelve `queryLocalFonts` por cada fuente instalada. */
+/** What `queryLocalFonts` returns for each installed font. */
 export interface LocalFontData {
   postscriptName: string
   fullName: string
@@ -28,26 +29,26 @@ declare global {
   }
 }
 
-/** ¿Sabe este navegador leer las fuentes del sistema? */
+/** Can this browser read the system fonts? */
 export const canQueryLocalFonts = () =>
   typeof window !== 'undefined' && typeof window.queryLocalFonts === 'function'
 
 export type LocalFontsResult =
   | { kind: 'ok'; fonts: LocalFontData[] }
-  /** El navegador no tiene la API (Firefox, Safari). */
+  /** The browser does not have the API (Firefox, Safari). */
   | { kind: 'unsupported' }
-  /** Se pidió el permiso y se dijo que no (o ya estaba denegado). */
+  /** Permission was asked for and refused (or was already denied). */
   | { kind: 'denied' }
 
 /**
- * Pide las fuentes del sistema. **Tiene que llamarse desde un clic**: sin
- * activación reciente del usuario el navegador rechaza la petición sin
- * preguntar, igual que pasa con `showSaveFilePicker` en el export.
+ * Asks for the system fonts. **It has to be called from a click**: with no
+ * recent user activation the browser refuses the request without asking, just as
+ * happens with `showSaveFilePicker` in the export.
  *
- * Vienen ordenadas por nombre y sin repetidas: el sistema lista una entrada por
- * ESTILO (Regular, Bold, Oblique…) y todas comparten `fullName` cuando la
- * familia es variable, así que sin desduplicar el desplegable saldría con la
- * misma fuente veinte veces.
+ * They come sorted by name and deduplicated: the system lists one entry per
+ * STYLE (Regular, Bold, Oblique…) and they all share a `fullName` when the
+ * family is variable, so without deduplicating the dropdown would show the same
+ * font twenty times.
  */
 export async function queryLocalFonts(): Promise<LocalFontsResult> {
   if (!canQueryLocalFonts()) return { kind: 'unsupported' }
@@ -63,33 +64,35 @@ export async function queryLocalFonts(): Promise<LocalFontsResult> {
     unicas.sort((a, b) => a.fullName.localeCompare(b.fullName, 'es'))
     return { kind: 'ok', fonts: unicas }
   } catch {
-    // `SecurityError` (sin gesto) o `NotAllowedError` (denegado) — para quien
-    // mira la pantalla son lo mismo: no hay lista.
+    // `SecurityError` (no gesture) or `NotAllowedError` (denied) — for whoever
+    // is looking at the screen they are the same thing: there is no list.
     return { kind: 'denied' }
   }
 }
 
 /**
- * El rango de peso con el que se registra una fuente que viene de fuera.
+ * The weight range an outside font is registered with.
  *
- * Se declara ancho A PROPÓSITO, y tiene truco. Si la fuente es VARIABLE, esto
- * deja disponible su eje entero y el mando de grosor la mueve de verdad; si es
- * de un solo peso, el navegador la usa para cualquier grosor que se pida y el
- * mando simplemente no hace nada. Sin esto, pedir un grosor que la fuente no
- * declara haría que el navegador se inventara una negrita sintética — engordar
- * el trazo a base de repintarlo— que no es lo que la tipografía dice.
+ * It is declared wide ON PURPOSE, and there is a trick to it. If the font is
+ * VARIABLE, this leaves its whole axis available and the weight control really
+ * moves it; if it is a single weight, the browser uses it for whatever weight is
+ * asked for and the control simply does nothing. Without this, asking for a
+ * weight the font does not declare would have the browser invent a synthetic
+ * bold — fattening the stroke by repainting it — which is not what the typeface
+ * says.
  *
- * Leer los ejes de verdad exigiría parsear la tabla `fvar` del fichero. No
- * cambiaría el resultado: el navegador ya recorta la variación al rango real.
+ * Reading the real axes would mean parsing the file's `fvar` table. It would not
+ * change the result: the browser already clamps the variation to the real
+ * range.
  */
 export const EXTERNAL_WEIGHT = '1 1000'
 
-/** Extensiones que un navegador sabe registrar como `FontFace`. */
+/** Extensions a browser knows how to register as a `FontFace`. */
 export const FONT_FILE_ACCEPT = '.ttf,.otf,.woff,.woff2'
 
 const EXTENSIONES = /\.(ttf|otf|woff2?)$/i
 
 export const isFontFile = (file: File) => EXTENSIONES.test(file.name)
 
-/** Nombre presentable de un fichero de fuente: «Roboto-Bold.ttf» → «Roboto-Bold». */
+/** A presentable name for a font file: «Roboto-Bold.ttf» → «Roboto-Bold». */
 export const fontFileLabel = (file: File) => file.name.replace(EXTENSIONES, '')

@@ -1,40 +1,41 @@
 /**
- * Qué fotograma del vídeo toca en cada instante de la canción.
+ * Which video frame belongs to each instant of the song.
  *
- * Todo lo de aquí es una FUNCIÓN del tiempo de canción, sin estado, y no por
- * elegancia: es lo que hace que arrastrar la cabeza caiga siempre en el mismo
- * sitio, que cada pasada del bucle se vea igual y que el vídeo exportado
- * coincida con la vista previa. El motor ya trataba así los vídeos —posición por
- * módulo del tiempo de audio, nunca un reloj aparte— y esto lo respeta.
+ * Everything here is a FUNCTION of song time, stateless, and not out of
+ * elegance: it is what makes dragging the playhead always land in the same
+ * place, every pass of the loop look the same, and the exported video match the
+ * preview. The engine already treated videos this way — position by the modulo
+ * of audio time, never a clock of their own — and this respects that.
  *
- * Vive fuera de `VisualEngine` porque el motor necesita WebGL para existir y
- * esto es aritmética: aquí se puede probar de verdad.
+ * It lives outside `VisualEngine` because the engine needs WebGL to exist and
+ * this is arithmetic: here it can really be tested.
  */
 
 import type { Tempo, VideoClip } from '../store/tree'
 
-/** Módulo siempre positivo (el `%` de JavaScript conserva el signo). */
+/** Always-positive modulo (JavaScript's `%` keeps the sign). */
 export function positiveMod(value: number, span: number): number {
   if (!(span > 0)) return 0
   return ((value % span) + span) % span
 }
 
-/** Duración de un compás en segundos. */
+/** One bar's duration in seconds. */
 export function barSeconds(tempo: Tempo): number {
   const beat = 60 / Math.max(1, tempo.bpm)
   return beat * Math.max(1, tempo.beatsPerBar)
 }
 
 /**
- * El tramo del vídeo que se repite, resuelto a segundos y acotado al clip.
+ * The stretch of video that repeats, resolved to seconds and clamped to the
+ * clip.
  *
- * Sin `clip` se devuelve el vídeo entero, que es el comportamiento de siempre.
+ * With no `clip` the whole video is returned, which is the usual behaviour.
  *
- * Los recortes importan más de lo que parece: un tramo que empiece más allá del
- * final del vídeo, o de longitud cero, dejaría la posición en `NaN` y el vídeo
- * se quedaría en negro sin decir por qué. Y la longitud en compases depende del
- * BPM, que el usuario puede cambiar en cualquier momento a un valor que ya no
- * cabe en el clip.
+ * The clamping matters more than it looks: a stretch starting past the end of
+ * the video, or of zero length, would leave the position at `NaN` and the video
+ * would go black without saying why. And the length in bars depends on the BPM,
+ * which the user can change at any moment to a value that no longer fits the
+ * clip.
  */
 export function clipRange(
   clip: VideoClip | null,
@@ -44,21 +45,22 @@ export function clipRange(
   if (!(duration > 0)) return { start: 0, length: 0 }
   if (!clip) return { start: 0, length: duration }
 
-  // El arranque nunca puede pegarse al final: hay que dejar sitio para el tramo.
+  // The start can never hug the end: room has to be left for the stretch.
   const start = Math.max(0, Math.min(clip.start, Math.max(0, duration - 0.05)))
   const pedida = clip.unit === 'bars' ? clip.length * barSeconds(tempo) : clip.length
-  // Lo que quede de vídeo por delante manda: un tramo de 4 compases sobre un
-  // clip de 2 segundos se queda en 2 segundos en vez de repetir en negro.
+  // Whatever video is left ahead wins: a 4-bar stretch over a 2-second clip
+  // becomes 2 seconds instead of repeating into black.
   const length = Math.max(0.05, Math.min(pedida, duration - start))
   return { start, length }
 }
 
 /**
- * Posición dentro de un tramo de longitud `length` que va y vuelve (A→B→A).
+ * Position within a stretch of length `length` that goes and comes back
+ * (A→B→A).
  *
- * Un ciclo completo son DOS pasadas: la ida ocupa `[0, length)` y la vuelta
- * recorre el mismo camino al revés. Los extremos no se repiten ni saltan: al
- * llegar a B se da la vuelta desde B, que es lo que quita el corte.
+ * A full cycle is TWO passes: the way out takes `[0, length)` and the way back
+ * walks the same path in reverse. The ends are neither repeated nor jumped: on
+ * reaching B it turns around from B, which is what removes the cut.
  */
 export function pingPongAt(t: number, length: number): number {
   if (!(length > 0)) return 0
@@ -66,23 +68,23 @@ export function pingPongAt(t: number, length: number): number {
   return p < length ? p : length * 2 - p
 }
 
-/** ¿Va de vuelta (B→A) en este instante? Lo necesita el motor, que no puede
- * reproducir un vídeo hacia atrás y tiene que buscar el fotograma a mano. */
+/** Is it on the way back (B→A) at this instant? The engine needs this, since it
+ * cannot play a video backwards and has to seek the frame by hand. */
 export function isPingPongReturn(t: number, length: number): boolean {
   if (!(length > 0)) return false
   return positiveMod(t, length * 2) >= length
 }
 
 /**
- * Instante del VÍDEO que corresponde a un instante de la CANCIÓN.
+ * The VIDEO instant that corresponds to a SONG instant.
  *
- * `loopStart` es el origen: el arranque del bucle del audio, si está activo. Que
- * el tramo cuelgue de ahí es lo que anida los dos bucles — cuando el bucle padre
- * vuelve al principio, el tramo del vídeo también.
+ * `loopStart` is the origin: the start of the audio loop, if it is active.
+ * Hanging the stretch off it is what nests the two loops — when the parent loop
+ * goes back to the beginning, so does the video's stretch.
  *
- * Con `pingPong`, el tramo se recorre de ida y vuelta en vez de volver de golpe
- * al principio. Sigue siendo una función del tiempo de canción, así que el
- * export sale exacto igual que con el bucle de siempre.
+ * With `pingPong`, the stretch is walked out and back instead of snapping to the
+ * beginning. It is still a function of song time, so the export comes out exact
+ * just as with the usual loop.
  */
 export function videoTimeAt(
   songTime: number,

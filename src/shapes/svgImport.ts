@@ -1,24 +1,24 @@
 import { parsePathD, simplificar, type Punto, type SubTrazado } from './svgPath'
 
 /**
- * Importar un SVG como capas de TRAZADO (nota de Hugo, 2026-09-19).
+ * Importing an SVG as PATH layers (Hugo's note, 2026-09-19).
  *
- * Un logo, un dibujo de Illustrator o cualquier vector se convierte en trazados
- * del proyecto, y desde ahí se comporta como uno dibujado con la pluma: el
- * recorte «Inicio / Fin / Desplazamiento» lo dibuja al ritmo de la música, el
- * grosor late con el bombo y los efectos se le aplican igual.
+ * A logo, an Illustrator drawing or any vector becomes paths in the project,
+ * and from there it behaves like one drawn with the pen: the «Inicio / Fin /
+ * Desplazamiento» trimming draws it in time with the music, the stroke width
+ * pulses with the kick and the effects apply to it just the same.
  *
- * Cada subtrazado del SVG es una capa (aquí un trazado es UNA lista de puntos),
- * y quien llama los agrupa. Lo que sale está en las unidades del documento —
- * centésimas del lado corto de la mesa, con el centro de la capa en el origen—,
- * así que un SVG cuadrado de cualquier tamaño entra igual de grande.
+ * Each SVG subpath is one layer (a path here is ONE list of points), and the
+ * caller groups them. What comes out is in document units — hundredths of the
+ * stage's short side, with the layer's centre at the origin — so a square SVG of
+ * any size comes in the same size.
  */
 
-/** Lo que se le puede pedir a un SVG antes de que sea inmanejable. */
+/** What can be asked of an SVG before it becomes unmanageable. */
 export const MAX_TRAZADOS = 40
-/** Puntos por trazado: más que esto no se puede editar a mano ni hace falta. */
+/** Points per path: more than this cannot be edited by hand and is not needed. */
 export const MAX_PUNTOS = 160
-/** Cuánto ocupa el SVG importado, en unidades del documento (el lado largo). */
+/** How much room the imported SVG takes, in document units (the long side). */
 const TAMANO = 70
 
 type Matriz = [number, number, number, number, number, number]
@@ -41,7 +41,7 @@ const aplicar = (m: Matriz, p: Punto): Punto => ({
   y: m[1] * p.x + m[3] * p.y + m[5],
 })
 
-/** El atributo `transform`, con las operaciones en el orden en que se escriben. */
+/** The `transform` attribute, with the operations in the order they are written. */
 export function parseTransform(texto: string | null): Matriz {
   if (!texto) return IDENTIDAD
   let out = IDENTIDAD
@@ -63,7 +63,7 @@ export function parseTransform(texto: string | null): Matriz {
       case 'rotate': {
         const rad = ((n[0] ?? 0) * Math.PI) / 180
         const giro: Matriz = [Math.cos(rad), Math.sin(rad), -Math.sin(rad), Math.cos(rad), 0, 0]
-        // Con centro: se lleva al origen, se gira y se devuelve.
+        // With a centre: move to the origin, rotate, move back.
         paso =
           n.length >= 3
             ? multiplicar(multiplicar([1, 0, 0, 1, n[1], n[2]], giro), [1, 0, 0, 1, -n[1], -n[2]])
@@ -82,7 +82,7 @@ export function parseTransform(texto: string | null): Matriz {
   return out
 }
 
-/** La `d` equivalente de las formas que no son `<path>`. */
+/** The equivalent `d` for the shapes that are not `<path>`. */
 export function primitivaAD(tag: string, attr: (n: string) => string | null): string | null {
   const num = (n: string, si = 0) => {
     const v = parseFloat(attr(n) ?? '')
@@ -118,7 +118,7 @@ export function primitivaAD(tag: string, attr: (n: string) => string | null): st
       const rx = tag === 'circle' ? num('r') : num('rx')
       const ry = tag === 'circle' ? num('r') : num('ry')
       if (rx <= 0 || ry <= 0) return null
-      // Dos medias vueltas: un arco de 360° no se puede escribir de una vez.
+      // Two half turns: a 360° arc cannot be written in one go.
       return `M ${cx - rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx + rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx - rx} ${cy} Z`
     }
     case 'line':
@@ -140,18 +140,18 @@ export function primitivaAD(tag: string, attr: (n: string) => string | null): st
 }
 
 export interface SvgImportado {
-  /** Un trazado por capa, ya en unidades del documento y centrados en el conjunto. */
+  /** One path per layer, already in document units and centred on the whole. */
   paths: SubTrazado[]
-  /** Cuántos se han dejado fuera por pasar de `MAX_TRAZADOS`. */
+  /** How many were left out for going over `MAX_TRAZADOS`. */
   descartados: number
 }
 
 /**
- * De un SVG a trazados del documento.
+ * From an SVG to document paths.
  *
- * Hace falta un `DOMParser`, así que esto solo corre en el navegador; las
- * piezas que se pueden probar sin él (`parsePathD`, `simplificar`,
- * `parseTransform`, `primitivaAD`) están aparte y sí tienen tests.
+ * It needs a `DOMParser`, so this only runs in the browser; the pieces that can
+ * be tested without one (`parsePathD`, `simplificar`, `parseTransform`,
+ * `primitivaAD`) live apart and do have tests.
  */
 export function svgATrazados(texto: string): SvgImportado {
   const doc = new DOMParser().parseFromString(texto, 'image/svg+xml')
@@ -163,8 +163,8 @@ export function svgATrazados(texto: string): SvgImportado {
   const recorrer = (el: Element, heredada: Matriz) => {
     if (crudos.length >= MAX_TRAZADOS * 4) return
     const tag = el.tagName.toLowerCase()
-    // Nada que dibujar: definiciones, máscaras, degradados, texto (sin fuentes
-    // no se puede convertir a curvas) y lo que esté oculto.
+    // Nothing to draw: definitions, masks, gradients, text (with no fonts it
+    // cannot be converted to curves) and anything hidden.
     if (['defs', 'clippath', 'mask', 'symbol', 'marker', 'text', 'style'].includes(tag)) return
     if (el.getAttribute('display') === 'none') return
     const m = multiplicar(heredada, parseTransform(el.getAttribute('transform')))
@@ -180,8 +180,8 @@ export function svgATrazados(texto: string): SvgImportado {
 
   if (crudos.length === 0) throw new Error('El SVG no tiene trazados que importar')
 
-  // Lo más largo primero: si hay que recortar, se quedan las formas grandes y
-  // se caen los detalles, que es lo que menos se echa en falta.
+  // The longest first: if something has to be cut, the big shapes stay and the
+  // details fall away, which is what is missed least.
   const largo = (s: SubTrazado) => {
     let l = 0
     for (let i = 1; i < s.points.length; i++) {
@@ -193,8 +193,8 @@ export function svgATrazados(texto: string): SvgImportado {
   const elegidos = ordenados.slice(0, MAX_TRAZADOS)
   const descartados = ordenados.length - elegidos.length
 
-  // Encuadre común: el conjunto entero se escala y se centra a la vez, para que
-  // las piezas no pierdan su sitio unas respecto a otras.
+  // A shared framing: the whole set is scaled and centred together, so the
+  // pieces do not lose their positions relative to each other.
   let minX = Infinity
   let minY = Infinity
   let maxX = -Infinity
@@ -210,14 +210,15 @@ export function svgATrazados(texto: string): SvgImportado {
   const escala = TAMANO / Math.max(1e-6, Math.max(maxX - minX, maxY - minY))
   const cx = (minX + maxX) / 2
   const cy = (minY + maxY) / 2
-  // La tolerancia de simplificar, en unidades del SVG: media unidad del
-  // documento, o sea medio por ciento del lado corto de la mesa.
+  // The simplification tolerance, in SVG units: half a document unit, that is,
+  // half a percent of the stage's short side.
   const tolerancia = 0.5 / escala
 
   const paths = elegidos.map((s) => {
     let puntos = simplificar(s.points, tolerancia)
-    // Si aun así se pasa, se quitan los intermedios con tolerancia mayor hasta
-    // que quepa: más vale una forma algo más basta que una capa inmanejable.
+    // If it still goes over, the intermediate points are dropped with a larger
+    // tolerance until it fits: better a slightly coarser shape than an
+    // unmanageable layer.
     let t = tolerancia
     while (puntos.length > MAX_PUNTOS) {
       t *= 2
