@@ -3,9 +3,9 @@ import { dentro, elegirEn, entrarEn, type Medir, type Punto } from './canvasPick
 import { DEFAULT_TRANSFORM, type Group, type Layer, type LayerNode } from '../store/tree'
 
 /**
- * Seleccionar con clic en el lienzo. Lo que se vigila es el MODELO (qué nivel
- * coge el clic, quién está encima, qué no se puede coger), no las cuentas del
- * motor: las cajas se dan aquí a mano.
+ * Click-to-select on the canvas. What is watched here is the MODEL (which level
+ * the click picks, who is on top, what cannot be picked), not the engine's
+ * maths: the boxes are given by hand.
  */
 
 const layer = (id: string, extra: Partial<Layer> = {}): Layer => ({
@@ -47,7 +47,7 @@ const group = (id: string, children: LayerNode[], extra: Partial<Group> = {}): G
   ...extra,
 })
 
-/** Un rectángulo en pantalla, como lo daría el motor. */
+/** A rectangle on screen, as the engine would give it. */
 const rect = (x0: number, y0: number, x1: number, y1: number): Punto[] => [
   { x: x0, y: y0 },
   { x: x1, y: y0 },
@@ -55,7 +55,7 @@ const rect = (x0: number, y0: number, x1: number, y1: number): Punto[] => [
   { x: x0, y: y1 },
 ]
 
-/** Un medidor que responde con cajas fijas y apunta lo que le piden. */
+/** A measurer that answers with fixed boxes and notes what it is asked for. */
 function medidor(cajas: Record<string, Punto[]>) {
   const pedidos: string[][] = []
   const medir: Medir = (ids) => {
@@ -66,13 +66,13 @@ function medidor(cajas: Record<string, Punto[]>) {
 }
 
 /*
-  La escena de todas las pruebas:
+  The scene used by every test:
 
-    arriba  a   (0,0)-(10,10)
-            G   (20,0)-(60,40), grupo con
+    top     a   (0,0)-(10,10)
+            G   (20,0)-(60,40), a group holding
               b (20,0)-(40,20)
               c (30,10)-(60,40)
-    abajo   fondo (0,0)-(100,100), a sangre
+    bottom  fondo (0,0)-(100,100), full bleed
 */
 const escena = (): LayerNode[] => [
   layer('a'),
@@ -94,7 +94,7 @@ describe('dentro', () => {
   })
 
   it('funciona con una caja girada 45°', () => {
-    // Un rombo centrado en (0,0) con las puntas a 10.
+    // A diamond centred on (0,0) with its tips at 10.
     const rombo = [
       { x: 0, y: -10 },
       { x: 10, y: 0 },
@@ -102,7 +102,7 @@ describe('dentro', () => {
       { x: -10, y: 0 },
     ]
     expect(dentro({ x: 0, y: 0 }, rombo)).toBe(true)
-    // La esquina de la caja recta que lo envolvería queda FUERA del rombo.
+    // The corner of the straight box around it falls OUTSIDE the diamond.
     expect(dentro({ x: 8, y: 8 }, rombo)).toBe(false)
   })
 
@@ -130,7 +130,7 @@ describe('elegirEn — un clic', () => {
 
   it('dentro de un grupo, un clic coge a los hermanos directamente', () => {
     const { medir } = medidor(cajas)
-    // Con «b» activa se está trabajando dentro de G: el clic en «c» la coge.
+    // With «b» active you are working inside G: clicking «c» picks it.
     expect(elegirEn(escena(), 'b', medir, { x: 50, y: 30 })).toBe('c')
   })
 
@@ -173,7 +173,7 @@ describe('entrarEn — doble clic', () => {
     const { medir } = medidor(cajas)
     const G = escena()[1]
     expect(entrarEn(G, medir, { x: 25, y: 5 })).toBe('b')
-    // Donde se solapan b y c, gana b: está más arriba.
+    // Where b and c overlap, b wins: it is higher up.
     expect(entrarEn(G, medir, { x: 35, y: 15 })).toBe('b')
     expect(entrarEn(G, medir, { x: 55, y: 35 })).toBe('c')
   })

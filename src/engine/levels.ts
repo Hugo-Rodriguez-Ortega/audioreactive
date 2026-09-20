@@ -1,31 +1,31 @@
 /**
- * Nivel ya moldeado (0..1) de cada MANDO, publicado por el motor en cada
- * fotograma y leído por el medidor y el osciloscopio de su tarjeta.
+ * The shaped level (0..1) of each CONTROL, published by the engine on every
+ * frame and read by the meter and the oscilloscope on its card.
  *
- * Va por fuera del store a propósito: son 60 escrituras por segundo y por
- * mando, y meterlas en el estado de React repintaría el panel entero sin parar.
- * La UI lo lee con su propio rAF y toca el DOM directamente.
+ * It lives outside the store on purpose: this is 60 writes per second per
+ * control, and putting them into React state would repaint the whole panel
+ * non-stop. The UI reads it on its own rAF and touches the DOM directly.
  *
- * La clave es el par efecto+parámetro: desde que cada mando tiene su propia
- * banda del ecualizador y su propia respuesta, cada uno tiene también su propia
- * envolvente y su propio medidor.
+ * The key is the effect+param pair: ever since each control got its own
+ * equaliser band and its own response, each one also has its own envelope and
+ * its own meter.
  */
 export const effectLevels = new Map<string, number>()
 
-/** Señal CRUDA (tras ganancia, antes de moldear): el osciloscopio compara las dos. */
+/** The RAW signal (after gain, before shaping): the oscilloscope compares the two. */
 export const effectRaw = new Map<string, number>()
 
-/** Clave con la que se indexan las señales de un mando concreto. */
+/** The key one control's signals are indexed by. */
 export const signalKey = (effectId: string, paramKey: string) => `${effectId}:${paramKey}`
 
 /**
- * Dueños que no son un efecto.
+ * Owners that are not an effect.
  *
- * Las señales se indexan por «quién es el dueño del mando», y hay cuatro
- * clases: un efecto (su propio id), la COLOCACIÓN de un nodo, la FORMA de un
- * nodo y su TEXTO. Los tres últimos llevan prefijo para que no puedan chocar
- * con el id de un efecto ni entre ellos — un nodo tiene colocación siempre, y
- * además forma o texto.
+ * Signals are indexed by «who owns the control», and there are four kinds: an
+ * effect (its own id), a node's PLACEMENT, a node's SHAPE and its TEXT. The
+ * last three carry a prefix so they cannot collide with an effect id nor with
+ * each other — a node always has a placement, and on top of that a shape or
+ * text.
  */
 export const transformOwner = (nodeId: string) => `tr:${nodeId}`
 export const shapeOwner = (nodeId: string) => `sh:${nodeId}`

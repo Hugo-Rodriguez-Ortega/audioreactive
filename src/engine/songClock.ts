@@ -1,54 +1,55 @@
 /**
- * El reloj de CANCIÓN: qué instante se está dibujando y si las señales corren.
+ * The SONG clock: which instant is being drawn and whether the signals run.
  *
- * Es lo que leen los LFOs, los vídeos y los shaders animados. Hasta la entrada en
- * directo solo había dos casos —el render offline, donde manda el exportador, y
- * el fichero sonando o en pausa—, y la cuenta vivía dentro de `VisualEngine.step`.
- * Con el directo aparece un tercero, y es el que más fácil se rompe en silencio:
- * sin fichero la posición del reproductor es 0 para siempre, y todo lo que se
- * anima con el tiempo de canción se quedaba quieto aunque la música entrara.
+ * It is what the LFOs, the videos and the animated shaders read. Until live
+ * input there were only two cases — the offline render, where the exporter is
+ * in charge, and the file playing or paused — and the arithmetic lived inside
+ * `VisualEngine.step`. Live input adds a third, and it is the one that breaks
+ * silently most easily: with no file the player position is 0 forever, and
+ * everything animated by song time stayed still even with music coming in.
  *
- * Pura, para comprobar la tabla entera sin navegador.
+ * Pure, so the whole table can be checked with no browser.
  */
 
 export interface SongClockInput {
-  /** Render offline: el instante lo dicta el exportador. */
+  /** Offline render: the instant is dictated by the exporter. */
   offline: boolean
   offlineTime: number
-  /** Entrada en directo activa. */
+  /** Live input running. */
   live: boolean
-  /** Segundos desde que se activó el directo, por el reloj del contexto de audio. */
+  /** Seconds since live input started, by the audio context's clock. */
   liveElapsed: number
-  /** El fichero está sonando. */
+  /** The file is playing. */
   playing: boolean
-  /** Posición del reproductor del fichero. */
+  /** The file player's position. */
   fileTime: number
-  /** Retardo entre lo que se analiza y lo que se oye (ver `audio.visualLatency`). */
+  /** Delay between what is analysed and what is heard (see `audio.visualLatency`). */
   latency: number
 }
 
 export interface SongClock {
   songTime: number
-  /** Señales quietas y estelas sin componer: el fichero en pausa. */
+  /** Signals still and trails not composed: the file is paused. */
   frozen: boolean
-  /** Quién coloca los vídeos: el reloj del fichero, el directo o nadie (offline). */
+  /** Who positions the videos: the file clock, live input, or nobody (offline). */
   videos: 'file' | 'live' | 'none'
 }
 
 export function songClock(i: SongClockInput): SongClock {
-  // Offline no se toca ningún vídeo: los coloca el exportador fotograma a fotograma.
+  // Offline no video is touched: the exporter positions them frame by frame.
   if (i.offline) return { songTime: i.offlineTime, frozen: false, videos: 'none' }
 
   /*
-    En directo el tiempo SIEMPRE avanza: no hay pausa ni posición a la que volver.
-    Tampoco se resta latencia: el sonido de la sala no se puede retrasar para
-    igualarlo con la imagen, así que la imagen va por detrás lo que tarde el
-    análisis, y fingir otra cosa desplazaría los LFOs respecto al pulso marcado.
+    Live, time ALWAYS moves forward: there is no pause and no position to go
+    back to. No latency is subtracted either: the sound in the room cannot be
+    delayed to match the image, so the image trails by however long the analysis
+    takes, and pretending otherwise would shift the LFOs against the beat being
+    played.
   */
   if (i.live) return { songTime: Math.max(0, i.liveElapsed), frozen: false, videos: 'live' }
 
-  // Con fichero, el instante que se OYE: la posición menos el retardo de salida
-  // que iguala sonido e imagen. En pausa, todo se congela.
+  // With a file, the instant being HEARD: the position minus the output delay
+  // that lines sound up with image. Paused, everything freezes.
   return {
     songTime: Math.max(0, i.fileTime - i.latency),
     frozen: !i.playing,

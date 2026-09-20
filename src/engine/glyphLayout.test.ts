@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { MAX_GLYPHS, atlasGrid, glyphSignature, quantizeWeight, splitGlyphs } from './glyphLayout'
 
 /**
- * La tira de glifos de las Bolas, sin navegador.
+ * The glyph strip used by Balls, with no browser.
  *
- * Lo caro de verdad (dibujar y subir la textura) solo pasa cuando cambia la
- * firma, así que lo que hay que vigilar es que la firma cambie cuando debe y
- * NO cambie cuando no: una firma demasiado fina redibuja en cada fotograma, y
- * una demasiado gruesa deja las letras viejas en pantalla.
+ * The genuinely expensive part (drawing and uploading the texture) only happens
+ * when the signature changes, so what has to be watched is that the signature
+ * changes when it should and does NOT when it should not: too fine a signature
+ * redraws on every frame, too coarse a one leaves the old letters on screen.
  */
 
 describe('splitGlyphs', () => {
@@ -20,7 +20,7 @@ describe('splitGlyphs', () => {
   })
 
   it('no rompe un acento escrito con dos puntos de código', () => {
-    // «e» + acento combinante: dos unidades, un solo carácter en pantalla.
+    // «e» + combining accent: two units, a single character on screen.
     expect(splitGlyphs('éa')).toEqual(['é', 'a'])
   })
 

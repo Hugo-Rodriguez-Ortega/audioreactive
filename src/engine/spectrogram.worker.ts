@@ -1,21 +1,21 @@
 /**
- * Espectrograma offline, fuera del hilo principal.
+ * The offline spectrogram, off the main thread.
  *
- * El análisis sin reproducir (mapas de tiempo, arrastre de la cabeza, export)
- * es la única parte pesada de la aplicación que no la hace la GPU: son miles de
- * FFT seguidas, y en el hilo principal se notan como la pestaña congelada justo
- * después de soltar un deslizador. Con la ventana de 4096 cada una cuesta unas
- * cuatro veces más que antes, así que dejarlo donde estaba no era una opción.
+ * Analysis without playback (time maps, dragging the playhead, exporting) is the
+ * only heavy part of the application the GPU does not do: it is thousands of
+ * FFTs in a row, and on the main thread they show up as the tab freezing right
+ * after letting go of a slider. With the 4096 window each one costs about four
+ * times what it used to, so leaving it where it was stopped being an option.
  *
- * **El worker se queda las muestras.** Antes cada análisis empezaba mezclando la
- * canción entera a mono otra vez — una pasada por todas las muestras por cada
- * arrastre de la cabeza. Ahora se mandan una sola vez por pista, y las
- * peticiones siguientes solo llevan el rango.
+ * **The worker keeps the samples.** Every analysis used to start by mixing the
+ * whole song down to mono again — one pass over every sample for each drag of
+ * the playhead. Now they are sent once per track, and later requests only carry
+ * the range.
  *
- * Importa el MISMO `spectrogramOfMono` que usaba el hilo principal, no una copia
- * adaptada: el render offline tiene que ser determinista y dar exactamente los
- * mismos bytes: dos exports del mismo proyecto que no coincidieran serían
- * imposibles de diagnosticar.
+ * It imports the SAME `spectrogramOfMono` the main thread used, not an adapted
+ * copy: the offline render has to be deterministic and give exactly the same
+ * bytes; two exports of the same project that did not match would be impossible
+ * to diagnose.
  */
 
 import { spectrogramOfMono } from './fft'
@@ -44,9 +44,9 @@ export type PeticionWorker =
 
 export type RespuestaWorker =
   | { type: 'loaded'; id: number }
-  // `data` lleva TODOS los fotogramas pegados en un solo buffer en vez de un
-  // array de arrays: un export largo son decenas de miles de filas, y
-  // transferirlas una a una cuesta más que el análisis.
+  // `data` carries ALL the frames packed into a single buffer instead of an
+  // array of arrays: a long export is tens of thousands of rows, and
+  // transferring them one by one costs more than the analysis.
   | { type: 'rows'; id: number; data: Uint8Array; frames: number; bins: number }
   | { type: 'rows'; id: number; missing: true }
   | { type: 'lufs'; id: number; lufs: number }
@@ -63,18 +63,18 @@ self.onmessage = (e: MessageEvent<PeticionWorker>) => {
     return
   }
 
-  // Cambiar de pista mientras había una petición en vuelo: se contesta que no
-  // están, y el cliente vuelve a cargar. Analizar con las muestras de OTRA
-  // canción daría un resultado plausible y silenciosamente equivocado.
+  // Switching track while a request was in flight: the answer is that they are
+  // missing, and the client loads them again. Analysing with ANOTHER song's
+  // samples would give a plausible and silently wrong result.
   if (!cargadas || cargadas.key !== msg.key) {
     responder({ type: 'rows', id: msg.id, missing: true })
     return
   }
 
   if (msg.type === 'lufs') {
-    // Recorre la pista entera dos veces (los dos filtros de la ponderación) más
-    // una tercera para los bloques. En el hilo principal sería otro tirón justo
-    // al cargar el tema; aquí no se nota.
+    // It walks the whole track twice (the two weighting filters) plus a third
+    // time for the blocks. On the main thread that would be another stutter
+    // right as the track loads; here it goes unnoticed.
     responder({ type: 'lufs', id: msg.id, lufs: integratedLufs(cargadas.mono, cargadas.rate) })
     return
   }

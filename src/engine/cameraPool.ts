@@ -1,29 +1,31 @@
 /**
- * Las cámaras abiertas, compartidas y con un respiro antes de apagarlas.
+ * The cameras that are open, shared and with a breather before switching them
+ * off.
  *
- * Abrir una cámara no es gratis ni silencioso: tarda, enciende la luz verde y,
- * sin permiso recordado, vuelve a preguntar. Varias cosas la piden y la sueltan
- * sin ponerse de acuerdo:
+ * Opening a camera is neither free nor quiet: it takes time, it turns the green
+ * light on and, with no remembered permission, it asks again. Several things
+ * request and release it without agreeing with each other:
  *
- * - dos capas con la misma cámara (se comparte una sola pista);
- * - borrar una capa y deshacerlo (se suelta y se vuelve a pedir enseguida);
- * - el doble montaje de React en desarrollo;
- * - el botón que pidió permiso y ya dejó la cámara abierta (`adopt`).
+ * - two layers on the same camera (a single track is shared);
+ * - deleting a layer and undoing it (released and requested again right away);
+ * - React's double mount in development;
+ * - the button that asked for permission and already left the camera open
+ *   (`adopt`).
  *
- * Con una cuenta de referencias y un margen antes de parar las pistas, todo eso
- * reutiliza la misma cámara en vez de apagarla y encenderla a golpes.
+ * With a reference count and a grace period before stopping the tracks, all of
+ * that reuses the same camera instead of switching it off and on in fits.
  *
- * La función que abre se inyecta: así se comprueba sin navegador.
+ * The opening function is injected: that way it is checked with no browser.
  */
 
 export interface CameraPool {
-  /** La cámara abierta para `deviceId`, compartida si ya lo estaba. */
+  /** The camera opened for `deviceId`, shared if it already was. */
   acquire(deviceId: string): Promise<MediaStream>
-  /** Suelta una referencia; sin ninguna, la cámara se apaga tras el margen. */
+  /** Releases one reference; with none left, the camera goes off after the grace period. */
   release(deviceId: string): void
-  /** Se queda con una cámara que ya abrió otro (el botón que pidió permiso). */
+  /** Takes over a camera someone else already opened (the button that asked for permission). */
   adopt(deviceId: string, stream: MediaStream): void
-  /** Apaga todo ya (al destruir el motor). */
+  /** Switches everything off now (when the engine is destroyed). */
   stopAll(): void
   stats(): { entries: number; active: number }
 }
@@ -45,8 +47,8 @@ export function createCameraPool(opts: {
     for (const pista of stream.getTracks()) pista.stop()
   }
 
-  // Una cámara desenchufada termina sola: se olvida, para que la próxima vez se
-  // vuelva a abrir en vez de devolver una pista muerta.
+  // An unplugged camera ends on its own: it is forgotten, so next time it is
+  // opened again instead of handing back a dead track.
   const vigilarFin = (deviceId: string, entrada: Entrada, stream: MediaStream) => {
     for (const pista of stream.getVideoTracks()) {
       pista.addEventListener?.('ended', () => {
@@ -83,8 +85,8 @@ export function createCameraPool(opts: {
           return stream
         },
         (error: unknown) => {
-          // Un fallo no se guarda: la siguiente petición (tras dar permiso o
-          // cerrar la otra aplicación) tiene que volver a intentarlo.
+          // A failure is not cached: the next request (after granting
+          // permission or closing the other application) has to try again.
           if (entradas.get(deviceId) === entrada) entradas.delete(deviceId)
           throw error
         },
@@ -102,14 +104,14 @@ export function createCameraPool(opts: {
 
     adopt(deviceId, stream) {
       if (entradas.has(deviceId)) {
-        // Ya había una abierta para esa cámara: la nueva sobra.
+        // One was already open for that camera: the new one is surplus.
         apagar(stream)
         return
       }
       const entrada: Entrada = { refs: 0, stream: Promise.resolve(stream), timer: null }
       vigilarFin(deviceId, entrada, stream)
       entradas.set(deviceId, entrada)
-      // Si nadie la reclama a tiempo, se apaga como cualquier otra.
+      // If nobody claims it in time, it goes off like any other.
       programarApagado(deviceId, entrada)
     },
 

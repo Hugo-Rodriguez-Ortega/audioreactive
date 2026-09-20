@@ -1,20 +1,21 @@
 /**
- * Por qué no se ha podido abrir una entrada en directo, dicho para quien lo lee.
+ * Why a live input could not be opened, said for whoever is reading it.
  *
- * El navegador explica los fallos de captura con un `DOMException.name` y un
- * mensaje en inglés pensado para programadores («Permission denied by system»).
- * Enseñar eso es dejar a la persona sin saber qué tocar; y el mismo nombre
- * significa cosas distintas según la fuente —un `NotAllowedError` al compartir
- * pestaña casi siempre es que se canceló el selector, y con el micrófono es que
- * el permiso está bloqueado—. Aquí se traduce cada caso a qué hacer.
+ * The browser explains capture failures with a `DOMException.name` and a
+ * message written for programmers («Permission denied by system»). Showing that
+ * leaves the person with no idea what to change; and the same name means
+ * different things depending on the source — a `NotAllowedError` when sharing a
+ * tab almost always means the picker was cancelled, and with the microphone it
+ * means the permission is blocked. Here each case is translated into what to
+ * do.
  *
- * Puro y sin navegador, para poder comprobar los mensajes en Vitest.
+ * Pure and browser-free, so the messages can be checked in Vitest.
  */
 
-/** De dónde venía lo que se intentaba abrir. */
+/** Where whatever was being opened came from. */
 export type MediaKind = 'display' | 'microphone' | 'camera'
 
-/** Fallos propios, que no son del navegador sino de lo que se ha recibido. */
+/** Our own failures, not the browser's but about what came back. */
 export type LiveInputErrorCode = 'no-audio-track' | 'unsupported' | 'ended'
 
 export class LiveInputError extends Error {
@@ -33,13 +34,13 @@ const QUE: Record<MediaKind, string> = {
   camera: 'la cámara',
 }
 
-/** El candado de la barra de direcciones, con el nombre del permiso. */
+/** The padlock in the address bar, with the permission's name. */
 const permisoDelNavegador = (kind: MediaKind) =>
   kind === 'camera'
     ? 'Dale permiso desde el candado de la barra de direcciones → Cámara → Permitir.'
     : 'Dale permiso desde el candado de la barra de direcciones → Micrófono → Permitir.'
 
-/** Dónde se concede en macOS lo que el navegador no puede conceder por sí solo. */
+/** Where macOS grants what the browser cannot grant on its own. */
 const permisoDelSistema: Record<MediaKind, string> = {
   display:
     'Activa Chrome en Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla y audio del sistema, y reinicia Chrome.',
@@ -72,14 +73,14 @@ export function explainMediaError(err: unknown, kind: MediaKind): string {
   const name = typeof err === 'object' && err !== null && 'name' in err ? String(err.name) : ''
   const message =
     typeof err === 'object' && err !== null && 'message' in err ? String(err.message) : ''
-  // Chrome distingue en el mensaje si lo ha negado la persona o el sistema.
+  // Chrome's message distinguishes whether the person or the system denied it.
   const porElSistema = /system/i.test(message)
 
   switch (name) {
     case 'NotAllowedError':
       if (porElSistema) return `macOS no deja a Chrome usar ${QUE[kind]}. ${permisoDelSistema[kind]}`
       if (kind === 'display') {
-        // Cancelar el selector también llega así: no se acusa a nadie.
+        // Cancelling the picker arrives this way too: nobody is blamed.
         return (
           'No se ha compartido nada. Si cancelaste el selector, vuelve a pulsar Activar. ' +
           `Si elegiste algo y aun así falla: ${permisoDelSistema.display}`

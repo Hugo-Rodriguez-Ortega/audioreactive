@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createCameraPool } from './cameraPool'
 
 /**
- * El pool de cámaras, con temporizadores falsos.
+ * The camera pool, with fake timers.
  *
- * Lo que se vigila es lo que se nota en la mesa de trabajo: que la luz de la
- * cámara no parpadee al borrar y deshacer, que dos capas no abran la misma
- * cámara dos veces, que un fallo no se quede pegado y que al final se apague.
+ * What is watched is what you notice on the workbench: that the camera light
+ * does not blink when deleting and undoing, that two layers do not open the
+ * same camera twice, that a failure does not stick around, and that it is
+ * switched off in the end.
  */
 
 const falsa = () => {

@@ -1,13 +1,13 @@
 /**
- * En qué formato se graba el directo.
+ * Which format live input is recorded in.
  *
- * MP4 primero: es lo que abre cualquier editor y QuickTime, y Chrome lo graba
- * desde la versión 126. WebM como red para navegadores que no. Sin audio hay que
- * pedir un tipo SOLO de vídeo: si se pide `avc1,mp4a` y no se adjunta pista de
- * audio, `MediaRecorder` falla al arrancar.
+ * MP4 first: it is what every editor and QuickTime open, and Chrome has
+ * recorded it since version 126. WebM as a net for browsers that do not. With
+ * no audio a VIDEO-ONLY type has to be requested: asking for `avc1,mp4a`
+ * without attaching an audio track makes `MediaRecorder` fail to start.
  *
- * Recibe la comprobación de soporte en vez de llamar a `MediaRecorder` para
- * poder probar el orden de preferencia sin navegador.
+ * It takes the support check as an argument instead of calling `MediaRecorder`
+ * itself, so the order of preference can be tested with no browser.
  */
 
 export interface RecordingFormat {

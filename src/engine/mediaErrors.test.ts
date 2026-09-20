@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { LiveInputError, explainMediaError } from './mediaErrors'
 
 /**
- * Los mensajes de las entradas en directo.
+ * The messages for live inputs.
  *
- * Lo que se vigila es que cada caso diga QUÉ TOCAR, y que el mismo nombre de
- * error se lea distinto según la fuente: cancelar el selector de pestaña no es
- * un permiso bloqueado, y un permiso negado por macOS no se arregla en el candado.
+ * What is watched is that every case says WHAT TO CHANGE, and that the same
+ * error name reads differently depending on the source: cancelling the tab
+ * picker is not a blocked permission, and a permission denied by macOS is not
+ * fixed from the padlock.
  */
 
 const dom = (name: string, message = '') => Object.assign(new Error(message), { name })

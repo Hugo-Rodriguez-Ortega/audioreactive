@@ -5,9 +5,10 @@ import { DEFAULT_TEMPO, type EffectRandom } from '../store/tree'
 import type { ParamDef } from '../effects/types'
 
 /**
- * El randomizer por efecto. Lo que no puede fallar: que sea REPRODUCIBLE (el
- * export tiene que dar lo mismo que la vista previa), que cambie solo al pasar
- * de ciclo, que cada mando sortee lo suyo y que nunca se salga del recorrido.
+ * The per-effect randomizer. What must not break: that it is REPRODUCIBLE (the
+ * export has to match the preview), that it only changes when the cycle turns
+ * over, that each control draws its own value and that it never leaves its
+ * range.
  */
 
 const tempo = { ...DEFAULT_TEMPO(), bpm: 120, offset: 0 } // compás de 2 s

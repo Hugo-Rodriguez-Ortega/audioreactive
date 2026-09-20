@@ -3,15 +3,16 @@ import type { ParamDef } from '../effects/types'
 import type { EffectRandom, Lfo, Tempo } from '../store/tree'
 
 /**
- * El randomizer de un efecto: un valor al azar por mando y por ciclo.
+ * An effect's randomizer: one random value per control and per cycle.
  *
- * No es otra máquina de azar: por debajo cada mando lleva un LFO `random` (o
- * `drift`, si desliza) que no se guarda en ningún sitio. Así hereda lo que ya
- * funciona del LFO —sin estado, al compás de la canción, reproducible— y el
- * export sale igual que la vista previa sin hacer nada más.
+ * It is not another random engine: underneath, each control carries a `random`
+ * LFO (or `drift`, if it glides) that is not stored anywhere. That way it
+ * inherits what already works about the LFO — stateless, in time with the song,
+ * reproducible — and the export comes out like the preview with nothing else to
+ * do.
  */
 
-/** Cada cuánto cambia, de lento a rápido (compases por ciclo). */
+/** How often it changes, from slow to fast (bars per cycle). */
 export const RANDOM_DIVISIONS: { value: number; label: string }[] = [
   { value: 4, label: '4 compases' },
   { value: 2, label: '2 compases' },
@@ -22,18 +23,18 @@ export const RANDOM_DIVISIONS: { value: number; label: string }[] = [
 ]
 
 /**
- * ¿Lo toca el randomizer? Solo los deslizadores numéricos de siempre: un color,
- * una rampa, un texto, una fuente o una lista de opciones al azar dejarían de
- * ser una variación del efecto para ser otro efecto.
+ * Does the randomizer touch it? Only the plain numeric sliders: a colour, a
+ * ramp, a text, a font or a list of options picked at random would stop being a
+ * variation of the effect and become a different effect.
  */
 export const isRandomizable = (p: ParamDef): boolean => p.control === undefined
 
 /**
- * La señal al azar de un mando, de −1 a 1.
+ * A control's random signal, from −1 to 1.
  *
- * La semilla es el id del efecto MÁS la clave del mando: dos mandos del mismo
- * efecto no se mueven a la vez (cada uno sortea lo suyo), y dos efectos iguales
- * en capas distintas tampoco.
+ * The seed is the effect id PLUS the control's key: two controls of the same
+ * effect do not move together (each draws its own value), and neither do two
+ * identical effects on different layers.
  */
 export function randomSignal(
   effectId: string,
@@ -56,11 +57,11 @@ export function randomSignal(
 }
 
 /**
- * Suma el azar al valor que ya traía el mando, a los dos lados.
+ * Adds the randomness to the value the control already had, on both sides.
  *
- * Va DESPUÉS de la modulación por sonido o LFO: el azar varía el efecto sin
- * quitarle la reacción al golpe. `amount` es un % del recorrido, igual que la
- * sensibilidad, para que el 20 % signifique lo mismo en todos los mandos.
+ * It comes AFTER modulation by sound or LFO: randomness varies the effect
+ * without taking away its reaction to the beat. `amount` is a % of the range,
+ * like sensitivity, so that 20 % means the same thing on every control.
  */
 export function withRandom(
   value: number,

@@ -4,27 +4,27 @@ import { topLevelIds } from '../store/tree'
 import { TRANSFORM_PARAM_MAP } from '../store/transform'
 
 /**
- * Mover la selección por la mesa, con el ratón o con el teclado.
+ * Moving the selection around the stage, with the mouse or the keyboard.
  *
- * Las dos formas comparten esto —a quién se mueve y cómo se traduce el gesto—
- * porque tienen que significar lo mismo: un empujón de flecha es un arrastre
- * pequeño, no otra operación con sus propias reglas.
+ * Both ways share this — who gets moved and how the gesture is translated —
+ * because they have to mean the same thing: an arrow nudge is a small drag, not
+ * another operation with rules of its own.
  */
 
 /**
- * Los nodos que un gesto tiene que mover: la selección EFECTIVA.
+ * The nodes a gesture has to move: the EFFECTIVE selection.
  *
- * Si están marcados un grupo y un hijo suyo, el hijo ya viaja dentro del grupo
- * y moverlo además por su cuenta lo desplazaría el doble. El store vuelve a
- * filtrarlo por su cuenta; aquí se hace además para no pedirle al motor una
- * conversión que se va a tirar.
+ * If a group and one of its children are both marked, the child already travels
+ * inside the group and moving it separately as well would shift it twice. The
+ * store filters this again on its own; it is done here too so the engine is not
+ * asked for a conversion that will be thrown away.
  */
 export const seleccionMovible = () => {
   const { layers, selectedLayerIds } = useStore.getState()
   return topLevelIds(layers, new Set(selectedLayerIds))
 }
 
-/** Hacia dónde empuja cada flecha, en unidades de paso. */
+/** Which way each arrow nudges, in step units. */
 export const FLECHAS: Record<string, { x: number; y: number } | undefined> = {
   ArrowLeft: { x: -1, y: 0 },
   ArrowRight: { x: 1, y: 0 },
@@ -33,28 +33,30 @@ export const FLECHAS: Record<string, { x: number; y: number } | undefined> = {
 }
 
 /**
- * Cuánto mueve una flecha, en % de mesa.
+ * How far an arrow moves, as a % of the stage.
  *
- * El paso normal es el mismo `step` que tiene el canal en el panel, para que
- * teclear una flecha y pulsar la flecha del número muevan lo mismo. ⇧ lo
- * multiplica por diez (recorrer la mesa) y ⌥ lo divide (afinar al final).
+ * The normal step is the same `step` the channel has in the panel, so that
+ * pressing an arrow and pressing the number's arrow move by the same amount.
+ * ⇧ multiplies it by ten (crossing the stage) and ⌥ divides it (fine-tuning
+ * at the end).
  */
 const PASO = TRANSFORM_PARAM_MAP.x.step ?? 0.5
 
 /**
- * Ráfaga de empujones = UNA entrada del historial.
+ * A burst of nudges = ONE history entry.
  *
- * Mantener pulsada una flecha dispara decenas de eventos; sin agruparlos,
- * deshacer habría que pulsarlo una vez por evento. Se corta la ráfaga cuando
- * pasa medio segundo sin tocar nada, que es cuando el gesto ha terminado.
+ * Holding an arrow down fires dozens of events; without grouping them, undo
+ * would have to be pressed once per event. The burst is cut when half a second
+ * goes by with nothing touched, which is when the gesture is over.
  */
 const PAUSA_RAFAGA = 500
 let ultimoEmpujon = 0
 let rafaga = 0
 
 /**
- * Empuja la selección. Devuelve si ha hecho algo (para decidir si tragarse la
- * tecla: sin selección, las flechas tienen que seguir haciendo lo de siempre).
+ * Nudges the selection. It returns whether it did anything (to decide whether
+ * to swallow the key: with no selection, the arrows must keep doing their usual
+ * thing).
  */
 export function nudgeSelection(
   dir: { x: number; y: number },
@@ -66,7 +68,7 @@ export function nudgeSelection(
   const ids = seleccionMovible()
   if (ids.length === 0) return false
 
-  // ⌥ manda sobre ⇧ si se pulsan las dos: quien pide precisión la pide.
+  // ⌥ wins over ⇧ if both are held: whoever asks for precision means it.
   const paso = fino ? PASO / 5 : grande ? PASO * 10 : PASO
   const ahora = Date.now()
   if (ahora - ultimoEmpujon > PAUSA_RAFAGA) rafaga++

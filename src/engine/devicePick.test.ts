@@ -38,7 +38,7 @@ describe('pickDevice', () => {
   it('sin permiso aún (etiquetas vacías) no adivina', () => {
     const anonimos = conectados.map((d) => ({ ...d, label: '' }))
     expect(pickDevice({ deviceId: 'zz99', label: 'BlackHole 2ch (Virtual)' }, anonimos).match).toBe('unknown')
-    // Pero el id sigue valiendo sin etiquetas.
+    // But the id still works without labels.
     expect(pickDevice({ deviceId: 'aa11', label: 'x' }, anonimos).match).toBe('id')
   })
 

@@ -1,13 +1,15 @@
 /**
- * Reencontrar un dispositivo guardado entre los que hay conectados ahora.
+ * Finding a saved device again among the ones connected right now.
  *
- * El `deviceId` que da el navegador es propio de cada origen y de cada perfil, y
- * cambia al borrar los datos del sitio o al abrir el proyecto en otro ordenador.
- * La etiqueta («MacBook Pro Microphone», «BlackHole 2ch») es lo que de verdad
- * reconoce una persona, así que se busca primero por id y después por etiqueta.
+ * The `deviceId` the browser gives out belongs to each origin and each profile,
+ * and it changes when site data is cleared or when the project is opened on
+ * another computer. The label («MacBook Pro Microphone», «BlackHole 2ch») is
+ * what a person actually recognises, so the search goes by id first and by
+ * label afterwards.
  *
- * Puro, para comprobar sin navegador los casos que fallan en silencio: coger
- * otro dispositivo sin avisar, o dar por perdido uno que sigue ahí.
+ * Pure, so the cases that fail silently can be checked with no browser: picking
+ * a different device without saying so, or writing off one that is still
+ * there.
  */
 
 export interface DeviceLike {
@@ -16,19 +18,20 @@ export interface DeviceLike {
 }
 
 /**
- * Cómo se ha encontrado:
- * - `id`: el mismo dispositivo, sin dudas.
- * - `label` / `label-loose`: otro id con el mismo nombre (otro ordenador, datos borrados).
- * - `none`: no está conectado.
- * - `unknown`: todavía no se puede saber — sin permiso, el navegador da las
- *   etiquetas vacías y buscar por nombre sería adivinar.
+ * How it was found:
+ * - `id`: the very same device, no doubt about it.
+ * - `label` / `label-loose`: a different id with the same name (another computer,
+ *   cleared data).
+ * - `none`: it is not connected.
+ * - `unknown`: it cannot be known yet — without permission the browser gives
+ *   empty labels and searching by name would be guessing.
  */
 export type DeviceMatch = 'id' | 'label' | 'label-loose' | 'none' | 'unknown'
 
 /**
- * La etiqueta sin los adornos que cambian entre máquinas o sesiones: el
- * prefijo del dispositivo predeterminado y el sufijo de fabricante y modelo
- * USB, del tipo `(05ac:8514)`.
+ * The label without the trimmings that change between machines or sessions: the
+ * default-device prefix and the USB vendor-and-model suffix, of the
+ * `(05ac:8514)` kind.
  */
 export function looseLabel(label: string): string {
   return label

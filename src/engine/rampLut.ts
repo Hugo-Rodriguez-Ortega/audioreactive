@@ -2,30 +2,30 @@ import { ImageSource } from 'pixi.js'
 import type { RampStop } from '../store/tree'
 
 /**
- * Cuántos escalones tiene la tabla. 256 es un byte de brillo: más no aporta
- * nada porque el propio color de entrada no distingue más, y menos se ve como
- * bandas en un degradado suave.
+ * How many steps the table has. 256 is one byte of brightness: more adds
+ * nothing because the input colour itself cannot tell more apart, and fewer
+ * shows up as banding on a smooth gradient.
  */
 const PASOS = 256
 
 /**
- * Una rampa de colores, convertida en la textura que muestrea el shader.
+ * A colour ramp, turned into the texture the shader samples.
  *
- * **Por qué una tabla y no las paradas como uniformes.** Con uniformes, el
- * shader tendría que recorrer la lista por cada píxel buscando entre qué dos
- * paradas cae, con un bucle de tope fijo — o sea un máximo de paradas metido en
- * el shader— y una comparación por parada y por píxel. Con la tabla es UNA
- * lectura de textura, el número de paradas deja de importar, y la interpolación
- * entre escalones la hace el hardware.
+ * **Why a table and not the stops as uniforms.** With uniforms the shader would
+ * have to walk the list for every pixel looking for which two stops it falls
+ * between, with a fixed-bound loop — that is, a maximum number of stops baked
+ * into the shader — and one comparison per stop per pixel. With the table it is
+ * ONE texture read, the number of stops stops mattering, and the hardware does
+ * the interpolation between steps.
  *
- * La tabla se redibuja SOLO cuando cambian las paradas. Se compara por una
- * firma de texto en vez de por identidad de objeto porque el store entrega un
- * array nuevo en cada edición: comparando referencias se rehará la textura en
- * cada fotograma, que es exactamente lo que hay que evitar.
+ * The table is redrawn ONLY when the stops change. They are compared by a text
+ * signature rather than by object identity because the store hands back a new
+ * array on every edit: comparing references would rebuild the texture on every
+ * frame, which is exactly what has to be avoided.
  *
- * Y se reutiliza el MISMO lienzo y la MISMA textura en vez de crear otras: una
- * textura nueva por cambio deja la anterior huérfana en la GPU, y arrastrar una
- * parada son sesenta cambios por segundo.
+ * And the SAME canvas and the SAME texture are reused instead of creating new
+ * ones: a new texture per change leaves the previous one orphaned on the GPU,
+ * and dragging a stop is sixty changes per second.
  */
 export class RampLut {
   readonly source: ImageSource
@@ -41,15 +41,15 @@ export class RampLut {
     this.ctx = ctx
     this.source = new ImageSource({
       resource: lienzo,
-      // Sin repetición: un brillo de 0 o de 1 tiene que dar el color del
-      // extremo, no envolver al otro lado de la rampa.
+      // No repeat: a brightness of 0 or 1 has to give the colour at the end,
+      // not wrap around to the other side of the ramp.
       addressMode: 'clamp-to-edge',
-      // Lineal para que los 256 escalones no se vean como escalones.
+      // Linear so the 256 steps do not look like steps.
       scaleMode: 'linear',
     })
   }
 
-  /** Redibuja la tabla si las paradas han cambiado. Devuelve la textura. */
+  /** Redraws the table if the stops changed. It returns the texture. */
   sync(stops: readonly RampStop[]): ImageSource {
     const firma = stops.map((s) => `${s.at.toFixed(4)}:${s.color}`).join('|')
     if (firma === this.firma) return this.source
@@ -59,8 +59,8 @@ export class RampLut {
     for (const s of stops) grad.addColorStop(Math.max(0, Math.min(1, s.at)), hex(s.color))
     this.ctx.fillStyle = grad
     this.ctx.fillRect(0, 0, PASOS, 1)
-    // Sin esto la textura de la GPU se queda con el dibujo anterior: el lienzo
-    // cambia, pero nadie ha dicho que haya que volver a subirlo.
+    // Without this the GPU texture keeps the previous drawing: the canvas
+    // changes, but nobody said it had to be uploaded again.
     this.source.update()
     return this.source
   }

@@ -1,15 +1,15 @@
 import { Filter, GlProgram, type TextureSource } from 'pixi.js'
 
 /**
- * Filtros propios que NO caben en la fábrica `shader.ts`.
+ * Our own filters that do NOT fit the `shader.ts` factory.
  *
- * Ahora mismo solo uno: el de máscara, que muestrea la textura de OTRA capa. La
- * fábrica sí admite texturas, pero solo las que el efecto genera y destruye al
- * morir (la tabla del mapa de degradado, la tira de glifos de las Bolas); una
- * textura compartida no es suya y no puede soltarla.
+ * Right now only one: the mask, which samples ANOTHER layer's texture. The
+ * factory does take textures, but only the ones the effect creates and destroys
+ * when it dies (the gradient map's lookup table, the Balls' glyph strip); a
+ * shared texture is not its own and it cannot release it.
  *
- * El resto de shaders propios (umbral, quitar blancos/negros, trazados, ojo de
- * pez, bolas…) viven junto a su efecto, en `src/effects/defs/`.
+ * The rest of our own shaders (threshold, dropping whites/blacks, paths, fish
+ * eye, balls…) live next to their effect, in `src/effects/defs/`.
  */
 
 const VERTEX = `
@@ -41,14 +41,14 @@ void main(void)
 `
 
 /**
- * Recorta una capa con la textura de otra (la "máscara").
+ * Clips one layer with another's texture (the "mask").
  *
- * Ambas texturas son del tamaño del lienzo y están alineadas, así que se
- * muestrean con la misma coordenada: por eso no hace falta pelearse con
- * `uOutputFrame` para pasar de espacio de filtro a espacio de mesa.
+ * Both textures are canvas-sized and aligned, so they are sampled with the same
+ * coordinate: that is why there is no fight with `uOutputFrame` to go from
+ * filter space to stage space.
  *
- * En modo luminancia se usa el brillo del píxel YA premultiplicado, que es
- * exactamente brillo × alfa: donde la máscara no tiene nada, tapa.
+ * In luminance mode the pixel's ALREADY premultiplied brightness is used, which
+ * is exactly brightness × alpha: where the mask has nothing, it hides.
  */
 export class MatteFilter extends Filter {
   constructor(matte: TextureSource, luma: boolean, invert: boolean) {
@@ -66,19 +66,20 @@ uniform sampler2D uMatteTexture;
 uniform float uLuma;
 uniform float uInvert;
 
-// PixiJS no entrega el lienzo entero al filtro, sino un trozo de una textura
-// del pool que suele ser MAS GRANDE: vTextureCoord no va de 0 a 1 sobre la
-// mesa. Hay que pasar a píxeles de mesa (uInputSize + uOutputFrame) y de ahí a
-// coordenadas de la máscara, o el recorte sale desplazado y estirado.
+// PixiJS does not hand the whole canvas to the filter, but a piece of a pooled
+// texture that is usually LARGER: vTextureCoord does not run from 0 to 1 over
+// the stage. You have to go to stage pixels (uInputSize + uOutputFrame) and
+// from there to mask coordinates, or the clipping comes out shifted and
+// stretched.
 uniform vec4 uInputSize;
 uniform vec4 uOutputFrame;
 uniform vec4 uOutputTexture;
 
 void main(void) {
     vec4 c = texture(uTexture, vTextureCoord);
-    // Todo en el MISMO espacio que usa PixiJS para colocar el filtro: así vale
-    // igual con supermuestreo o sin el. Mezclar unidades logicas y fisicas
-    // funcionaba a escala 1 por casualidad y borraba la imagen a escala 2.
+    // Everything in the SAME space PixiJS uses to place the filter: that way
+    // it works with or without supersampling. Mixing logical and physical units
+    // worked at scale 1 by chance and erased the image at scale 2.
     vec2 enElDestino = vTextureCoord * uInputSize.xy + uOutputFrame.xy;
     vec4 m = texture(uMatteTexture, enElDestino / uOutputTexture.xy);
     float porAlfa = m.a;
@@ -97,8 +98,8 @@ void main(void) {
         uMatteTexture: matte,
         uMatteSampler: matte.style,
       },
-      // Sin margen: la textura de la máscara y la del contenido tienen que
-      // seguir cuadrando píxel a píxel.
+      // No padding: the mask texture and the content texture have to keep
+      // lining up pixel for pixel.
       padding: 0,
     })
   }

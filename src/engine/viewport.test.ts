@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { PAN_MARGIN, ZOOM_MAX, ZOOM_MIN, clampPan, clampZoom, zoomAt, type ViewSizes } from './viewport'
 
 /**
- * La vista del lienzo, sin navegador.
+ * The canvas viewport, with no browser.
  *
- * Las dos promesas que se comprueban son las que se notan en el primer segundo
- * de uso si se rompen: el zoom acerca lo que hay bajo el cursor, y desplazarse
- * no puede dejar la mesa perdida fuera del hueco.
+ * The two promises checked here are the ones you notice in the first second of
+ * use if they break: zooming moves in on whatever is under the cursor, and
+ * panning cannot leave the stage lost outside the viewport.
  */
 
 const sizes: ViewSizes = { fit: 0.5, formatW: 1920, formatH: 1080, hostW: 1000, hostH: 700 }
 
-/** Dónde cae un punto de pantalla (desde el centro del hueco) dentro del lienzo, en px de mesa. */
+/** Where a screen point (from the viewport centre) lands on the canvas, in stage px. */
 const enLaMesa = (view: { zoom: number; panX: number; panY: number }, p: { x: number; y: number }) => ({
   x: (p.x - view.panX) / (sizes.fit * view.zoom),
   y: (p.y - view.panY) / (sizes.fit * view.zoom),
@@ -53,7 +53,7 @@ describe('clampPan', () => {
     const v = clampPan({ zoom: 1, panX: 1e6, panY: -1e6 }, sizes)
     const ancho = sizes.formatW * sizes.fit
     const alto = sizes.formatH * sizes.fit
-    // Borde izquierdo del lienzo = pan − ancho/2; borde derecho del hueco = hostW/2.
+    // Canvas left edge = pan − width/2; viewport right edge = hostW/2.
     expect(sizes.hostW / 2 - (v.panX - ancho / 2)).toBeCloseTo(PAN_MARGIN)
     expect(v.panY + alto / 2 - -sizes.hostH / 2).toBeCloseTo(PAN_MARGIN)
   })
@@ -65,7 +65,7 @@ describe('clampPan', () => {
   it('un lienzo más pequeño que el margen no puede desaparecer', () => {
     const diminuto: ViewSizes = { ...sizes, formatW: 40, formatH: 40, fit: 1 }
     const v = clampPan({ zoom: 1, panX: 1e6, panY: 0 }, diminuto)
-    // Entero a la vista: su borde izquierdo no pasa del borde derecho del hueco menos su ancho.
+    // Fully in view: its left edge does not go past the viewport's right edge minus its width.
     expect(v.panX - 20).toBeCloseTo(diminuto.hostW / 2 - 40)
   })
 })

@@ -1,40 +1,41 @@
 /**
- * Adónde van los fotogramas del render offline (punto 12 del plan).
+ * Where the offline render's frames go (item 12 of the plan).
  *
- * El bucle que dibuja fotograma a fotograma —espectrograma precalculado,
- * instantes de canción exactos, vídeos buscados, pre-roll del eco— es UNO
- * (`renderOffline`, en el exportador). Lo que cambia es qué se hace con cada
- * fotograma: codificarlo en un MP4/WebM, escribirlo como PNG en una carpeta
- * o, el día que haya versión de escritorio, mandárselo a un codificador nativo
- * (ProRes, H.265, vídeo con alfa) que el navegador no tiene.
+ * The loop that draws frame by frame — precomputed spectrogram, exact song
+ * instants, videos seeked, echo pre-roll — is ONE (`renderOffline`, in the
+ * exporter). What changes is what is done with each frame: encoding it into an
+ * MP4/WebM, writing it as a PNG into a folder or, the day there is a desktop
+ * build, handing it to a native encoder (ProRes, H.265, video with alpha) the
+ * browser does not have.
  *
- * Separarlo ahora es barato; hacerlo con Tauri encima habría obligado a tocar
- * el bucle, que es justo lo que garantiza que el export coincida con la vista
- * previa. Un destino nuevo es implementar esta interfaz y nada más.
+ * Splitting it now is cheap; doing it with Tauri already on top would have
+ * forced changes to the loop, which is exactly what guarantees the export
+ * matches the preview. A new destination means implementing this interface and
+ * nothing else.
  */
 export interface FrameSinkInfo {
-  /** El lienzo con el fotograma ya dibujado, al tamaño FINAL (ya reducido si hubo supermuestreo). */
+  /** The canvas with the frame already drawn, at its FINAL size (downscaled if supersampled). */
   canvas: HTMLCanvasElement
   width: number
   height: number
   fps: number
-  /** Cuántos fotogramas van a llegar. */
+  /** How many frames are going to arrive. */
   frames: number
   /**
-   * El audio del fragmento, para quien lo quiera meter en el fichero. Es una
-   * función y no el buffer: recortarlo cuesta memoria (cinco minutos en estéreo
-   * son ~100 MB), y una secuencia de PNG no lo necesita.
+   * The audio of the stretch, for whoever wants to put it in the file. It is a
+   * function and not the buffer: trimming it costs memory (five minutes in
+   * stereo is ~100 MB), and a PNG sequence does not need it.
    */
   audio: () => AudioBuffer
 }
 
 export interface FrameSink {
-  /** Antes del primer fotograma: abrir el codificador, el fichero… */
+  /** Before the first frame: open the encoder, the file… */
   begin(info: FrameSinkInfo): Promise<void>
-  /** El fotograma `index` ya está en el lienzo; `time` en segundos desde el inicio del fragmento. */
+  /** Frame `index` is already on the canvas; `time` in seconds from the start of the stretch. */
   frame(index: number, time: number, duration: number): Promise<void>
-  /** Ya no llegan más: cerrar lo abierto. */
+  /** No more are coming: close whatever is open. */
   finish(): Promise<void>
-  /** Cancelado o fallido: soltar lo abierto sin dejar nada a medias. */
+  /** Cancelled or failed: release whatever is open without leaving anything half-done. */
   cancel(): Promise<void>
 }

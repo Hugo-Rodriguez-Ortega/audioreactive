@@ -2,12 +2,13 @@ import { createCameraPool } from './cameraPool'
 import { openCamera } from './mediaDevices'
 
 /**
- * Estado de las capas de cámara, fuera del documento y fuera de React.
+ * The state of camera layers, outside the document and outside React.
  *
- * Si una cámara está conectada, esperando permiso o desenchufada no es parte del
- * proyecto (no se guarda ni se deshace) y cambia por cosas que pasan fuera de la
- * aplicación. Vive aquí, con suscripción propia, para que solo el panel de la
- * cámara se entere; en el store repintaría la aplicación entera.
+ * Whether a camera is connected, waiting for permission or unplugged is not
+ * part of the project (it is neither saved nor undone) and it changes because
+ * of things happening outside the application. It lives here, with its own
+ * subscription, so only the camera panel hears about it; in the store it would
+ * repaint the whole application.
  */
 
 export type CameraStatus =
@@ -42,9 +43,9 @@ export function subscribeCameras(cb: () => void): () => void {
 }
 
 /**
- * Cuántas veces se ha concedido permiso desde esta página. Entra en la clave con
- * la que el motor decide si una capa ya tiene su cámara abierta: al subir, las
- * capas que esperaban permiso vuelven a intentarlo.
+ * How many times permission has been granted from this page. It goes into the
+ * key the engine uses to decide whether a layer already has its camera open:
+ * when it goes up, the layers that were waiting for permission try again.
  */
 let generacion = 0
 const alConceder = new Set<() => void>()
@@ -59,12 +60,13 @@ export function onCameraPermissionChanged(cb: () => void): () => void {
 }
 
 /**
- * Abre la cámara desde un clic («Activar», o el botón de crear la capa).
+ * Opens the camera from a click («Activar», or the button that creates the
+ * layer).
  *
- * El navegador solo muestra la petición de permiso tras un gesto, y al abrir
- * aquí la pista se la queda el pool para que el motor la reutilice en vez de
- * abrirla otra vez. Si el id guardado es de otro ordenador, se abre la
- * predeterminada. Devuelve el id y el nombre de la cámara que se ha abierto.
+ * The browser only shows the permission prompt after a gesture, and opening it
+ * here hands the track to the pool so the engine reuses it instead of opening
+ * it again. If the saved id belongs to another computer, the default one is
+ * opened. It returns the id and the name of the camera that was opened.
  */
 export async function activateCamera(
   deviceId: string | null,

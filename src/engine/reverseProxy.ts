@@ -1,25 +1,25 @@
 /**
- * Una copia AL REVÉS de un tramo de vídeo, para la vuelta del ping-pong en la
- * vista previa (punto 2b del plan, 2026-09-19).
+ * A REVERSED copy of a video stretch, for the ping-pong's way back in the
+ * preview (item 2b of the plan, 2026-09-19).
  *
- * Un <video> no se reproduce hacia atrás, así que la vuelta (B→A) buscaba cada
- * fotograma a mano: con un MP4 H.264 1080p normal eso son ~96 ms por búsqueda
- * y la vuelta se veía a unos 10 fps. Con esta copia, la vuelta es reproducir
- * la copia HACIA DELANTE, que el navegador hace fluido.
+ * A <video> does not play backwards, so the way back (B→A) used to seek every
+ * frame by hand: with a normal 1080p H.264 MP4 that is ~96 ms per seek and the
+ * return leg ran at about 10 fps. With this copy, the way back is playing the
+ * copy FORWARDS, which the browser does smoothly.
  *
- * Solo la vista previa la usa. El export sigue buscando el fotograma exacto en
- * el original, que es lo que garantiza que coincida con lo que se ve.
+ * Only the preview uses it. The export still seeks the exact frame in the
+ * original, which is what guarantees it matches what is on screen.
  *
- * Se decodifica por trozos DESDE EL FINAL y cada trozo se recodifica al revés
- * en cuanto se tiene: así no hace falta tener el tramo entero decodificado en
- * memoria (4 s de 1080p serían cerca de un giga de fotogramas sueltos).
+ * It is decoded in chunks FROM THE END, and each chunk is re-encoded reversed as
+ * soon as it is ready: that way the whole stretch never has to be decoded in
+ * memory (4 s of 1080p would be close to a gigabyte of loose frames).
  */
 
-/** Lado mayor de la copia: es para mirar, no para exportar. */
+/** Longest side of the copy: it is for looking at, not for exporting. */
 const LADO_MAX = 960
-/** Segundos que se decodifican de una vez. */
+/** Seconds decoded in one go. */
 const TROZO = 1
-/** Tramos más largos no se preparan: el coste no compensa y se busca a mano. */
+/** Longer stretches are not prepared: the cost does not pay off and it seeks by hand. */
 export const REVERSE_MAX_SECONDS = 120
 
 export async function buildReverseProxy(
@@ -37,7 +37,7 @@ export async function buildReverseProxy(
     const pista = await input.getPrimaryVideoTrack()
     if (!pista) return null
     const escala = Math.min(1, LADO_MAX / Math.max(pista.displayWidth, pista.displayHeight))
-    // Lados pares: H.264 no admite impares.
+    // Even sides: H.264 does not take odd ones.
     const ancho = Math.max(2, Math.round((pista.displayWidth * escala) / 2) * 2)
     const alto = Math.max(2, Math.round((pista.displayHeight * escala) / 2) * 2)
 
@@ -45,8 +45,9 @@ export async function buildReverseProxy(
     const lienzo = new OffscreenCanvas(ancho, alto)
     const ctx = lienzo.getContext('2d')!
     const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() })
-    // Keyframes a menudo: la vista previa corrige la deriva buscando, y buscar
-    // en un vídeo con keyframes cada 2 s es justo lo lento que se quería evitar.
+    // Frequent keyframes: the preview corrects drift by seeking, and seeking
+    // in a video with keyframes every 2 s is exactly the slowness this was
+    // meant to avoid.
     const fuente = new CanvasSource(lienzo, { codec: 'avc', bitrate: 6e6, keyFrameInterval: 0.25 })
     output.addVideoTrack(fuente)
     await output.start()
@@ -63,7 +64,7 @@ export async function buildReverseProxy(
       for await (const f of sink.canvases(desde, cursor)) {
         fotos.push({ t: f.timestamp, d: f.duration, imagen: await createImageBitmap(f.canvas) })
       }
-      // Al revés: el último fotograma del tramo es el primero de la copia.
+      // Reversed: the stretch's last frame is the copy's first one.
       for (let i = fotos.length - 1; i >= 0; i--) {
         const f = fotos[i]
         ctx.drawImage(f.imagen, 0, 0)
