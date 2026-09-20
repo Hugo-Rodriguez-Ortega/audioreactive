@@ -1,16 +1,17 @@
 /**
- * Persistencia local: PROYECTOS con sus ficheros.
+ * Local persistence: PROJECTS with their files.
  *
- * Todo vive en IndexedDB: el almacén `projects` guarda cada proyecto (nombre,
- * fechas, miniatura y su documento — formato, color, árbol de capas con sus
- * efectos), y el almacén `files` los ficheros del usuario (imágenes/vídeos de
- * capa y el audio) como Blob, con claves con el prefijo del proyecto:
- * `p:<proyecto>:layer:<capa>` y `p:<proyecto>:audio`. En localStorage solo
- * queda el puntero al proyecto activo (y los presets, que son transversales).
+ * It all lives in IndexedDB: the `projects` store keeps each project (name,
+ * dates, thumbnail and its document — format, colour, layer tree with its
+ * effects), and the `files` store keeps the user's files (layer images/videos
+ * and the audio) as Blobs, under keys prefixed with the project's:
+ * `p:<project>:layer:<layer>` and `p:<project>:audio`. In localStorage only the
+ * pointer to the active project remains (and the presets, which cut across
+ * projects).
  *
- * Antes de existir los proyectos, el documento iba a localStorage y los
- * ficheros sin prefijo; `migrateLegacy` convierte todo aquello en un proyecto
- * "Sin título" sin perder nada.
+ * Before projects existed, the document went to localStorage and the files
+ * carried no prefix; `migrateLegacy` turns all of that into an «Sin título»
+ * project without losing anything.
  */
 
 import type { Format, LayerNode, Lfo, ProjectFont, Tempo } from './useStore'
@@ -21,25 +22,26 @@ const DB_VERSION = 2
 const FILES = 'files'
 const PROJECTS = 'projects'
 
-// v2 previa a proyectos: el documento en localStorage. Solo para migrar.
+// The pre-projects v2: the document in localStorage. For migrating only.
 const LEGACY_DOC_KEY = 'audioreactive:doc:v2'
 const ACTIVE_KEY = 'audioreactive:activeProject:v1'
 
 /**
- * El árbol tal como se guarda: sin `imageUrl`, que es una URL `blob:` que muere
- * con la sesión (la imagen en sí vive en IndexedDB, con la clave de su capa).
+ * The tree as it is stored: without `imageUrl`, which is a `blob:` URL that
+ * dies with the session (the image itself lives in IndexedDB, under its layer's
+ * key).
  */
 export type SavedNode = Omit<LayerNode, 'imageUrl'>
 
 export interface SavedDoc {
   /**
-   * Versión del esquema con la que se escribió (ver `migrations.ts`). Ausente
-   * en los documentos anteriores al versionado: se tratan como versión 0.
+   * The schema version it was written with (see `migrations.ts`). Absent in
+   * documents from before versioning: they are treated as version 0.
    */
   version?: number
   formatId: string
-  // El tamaño va aparte del id: un formato a mano no está en la lista, y con
-  // solo el id se perdía al recargar.
+  // The size travels apart from the id: a hand-made format is not in the list,
+  // and with only the id it was lost on reload.
   formatWidth?: number
   formatHeight?: number
   canvasColor: string
@@ -47,24 +49,24 @@ export interface SavedDoc {
   selectedLayerId: string | null
   audioName: string | null
   /**
-   * Pulso de la canción y osciladores (desde la v7).
+   * The song's beat and the oscillators (since v7).
    *
-   * Opcionales porque un proyecto guardado antes no los trae; `migrateDoc` los
-   * rellena al abrirlo. Y el pulso se guarda AQUÍ, con el montaje, y no se
-   * recalcula al cargar: es lo que hace que el proyecto se vea igual mañana
-   * aunque el detector cambie, y que el vídeo exportado coincida con la
-   * previsualización.
+   * Optional because a project saved earlier does not carry them; `migrateDoc`
+   * fills them in when opening. And the beat is stored HERE, with the montage,
+   * and not recomputed on load: that is what makes the project look the same
+   * tomorrow even if the detector changes, and the exported video match the
+   * preview.
    */
   tempo?: Tempo
   lfos?: Lfo[]
-  /** Auto-gain por sonoridad (desde la v9). Opcional: los viejos no lo traen. */
+  /** Loudness auto-gain (since v9). Optional: old ones do not carry it. */
   autoGain?: boolean
   /**
-   * Las fuentes que usa el proyecto (desde la v12).
+   * The fonts the project uses (since v12).
    *
-   * Aquí va solo la FICHA de cada una (nombre, peso, si está embebida); los
-   * bytes de las embebidas viven en el almacén de ficheros con `fontKey`, igual
-   * que la imagen de una capa vive fuera del documento y no dentro de él.
+   * Only each one's ENTRY goes here (name, weight, whether it is embedded); the
+   * embedded ones' bytes live in the file store under `fontKey`, just as a
+   * layer's image lives outside the document and not inside it.
    */
   fonts?: ProjectFont[]
 }
@@ -76,30 +78,30 @@ export interface ProjectMeta {
   updatedAt: number
 }
 
-/** Un proyecto completo tal como se guarda en el almacén `projects`. */
+/** A complete project as it is stored in the `projects` store. */
 export interface ProjectRecord extends ProjectMeta {
   doc: SavedDoc | null
-  /** Miniatura JPEG del lienzo para la lista de proyectos. */
+  /** A JPEG thumbnail of the canvas for the project list. */
   thumbnail: Blob | null
 }
 
-/** Cadena de efectos guardada con nombre, reutilizable entre sesiones. */
+/** An effect chain saved under a name, reusable across sessions. */
 export interface Preset {
   id: string
   name: string
   effects: unknown[]
 }
 
-// v2: el orden de la cadena pasó a leerse al revés (el primero de la lista es
-// el último en aplicarse), así que los presets de la v1 hay que darles la vuelta.
+// v2: the chain's order started reading the other way (the first in the list is
+// the last to apply), so v1 presets have to be reversed.
 const PRESETS_KEY = 'audioreactive:presets:v2'
 const PRESETS_KEY_V1 = 'audioreactive:presets:v1'
 
 /**
- * Los presets viven en localStorage APARTE del documento, así que necesitan el
- * mismo trato al cambiar el esquema: sin esto, todos los presets guardados
- * antes del modelo multi-parámetro dejarían de aplicarse en silencio, y los
- * anteriores al cambio de orden se aplicarían al revés.
+ * The presets live in localStorage APART from the document, so they need the
+ * same treatment when the schema changes: without this, every preset saved
+ * before the multi-param model would silently stop applying, and those from
+ * before the order change would apply backwards.
  */
 export function loadPresets(): Preset[] {
   try {
@@ -110,21 +112,21 @@ export function loadPresets(): Preset[] {
       return list.map((p) => ({ ...p, effects: migrateEffectChain(p.effects) }))
     }
 
-    // Nada en la clave nueva: se sube lo de la vieja y se guarda ya migrado.
+    // Nothing under the new key: the old one is raised and stored already migrated.
     const previo = localStorage.getItem(PRESETS_KEY_V1)
     if (!previo) return []
     const list = JSON.parse(previo) as Preset[]
     if (!Array.isArray(list)) return []
     const migrados = list.map((p) => ({
       ...p,
-      // Dar la vuelta a la cadena mantiene el resultado de aplicar el preset.
+      // Reversing the chain keeps the result of applying the preset.
       effects: migrateEffectChain(p.effects).reverse(),
     }))
     savePresets(migrados)
     try {
       localStorage.removeItem(PRESETS_KEY_V1)
     } catch {
-      // Si no se puede borrar da igual: la clave nueva ya tiene prioridad.
+      // If it cannot be deleted it makes no difference: the new key already takes priority.
     }
     return migrados
   } catch {
@@ -136,7 +138,7 @@ export function savePresets(list: Preset[]) {
   try {
     localStorage.setItem(PRESETS_KEY, JSON.stringify(list))
   } catch {
-    // Cuota llena: se pierde el preset, no la sesión.
+    // Quota full: the preset is lost, not the session.
   }
 }
 
@@ -145,7 +147,7 @@ export interface SavedFile {
   name: string
 }
 
-// --- Base de datos ---
+// --- Database ---
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -179,9 +181,9 @@ async function withStore<T>(
   }
 }
 
-// --- Ficheros (almacén `files`) ---
+// --- Files (the `files` store) ---
 
-/** Claves con el prefijo del proyecto dueño. */
+/** Keys prefixed with the owning project's. */
 export type FileKey =
   | `p:${string}:audio`
   | `p:${string}:layer:${string}`
@@ -192,24 +194,25 @@ export const audioKey = (projectId: string): FileKey => `p:${projectId}:audio`
 export const layerKey = (projectId: string, layerId: string): FileKey =>
   `p:${projectId}:layer:${layerId}`
 /**
- * Los bytes de una fuente embebida.
+ * An embedded font's bytes.
  *
- * Van al mismo almacén que las imágenes y el audio, y no a uno aparte, porque
- * son exactamente lo mismo: un fichero del usuario que pertenece a ESTE
- * proyecto. Con la misma clave prefijada se llevan gratis lo que ya funciona —
- * borrar el proyecto los borra, duplicarlo los copia y el `.arproj` los empaqueta.
+ * They go into the same store as the images and the audio, and not into a
+ * separate one, because they are exactly the same thing: a user file belonging
+ * to THIS project. With the same prefixed key they get everything that already
+ * works for free — deleting the project deletes them, duplicating it copies
+ * them and the `.arproj` packs them.
  */
 export const fontKey = (projectId: string, fontId: string): FileKey =>
   `p:${projectId}:font:${fontId}`
 
 /**
- * El MAPA de profundidad ya calculado de una capa de foto.
+ * A photo layer's already computed depth MAP.
  *
- * No es un fichero del usuario, pero se guarda igual que uno: calcularlo cuesta
- * unos segundos y, la primera vez de cada sesión, descargar 50 MB de modelo.
- * Guardado, un proyecto ya calibrado se abre al momento y sin conexión — y,
- * como toda clave con el prefijo del proyecto, se borra, se duplica y se
- * empaqueta en el `.arproj` sin escribir nada más.
+ * It is not a user file, but it is stored just like one: computing it costs a
+ * few seconds and, the first time each session, downloading 50 MB of model.
+ * Stored, an already calibrated project opens at once and offline — and, like
+ * every key prefixed with the project's, it is deleted, duplicated and packed
+ * into the `.arproj` with nothing else written.
  */
 export const depthKey = (projectId: string, layerId: string): FileKey =>
   `p:${projectId}:depth:${layerId}`
@@ -226,7 +229,7 @@ export function deleteFileBlob(key: FileKey) {
   return withStore(FILES, 'readwrite', (s) => s.delete(key))
 }
 
-/** Todas las claves de fichero de un proyecto (para borrarlo o duplicarlo). */
+/** All of a project's file keys (for deleting or duplicating it). */
 export async function listProjectFileKeys(projectId: string): Promise<FileKey[]> {
   const keys = await withStore<IDBValidKey[]>(FILES, 'readonly', (s) => s.getAllKeys())
   const prefix = `p:${projectId}:`
@@ -235,7 +238,7 @@ export async function listProjectFileKeys(projectId: string): Promise<FileKey[]>
   )
 }
 
-// --- Proyectos (almacén `projects`) ---
+// --- Projects (the `projects` store) ---
 
 const newId = () =>
   `pr${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
@@ -252,13 +255,13 @@ export function setActiveProjectId(id: string) {
   try {
     localStorage.setItem(ACTIVE_KEY, id)
   } catch {
-    // Sin localStorage la app sigue; solo que al volver abrirá el más reciente.
+    // With no localStorage the app carries on; it will just open the most recent one on return.
   }
 }
 
 export async function listProjects(): Promise<ProjectRecord[]> {
   const all = await withStore<ProjectRecord[]>(PROJECTS, 'readonly', (s) => s.getAll())
-  // El más reciente arriba, como en cualquier lista de "abrir proyecto".
+  // The most recent on top, as in any "open project" list.
   return (all ?? []).sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
@@ -280,7 +283,7 @@ export async function createProject(name: string): Promise<ProjectRecord> {
   return record
 }
 
-/** Guarda el documento de un proyecto (y la miniatura, si viene). */
+/** Stores a project's document (and the thumbnail, if one comes). */
 export async function saveProjectDoc(id: string, doc: SavedDoc, thumbnail?: Blob) {
   const record = await loadProject(id)
   if (!record) return
@@ -301,7 +304,7 @@ export async function renameProject(id: string, name: string) {
   )
 }
 
-/** Borra el proyecto Y todos sus ficheros. */
+/** Deletes the project AND all its files. */
 export async function deleteProject(id: string) {
   await withStore(PROJECTS, 'readwrite', (s) => s.delete(id))
   for (const key of await listProjectFileKeys(id)) {
@@ -309,7 +312,7 @@ export async function deleteProject(id: string) {
   }
 }
 
-/** Copia completa de un proyecto: documento, miniatura y ficheros. */
+/** A complete copy of a project: document, thumbnail and files. */
 export async function duplicateProject(id: string, name: string): Promise<ProjectRecord | null> {
   const source = await loadProject(id)
   if (!source) return null
@@ -332,12 +335,13 @@ export async function duplicateProject(id: string, name: string): Promise<Projec
   return copy
 }
 
-// --- Migración de la sesión previa a proyectos ---
+// --- Migrating the pre-projects session ---
 
 /**
- * Convierte la sesión antigua (documento en localStorage, ficheros sin
- * prefijo) en un proyecto "Sin título". Devuelve el proyecto, o `null` si no
- * había nada que migrar. Idempotente: al terminar borra los restos antiguos.
+ * Turns the old session (document in localStorage, files with no prefix) into
+ * an «Sin título» project. It returns the project, or `null` if there was
+ * nothing to migrate. Idempotent: when it finishes it deletes the old
+ * remains.
  */
 export async function migrateLegacy(): Promise<ProjectRecord | null> {
   let doc: SavedDoc | null = null
@@ -360,8 +364,8 @@ export async function migrateLegacy(): Promise<ProjectRecord | null> {
   const record = await createProject('Sin título')
   if (doc) await saveProjectDoc(record.id, doc)
 
-  // Los ficheros antiguos pasan a llevar el prefijo del proyecto nuevo:
-  // 'audio' → 'p:<id>:audio', 'layer:X' → 'p:<id>:layer:X'.
+  // The old files take on the new project's prefix: 'audio' → 'p:<id>:audio',
+  // 'layer:X' → 'p:<id>:layer:X'.
   for (const key of legacyKeys) {
     const file = await withStore<SavedFile>(FILES, 'readonly', (s) => s.get(key))
     if (file) await saveFileBlob(`p:${record.id}:${key}` as FileKey, file)
@@ -370,15 +374,15 @@ export async function migrateLegacy(): Promise<ProjectRecord | null> {
   try {
     localStorage.removeItem(LEGACY_DOC_KEY)
   } catch {
-    // Da igual: si queda, la próxima migración no encontrará ficheros y el
-    // documento ya no se usa.
+    // It makes no difference: if it remains, the next migration will find no
+    // files and the document is no longer used.
   }
   return (await loadProject(record.id)) ?? record
 }
 
 /**
- * Reconstruye el formato guardado: el del catálogo si el id sigue existiendo,
- * y si no uno a medida con las dimensiones guardadas.
+ * Rebuilds the stored format: the catalogue's if the id still exists, and
+ * otherwise a custom one with the stored dimensions.
  */
 export function resolveFormat(formats: Format[], doc: SavedDoc): Format | null {
   const conocido = formats.find((f) => f.id === doc.formatId)

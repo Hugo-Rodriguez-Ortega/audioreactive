@@ -3,15 +3,15 @@ import { ShaderFilter } from '../../engine/shader'
 import { colorParam, optionParam, param, type EffectDef, type RenderContext } from '../types'
 
 /**
- * Efectos de PROFUNDIDAD (punto 10 del plan, 2026-09-19).
+ * DEPTH effects (item 10 of the plan, 2026-09-19).
  *
- * Todos leen el mapa de profundidad de la capa (`ctx.depth`: 0 lejos, 1 cerca,
- * en coordenadas de mesa, ya alineado con la foto por el motor). Mientras el
- * mapa se calcula —o si la capa no es una foto— no hacen nada: la imagen pasa
- * tal cual, que es mejor que un efecto a medias.
+ * They all read the layer's depth map (`ctx.depth`: 0 far, 1 near, in stage
+ * coordinates, already aligned with the photo by the engine). While the map is
+ * being computed — or if the layer is not a photo — they do nothing: the image
+ * passes through as it is, which beats a half-done effect.
  *
- * Los mandos van en la misma escala que el mapa (0..1), así «Foco 0,8» es «lo
- * que está bastante cerca» en cualquier foto: el mapa se normaliza por imagen.
+ * The controls run on the same scale as the map (0..1), so «Focus 0.8» means
+ * «what is fairly close» on any photo: the map is normalised per image.
  */
 
 const PRELUDIO = `
@@ -24,15 +24,15 @@ uniform float uDEdge;
 uniform float uDPxX;
 uniform float uDPxY;
 /**
- * Profundidad en una coordenada de filtro (0 lejos, 1 cerca), ya con los
- * ajustes del mapa de la capa. La misma cuenta que \`remapDepth()\` en
- * \`store/depthAdjust.ts\`, que es donde se prueba sin GPU.
+ * The depth at a filter coordinate (0 far, 1 near), already with the layer's
+ * map adjustments. The same arithmetic as \`remapDepth()\` in
+ * \`store/depthAdjust.ts\`, which is where it is tested with no GPU.
  */
 float profCruda(vec2 uv) {
     float d = texture(uDepth, uvToCanvas(uv)).r;
     float rango = uDNear - uDFar;
-    // Con los dos extremos pegados no hay reparto: se corta en seco. El divisor
-    // se protege igualmente, que hay compiladores que calculan las dos ramas.
+    // With both ends touching there is no mapping: it cuts hard. The divisor is
+    // guarded anyway, since some compilers evaluate both branches.
     float seguro = abs(rango) < 0.0001 ? 0.0001 : rango;
     float t = abs(rango) < 0.0001 ? step(uDFar, d) : (d - uDFar) / seguro;
     float k = clamp(t, 0.0, 1.0);
@@ -40,17 +40,18 @@ float profCruda(vec2 uv) {
 }
 
 /**
- * La profundidad de un punto, con los bordes pegados a los de la IMAGEN.
+ * A point's depth, with the edges snapped to the IMAGE's.
  *
- * El mapa sale del modelo a 518 px de lado largo y se estira, así que en el
- * pelo o en una silueta contra el cielo va medio píxel por detrás de la foto.
- * Con \`uDEdge\` por encima de cero, cada punto se mezcla con sus ocho vecinos
- * PESANDO CUÁNTO SE LE PARECEN EN COLOR: donde la imagen cambia de golpe, los
- * vecinos del otro lado no pesan y el mapa corta ahí. Es un bilateral guiado,
- * el mismo principio que usan los refinados de máscara.
+ * The map comes out of the model at 518 px on the long side and is stretched, so
+ * on hair or on a silhouette against the sky it runs half a pixel behind the
+ * photo. With \`uDEdge\` above zero, each point is blended with its eight
+ * neighbours WEIGHTING HOW MUCH THEY LOOK LIKE IT IN COLOUR: where the image
+ * changes abruptly, the neighbours on the other side carry no weight and the map
+ * cuts there. It is a guided bilateral, the same principle mask refinements
+ * use.
  *
- * Apagado no cuesta nada (la rama es la misma para todos los píxeles); cuesta
- * ocho lecturas del mapa y ocho de la imagen cuando se sube.
+ * Switched off it costs nothing (the branch is the same for every pixel); it
+ * costs eight reads of the map and eight of the image when turned up.
  */
 float prof(vec2 uv) {
     if (uDEdge < 0.01) return profCruda(uv);
@@ -64,8 +65,9 @@ float prof(vec2 uv) {
         vec2 off = vec2(cos(a), sin(a)) * paso;
         vec3 c = sampleAt(uv + off).rgb;
         vec3 dc = c - c0;
-        // Cuanto más se parece el color, más pesa. El 30 sale de que una
-        // diferencia de ~0,2 en color ya deja al vecino casi sin voto.
+        // The more alike the colour, the more weight. The 30 comes from the
+        // fact that a difference of ~0.2 in colour already leaves the neighbour
+        // with almost no vote.
         float w = exp(-dot(dc, dc) * 30.0);
         suma += profCruda(uv + off) * w;
         peso += w;
@@ -74,7 +76,7 @@ float prof(vec2 uv) {
 }
 `
 
-/** Un filtro con el mapa de profundidad como textura prestada (no suya). */
+/** A filter with the depth map as a borrowed texture (not its own). */
 function depthShader<K extends string>(name: string, fragment: string, uniforms: Record<K, number>) {
   type Comunes = 'uHasDepth' | 'uDFar' | 'uDNear' | 'uDInv' | 'uDEdge' | 'uDPxX' | 'uDPxY'
   return new ShaderFilter<K | Comunes>(
@@ -96,7 +98,7 @@ function depthShader<K extends string>(name: string, fragment: string, uniforms:
   )
 }
 
-/** Engancha el mapa de este fotograma (o dice que no hay). */
+/** Binds this frame's map (or says there is none). */
 function conMapa(f: ShaderFilter<string>, ctx: RenderContext) {
   const fuente = ctx.depth ?? Texture.WHITE.source
   if (f.resources.uDepth !== fuente) {
@@ -104,15 +106,15 @@ function conMapa(f: ShaderFilter<string>, ctx: RenderContext) {
     f.resources.uDepthSampler = fuente.style
   }
   f.set('uHasDepth', ctx.depth ? 1 : 0)
-  // Los ajustes del mapa son de la CAPA, no del efecto: llegan por el contexto
-  // y todos los efectos de profundidad de esa capa ven lo mismo.
+  // The map's adjustments belong to the LAYER, not to the effect: they arrive
+  // through the context and every depth effect on that layer sees the same.
   const a = ctx.depthAdjust
   f.set('uDFar', a?.far ?? 0)
   f.set('uDNear', a?.near ?? 1)
   f.set('uDInv', a?.invert ? 1 : 0)
   f.set('uDEdge', a?.edge ?? 0)
-  // Un píxel del formato, en la coordenada del filtro: el radio del refinado va
-  // en píxeles de la MESA, no de la vista previa, o cambiaría con el zoom.
+  // One format pixel, in the filter's coordinate: the refinement's radius goes
+  // in STAGE pixels, not the preview's, or it would change with the zoom.
   f.set('uDPxX', 1 / ctx.width)
   f.set('uDPxY', 1 / ctx.height)
 }
@@ -120,9 +122,9 @@ function conMapa(f: ShaderFilter<string>, ctx: RenderContext) {
 export const DEPTH_EFFECTS: EffectDef[] = [
   {
     /**
-     * Desenfoque por profundidad: lo que está en el plano de foco, nítido; lo
-     * que se aleja de él, borroso. Con el foco modulado, el bombo «enfoca» y
-     * desenfoca la escena.
+     * Depth blur: whatever is on the focal plane stays sharp; whatever moves
+     * away from it blurs. With the focus modulated, the kick «focuses» and
+     * unfocuses the scene.
      */
     type: 'depthBlur',
     label: 'Desenfoque por profundidad',
@@ -149,7 +151,7 @@ void main(void) {
     float d = prof(vTextureCoord);
     float k = smoothstep(0.0, uRange, abs(d - uFocus));
     if (k < 0.01) { finalColor = c; return; }
-    // 16 muestras en espiral de ángulo áureo: un disco sin patrón de rejilla.
+    // 16 samples in a golden-angle spiral: a disc with no grid pattern.
     vec4 suma = c;
     float n = 1.0;
     for (int i = 1; i <= 16; i++) {
@@ -168,13 +170,13 @@ void main(void) {
       conMapa(s, ctx)
       s.set('uFocus', v.focus)
       s.set('uRange', v.range)
-      // El radio en píxeles del formato, pasado a la coordenada del filtro.
+      // The radius in format pixels, converted to the filter's coordinate.
       s.set('uRadioX', v.amount / ctx.width)
       s.set('uRadioY', v.amount / ctx.height)
     },
   },
   {
-    /** Niebla: el color de la niebla se come lo lejano. */
+    /** Fog: the fog's colour eats what is far away. */
     type: 'depthFog',
     label: 'Niebla',
     category: 'Profundidad',
@@ -200,7 +202,7 @@ void main(void) {
     if (uHasDepth < 0.5) { finalColor = c; return; }
     float lejos = 1.0 - prof(vTextureCoord);
     float k = smoothstep(1.0 - uStart, 1.0, lejos) * uDensity;
-    // Premultiplicado: la niebla también se multiplica por el alfa del píxel.
+    // Premultiplied: the fog is multiplied by the pixel's alpha too.
     finalColor = vec4(mix(c.rgb, vec3(uR, uG, uB) * c.a, k), c.a);
 }`,
         { uR: 0.8, uG: 0.8, uB: 0.9, uStart: 0.6, uDensity: 0.8 },
@@ -218,9 +220,9 @@ void main(void) {
   },
   {
     /**
-     * Recorte por profundidad: deja solo lo cercano (o solo el fondo). Una
-     * máscara sin rotoscopia; con el corte modulado, el sonido «saca» el primer
-     * plano de la escena.
+     * Depth cutoff: it keeps only what is near (or only the background). A mask
+     * with no rotoscoping; with the cutoff modulated, the sound «pulls» the
+     * foreground out of the scene.
      */
     type: 'depthKey',
     label: 'Recorte por profundidad',
@@ -260,9 +262,9 @@ void main(void) {
   },
   {
     /**
-     * Paralaje 2.5D: cada píxel se desplaza según lo cerca que está, así que un
-     * movimiento pequeño da sensación de volumen. Con el desplazamiento
-     * modulado, el bombo empuja lo cercano y deja quieto el fondo.
+     * 2.5D parallax: each pixel shifts according to how near it is, so a small
+     * movement gives a sense of volume. With the displacement modulated, the
+     * kick pushes what is near and leaves the background still.
      */
     type: 'depthParallax',
     label: 'Paralaje',
@@ -282,8 +284,8 @@ uniform float uDirY;
 
 void main(void) {
     if (uHasDepth < 0.5) { finalColor = sampleAt(vTextureCoord); return; }
-    // Se busca de dónde viene el píxel: lo cercano (d alto) se mueve más. Tres
-    // pasos de refinado evitan el desgarro en los bordes de profundidad.
+    // Where the pixel comes from is searched for: what is near (high d) moves
+    // more. Three refinement steps avoid tearing at the depth edges.
     vec2 uv = vTextureCoord;
     for (int i = 0; i < 3; i++) {
         uv = vTextureCoord - vec2(uDirX, uDirY) * (prof(uv) - 0.5);
@@ -302,19 +304,21 @@ void main(void) {
   },
   {
     /**
-     * Luz de relieve: ilumina la foto COMO SI TUVIERA VOLUMEN.
+     * Relief light: it lights the photo AS IF IT HAD VOLUME.
      *
-     * De la pendiente del mapa sale una normal (a dónde mira cada píxel) y con
-     * ella se calcula una luz direccional. No es un truco de contraste: mover la
-     * luz alrededor enseña el relieve, porque lo que cambia es de dónde viene.
-     * Con la dirección modulada, el bombo hace girar la luz por la escena.
+     * A normal (where each pixel faces) comes out of the map's slope, and a
+     * directional light is computed with it. It is not a contrast trick: moving
+     * the light around reveals the relief, because what changes is where it
+     * comes from. With the direction modulated, the kick swings the light around
+     * the scene.
      *
-     * El color de la capa se MULTIPLICA por la luz, así que respeta el alfa
-     * premultiplicado y no hace falta tocarlo.
+     * The layer's colour is MULTIPLIED by the light, so it respects the
+     * premultiplied alpha and there is nothing to touch.
      *
-     * «Dirección» es DE DÓNDE VIENE la luz: 0 es desde la derecha y 90 desde
-     * arriba. Es el único efecto que invierte el eje Y (los demás siguen el de
-     * la textura, hacia abajo), porque de una luz se habla siempre así.
+     * «Dirección» is where the light COMES FROM: 0 is from the right and 90
+     * from above. It is the only effect that flips the Y axis (the rest follow
+     * the texture's, downwards), because that is how one always talks about a
+     * light.
      */
     type: 'depthLight',
     label: 'Luz de relieve',
@@ -348,8 +352,8 @@ uniform float uB;
 void main(void) {
     vec4 c = sampleAt(vTextureCoord);
     if (uHasDepth < 0.5) { finalColor = c; return; }
-    // La pendiente del mapa, en los dos ejes, con una muestra a cada lado: es
-    // el gradiente central, que no desplaza el relieve medio píxel.
+    // The map's slope, on both axes, with one sample on each side: it is the
+    // central gradient, which does not shift the relief by half a pixel.
     float dx = prof(vTextureCoord + vec2(uPxX, 0.0)) - prof(vTextureCoord - vec2(uPxX, 0.0));
     float dy = prof(vTextureCoord + vec2(0.0, uPxY)) - prof(vTextureCoord - vec2(0.0, uPxY));
     vec3 normal = normalize(vec3(-dx * uRelief, -dy * uRelief, 1.0));
@@ -377,13 +381,13 @@ void main(void) {
       conMapa(s, ctx)
       const a = (v.angle * Math.PI) / 180
       s.set('uDirX', Math.cos(a))
-      // Y hacia arriba: 90° es la luz cenital, no la de abajo.
+      // Y upwards: 90° is the overhead light, not the one from below.
       s.set('uDirY', -Math.sin(a))
       s.set('uDirZ', Math.max(0.05, v.height))
       s.set('uRelief', v.relief)
       s.set('uStrength', v.strength)
       s.set('uAmbient', v.ambient)
-      // Un píxel del formato, en la coordenada del filtro.
+      // One format pixel, in the filter's coordinate.
       s.set('uPxX', 1 / ctx.width)
       s.set('uPxY', 1 / ctx.height)
       const col = Math.round(v.color)
@@ -394,13 +398,14 @@ void main(void) {
   },
   {
     /**
-     * Ver la profundidad: enseña el MAPA en vez de la imagen, ya con los
-     * ajustes de la capa puestos (blanco cerca, negro lejos).
+     * See the depth: it shows the MAP instead of the image, already with the
+     * layer's adjustments applied (white near, black far).
      *
-     * Es la herramienta para calibrar «Fondo» y «Primer plano» sin adivinar: se
-     * enciende, se mueven los dos extremos hasta que el sujeto se separa del
-     * fondo, y se apaga. Como es un efecto normal, también sirve de imagen: con
-     * «Mapa de degradado» debajo, el mapa se convierte en una capa de color.
+     * It is the tool for calibrating «Fondo» and «Primer plano» without
+     * guessing: switch it on, move the two ends until the subject separates from
+     * the background, and switch it off. Being an ordinary effect, it also works
+     * as imagery: with «Mapa de degradado» below, the map becomes a colour
+     * layer.
      */
     type: 'depthView',
     label: 'Ver la profundidad',
@@ -418,7 +423,7 @@ void main(void) {
     vec4 c = sampleAt(vTextureCoord);
     if (uHasDepth < 0.5) { finalColor = c; return; }
     float d = prof(vTextureCoord);
-    // Premultiplicado: el gris también va multiplicado por el alfa del píxel.
+    // Premultiplied: the grey is multiplied by the pixel's alpha too.
     finalColor = vec4(mix(c.rgb, vec3(d) * c.a, uMix), c.a);
 }`,
         { uMix: 1 },
