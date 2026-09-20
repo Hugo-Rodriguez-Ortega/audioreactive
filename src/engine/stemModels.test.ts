@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { MODELOS, STEMS, entradaDelTrozo, salidaDelTrozo, troceado, tramasDelTrozo } from './stemModels'
+import {
+  MODELOS,
+  RATE_MODELO,
+  STEMS,
+  claveStem,
+  entradaDelTrozo,
+  fraccionHecha,
+  salidaDelTrozo,
+  troceado,
+  tramasDelTrozo,
+} from './stemModels'
 
 /**
  * Lo que se vigila aquí es la FORMA. Un error de una trama o de un bin en el
@@ -94,5 +104,38 @@ describe('la forma de los modelos', () => {
     // No es exacto: al quedarse con 2048 de los 2049 bins se tira la frecuencia
     // más alta, y eso deja un residuo pequeño.
     expect(peor).toBeLessThan(0.02)
+  })
+})
+
+describe('el progreso y las claves', () => {
+  it('el progreso recorre 0 a 1 en el orden de los stems', () => {
+    const primero = STEMS[0]
+    const ultimo = STEMS[STEMS.length - 1]
+    expect(fraccionHecha(primero, 0, 10)).toBe(0)
+    expect(fraccionHecha(ultimo, 10, 10)).toBe(1)
+    // Cada stem ocupa su cuarto, y dentro del cuarto va por trozos.
+    expect(fraccionHecha(primero, 5, 10)).toBeCloseTo(0.125, 6)
+    expect(fraccionHecha(STEMS[1], 0, 10)).toBeCloseTo(0.25, 6)
+  })
+
+  it('el progreso nunca se sale de 0..1', () => {
+    // El worker cuenta trozos; un aviso rezagado tras un cambio de tema no
+    // puede dejar la barra pasada de largo ni en negativo.
+    expect(fraccionHecha(STEMS[0], 99, 10)).toBeCloseTo(0.25, 6)
+    expect(fraccionHecha(STEMS[0], -3, 10)).toBe(0)
+    expect(fraccionHecha(STEMS[0], 1, 0)).toBe(0)
+  })
+
+  it('cada stem tiene una clave propia colgando de la del tema', () => {
+    const claves = new Set(STEMS.map((s) => claveStem('blob:abc', s)))
+    expect(claves.size).toBe(STEMS.length)
+    expect(claves.has('blob:abc')).toBe(false)
+    expect(claveStem('blob:abc', 'drums')).toBe('blob:abc#drums')
+  })
+
+  it('la tasa del modelo es la del entrenamiento y no la del equipo', () => {
+    // Si esto se pone a la tasa del AudioContext (48 kHz en muchos Mac), la
+    // separación sale convincente y equivocada.
+    expect(RATE_MODELO).toBe(44100)
   })
 })

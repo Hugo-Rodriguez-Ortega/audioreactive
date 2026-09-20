@@ -27,6 +27,37 @@ export const STEM_LABEL: Record<Stem, string> = {
   other: 'Resto',
 }
 
+/**
+ * The rate the weights were trained at.
+ *
+ * It matters more than it looks: `decodeAudioData` resamples whatever it is
+ * given to the `AudioContext`'s rate, so on a machine whose output runs at
+ * 48 kHz a 44.1 kHz file comes back as a 48 kHz buffer — see the note on
+ * `frozenRate` in `audio.ts`. Feeding that to the model stretches every window
+ * by 8.8 %, and the result still sounds like separated instruments: the worst
+ * kind of bug to find late. The audio is brought back to 44,100 before it goes
+ * in, and the tracks that come out are declared at that rate — the spectrogram
+ * is computed from hertz and seconds, so there is nothing to undo afterwards.
+ */
+export const RATE_MODELO = 44100
+
+/** The key a stem's track is known by, next to the mix's own. */
+export const claveStem = (key: string, stem: Stem) => `${key}#${stem}`
+
+/**
+ * How much of the whole separation is done, from one stem's progress.
+ *
+ * The worker reports per stem because that is what it knows; a progress bar
+ * needs one number. The four weigh the same even though their chunk counts
+ * differ slightly — the error stays under a percent, and the alternative is
+ * working out the chunks of all four before starting.
+ */
+export function fraccionHecha(stem: Stem, hecho: number, total: number): number {
+  const i = STEMS.indexOf(stem)
+  if (i < 0 || total <= 0) return 0
+  return (i + Math.max(0, Math.min(hecho, total)) / total) / STEMS.length
+}
+
 /** Frequency bins the model works with, and frames per chunk. */
 const DIM_F = 2048
 const DIM_T = 256

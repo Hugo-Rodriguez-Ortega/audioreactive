@@ -23,6 +23,19 @@ type FilasListas = Extract<RespuestaWorker, { data: Uint8Array }>
 const filasDe = (r: RespuestaWorker): FilasListas | null =>
   r.type === 'rows' && !('missing' in r) ? r : null
 
+/**
+ * The packed answer as one view per frame.
+ *
+ * Views over a single buffer, not loose arrays: a long export is tens of
+ * thousands of rows and creating a `Uint8Array` for each one costs more than
+ * the analysis itself. They are read-only for whoever receives them.
+ */
+const desempaquetar = ({ data, frames, bins }: FilasListas): Uint8Array[] => {
+  const filas: Uint8Array[] = new Array(frames)
+  for (let i = 0; i < frames; i++) filas[i] = data.subarray(i * bins, (i + 1) * bins)
+  return filas
+}
+
 class SpectrogramClient {
   private worker: Worker | null = null
   private seq = 0
@@ -92,11 +105,6 @@ class SpectrogramClient {
 
   /**
    * The spectrum every 1/fps between `start` and `end`, computed in the worker.
-   *
-   * It returns views over a single buffer, not loose arrays: a long export is
-   * tens of thousands of rows and creating a `Uint8Array` for each one costs
-   * more than the analysis itself. They are read-only for whoever receives
-   * them.
    */
   async rows(start: number, end: number, fps: number): Promise<Uint8Array[]> {
     const key = await this.asegurarCargada()
@@ -119,10 +127,40 @@ class SpectrogramClient {
       if (!listas) return []
     }
 
-    const { data, frames, bins } = listas
-    const filas: Uint8Array[] = new Array(frames)
-    for (let i = 0; i < frames; i++) filas[i] = data.subarray(i * bins, (i + 1) * bins)
-    return filas
+    return desempaquetar(listas)
+  }
+
+  /**
+   * Hands the worker a track that is NOT the loaded song — today, a stem.
+   *
+   * The samples are transferred, so whoever calls this gives them up. The
+   * worker holds several tracks at once, so the mix does not have to be resent
+   * every time a stem is asked about.
+   */
+  async cargarPista(key: string, mono: Float32Array, rate: number): Promise<void> {
+    await this.pedir({ type: 'load', key, mono, rate }, [mono.buffer])
+  }
+
+  /**
+   * The same analysis as `rows`, for a track loaded by key with `cargarPista`.
+   *
+   * It returns `null` — and not an empty array — when the worker no longer has
+   * that track, because the two cases need different handling: no rows is a
+   * silence, a missing track has to be sent again by whoever owns it. This does
+   * not reload on its own, since the samples do not belong to it.
+   */
+  async rowsDeClave(
+    key: string,
+    start: number,
+    end: number,
+    fps: number,
+  ): Promise<Uint8Array[] | null> {
+    // The same loudness correction as the mix: the stem is a part of that song,
+    // and measuring it on its own would make a quiet instrument react as if it
+    // were the whole track.
+    const offsetDb = audioEngine.autoGainDb
+    const listas = filasDe(await this.pedir({ type: 'rows', key, start, end, fps, offsetDb }))
+    return listas ? desempaquetar(listas) : null
   }
 
   /**

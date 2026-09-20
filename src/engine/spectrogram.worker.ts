@@ -22,12 +22,40 @@ import { spectrogramOfMono } from './fft'
 import { integratedLufs } from './loudness'
 
 interface Cargadas {
-  key: string
   mono: Float32Array
   rate: number
 }
 
-let cargadas: Cargadas | null = null
+/**
+ * The tracks it is holding, by key.
+ *
+ * There used to be exactly one, because there was exactly one song. Stems broke
+ * that: a project with one layer on the drums and another on the mix asks for
+ * both within the same frame, and with a single slot each request would evict
+ * the other one and resend tens of megabytes. Five fit without thinking — the
+ * mix and its four instruments — and the oldest one is dropped past that, so a
+ * long session does not keep every song it has opened.
+ */
+const TOPE = 6
+const cargadas = new Map<string, Cargadas>()
+
+const guardar = (key: string, pista: Cargadas) => {
+  cargadas.set(key, pista)
+  while (cargadas.size > TOPE) {
+    const vieja = cargadas.keys().next().value
+    if (vieja === undefined) break
+    cargadas.delete(vieja)
+  }
+}
+
+/** Reading one counts as using it, so the mix is not evicted by its own stems. */
+const leer = (key: string): Cargadas | null => {
+  const pista = cargadas.get(key)
+  if (!pista) return null
+  cargadas.delete(key)
+  cargadas.set(key, pista)
+  return pista
+}
 
 export type PeticionWorker =
   | { type: 'load'; id: number; key: string; mono: Float32Array; rate: number }
@@ -58,7 +86,7 @@ self.onmessage = (e: MessageEvent<PeticionWorker>) => {
   const msg = e.data
 
   if (msg.type === 'load') {
-    cargadas = { key: msg.key, mono: msg.mono, rate: msg.rate }
+    guardar(msg.key, { mono: msg.mono, rate: msg.rate })
     responder({ type: 'loaded', id: msg.id })
     return
   }
@@ -66,7 +94,8 @@ self.onmessage = (e: MessageEvent<PeticionWorker>) => {
   // Switching track while a request was in flight: the answer is that they are
   // missing, and the client loads them again. Analysing with ANOTHER song's
   // samples would give a plausible and silently wrong result.
-  if (!cargadas || cargadas.key !== msg.key) {
+  const pista = leer(msg.key)
+  if (!pista) {
     responder({ type: 'rows', id: msg.id, missing: true })
     return
   }
@@ -75,13 +104,13 @@ self.onmessage = (e: MessageEvent<PeticionWorker>) => {
     // It walks the whole track twice (the two weighting filters) plus a third
     // time for the blocks. On the main thread that would be another stutter
     // right as the track loads; here it goes unnoticed.
-    responder({ type: 'lufs', id: msg.id, lufs: integratedLufs(cargadas.mono, cargadas.rate) })
+    responder({ type: 'lufs', id: msg.id, lufs: integratedLufs(pista.mono, pista.rate) })
     return
   }
 
   const filas = spectrogramOfMono(
-    cargadas.mono,
-    cargadas.rate,
+    pista.mono,
+    pista.rate,
     msg.start,
     msg.end,
     msg.fps,
