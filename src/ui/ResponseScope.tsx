@@ -3,24 +3,25 @@ import { effectLevels, effectRaw } from '../engine/levels'
 import type { Shape } from '../store/useStore'
 import { subscribeTick } from './clock'
 
-const HEIGHT = 72 // px CSS (debe coincidir con el CSS)
-const SECONDS = 3 // ventana de tiempo que se ve
+const HEIGHT = 72 // CSS px (must match the CSS)
+const SECONDS = 3 // the time window on screen
 
 /**
- * Osciloscopio de la respuesta de un efecto.
+ * An oscilloscope of an effect's response.
  *
- * Dibuja DOS líneas sobre los últimos segundos: la señal cruda que entra (gris)
- * y la que sale ya moldeada (morada). Los cinco mandos de ataque, caída, curva,
- * umbral y ganancia son invisibles sin esto: aquí se ve al momento que un
- * ataque corto hace pico, que una caída larga deja rastro o que el umbral está
- * cortando la señal entera.
+ * It draws TWO lines over the last few seconds: the raw signal going in (grey)
+ * and the shaped one coming out (purple). The five controls for attack, decay,
+ * curve, threshold and gain are invisible without this: here you see at once
+ * that a short attack spikes, that a long decay leaves a trail, or that the
+ * threshold is cutting the whole signal off.
  *
- * Se dibuja con su propio rAF y sin pasar por el estado de React: son 60
- * fotogramas por segundo y repintar el panel a ese ritmo no lo aguanta nadie.
+ * It draws on its own rAF and never goes through React state: this is 60 frames
+ * per second, and repainting the panel at that rate is more than anyone can
+ * take.
  */
 export function ResponseScope({ id, shape }: { id: string; shape: Shape }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  // Los valores vivos se leen del ref para que el bucle no dependa de props.
+  // Live values are read from the ref so the loop does not depend on props.
   const shapeRef = useRef(shape)
   shapeRef.current = shape
 
@@ -42,7 +43,7 @@ export function ResponseScope({ id, shape }: { id: string; shape: Shape }) {
     resize()
     window.addEventListener('resize', resize)
 
-    // Cuántas muestras caben: una por fotograma a 60 fps.
+    // How many samples fit: one per frame at 60 fps.
     const samples = Math.round(SECONDS * 60)
 
     function line(values: number[], color: string, width: number) {
@@ -67,8 +68,8 @@ export function ResponseScope({ id, shape }: { id: string; shape: Shape }) {
       ctx.clearRect(0, 0, cssW, HEIGHT)
 
       const { mode, threshold } = shapeRef.current
-      // El umbral, donde de verdad corta. En modo golpe no es un corte sino la
-      // brusquedad exigida, así que ahí no se pinta.
+      // The threshold, where it really cuts. In beat mode it is not a cut but
+      // the sharpness required, so it is not drawn there.
       if (mode === 'follow' && threshold > 0) {
         const y = HEIGHT - 2 - threshold * (HEIGHT - 6)
         ctx.strokeStyle = 'rgba(255,255,255,0.22)'

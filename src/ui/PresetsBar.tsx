@@ -4,14 +4,15 @@ import { loadPresets, savePresets, type Preset } from '../store/persist'
 import type { EffectSpec } from '../effects/random'
 
 /**
- * Presets de cadena y dado.
+ * Chain presets and the dice.
  *
- * Un preset es la cadena de una capa guardada con nombre en este navegador,
- * reutilizable en cualquier capa y en cualquier sesión — a diferencia del
- * copiar/pegar, que solo vive mientras la pestaña esté abierta.
+ * A preset is one layer's chain saved under a name in this browser, reusable on
+ * any layer and in any session — unlike copy/paste, which only lives while the
+ * tab is open.
  *
- * Ojo: aplicar un preset o tirar el dado SUSTITUYE la cadena de la capa (⌘Z lo
- * deshace). Pegar con ⌘V, en cambio, suma. Son gestos distintos a propósito.
+ * Careful: applying a preset or rolling the dice REPLACES the layer's chain
+ * (⌘Z undoes it). Pasting with ⌘V, on the other hand, adds to it. They are
+ * different gestures on purpose.
  */
 export function PresetsBar({ effects }: { effects: EffectInstance[] }) {
   const applyChain = useStore((s) => s.applyChain)
@@ -29,7 +30,7 @@ export function PresetsBar({ effects }: { effects: EffectInstance[] }) {
   function guardar() {
     const limpio = name.trim()
     if (!limpio || effects.length === 0) return
-    // La cadena se guarda SIN ids: se los pone el store al aplicarla.
+    // The chain is saved WITHOUT ids: the store assigns them when applying it.
     const spec = effects.map(({ type, params, random }) => ({ type, params, random }))
     persist([...presets.filter((p) => p.name !== limpio), { id: `p${Date.now()}`, name: limpio, effects: spec }])
     setName('')

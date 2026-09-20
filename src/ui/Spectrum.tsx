@@ -3,13 +3,13 @@ import { audioEngine, FREQ_MIN, FREQ_MAX } from '../engine/audio'
 import type { Band } from '../store/useStore'
 import { subscribeTick } from './clock'
 
-const HEIGHT = 130 // alto en px CSS (debe coincidir con el CSS)
-const HANDLE_HIT = 9 // margen de agarre de las asas (px)
-const MIN_WIDTH = 0.02 // ancho mínimo de la selección en espacio normalizado
+const HEIGHT = 130 // height in CSS px (must match the CSS)
+const HANDLE_HIT = 9 // grab margin for the handles (px)
+const MIN_WIDTH = 0.02 // minimum selection width in normalised space
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 
-// Eje logarítmico: 0..1 <-> frecuencia (Hz).
+// Logarithmic axis: 0..1 <-> frequency (Hz).
 const normFromFreq = (f: number) =>
   Math.log(f / FREQ_MIN) / Math.log(FREQ_MAX / FREQ_MIN)
 const freqFromNorm = (n: number) =>
@@ -26,20 +26,21 @@ interface SpectrumProps {
 }
 
 /**
- * Analizador de espectro con selector de banda arrastrable.
+ * Spectrum analyser with a draggable band selector.
  *
- * Dibuja el espectro en vivo (eje de frecuencias logarítmico) y una región
- * que el usuario ajusta: asas en los bordes para estrechar/ampliar y arrastre
- * central para mover. La energía dentro de esa región es la señal que modula
- * el efecto. La banda y su callback llegan por props (uno por efecto).
+ * It draws the live spectrum (logarithmic frequency axis) and a region the user
+ * adjusts: handles on the edges to narrow/widen it and a central drag to move
+ * it. The energy inside that region is the signal that modulates the effect.
+ * The band and its callback arrive as props (one per effect).
  *
- * El eje logarítmico no es decorativo: es el MISMO reparto con el que `energyOf`
- * pesa los bins al medir la banda. Lo que se ve y lo que se mide tienen que ser
- * la misma cosa, o la banda se ajusta contra una curva que miente.
+ * The logarithmic axis is not decorative: it is the SAME distribution
+ * `energyOf` uses to weigh the bins when measuring the band. What is seen and
+ * what is measured have to be the same thing, or the band is tuned against a
+ * curve that lies.
  */
 export function Spectrum({ band, onChange }: SpectrumProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  // Refs para que el bucle de dibujo (deps []) vea siempre el valor actual.
+  // Refs so the drawing loop (deps []) always sees the current value.
   const bandRef = useRef(band)
   bandRef.current = band
   const onChangeRef = useRef(onChange)
@@ -75,7 +76,7 @@ export function Spectrum({ band, onChange }: SpectrumProps) {
 
       ctx.clearRect(0, 0, cssW, HEIGHT)
 
-      // Rejilla de referencia (100 Hz, 1k, 10k).
+      // Reference grid (100 Hz, 1k, 10k).
       ctx.strokeStyle = 'rgba(255,255,255,0.06)'
       ctx.fillStyle = 'rgba(255,255,255,0.25)'
       ctx.font = '10px system-ui, sans-serif'
@@ -89,18 +90,19 @@ export function Spectrum({ band, onChange }: SpectrumProps) {
         ctx.fillText(fmtHz(f), x + 3, HEIGHT - 4)
       }
 
-      // Curva del espectro (área rellena).
+      // The spectrum curve (filled area).
       //
-      // Cada columna de píxel promedia TODOS los bins que le tocan, no el que
-      // cae en su centro. En un eje logarítmico la parte alta comprime decenas
-      // de bins en un píxel: quedarse con uno solo no dibuja el espectro, lo
-      // muestrea al azar, y los agudos salían parpadeando y perdiendo picos
-      // según qué bin tocara ese fotograma. Con la ventana de 4096 hay cuatro
-      // veces más bins por columna, así que el efecto es cuatro veces peor.
+      // Each pixel column averages ALL the bins that fall in it, not the one at
+      // its centre. On a logarithmic axis the top end squeezes dozens of bins
+      // into one pixel: keeping a single one does not draw the spectrum, it
+      // samples it at random, and the highs came out flickering and losing
+      // peaks depending on which bin that frame happened to hit. With the 4096
+      // window there are four times as many bins per column, so the effect is
+      // four times worse.
       //
-      // Y sobre todo: `energyOf` promedia esos mismos bins para medir la banda.
-      // Si el dibujo enseñara uno suelto, el usuario estaría ajustando la banda
-      // contra una curva que no es la que se mide.
+      // And above all: `energyOf` averages those very bins to measure the band.
+      // If the drawing showed a lone one, the user would be tuning the band
+      // against a curve that is not the one being measured.
       ctx.beginPath()
       ctx.moveTo(0, HEIGHT)
       const ultimoBin = spectrum.length - 1
@@ -126,7 +128,7 @@ export function Spectrum({ band, onChange }: SpectrumProps) {
       ctx.lineWidth = 1.5
       ctx.stroke()
 
-      // Región de selección.
+      // The selected region.
       const xLow = normFromFreq(band.low) * cssW
       const xHigh = normFromFreq(band.high) * cssW
       ctx.fillStyle = 'rgba(232,226,208,0.10)'
@@ -139,7 +141,7 @@ export function Spectrum({ band, onChange }: SpectrumProps) {
         ctx.lineTo(x, HEIGHT)
         ctx.stroke()
       }
-      // Etiquetas de los bordes.
+      // Edge labels.
       ctx.fillStyle = '#e8e2d0'
       ctx.font = '11px system-ui, sans-serif'
       ctx.fillText(`${fmtHz(band.low)}`, xLow + 4, 13)
@@ -150,7 +152,7 @@ export function Spectrum({ band, onChange }: SpectrumProps) {
 
     const bajaReloj = subscribeTick(draw)
 
-    // --- Interacción ---
+    // --- Interaction ---
     function xToN(clientX: number) {
       const rect = canvas.getBoundingClientRect()
       return clamp((clientX - rect.left) / rect.width, 0, 1)

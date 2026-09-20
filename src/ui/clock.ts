@@ -1,21 +1,21 @@
 import { useEffect, useRef } from 'react'
 
 /**
- * UN solo `requestAnimationFrame` para toda la interfaz.
+ * ONE single `requestAnimationFrame` for the whole interface.
  *
- * Los medidores de la aplicación se dibujan fuera de React a propósito —son 60
- * escrituras por segundo y por mando, y meterlas en el estado repintaría el
- * panel entero sin parar—, pero cada componente abría su PROPIO bucle. Con diez
- * tarjetas de efecto abiertas eran más de veinte bucles compitiendo, cada uno
- * con su propia llamada al navegador y su propio momento dentro del fotograma.
+ * The application's meters are drawn outside React on purpose — this is 60
+ * writes per second per control, and putting them into state would repaint the
+ * whole panel non-stop — but each component used to open its OWN loop. With ten
+ * effect cards open that was more than twenty loops competing, each with its own
+ * call to the browser and its own moment inside the frame.
  *
- * Con un reloj central hay una sola llamada y todos los medidores dibujan el
- * MISMO instante, que además arregla un defecto sutil: con bucles sueltos, el
- * espectro y el osciloscopio de una misma tarjeta podían quedar desfasados un
- * fotograma entre sí y enseñar dos momentos distintos de la misma señal.
+ * With a central clock there is a single call and every meter draws the SAME
+ * instant, which also fixes a subtle defect: with separate loops, the spectrum
+ * and the oscilloscope on the same card could end up one frame apart and show
+ * two different moments of the same signal.
  *
- * El bucle solo corre mientras haya alguien mirando: sin suscriptores se para,
- * y no se queda despertando a la pestaña de fondo para no dibujar nada.
+ * The loop only runs while somebody is watching: with no subscribers it stops,
+ * and it does not keep waking a background tab to draw nothing.
  */
 type Tick = (ahora: number) => void
 
@@ -23,14 +23,14 @@ const suscriptores = new Set<Tick>()
 let raf = 0
 
 function latido(ahora: number) {
-  // Se recorre una COPIA: un suscriptor puede darse de baja desde dentro de su
-  // propio tic (un componente que se desmonta al dibujar), y modificar el `Set`
-  // mientras se recorre se saltaría al siguiente sin avisar.
+  // A COPY is iterated: a subscriber can unsubscribe from inside its own tick
+  // (a component unmounting while drawing), and mutating the `Set` mid-iteration
+  // would silently skip the next one.
   for (const cb of [...suscriptores]) cb(ahora)
   raf = suscriptores.size ? requestAnimationFrame(latido) : 0
 }
 
-/** Da de alta un dibujante. Devuelve la baja. */
+/** Registers a drawer. It returns the unsubscribe. */
 export function subscribeTick(cb: Tick): () => void {
   suscriptores.add(cb)
   if (!raf) raf = requestAnimationFrame(latido)
@@ -43,17 +43,17 @@ export function subscribeTick(cb: Tick): () => void {
   }
 }
 
-/** Cuántos dibujantes hay ahora mismo (lo usa el test del reloj). */
+/** How many drawers there are right now (used by the clock's test). */
 export function tickCount(): number {
   return suscriptores.size
 }
 
 /**
- * El reloj central desde un componente.
+ * The central clock, from a component.
  *
- * La función se guarda en una ref y la suscripción se hace UNA vez: pasarla
- * como dependencia daría de alta y de baja en cada render, que es justo el
- * churn que este reloj viene a quitar.
+ * The function is kept in a ref and the subscription happens ONCE: passing it as
+ * a dependency would subscribe and unsubscribe on every render, which is exactly
+ * the churn this clock is here to remove.
  */
 export function useTick(cb: Tick) {
   const ref = useRef(cb)

@@ -5,19 +5,20 @@ import { useStore } from '../store/useStore'
 import type { LiveKind } from './liveAudioState'
 
 /**
- * Activar, parar y cambiar la entrada de audio en directo.
+ * Starting, stopping and switching the live audio input.
  *
- * Hermano de `transport.ts`: une lo que pide la interfaz, lo que puede hacer el
- * navegador (`mediaDevices.ts`) y el motor de audio, y deja el resultado en el
- * store a través de la máquina de estados de `liveAudioState.ts`. Ni el panel ni
- * la barra de transporte abren streams por su cuenta: todos pasan por aquí.
+ * Sibling of `transport.ts`: it joins what the interface asks for, what the
+ * browser can do (`mediaDevices.ts`) and the audio engine, and leaves the result
+ * in the store through the state machine in `liveAudioState.ts`. Neither the
+ * panel nor the transport bar opens streams on its own: they all come through
+ * here.
  */
 
 const tipo = (kind: LiveKind): MediaKind => (kind === 'display' ? 'display' : 'microphone')
 
 let escuchandoCortes = false
 
-/** La pista que se corta sola (dispositivo desenchufado, «Dejar de compartir»). */
+/** The track cutting out on its own (device unplugged, «Stop sharing»). */
 function escucharCortes() {
   if (escuchandoCortes) return
   escuchandoCortes = true
@@ -31,8 +32,8 @@ function escucharCortes() {
 }
 
 /**
- * Abre la entrada elegida y la conecta al análisis. **Desde un clic**: la
- * pestaña o la pantalla solo se pueden compartir justo después de un gesto.
+ * Opens the chosen input and connects it to the analysis. **From a click**: a
+ * tab or the screen can only be shared right after a gesture.
  */
 export async function startLiveAudio() {
   escucharCortes()
@@ -49,8 +50,9 @@ export async function startLiveAudio() {
     return
   }
 
-  // Mientras se elegía en el selector se pulsó Parar o se volvió a Fichero: el
-  // stream que llega sobra y hay que cerrarlo, o se quedaría capturando.
+  // While the picker was open, Stop was pressed or the source went back to
+  // File: the incoming stream is surplus and has to be closed, or it would keep
+  // capturing.
   const ahora = useStore.getState()
   if (ahora.live.status !== 'requesting' || ahora.audioSource !== 'live') {
     for (const pista of stream.getTracks()) pista.stop()
@@ -75,7 +77,7 @@ export function stopLiveAudio() {
   useStore.getState().dispatchLive({ type: 'stop' })
 }
 
-/** Cambia entre el fichero y el directo. Pasar a Fichero cierra la entrada. */
+/** Switches between file and live. Going back to File closes the input. */
 export function setAudioSource(source: 'file' | 'live') {
   const s = useStore.getState()
   if (source === 'file') {
@@ -88,8 +90,9 @@ export function setAudioSource(source: 'file' | 'live') {
 }
 
 /**
- * Elige qué escuchar. Si ya estaba activa, un dispositivo se reabre al momento;
- * una pestaña no, porque el selector de Chrome tiene que volver a salir con otro clic.
+ * Chooses what to listen to. If it was already running, a device is reopened
+ * right away; a tab is not, because Chrome's picker has to come up again from
+ * another click.
  */
 export function selectLiveInput(kind: LiveKind, deviceId: string | null) {
   const { status } = useStore.getState().live

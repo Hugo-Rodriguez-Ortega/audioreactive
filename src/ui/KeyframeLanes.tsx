@@ -11,17 +11,17 @@ import { engineRef } from '../engine/VisualEngine'
 import { useTick } from './clock'
 
 /**
- * Los carriles de la animación: una fila por mando ANIMADO de la capa
- * seleccionada, con sus keyframes (punto 9 del plan, 2026-09-19).
+ * The animation lanes: one row per ANIMATED control of the selected layer, with
+ * its keyframes (item 9 of the plan, 2026-09-19).
  *
- * La línea de tiempo del transporte enseña los keyframes de la capa TODOS
- * JUNTOS, que sirve para ver dónde pasa algo pero no para editar: si la escala
- * y el brillo tienen uno en el mismo compás, son el mismo rombo. Aquí cada
- * mando tiene el suyo y se puede arrastrar por separado.
+ * The transport's timeline shows the layer's keyframes ALL TOGETHER, which is
+ * good for seeing where something happens but not for editing: if scale and
+ * brightness both have one on the same bar, they are the same diamond. Here
+ * each control has its own and can be dragged separately.
  *
- * Arrastrar mueve el keyframe (pegado al pulso; con ⌥, libre) y con ⌘ lo
- * DUPLICA, que es como se repite una pose sin volver a ajustarla. Un clic sin
- * arrastrar lleva la cabeza a ese instante.
+ * Dragging moves the keyframe (snapped to the beat; with ⌥, free) and ⌘
+ * DUPLICATES it, which is how a pose is repeated without setting it up again. A
+ * click without dragging takes the playhead to that instant.
  */
 
 const AGARRE = 6
@@ -34,7 +34,7 @@ interface Carril {
   keys: Keyframe[]
 }
 
-/** Los mandos animados del nodo, con su nombre tal como se lee en el panel. */
+/** The node's animated controls, named as they read in the panel. */
 function carriles(node: LayerNode): Carril[] {
   const out: Carril[] = []
   const mirar = (etiqueta: string, target: ParamTarget, p: unknown) => {
@@ -51,7 +51,7 @@ function carriles(node: LayerNode): Carril[] {
     for (const [key, p] of Object.entries(fx.params)) {
       const nombre = def?.params.find((d) => d.key === key)?.label ?? key
       const etiqueta = def?.label ?? fx.type
-      // Con un solo mando suelen llamarse igual («Brillo · Brillo»): una vez basta.
+      // With a single control they usually read the same («Brillo · Brillo»): once is enough.
       mirar(etiqueta === nombre ? etiqueta : `${etiqueta} · ${nombre}`, { kind: 'fx', id: fx.id, key }, p)
     }
   }
@@ -84,7 +84,7 @@ export function KeyframeLanes() {
     t: number
     x0: number
     movido: boolean
-    /** Ya se hizo la copia: a partir de ahí se MUEVE la copia, no se hacen más. */
+    /** The copy is made: from there on the copy MOVES, no more are made. */
     duplicado: boolean
     clave: string
     target: ParamTarget
@@ -124,15 +124,15 @@ export function KeyframeLanes() {
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = gesto.current
     if (!g) return
-    // Hasta que no se mueve de verdad no es arrastre: un clic quieto es «ir aquí».
+    // It is not a drag until it really moves: a still click means «go here».
     if (!g.movido && Math.abs(e.clientX - g.x0) < 3) return
     const caja = e.currentTarget.getBoundingClientRect()
     const bruto = Math.max(0, Math.min(duration, ((e.clientX - caja.left) / caja.width) * duration))
     const destino = e.altKey ? bruto : snapToBeat(bruto, tempo.bpm, tempo.offset)
     if (Math.abs(destino - g.t) < 1e-6) return
-    // ⌘ duplica en vez de mover: repetir una pose sin volver a ajustarla. Se
-    // duplica UNA vez y a partir de ahí se arrastra la copia; si no, cada
-    // posición intermedia del gesto dejaría un keyframe por el camino.
+    // ⌘ duplicates instead of moving: repeating a pose without setting it up
+    // again. It duplicates ONCE and from there the copy is dragged; otherwise
+    // every intermediate position of the gesture would leave a keyframe behind.
     const duplicar = (e.metaKey || e.ctrlKey) && !g.duplicado
     moveParamKey(g.target, g.t, Math.max(0, Math.min(duration, destino)), duplicar, g.clave)
     if (duplicar) g.duplicado = true

@@ -14,7 +14,7 @@ function fmtDate(ts: number): string {
     : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }
 
-/** Miniatura del proyecto: crea (y libera) la URL del blob ella sola. */
+/** The project thumbnail: it creates (and releases) the blob URL by itself. */
 function Thumb({ blob }: { blob: Blob | null }) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
@@ -34,8 +34,8 @@ function Thumb({ blob }: { blob: Blob | null }) {
 }
 
 /**
- * Proyectos guardados en este navegador. Cada uno lleva sus imágenes, su audio
- * y sus efectos; el activo se guarda solo mientras trabajas.
+ * Projects saved in this browser. Each one carries its images, its audio and
+ * its effects; the active one saves itself while you work.
  */
 export function ProjectsPanel() {
   const activeId = useProjects((s) => s.activeId)
@@ -58,15 +58,16 @@ export function ProjectsPanel() {
   const active = list.find((r) => r.id === activeId)
 
   function onDelete(record: ProjectRecord) {
-    // Borrado con confirmación: se lleva imágenes, audio y efectos.
+    // Delete with confirmation: it takes images, audio and effects with it.
     if (window.confirm(`¿Borrar el proyecto «${record.name}»? No se puede deshacer.`)) {
       void removeProject(record.id)
     }
   }
 
   async function onExportFile() {
-    // El destino, lo primero: aprovecha el gesto del clic (ver `saveTarget.ts`)
-    // y evita empaquetar el proyecto entero si vas a cancelar.
+    // The destination first: it makes use of the click gesture (see
+    // `saveTarget.ts`) and avoids packing the whole project if you are going to
+    // cancel.
     let destino
     try {
       destino = await pickSaveTarget({

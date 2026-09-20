@@ -4,16 +4,16 @@ import { MIN_SPAN } from '../store/nodeSpan'
 import { NumberValue } from './NumberValue'
 
 /**
- * Cuándo aparece el nodo en la canción (punto 8 del plan, 2026-09-19).
+ * When the node shows up in the song (item 8 of the plan, 2026-09-19).
  *
- * Fuera de su tramo la capa (o el grupo entero) no se dibuja, tampoco en el
- * export: es lo que hace que un corte seco sea tan fácil como duplicar una capa
- * y decir desde cuándo existe la copia. Los bordes también se arrastran en la
- * línea de tiempo, ajustados al pulso.
+ * Outside its span the layer (or the whole group) is not drawn, not in the
+ * export either: that is what makes a hard cut as easy as duplicating a layer
+ * and saying from when the copy exists. The edges can also be dragged on the
+ * timeline, snapped to the beat.
  *
- * «Desde la cabeza» es el gesto más habitual —«a partir de aquí»—, así que es
- * con lo que se enciende: el tramo nace en la cabeza de reproducción y llega
- * hasta el final.
+ * «From the playhead» is the most common gesture — «from here on» — so that is
+ * what it switches on with: the span is born at the playhead and runs to the
+ * end.
  */
 export function SpanSection({ node }: { node: LayerNode }) {
   const setNodeSpan = useStore((s) => s.setNodeSpan)

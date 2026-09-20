@@ -7,15 +7,16 @@ import { useStore } from '../store/useStore'
 import { useTick } from './clock'
 
 /**
- * ⏺ Grabar: lo que se ve y lo que suena, en tiempo real, hasta pulsar parar.
+ * ⏺ Record: what you see and what you hear, in real time, until you press
+ * stop.
  *
- * Es la forma de guardar un directo: la cámara o la música que entra no se
- * pueden rebobinar para calcularlas fotograma a fotograma como hace el export.
- * Con un fichero también sirve —reproduce desde donde esté y graba hasta el
- * final de la pista o hasta parar—, que es la «grabación de una pasada».
+ * It is the way to keep a live take: an incoming camera or music cannot be
+ * rewound to compute it frame by frame the way the export does. It works with a
+ * file too — it plays from wherever it is and records to the end of the track
+ * or until you stop — which is the «one-pass recording».
  *
- * Mientras graba se marca como export en curso: así se reutilizan todas las
- * guardas que ya existen (no cambiar de proyecto, de formato ni de fuente).
+ * While recording it is marked as an export in progress: that reuses every
+ * guard that already exists (no changing project, format or source).
  */
 
 const FPS = 30
@@ -43,9 +44,9 @@ export function RecordButton() {
 
   const grabacion = useRef<RealtimeRecording | null>(null)
   const destino = useRef<SaveTarget | null>(null)
-  /** Con fichero: la pista se puso a sonar para esta grabación. */
+  /** With a file: the track was started for this recording. */
   const sonando = useRef(false)
-  /** Tiempo con la pestaña oculta, en el que el navegador congela el dibujo. */
+  /** Time spent with the tab hidden, during which the browser freezes drawing. */
   const oculta = useRef({ desde: 0, total: 0 })
   const contador = useRef<HTMLSpanElement>(null)
   const [parando, setParando] = useState(false)
@@ -92,12 +93,12 @@ export function RecordButton() {
     }
   }
 
-  // Con fichero, la grabación se acaba con la pista (decisión de Hugo).
+  // With a file, the recording ends with the track (Hugo's decision).
   useEffect(() => {
     if (grabacion.current && sonando.current && !isPlaying) void parar()
   }, [isPlaying])
 
-  // Contar el tiempo con la pestaña oculta mientras se graba.
+  // Counting the time the tab is hidden while recording.
   useEffect(() => {
     if (!recording) return
     const alCambiar = () => {
@@ -124,7 +125,7 @@ export function RecordButton() {
       return
     }
 
-    // El destino se pide lo PRIMERO, dentro del clic (ver `saveTarget.ts`).
+    // The destination is asked for FIRST, inside the click (see `saveTarget.ts`).
     let target: SaveTarget
     try {
       target = await pickSaveTarget({
@@ -144,8 +145,8 @@ export function RecordButton() {
     oculta.current = { desde: 0, total: 0 }
     s.setExporting(true)
     try {
-      // Con el selector de carpeta, los trozos van al disco según salen: una
-      // hora de directo no cabe en la memoria de una pestaña.
+      // With the folder picker, chunks go to disk as they come out: an hour of
+      // live input does not fit in a tab's memory.
       const sink = target.openStream ? await target.openStream() : undefined
       if (!enDirecto) {
         await audioEngine.play()

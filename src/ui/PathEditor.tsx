@@ -4,21 +4,23 @@ import { findNode } from '../store/tree'
 import { engineRef } from '../engine/VisualEngine'
 
 /**
- * La pluma: dibujar y editar un TRAZADO sobre el lienzo (2026-09-19).
+ * The pen: drawing and editing a PATH on the canvas (2026-09-19).
  *
- * Es una capa SVG encima del lienzo, como el marco de selección, y por el mismo
- * motivo: fuera del render no puede acabar dentro de un vídeo exportado.
+ * It is an SVG layer on top of the canvas, like the selection frame, and for
+ * the same reason: being outside the render, it cannot end up inside an
+ * exported video.
  *
- * Dibujando: cada clic pone un punto donde cae —aunque la capa esté movida,
- * girada o dentro de un grupo, la conversión la hace el motor—; clic en el
- * primero lo cierra; Intro, Esc o doble clic terminan; ⌫ quita el último.
- * Editando: los puntos se arrastran, ⌥ clic quita uno, y un clic fuera, Intro
- * o Esc terminan. Cada punto nuevo y cada arrastre son una entrada del
- * historial.
+ * Drawing: each click drops a point where it lands — even if the layer is
+ * moved, rotated or inside a group, the engine does the conversion; clicking
+ * the first one closes it; Enter, Esc or a double click finish; ⌫ removes the
+ * last one. Editing: points are dragged, ⌥ click removes one, and a click
+ * outside, Enter or Esc finish. Every new point and every drag is one history
+ * entry.
  *
- * Sin tiradores de Bézier a propósito: el «Suavizado» hace que la curva pase
- * por los puntos, que es lo que se espera al marcarlos, y una capa de mandos
- * más que aprender no aportaba nada a una línea que va a moverse con la música.
+ * No Bézier handles on purpose: «Suavizado» makes the curve pass through the
+ * points, which is what you expect when marking them, and one more layer of
+ * controls to learn added nothing to a line that is going to move with the
+ * music.
  */
 
 const AGARRE = 9
@@ -34,8 +36,8 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
   const [pantalla, setPantalla] = useState<{ x: number; y: number }[]>([])
   const gesto = useRef<{ i: number; clave: string } | null>(null)
 
-  // Los puntos en pantalla, remedidos cada fotograma: la capa puede moverse
-  // (colocación modulada, zoom de la vista) mientras se edita.
+  // The points on screen, re-measured every frame: the layer can move
+  // (modulated placement, view zoom) while it is being edited.
   useEffect(() => {
     let vivo = true
     let anterior = ''
@@ -63,18 +65,18 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
     const st = useStore.getState()
     const n = findNode(st.layers, id)
     const pts = n && n.kind === 'layer' ? (n.shape?.points ?? []) : []
-    // Dos clics seguidos en el mismo sitio (el doble clic) dejan un punto
-    // repetido que no dibuja nada: fuera.
+    // Two clicks in a row on the same spot (the double click) leave a repeated
+    // point that draws nothing: out it goes.
     const limpios = pts.filter((p, i) => i === 0 || Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) > 0.3)
     if (limpios.length !== pts.length) st.setPathPoints(id, limpios)
-    // Un trazado de menos de dos puntos no es nada: se quita en vez de dejar
-    // una capa invisible en el panel.
+    // A path with fewer than two points is nothing: it is removed instead of
+    // leaving an invisible layer in the panel.
     if (mode === 'draw' && limpios.length < 2) st.removeNode(id)
     setPathEditing(null)
   }
 
-  // El teclado, en fase de CAPTURA: así ⌫ quita el último punto en vez de
-  // llegar al atajo global que borra la capa entera.
+  // The keyboard, in the CAPTURE phase: that way ⌫ removes the last point
+  // instead of reaching the global shortcut that deletes the whole layer.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === 'Escape') {
@@ -111,7 +113,7 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
     const i = tocado(p.x, p.y)
     if (i >= 0) {
       if (mode === 'draw' && i === 0 && puntos.length >= 3) {
-        // Clic en el primero: se cierra y se termina.
+        // Clicking the first one: it closes and finishes.
         const st = useStore.getState()
         st.selectLayer(id)
         st.setShapeBase('closed', 1)

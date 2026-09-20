@@ -2,17 +2,18 @@ import { audioEngine } from '../engine/audio'
 import { useStore } from '../store/useStore'
 
 /**
- * Reproducir y pausar, desde cualquier sitio.
+ * Play and pause, from anywhere.
  *
- * Vivía dentro del botón de la línea de tiempo. Salió de ahí cuando Espacio pasó
- * a hacer lo mismo desde el lienzo: dos copias de esta lógica acabarían
- * divergiendo, y la que se quedara sin el `catch` volvería a dejar el botón en
- * ▶ sin decir por qué no suena.
+ * It used to live inside the timeline button. It moved out when Space started
+ * doing the same thing from the canvas: two copies of this logic would end up
+ * diverging, and whichever one lost the `catch` would again leave the button on
+ * ▶ without saying why there is no sound.
  */
 
 /**
- * Si ahora se puede reproducir: la fuente es el fichero, hay audio con duración
- * y no se está exportando. En directo no hay nada que reproducir ni pausar.
+ * Whether playback is possible right now: the source is the file, there is
+ * audio with a duration, and no export is running. Live input has nothing to
+ * play or pause.
  */
 export function canTogglePlayback(): boolean {
   const s = useStore.getState()
@@ -26,9 +27,9 @@ export async function togglePlayback() {
     s.setPlaying(false)
     return
   }
-  // Si el navegador no deja reproducir, `play()` lo cuenta en un mensaje que
-  // se puede enseñar. Sin este `catch`, la promesa rechazada se perdía y el
-  // botón se quedaba en ▶ sin que pasara nada ni se dijera nada.
+  // If the browser refuses to play, `play()` reports it in a message that can
+  // be shown. Without this `catch` the rejected promise was lost and the button
+  // stayed on ▶ with nothing happening and nothing said.
   try {
     await audioEngine.play()
     useStore.getState().setAudioError(null)

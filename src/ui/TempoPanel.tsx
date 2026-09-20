@@ -8,13 +8,14 @@ import { LfoCurveEditor } from './LfoCurveEditor'
 import { NumberValue } from './NumberValue'
 
 /**
- * Ritmo: el pulso de la canción y los osciladores que van con él.
+ * Tempo: the song's beat and the oscillators that run with it.
  *
- * Es el panel que da la SEGUNDA fuente de modulación. Hasta aquí, un mando solo
- * podía moverse si lo movía el sonido: sin música cargada, o con un tema flojo,
- * la mesa se quedaba quieta. Un LFO se mueve solo, al compás, y como la señal
- * puede ir a los dos lados del valor base permite balanceos y vaivenes que la
- * señal del sonido —que siempre empuja hacia el mismo lado— no puede expresar.
+ * This is the panel that provides the SECOND source of modulation. Until here a
+ * control could only move if the sound moved it: with no music loaded, or with
+ * a weak track, the stage stood still. An LFO moves on its own, in time, and
+ * because its signal can go to either side of the base value it allows swings
+ * and sways that the sound's signal — which always pushes the same way —
+ * cannot express.
  */
 export function TempoPanel() {
   const tempo = useStore((s) => s.tempo)
@@ -28,13 +29,13 @@ export function TempoPanel() {
   const [aviso, setAviso] = useState<string | null>(null)
 
   /**
-   * Analiza la canción y PROPONE el pulso.
+   * It analyses the song and PROPOSES the beat.
    *
-   * "Propone" no es un eufemismo: el resultado va a un campo que se puede
-   * reescribir. Ningún detector acierta siempre —con ambient o con rubato no hay
-   * nada que acertar— y encima queda el fallo de octava, que da la mitad o el
-   * doble del tempo real. Cuando la confianza es baja se dice, en vez de dejar
-   * un número con pinta de verdad.
+   * "Proposes" is not a euphemism: the result goes into a field that can be
+   * rewritten. No detector is always right — with ambient or rubato there is
+   * nothing to be right about — and on top of that there is the octave error,
+   * which gives half or twice the real tempo. When confidence is low it says so,
+   * instead of leaving a number that looks like the truth.
    */
   async function detectar() {
     setAnalizando(true)
@@ -114,10 +115,10 @@ export function TempoPanel() {
         <TapTempo
           onTempo={(bpm) => {
             /*
-              En directo, el toque también dice DÓNDE cae el tiempo: se llama en
-              el mismo instante del último golpe, así que el reloj del directo en
-              ese momento, módulo el periodo, es la fase del pulso. Sin esto los
-              LFOs irían al tempo correcto pero descolocados respecto al bombo.
+              Live, the tap also says WHERE the beat falls: it is called at
+              the very instant of the last tap, so the live clock at that moment,
+              modulo the period, is the beat's phase. Without this the LFOs would
+              run at the right tempo but out of place against the kick.
             */
             if (enDirecto && audioEngine.liveActive) {
               setTempo({ bpm, offset: audioEngine.liveElapsed % (60 / bpm), detected: false })
@@ -177,19 +178,19 @@ export function TempoPanel() {
 }
 
 /**
- * Tempo a golpes: se marca el pulso con el ratón y sale el BPM.
+ * Tap tempo: the beat is tapped with the mouse and the BPM comes out.
  *
- * Es el camino más rápido cuando el detector falla y no sabes el número: dar
- * ocho toques al ritmo del tema es más fácil que adivinar si son 128 o 132.
- * Se promedian los intervalos recientes y se descartan los que se salen, que
- * son los toques a destiempo del principio.
+ * It is the fastest route when the detector fails and you do not know the
+ * number: eight taps along with the track is easier than guessing whether it is
+ * 128 or 132. The recent intervals are averaged and the outliers dropped, which
+ * are the off-beat taps at the beginning.
  */
 function TapTempo({ onTempo }: { onTempo: (bpm: number) => void }) {
   const golpes = useRef<number[]>([])
   const [cuenta, setCuenta] = useState(0)
 
-  // Tras dos segundos sin tocar se empieza de cero: si no, el toque de dentro
-  // de un rato se promediaría con los de ahora y saldría un tempo imposible.
+  // After two seconds without tapping it starts over: otherwise a tap a while
+  // from now would be averaged with these and give an impossible tempo.
   useEffect(() => {
     if (!cuenta) return
     const id = setTimeout(() => {
@@ -210,7 +211,7 @@ function TapTempo({ onTempo }: { onTempo: (bpm: number) => void }) {
     }
     if (intervalos.length < 2) return
 
-    // Mediana y no media: un solo toque a destiempo arrastra la media entera.
+    // Median and not mean: a single off-beat tap drags the whole mean along.
     const orden = [...intervalos].sort((a, b) => a - b)
     const mediana = orden[Math.floor(orden.length / 2)]
     const buenos = intervalos.filter((v) => Math.abs(v - mediana) < mediana * 0.35)
@@ -228,7 +229,7 @@ function TapTempo({ onTempo }: { onTempo: (bpm: number) => void }) {
   )
 }
 
-/** Los mandos de UN oscilador. */
+/** ONE oscillator's controls. */
 function LfoCard({ lfo, borrable }: { lfo: Lfo; borrable: boolean }) {
   const setLfo = useStore((s) => s.setLfo)
   const removeLfo = useStore((s) => s.removeLfo)
@@ -267,8 +268,9 @@ function LfoCard({ lfo, borrable }: { lfo: Lfo; borrable: boolean }) {
             value={lfo.wave}
             onChange={(e) => {
               const wave = e.target.value as LfoWave
-              // Al pasar a dibujarla, la curva nace con la forma que tenía: se
-              // retoca lo que había en vez de empezar de una línea plana.
+              // When switching to drawing it, the curve is born with the
+              // shape it had: you retouch what was there instead of starting
+              // from a flat line.
               if (wave === 'custom' && !lfo.points) {
                 setLfo(lfo.id, { wave, points: sampleWave(lfo, 16) })
               } else {

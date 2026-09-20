@@ -17,12 +17,13 @@ import type { DepthAdjust } from '../store/depthAdjust'
 
 /** Groups the "add effect" buttons in the right-hand panel. */
 /**
- * Categorías del selector de efectos, en el orden en que se enseñan.
+ * Categories in the effect picker, in the order they are shown.
  *
- * Rehechas el 2026-09-19 (punto 3 del plan): con cuatro cajones, «Estilo»
- * mezclaba 22 efectos que no tenían nada que ver (un bloom, un caleidoscopio y
- * unas estelas). Ahora cada una responde a «qué le hace a la imagen». Solo las
- * usa la interfaz: cambiarlas no toca proyectos ni presets.
+ * Redone on 2026-09-19 (item 3 of the plan): with four drawers, «Estilo» mixed
+ * 22 effects that had nothing to do with each other (a bloom, a kaleidoscope
+ * and some trails). Now each one answers «what does it do to the image». Only
+ * the interface uses them: changing them touches neither projects nor
+ * presets.
  */
 export const CATEGORIES = [
   'Color',
@@ -75,14 +76,13 @@ export interface ParamDef {
    */
   control?: 'color' | 'ramp' | 'text' | 'options' | 'font'
   /**
-   * Etiquetas de un mando `'options'`. El valor guardado es el ÍNDICE.
+   * Labels for an `'options'` knob. The stored value is the INDEX.
    *
-   * Es el mismo truco que el color: un control distinto sobre un valor que
-   * sigue siendo un número, así que no toca el esquema del documento ni pide
-   * migración. Sirve para las elecciones DISCRETAS que un deslizador no sabe
-   * expresar — «interior / centro / exterior» no es un recorrido, son tres
-   * casos, y con un deslizador de tres posiciones habría que explicar cuál es
-   * cuál.
+   * It is the same trick as the colour: a different control over a value that
+   * is still a number, so it touches neither the document schema nor calls for
+   * a migration. It is for the DISCRETE choices a slider cannot express —
+   * «inside / centre / outside» is not a range, it is three cases, and with a
+   * three-position slider you would have to explain which is which.
    */
   options?: string[]
   /** Starting stops for a `'ramp'` knob. Ignored by any other control. */

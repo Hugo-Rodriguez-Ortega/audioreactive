@@ -13,23 +13,24 @@ import {
 } from '../fonts/local'
 
 /**
- * Elegir una fuente del proyecto: la de una capa de texto o la de un efecto que
- * sella caracteres (las Bolas). Quién la recibe lo decide `onChoose`.
+ * Choosing one of the project's fonts: a text layer's, or that of an effect
+ * that stamps characters (the Balls). `onChoose` decides who receives it.
  *
- * Tres orígenes, y el orden en que aparecen no es casual:
+ * Three sources, and the order they appear in is not accidental:
  *
- * 1. **Las de fábrica**, siempre disponibles y libres. Es lo que se ve al
- *    entrar, sin pedir permiso a nadie y sin depender del navegador.
- * 2. **Las instaladas en la máquina**, detrás de un botón. El permiso se pide
- *    AQUÍ y no al arrancar: un permiso que salta nada más entrar, sin que se vea
- *    para qué, se deniega — y una vez denegado no se vuelve a preguntar.
- * 3. **Un fichero suelto**, que no pide permiso a nadie y funciona en cualquier
- *    navegador. Es la única vía en Firefox y Safari, y la salida cuando la
- *    fuente que hace falta no está instalada.
+ * 1. **The factory ones**, always available and free. That is what you see on
+ *    arrival, asking nobody for permission and depending on no browser.
+ * 2. **The ones installed on the machine**, behind a button. Permission is
+ *    asked for HERE and not at startup: a permission prompt that fires the
+ *    moment you walk in, with no visible reason, gets denied — and once denied
+ *    it is never asked again.
+ * 3. **A loose file**, which asks nobody for permission and works in any
+ *    browser. It is the only route in Firefox and Safari, and the way out when
+ *    the font you need is not installed.
  *
- * Los tres acaban en lo mismo: la fuente entra en el documento y, si viene de
- * fuera, **sus bytes se copian al proyecto en ese momento**. A partir de ahí el
- * proyecto ya no depende de esta máquina.
+ * All three end in the same place: the font enters the document and, if it came
+ * from outside, **its bytes are copied into the project right then**. From that
+ * point on the project no longer depends on this machine.
  */
 
 type Estado =
@@ -39,7 +40,7 @@ type Estado =
   | { kind: 'denegado' }
   | { kind: 'no-soportado' }
 
-/** Id estable dentro del proyecto: elegir dos veces la misma fuente no la duplica. */
+/** A stable id within the project: choosing the same font twice does not duplicate it. */
 const idDeSistema = (postscriptName: string) =>
   `l-${postscriptName.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}`
 const idDeFichero = (file: File) =>
@@ -50,7 +51,7 @@ export function FontPicker({
   onChoose,
 }: {
   fontId: string
-  /** Se llama con el id de la fuente ya dada de alta en el documento. */
+  /** Called with the id of the font once it is registered in the document. */
   onChoose: (fontId: string) => void
 }) {
   const fonts = useStore((s) => s.fonts)
@@ -58,16 +59,16 @@ export function FontPicker({
   const [error, setError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
-  /** Las de fábrica que este proyecto todavía no ha dado de alta. */
+  /** The factory ones this project has not registered yet. */
   const sinUsar = BUNDLED_FONTS.filter(
     (b) => !fonts.some((f) => f.bundledId === b.id),
   )
 
   const elegir = (id: string) => {
     setError(null)
-    // Una de fábrica que aún no estaba en el documento: se da de alta al
-    // elegirla. `addProjectFont` es idempotente, así que dos capas con la misma
-    // fuente comparten una sola entrada.
+    // A factory one that was not in the document yet: it is registered when
+    // chosen. `addProjectFont` is idempotent, so two layers using the same font
+    // share a single entry.
     if (id.startsWith('bundled:')) {
       const font = bundledProjectFont(id.slice('bundled:'.length))
       useStore.getState().addProjectFont(font)
@@ -102,8 +103,8 @@ export function FontPicker({
       if (!ok) return setError('Esa fuente no se ha podido leer.')
       onChoose(id)
     } catch {
-      // Leer el fichero de una fuente del sistema puede fallar (la fuente está
-      // protegida, o el permiso se revocó entre la lista y el clic).
+      // Reading a system font's file can fail (the font is protected, or the
+      // permission was revoked between listing and clicking).
       setError('No se ha podido copiar esa fuente al proyecto.')
     }
   }

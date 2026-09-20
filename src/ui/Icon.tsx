@@ -1,16 +1,17 @@
 /**
- * Iconos de la interfaz, sacados de Feather Icons (https://feathericons.com).
+ * Interface icons, taken from Feather Icons (https://feathericons.com).
  *
  * Feather Icons — The MIT License (MIT). Copyright (c) 2013-2023 Cole Bemis.
- * Se permite usar, copiar, modificar y distribuir con este aviso incluido.
+ * Use, copying, modification and distribution are allowed with this notice
+ * included.
  *
- * Se copian SOLO los que se usan, como trazos SVG, en vez de añadir el paquete
- * entero como dependencia: son una docena de líneas y así la auditoría de
- * dependencias (punto 7 del plan) no suma un paquete más por esto. Candidata
- * elegida por Hugo el 2026-09-18 (visto en clase de Maquetación Web).
+ * ONLY the ones in use are copied, as SVG paths, instead of adding the whole
+ * package as a dependency: they are a dozen lines, and this way the dependency
+ * audit (item 7 of the plan) does not gain another package over it. Picked by
+ * Hugo on 2026-09-18 (seen in the Web Layout class).
  *
- * Mismo trazo que el original: 24×24, sin relleno, `currentColor`, grosor 2 y
- * extremos redondeados. Así el icono toma el color del texto que lo rodea.
+ * Same stroke as the original: 24×24, no fill, `currentColor`, width 2 and
+ * rounded caps. That way the icon takes the colour of the text around it.
  */
 
 const TRAZOS = {
@@ -50,8 +51,8 @@ export function Icon({
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      // Los trazos son nuestros (copiados arriba, sin nada que venga de fuera
-      // en tiempo de ejecución), así que meterlos como HTML es seguro.
+      // The paths are ours (copied above, with nothing coming from outside at
+      // runtime), so injecting them as HTML is safe.
       dangerouslySetInnerHTML={{ __html: TRAZOS[name] }}
     />
   )

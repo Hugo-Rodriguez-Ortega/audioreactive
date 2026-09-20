@@ -1,22 +1,22 @@
 import { useSyncExternalStore } from 'react'
 import { engineRef, subscribeEngine } from '../engine/VisualEngine'
 
-/** Tope de reserva mientras el motor no existe todavía. */
+/** Fallback limit while the engine does not exist yet. */
 const RESERVA = 4096
 
 /**
- * Píxeles máximos por lado que admite la tarjeta gráfica.
+ * Maximum pixels per side the graphics card allows.
  *
- * Leerlo directamente de `engineRef.current` en el cuerpo de un componente no
- * funciona, y esa era la trampa: el motor se crea de forma asíncrona bastante
- * después del primer render, así que en ese primer render vale `null`, se coge
- * el valor de reserva… y nada vuelve a provocar un render, de modo que el aviso
- * se quedaba enseñando 4096 para siempre. En una tarjeta de 16384 el usuario
- * veía un límite cuatro veces más bajo que el real; en una de 2048, uno más alto
- * que el real, que es el caso peligroso.
+ * Reading it straight from `engineRef.current` in a component body does not
+ * work, and that was the trap: the engine is created asynchronously well after
+ * the first render, so on that first render it is `null`, the fallback value is
+ * taken… and nothing ever triggers another render, so the notice kept showing
+ * 4096 forever. On a 16384 card the user saw a limit four times lower than the
+ * real one; on a 2048 card, one higher than the real one, which is the
+ * dangerous case.
  *
- * Con `useSyncExternalStore` la interfaz se entera en cuanto el motor se
- * publica.
+ * With `useSyncExternalStore` the interface finds out as soon as the engine is
+ * published.
  */
 export function useMaxTextureSize(): number {
   return useSyncExternalStore(

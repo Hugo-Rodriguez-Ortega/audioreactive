@@ -6,35 +6,34 @@ import { param, type EffectDef, type TimeDelta } from '../types'
 export const TIME_EFFECTS: EffectDef[] = [
   {
     /**
-     * Velocidad: acelera o frena el vídeo de la capa. Solo hace algo en capas
-     * de vídeo — sobre una imagen no hay tiempo que estirar.
+     * Speed: makes the layer's video faster or slower. It only does anything on
+     * video layers — on an image there is no time to stretch.
      *
-     * El mando va en OCTAVAS, no como multiplicador directo: 0 es la velocidad
-     * natural, +1 el doble, −1 la mitad, +2 el cuádruple. Es exactamente el
-     * «positivo acelera, negativo frena» que se pidió, y no es un capricho de
-     * notación: la percepción del tempo es multiplicativa, así que un LFO
-     * bipolar sobre este mando balancea entre ×0.5 y ×2 de forma SIMÉTRICA —
-     * con un multiplicador lineal, el mismo vaivén iría de ×0.5 a ×1.5 y el
-     * vídeo pasaría más tiempo rápido que lento. De paso, la velocidad nunca
-     * puede ser 0 (2^x no se anula) y el vídeo no se puede quedar clavado por
-     * accidente.
+     * The knob works in OCTAVES, not as a direct multiplier: 0 is natural
+     * speed, +1 twice as fast, −1 half, +2 four times. It is exactly the
+     * «positive speeds up, negative slows down» that was asked for, and it is
+     * not a notational whim: tempo perception is multiplicative, so a bipolar
+     * LFO on this knob swings between ×0.5 and ×2 SYMMETRICALLY — with a linear
+     * multiplier the same swing would run from ×0.5 to ×1.5 and the video would
+     * spend more time fast than slow. On top of that the speed can never be 0
+     * (2^x never vanishes) and the video cannot get stuck by accident.
      *
-     * Lo que este efecto NO hace: ir hacia atrás. `playbackRate` no admite
-     * negativos, y reproducir marcha atrás exige buscar fotograma a fotograma,
-     * que es otra cosa (y otra factura).
+     * What this effect does NOT do: run backwards. `playbackRate` takes no
+     * negatives, and playing in reverse means seeking frame by frame, which is
+     * another thing (and another bill).
      *
-     * La parte de verdad difícil no vive aquí sino en el mapa de tiempo del
-     * motor (`engine/timeMap.ts`): con velocidad variable, la posición del
-     * vídeo es la INTEGRAL de este mando, y eso hay que precalcularlo para que
-     * el scrub y el export sigan siendo función del tiempo de canción.
+     * The genuinely hard part does not live here but in the engine's time map
+     * (`engine/timeMap.ts`): with a variable speed, the video's position is the
+     * INTEGRAL of this knob, and that has to be precomputed so scrubbing and
+     * exporting stay a function of song time.
      */
     type: 'speed',
     label: 'Velocidad',
     category: 'Tiempo y rastro',
     kind: 'time',
     params: [
-      // ±2 octavas: de ×0.25 a ×4. Dentro de lo que playbackRate aguanta de
-      // sobra (0.0625..16), y suficiente para que un bombo dispare el vídeo.
+      // ±2 octaves: from ×0.25 to ×4. Well within what playbackRate takes
+      // (0.0625..16), and enough for a kick to fire the video off.
       param('rate', 'Velocidad', { min: -2, max: 2, step: 0.05, default: 0, amount: 35 }),
     ],
     applyTime: (v, delta: TimeDelta) => {

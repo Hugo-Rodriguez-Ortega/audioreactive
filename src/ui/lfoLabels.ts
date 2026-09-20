@@ -1,11 +1,11 @@
 /**
- * Cómo se llaman las cosas del LFO en la interfaz.
+ * What the LFO's parts are called in the interface.
  *
- * Vive aparte de `engine/lfo.ts` porque son dos cosas distintas: allí está la
- * matemática (y se testea sin navegador), aquí el vocabulario. Y lo usan dos
- * paneles —el de efectos, para resumir a qué está enganchado un mando, y el de
- * ritmo, para editarlo—, así que tenerlo en uno de los dos obligaría al otro a
- * importar de él.
+ * It lives apart from `engine/lfo.ts` because they are two different things:
+ * the maths is there (and is tested with no browser), the vocabulary is here.
+ * And two panels use it — the effects one, to summarise what a control is
+ * hooked to, and the tempo one, to edit it — so keeping it inside either would
+ * force the other to import from it.
  */
 
 import type { LfoWave } from '../store/useStore'
@@ -24,9 +24,9 @@ export const WAVE_LABELS: Record<LfoWave, string> = {
 }
 
 /**
- * Qué hace cada onda, en una frase. El nombre técnico (seno, sierra) no le dice
- * nada a quien viene del diseño; lo que necesita saber es cómo se va a MOVER lo
- * que enganche.
+ * What each wave does, in one sentence. The technical name (sine, saw) means
+ * nothing to someone coming from design; what they need to know is how whatever
+ * they hook up is going to MOVE.
  */
 export const WAVE_HELP: Record<LfoWave, string> = {
   sine: 'Va y vuelve sin tirones. Para respirar, flotar, palpitar despacio.',

@@ -6,12 +6,12 @@ import {
 } from '../store/storage'
 
 /**
- * Qué tan a salvo está el trabajo guardado.
+ * How safe the saved work actually is.
  *
- * Se pide al navegador que proteja el almacenamiento y se cuenta el resultado
- * SIN adornarlo. Si dice que no, el usuario tiene que saberlo: su montaje
- * podría desaparecer si el disco se llena, y la salida es exportar un
- * `.arproj`. Callarlo sería lo cómodo y lo peor.
+ * The browser is asked to protect storage and the answer is reported WITHOUT
+ * dressing it up. If it says no, the user has to know: their montage could
+ * disappear if the disk fills up, and the way out is exporting an `.arproj`.
+ * Keeping quiet would be the comfortable option and the worst one.
  */
 export function StorageNote() {
   const [estado, setEstado] = useState<StorageDurability | null>(null)

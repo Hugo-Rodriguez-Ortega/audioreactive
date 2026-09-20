@@ -74,18 +74,18 @@ export const TRAIL_EFFECTS: EffectDef[] = [
 ]
 
 /**
- * Echo: la capa entera, RETARDADA.
+ * Echo: the whole layer, DELAYED.
  *
- * Vive con las estelas porque comparte familia —se acumula por nodo y su
- * posición en la cadena no significa nada— pero hace lo contrario: la estela
- * acumula píxeles ya pintados, así que una capa en movimiento se emborrona en
- * un rastro continuo; el eco enseña la capa entera y nítida TAL COMO ERA hace un
- * paso, dos pasos, tres.
+ * It lives with the trails because it shares the family — it accumulates per
+ * node and its position in the chain means nothing — but it does the opposite:
+ * a trail accumulates pixels already painted, so a moving layer smears into a
+ * continuous streak; the echo shows the whole layer, sharp, AS IT WAS one step
+ * ago, two steps, three.
  *
- * Y «tal como era» es literal: no solo dónde estaba, sino con los efectos que
- * tenía entonces —el pixelado que le tocaba en ese golpe— y, si es un vídeo, con
- * el fotograma que estaba enseñando. Cada copia hace, con retraso, exactamente
- * lo que hizo la capa.
+ * And «as it was» is literal: not just where it stood, but with the effects it
+ * had then — the pixelation it got on that beat — and, if it is a video, with
+ * the frame it was showing. Each copy does, with a delay, exactly what the
+ * layer did.
  */
 export const ECHO_EFFECTS: EffectDef[] = [
   {
@@ -95,9 +95,9 @@ export const ECHO_EFFECTS: EffectDef[] = [
     kind: 'echo',
     params: [
       param('steps', 'Pasos', { min: 0, max: 12, step: 1, default: 4, amount: 50 }),
-      // En segundos y no en compases: el eco se ajusta a ojo contra el
-      // movimiento de la capa, que puede no ir al compás. Quien quiera el
-      // compás lo pone a mano — a 120 BPM, un cuarto son 0,125 s.
+      // In seconds and not in bars: the echo is tuned by eye against the
+      // layer's movement, which may not be on the beat. Anyone who wants the
+      // bar sets it by hand — at 120 BPM, a quarter is 0.125 s.
       param('spacing', 'Separación (s)', {
         min: 0.01,
         max: 1.5,
@@ -105,16 +105,17 @@ export const ECHO_EFFECTS: EffectDef[] = [
         default: 0.12,
         amount: 30,
       }),
-      // Cuánto se apaga cada copia respecto de la anterior. Es multiplicativo,
-      // así que con 4 pasos y 0.6 la última está al 13 %: se desvanece de
-      // verdad en vez de cortarse de golpe.
+      // How much each copy dims against the previous one. It is
+      // multiplicative, so with 4 steps and 0.6 the last one sits at 13 %: it
+      // really fades out instead of being cut off.
       param('decay', 'Desvanecido', { min: 0.05, max: 1, step: 0.01, default: 0.6, amount: 30 }),
-      // El único adorno que queda: encoger (o agrandar) cada copia respecto de
-      // la anterior, que es lo que convierte la fila en un túnel. A 1, las
-      // copias son exactamente lo que fue la capa, sin añadidos.
+      // The one ornament left: shrinking (or growing) each copy against the
+      // previous one, which is what turns the row into a tunnel. At 1, the
+      // copies are exactly what the layer was, with nothing added.
       param('scale', 'Escala por paso', { min: 0.5, max: 1.5, step: 0.01, default: 1, amount: 25 }),
-      // Delante o detrás. Detrás es lo natural (el pasado queda debajo); pero
-      // delante, con desvanecido corto, da el arrastre "hacia donde va".
+      // In front or behind. Behind is the natural one (the past sits
+      // underneath); but in front, with a short fade, it gives the drag
+      // "towards where it is going".
       optionParam('order', 'Las copias van', ['Detrás', 'Delante'], 0),
     ],
     applyEcho: (v, d) => {

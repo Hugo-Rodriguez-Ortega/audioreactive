@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { TEXT_PARAMS, buildTextStyle, textSignature } from './index'
 
 /**
- * Las conversiones de una capa de texto, sin navegador.
+ * A text layer's conversions, with no browser.
  *
- * Lo que se comprueba aquí no es «que se vea bien» sino las tres traducciones
- * que hacen que un texto signifique lo mismo en cualquier formato: el tamaño
- * contra el LADO CORTO de la mesa, el interletraje relativo al tamaño de la
- * letra y el interlineado como multiplicador. Si alguna se cambia a píxeles del
- * lienzo, el mismo proyecto se vería distinto en 16:9 que en 9:16 y exportado a
- * 4K saldría con el contorno cuatro veces más fino.
+ * What is checked here is not «that it looks good» but the three translations
+ * that make a text mean the same thing in any format: size against the SHORT
+ * SIDE of the stage, letter spacing relative to the letter size, and line height
+ * as a multiplier. If any of them were switched to canvas pixels, the same
+ * project would look different in 16:9 than in 9:16, and exported at 4K its
+ * outline would come out four times thinner.
  */
 
 const valores = (extra: Record<string, number> = {}) => {
@@ -20,7 +20,7 @@ const valores = (extra: Record<string, number> = {}) => {
 
 describe('buildTextStyle', () => {
   it('mide el tamaño contra el lado CORTO de la mesa', () => {
-    // 10 % de 400 (el lado corto) = 40 px, sea el formato apaisado o vertical.
+    // 10 % of 400 (the short side) = 40 px, be the format landscape or portrait.
     const apaisado = buildTextStyle(valores({ size: 10 }), 'f', { width: 800, height: 400 })
     const vertical = buildTextStyle(valores({ size: 10 }), 'f', { width: 400, height: 800 })
     expect(apaisado.fontSize).toBe(40)
@@ -32,8 +32,8 @@ describe('buildTextStyle', () => {
       width: 400,
       height: 400,
     })
-    // 25 % de 40 px = 10 px. Así abrir el espaciado se siente igual en un
-    // titular grande que en uno pequeño.
+    // 25 % of 40 px = 10 px. That way opening the spacing feels the same on a
+    // big headline as on a small one.
     expect(s.letterSpacing).toBe(10)
   })
 
@@ -46,8 +46,8 @@ describe('buildTextStyle', () => {
   })
 
   it('pasa el grosor EXACTO, sin redondear a centenas', () => {
-    // Es lo que permite que una fuente variable suba de grosor de forma
-    // continua con el sonido en vez de saltar de peso en peso.
+    // It is what lets a variable font gain weight continuously with the sound
+    // instead of jumping from weight to weight.
     const s = buildTextStyle(valores({ weight: 437 }), 'f', { width: 400, height: 400 })
     expect(s.fontWeight).toBe('437')
   })
@@ -64,12 +64,12 @@ describe('buildTextStyle', () => {
     expect(buildTextStyle(valores({ stroke: 0 }), 'f', { width: 400, height: 400 }).stroke)
       .toBeUndefined()
     const s = buildTextStyle(valores({ stroke: 2 }), 'f', { width: 400, height: 400 })
-    // También en % del lado corto: 2 % de 400 = 8 px.
+    // Also as a % of the short side: 2 % of 400 = 8 px.
     expect(s.stroke).toMatchObject({ width: 8 })
   })
 
   it('una alineación fuera de la lista cae al centro', () => {
-    // Puede llegar de un proyecto escrito por una versión con más opciones.
+    // It can arrive from a project written by a version with more options.
     const s = buildTextStyle(valores({ align: 9 }), 'f', { width: 400, height: 400 })
     expect(s.align).toBe('center')
   })
@@ -86,10 +86,10 @@ describe('textSignature', () => {
 
   it('cambia al terminar de cargar una fuente', () => {
     /*
-      Es la propiedad que evita el fallo silencioso más feo de todo esto: la
-      fuente tarda en cargar, el texto se rasteriza con la letra de repuesto y,
-      sin esto, se queda así PARA SIEMPRE. No hay error, no hay excepción; solo
-      un titular con otra tipografía.
+      This is the property that avoids the ugliest silent failure of the lot:
+      the font takes a while to load, the text is rasterised with the fallback
+      letter and, without this, it stays that way FOREVER. No error, no
+      exception; just a headline in the wrong typeface.
     */
     const antes = textSignature('HOLA', valores(), 'f', ctx, 0)
     const despues = textSignature('HOLA', valores(), 'f', ctx, 1)
@@ -103,12 +103,13 @@ describe('textSignature', () => {
   })
 
   it('aguanta el temblor por debajo de lo visible sin re-rasterizar', () => {
-    // Un mando modulado nunca da dos veces el mismo número. Sin cuantizar, cada
-    // fotograma dispararía un rasterizado nuevo que en pantalla no se distingue.
+    // A modulated control never gives the same number twice. Without
+    // quantising, every frame would trigger a fresh rasterisation that looks
+    // identical on screen.
     const quieto = textSignature('HOLA', valores({ size: 14 }), 'f', ctx, 0)
     const tembloroso = textSignature('HOLA', valores({ size: 14.001 }), 'f', ctx, 0)
     expect(tembloroso).toBe(quieto)
-    // Pero un cambio que SÍ se ve, se ve.
+    // But a change that IS visible, is visible.
     const mayor = textSignature('HOLA', valores({ size: 15 }), 'f', ctx, 0)
     expect(mayor).not.toBe(quieto)
   })

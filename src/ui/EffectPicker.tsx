@@ -3,17 +3,17 @@ import { CATEGORIES, EFFECTS, type Category } from '../effects/registry'
 import { Icon, type IconName } from './Icon'
 
 /**
- * El selector para AÑADIR efectos (punto 3 del plan, 2026-09-19).
+ * The picker for ADDING effects (item 3 of the plan, 2026-09-19).
  *
- * Antes había un botón por efecto siempre a la vista, en cuatro bloques por
- * encima de la cadena: con más de cincuenta, la cadena de la capa —lo que de
- * verdad se edita— quedaba al fondo del panel. Ahora es un botón que abre un
- * buscador con las categorías, y se cierra cuando se termina.
+ * There used to be one button per effect always on screen, in four blocks above
+ * the chain: with more than fifty of them, the layer's chain — the thing you
+ * actually edit — ended up at the bottom of the panel. Now it is one button
+ * that opens a search box with the categories, and it closes when you are done.
  *
- * Se queda ABIERTO al añadir: montar una cadena es añadir varios seguidos, y
- * cerrarlo en cada uno obligaría a reabrirlo otras tantas veces. Se cierra con
- * ✕, con Esc o volviendo a pulsar el botón. Intro añade el primero que
- * encaje con la búsqueda, para ir de teclado.
+ * It stays OPEN after adding: building a chain means adding several in a row,
+ * and closing it each time would force you to reopen it just as often. It
+ * closes with ✕, with Esc or by pressing the button again. Enter adds the
+ * first match, so it can be driven from the keyboard.
  */
 
 const ICONO: Record<Category, IconName> = {
@@ -27,7 +27,7 @@ const ICONO: Record<Category, IconName> = {
   Profundidad: 'layers',
 }
 
-/** Sin mayúsculas ni tildes: «distorsion» tiene que encontrar «Distorsión». */
+/** No case, no accents: «distorsion» has to find «Distorsión». */
 const plano = (s: string) =>
   s
     .normalize('NFD')

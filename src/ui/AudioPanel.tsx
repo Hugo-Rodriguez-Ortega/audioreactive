@@ -18,12 +18,12 @@ import { NumberValue } from './NumberValue'
 import './live.css'
 
 /**
- * El panel de Audio: de dónde sale lo que mueve la escena.
+ * The Audio panel: where whatever moves the scene comes from.
  *
- * Dos fuentes que no se mezclan (decisión de Hugo): el **fichero** de siempre, o
- * una entrada **en directo** —una pestaña del navegador, el sonido de todo el
- * ordenador o un micrófono / interfaz / dispositivo virtual—. El input oculto
- * del fichero se queda en `App.tsx`: los tests lo buscan por su selector.
+ * Two sources that do not mix (Hugo's decision): the usual **file**, or a
+ * **live** input — a browser tab, the whole computer's sound, or a microphone /
+ * interface / virtual device. The hidden file input stays in `App.tsx`: the
+ * tests look for it by its selector.
  */
 export function AudioPanel({ onLoadFile }: { onLoadFile: () => void }) {
   const audioSource = useStore((s) => s.audioSource)
@@ -71,10 +71,10 @@ function FileSource({ onLoadFile }: { onLoadFile: () => void }) {
       {audioName && <p className="filename">{audioName}</p>}
 
       {/*
-        El auto-gain estaba funcionando sin que se viera por ninguna parte:
-        corregía la reacción de todos los efectos y no había forma de saber
-        cuánto ni de apagarlo. Un ajuste que cambia el resultado y no se puede
-        ni ver ni desactivar es indistinguible de un fallo.
+        Auto-gain was working without showing up anywhere: it corrected how
+        every effect reacted and there was no way to know by how much, nor to
+        turn it off. A setting that changes the result and can neither be seen
+        nor disabled is indistinguishable from a bug.
       */}
       <label
         className="check-row"
@@ -83,9 +83,9 @@ function FileSource({ onLoadFile }: { onLoadFile: () => void }) {
         <input type="checkbox" checked={autoGain} onChange={(e) => setAutoGain(e.target.checked)} />
         <span>Igualar volumen entre temas</span>
       </label>
-      {/* Basta con que haya pista o medida: colgarlo del nombre del fichero
-          dejaba el dato escondido cuando el audio se carga por cualquier vía
-          que no lo rellene. */}
+      {/* A track or a measurement is enough: hanging this off the file name
+          hid the figure whenever the audio is loaded by any route that does
+          not fill it in. */}
       {(audioName || trackLufs !== null) && (
         <p className="hint no-margin">
           {trackLufs === null
@@ -98,10 +98,11 @@ function FileSource({ onLoadFile }: { onLoadFile: () => void }) {
       )}
 
       {/*
-        Con unos auriculares Bluetooth el sonido llega ~150-250 ms tarde y la
-        imagen se adelanta al golpe. Esto hace que la imagen espere. Es de la
-        MÁQUINA: se guarda en el navegador, no en el proyecto, y no cambia el
-        vídeo exportado (allí imagen y sonido van juntos en el fichero).
+        With Bluetooth headphones the sound arrives ~150-250 ms late and the
+        image runs ahead of the beat. This makes the image wait. It belongs to
+        the MACHINE: it is saved in the browser, not in the project, and it does
+        not change the exported video (there image and sound travel together in
+        the file).
       */}
       <div className="effect-param">
         <div className="slider-row">
@@ -221,7 +222,7 @@ function LiveSource() {
   )
 }
 
-/** Las entradas de audio conectadas, con su nombre si ya hay permiso. */
+/** The audio inputs that are connected, with their name once permission exists. */
 function DeviceSelect() {
   const live = useStore((s) => s.live)
   const savedLabel = useStore((s) => s.liveDeviceLabel)
@@ -247,9 +248,10 @@ function DeviceSelect() {
   }, [])
 
   /*
-    Reencontrar el dispositivo guardado. El id cambia entre ordenadores y al
-    borrar los datos del sitio, pero el nombre no: si solo coincide el nombre,
-    se adopta el id nuevo. Solo con la entrada parada, para no reabrirla sola.
+    Finding the saved device again. The id changes between computers and when
+    site data is cleared, but the name does not: if only the name matches, the
+    new id is adopted. Only while the input is stopped, so it is not reopened on
+    its own.
   */
   useEffect(() => {
     if (!live.deviceId || live.status !== 'idle') return
@@ -301,15 +303,15 @@ function DeviceSelect() {
 }
 
 /**
- * Nivel de la entrada. Escribe en el DOM desde el reloj central, como el
- * contador de fps: repintarlo por React sesenta veces por segundo sería medir
- * el propio repintado.
+ * The input's level. It writes to the DOM from the central clock, like the fps
+ * counter: repainting it through React sixty times a second would be measuring
+ * the repaint itself.
  */
 function LiveMeter() {
   const barra = useRef<HTMLDivElement>(null)
   useTick(() => {
     if (!barra.current) return
-    // Raíz del RMS: un medidor lineal se queda casi vacío con música normal.
+    // Square root of the RMS: a linear meter stays nearly empty with normal music.
     const nivel = Math.min(100, Math.sqrt(audioEngine.readLevel()) * 140)
     barra.current.style.width = `${nivel.toFixed(1)}%`
   })

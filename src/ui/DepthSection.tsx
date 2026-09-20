@@ -4,16 +4,17 @@ import { depthStatus, videoDepthStatus } from '../engine/depth'
 import { NumberValue } from './NumberValue'
 
 /**
- * Ajustes del MAPA de profundidad de la capa (punto 10 del plan: «depth map con
- * ajustes»).
+ * Adjustments to the layer's depth MAP (item 10 of the plan: «depth map with
+ * adjustments»).
  *
- * Solo aparece si algún efecto de la capa usa el mapa: sin eso no habría nada
- * que ajustar. Los tres mandos son del mapa, así que los comparten todos sus
- * efectos de profundidad — subir «Fondo» aleja a la vez la niebla, el recorte y
- * la luz, que es justo lo que se quiere al calibrar una foto.
+ * It only shows up if some effect on the layer uses the map: without that there
+ * would be nothing to adjust. The three controls belong to the map, so all of
+ * its depth effects share them — raising «Fondo» pushes back the fog, the
+ * cutoff and the light at once, which is exactly what you want when calibrating
+ * a photo.
  *
- * No son modulables a propósito: esto es calibrar el material, no tocar en
- * directo. Lo que baila con la música son los mandos de cada efecto.
+ * They are not modulatable on purpose: this is calibrating the material, not
+ * performing live. What dances with the music are each effect's own controls.
  */
 export function DepthSection({ node }: { node: Layer }) {
   const setDepthAdjust = useStore((s) => s.setDepthAdjust)

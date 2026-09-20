@@ -4,18 +4,18 @@ import { findNode } from '../store/tree'
 import { engineRef } from '../engine/VisualEngine'
 
 /**
- * Editar el texto de una capa SOBRE el lienzo (punto de la Fase 3, primera
- * versión, 2026-09-19).
+ * Editing a layer's text ON the canvas (a Phase 3 item, first version,
+ * 2026-09-19).
  *
- * Doble clic en una capa de texto abre este cuadro pegado a ella; lo que se
- * escribe se ve en el lienzo mientras se escribe (con su fuente, sus efectos y
- * su reacción al sonido), sin ir al panel. Se cierra con Esc, ⌘Intro o
- * haciendo clic fuera.
+ * Double-clicking a text layer opens this box next to it; what you type shows
+ * up on the canvas as you type it (with its font, its effects and its reaction
+ * to sound), without going to the panel. It closes with Esc, ⌘Enter or by
+ * clicking outside.
  *
- * Es un cuadro de la interfaz y no un cursor sobre las letras dibujadas: el
- * texto del lienzo pasa por PixiJS con otra fuente y otras métricas, y un
- * cursor HTML encima nunca caería en su sitio. El cursor de verdad sobre los
- * glifos (selección, métricas, hit-testing) sigue siendo la partida grande.
+ * It is an interface box and not a caret over the drawn letters: canvas text
+ * goes through PixiJS with a different font and different metrics, and an HTML
+ * caret on top would never land in the right place. A real caret over the
+ * glyphs (selection, metrics, hit-testing) is still the big job.
  */
 export function TextEditOverlay({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
   const valor = useStore((s) => {
@@ -27,7 +27,7 @@ export function TextEditOverlay({ nodeId, onClose }: { nodeId: string; onClose: 
   const area = useRef<HTMLTextAreaElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number; width: number } | null>(null)
 
-  // Pegado debajo de la caja de la capa, dentro del hueco del lienzo.
+  // Tucked under the layer's box, inside the canvas viewport.
   useEffect(() => {
     const engine = engineRef.current
     const q = engine?.selectionQuads([nodeId])[0]
@@ -41,16 +41,16 @@ export function TextEditOverlay({ nodeId, onClose }: { nodeId: string; onClose: 
     setPos({ left, top, width })
   }, [nodeId])
 
-  // El foco, cuando el cuadro ya está pintado (antes de tener posición no hay
-  // nada en pantalla que enfocar). Se selecciona todo: lo normal al editar un
-  // titular es reescribirlo.
+  // Focus once the box is painted (before it has a position there is nothing
+  // on screen to focus). Everything is selected: the usual thing when editing a
+  // headline is to rewrite it.
   useEffect(() => {
     if (!pos) return
     area.current?.focus()
     area.current?.select()
   }, [pos])
 
-  // La capa desapareció (deshacer, borrar): no queda nada que editar.
+  // The layer is gone (undo, delete): there is nothing left to edit.
   useEffect(() => {
     if (valor === null) onClose()
   }, [valor, onClose])

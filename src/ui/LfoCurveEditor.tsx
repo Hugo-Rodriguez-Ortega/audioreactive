@@ -5,25 +5,26 @@ import { audioEngine } from '../engine/audio'
 import { useTick } from './clock'
 
 /**
- * Editor de la curva de un LFO dibujado a mano (punto 9 del plan, 2026-09-19).
+ * Editor for a hand-drawn LFO curve (item 9 of the plan, 2026-09-19).
  *
- * El recuadro es UN ciclo: de izquierda a derecha la fase (0 → 1) y de abajo
- * arriba el valor (0 → 1). La curva sigue siendo una función del tiempo de
- * canción —puntos interpolados, repetidos en cada ciclo—, que es la condición
- * que hace que pausar, el scrub y el export sigan coincidiendo.
+ * The box is ONE cycle: left to right the phase (0 → 1), bottom to top the
+ * value (0 → 1). The curve is still a function of song time — interpolated
+ * points, repeated every cycle — which is the condition that keeps pausing,
+ * scrubbing and the export in agreement.
  *
- *  - Arrastrar un punto lo mueve (sin pasar a sus vecinos, o la curva se
- *    doblaría hacia atrás).
- *  - Arrastrar en vacío DIBUJA: lo que se barre se sustituye por el trazo.
- *  - Doble clic en un punto lo quita (quedan al menos dos).
+ *  - Dragging a point moves it (without passing its neighbours, or the curve
+ *    would fold back on itself).
+ *  - Dragging on empty space DRAWS: whatever is swept over is replaced by the
+ *    stroke.
+ *  - Double-clicking a point removes it (at least two remain).
  *
- * Un gesto es una entrada del historial: el trazo entero se deshace de una vez.
+ * One gesture is one history entry: the whole stroke is undone at once.
  */
 
 const ANCHO = 240
 const ALTO = 90
 const AGARRE = 7
-/** Cada cuánto se toma un punto al dibujar (en fase): 48 por ciclo. */
+/** How often a point is taken while drawing (in phase): 48 per cycle. */
 const PASO_TRAZO = 1 / 48
 
 const acotar = (v: number) => Math.max(0, Math.min(1, v))
@@ -40,7 +41,7 @@ export function LfoCurveEditor({ lfo }: { lfo: Lfo }) {
     | null
   >(null)
 
-  // Por dónde va el ciclo AHORA: un punto que recorre la curva.
+  // Where the cycle is RIGHT NOW: a dot travelling along the curve.
   const [fase, setFase] = useState(0)
   useTick(() => {
     const f = lfoPhase(lfo, tempo, audioEngine.currentTime)
@@ -55,7 +56,7 @@ export function LfoCurveEditor({ lfo }: { lfo: Lfo }) {
       y: acotar(1 - (e.clientY - caja.top) / caja.height),
     }
   }
-  // Todo el gesto es UNA entrada del historial, y el siguiente gesto, otra.
+  // The whole gesture is ONE history entry, and the next gesture another.
   const clave = useRef('')
   const guardar = (nuevos: LfoPoint[]) => setLfo(lfo.id, { points: nuevos }, clave.current)
 
@@ -76,7 +77,7 @@ export function LfoCurveEditor({ lfo }: { lfo: Lfo }) {
     pintarTrazo()
   }
 
-  /** Sustituye lo barrido por el trazo, conservando lo de fuera. */
+  /** Replaces what was swept over with the stroke, keeping the rest. */
   function pintarTrazo() {
     const g = gesto.current
     if (!g || g.tipo !== 'trazo') return
@@ -103,8 +104,8 @@ export function LfoCurveEditor({ lfo }: { lfo: Lfo }) {
       guardar(puntos.map((q, j) => (j === g.i ? { x, y: p.y } : q)))
       return
     }
-    // Un punto cada PASO_TRAZO de fase: el ratón manda muchos más eventos de
-    // los que hacen falta para describir la curva.
+    // One point every PASO_TRAZO of phase: the mouse sends far more events
+    // than are needed to describe the curve.
     const ultimo = g.trazo[g.trazo.length - 1]
     if (Math.abs(p.x - ultimo.x) < PASO_TRAZO) return
     g.trazo.push(p)
@@ -129,7 +130,7 @@ export function LfoCurveEditor({ lfo }: { lfo: Lfo }) {
     if (i >= 0 && puntos.length > 2) setLfo(lfo.id, { points: puntos.filter((_, j) => j !== i) })
   }
 
-  // La curva, muestreada: así se ve también el tramo que cruza el final.
+  // The curve, sampled: that way the stretch crossing the end shows too.
   const trazo = Array.from({ length: 97 }, (_, k) => {
     const x = k / 96
     const s = aPantalla({ x, y: customWave(puntos, x) })

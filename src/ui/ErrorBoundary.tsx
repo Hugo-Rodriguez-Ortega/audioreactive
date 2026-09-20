@@ -1,20 +1,20 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 
 /**
- * Red de seguridad de la interfaz.
+ * The interface's safety net.
  *
- * Sin esto, cualquier excepción durante el render deja la página EN BLANCO, sin
- * ningún mensaje: el usuario no sabe si se ha colgado, si ha perdido el trabajo
- * ni qué hacer. Y es justo lo que pasa al abrir un proyecto guardado con datos
- * que esta versión no entiende.
+ * Without this, any exception during render leaves the page BLANK, with no
+ * message at all: the user cannot tell whether it has crashed, whether they
+ * have lost their work, or what to do. And that is exactly what happens when
+ * opening a saved project holding data this version does not understand.
  *
- * Lo importante que cuenta esta pantalla: **el proyecto sigue guardado**. Todo
- * vive en IndexedDB, no en la memoria de la página, así que recargar recupera
- * el montaje. Sin ese dato, el instinto es cerrar y dar el trabajo por perdido.
+ * The important thing this screen says: **the project is still saved**. It all
+ * lives in IndexedDB, not in the page's memory, so reloading brings the montage
+ * back. Without that, the instinct is to close it and write the work off.
  *
- * Tiene que ser un componente de clase: React solo ofrece captura de errores
- * por `componentDidCatch` / `getDerivedStateFromError`, que no existen en los
- * componentes de función.
+ * It has to be a class component: React only offers error capture through
+ * `componentDidCatch` / `getDerivedStateFromError`, which do not exist in
+ * function components.
  */
 interface Props {
   children: ReactNode
@@ -32,8 +32,8 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    // A la consola con la pila de componentes: es lo que hace falta para
-    // reproducirlo, y el mensaje de pantalla se queda legible para el usuario.
+    // To the console with the component stack: that is what is needed to
+    // reproduce it, and the on-screen message stays readable for the user.
     console.error('Fallo en la interfaz:', error, info.componentStack)
   }
 
