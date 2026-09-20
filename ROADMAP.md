@@ -1793,11 +1793,25 @@ cambió:
 
 ## Por dónde seguir *(2026-09-18 — plan de software del TFG)*
 
-> **De dónde sale.** El orden lo fija `plan_software.md` del hub UDIT
+> ## ⚠️ El orden y las fechas ya no viven aquí
+>
+> Desde el **2026-09-20**, el plan del TFG es uno solo y está en Notion, en la base **`Plan TFG`**:
+> https://app.notion.com/p/3dfbf372e0c38196bfc4fada527c78f6 — con el software, la memoria, la
+> investigación y el branding juntos. Allí están las fechas, el orden, el estado y las horas, y la
+> skill `plan-tfg` lo lee al abrir sesión.
+>
+> **Notion manda el orden; este repo manda el estado.** Si una fila de Notion dice «pendiente» y el
+> código dice que está hecho, gana el código: se corrige Notion. Lo que no se hace nunca es lo
+> contrario.
+>
+> Lo de abajo sigue siendo el detalle técnico: el análisis, los costes contra el código, lo que se
+> descartó y por qué. Eso no se toca y no cabe en una fila.
+>
+> **De dónde salió.** El orden lo fijó `plan_software.md` del hub UDIT
 > (`01_Asignaturas/Trabajo_Fin_de_Grado/`), escrito el 2026-09-18 a partir de las notas de
-> Notion. Reparto de trabajo: **el plan, la memoria y el branding viven en UDIT; el código y
-> este roadmap, aquí.** Los dos documentos van a la par: si aquí se corrige una estimación al
-> mirar el código, se corrige también allí.
+> Notion. Reparto de trabajo: **la memoria, la investigación y el branding se trabajan en UDIT; el
+> código, aquí.** Ese reparto sigue vigente; lo que cambia es que el calendario ya no está
+> duplicado en tres documentos.
 >
 > **Criterio de orden** (maximizar la nota del TFG): ¿se ve en la defensa? → ¿sostiene el
 > diferencial frente a Ladybug (copyleft, escritorio con encoder nativo, profundidad de
@@ -2048,9 +2062,10 @@ memoria) · mascota SVG al estilo de Bloub · MIDI · vivir dentro del DAW · sa
 
 ### Lo que espera algo de Hugo
 
-- **Cómo quiere el retardo de Duplicar**: «copia a copia» puede ser (a) orden de lectura —izquierda
-  a derecha y de arriba abajo, la copia 7 lleva 7 pasos de retraso— o (b) por distancia al
-  original, en anillos. Con (a) y una rejilla 3×3 hacen falta 9 pasos y hoy hay 5.
+- ~~**Cómo quiere el retardo de Duplicar**~~ — **resuelto el 2026-09-19**: Hugo eligió «copia a
+  copia» en orden de lectura, frente a los anillos y la diagonal. El anillo de retardo pasó de 6
+  ranuras a 11 (`MAX_PASOS` 9). Se queda escrito aquí porque esta lista llevaba dos días pidiendo
+  una decisión ya tomada sesenta líneas más arriba.
 - **La licencia**: la auditoría da por buena **GPL-3.0** y todo el árbol de dependencias es
   compatible, pero conviene elegirla a conciencia antes de publicar. Las tres candidatas reales:
   **GPL-3.0** (copyleft fuerte: quien distribuya un derivado publica su código; no obliga a nada a
@@ -2058,7 +2073,12 @@ memoria) · mascota SVG al estilo de Bloub · MIDI · vivir dentro del DAW · sa
   como web ajena también publica) y **MPL-2.0** (copyleft por fichero, permite mezclarlo con
   software cerrado). Para el discurso del TFG —copyleft frente a los cerrados del mercado— la
   coherente es AGPL-3.0 si le preocupa que alguien lo monte como servicio de pago, y GPL-3.0 si
-  prefiere la licencia más reconocida. **Decisión de Hugo.**
+  prefiere la licencia más reconocida.
+  **CERRADO el 2026-09-20: GPL-3.0.** Ya estaba decidida y verificada en
+  `docs/INVESTIGACION-MERCADO.md` §7 y en la ficha de posicionamiento; esta lista la había
+  reabierto sin motivo. Copyleft fuerte, que es el discurso que sostiene la memoria, sin la carga
+  de red de AGPL, que solo haría falta con una versión web pública alojada. Si algún día la hay,
+  se revisa.
 - **Referencia visual del «Blop»**: sin ella no se puede estimar.
 - Desde UDIT, no desde aquí: probar Ladybug y verificar Sketch Tools.
 

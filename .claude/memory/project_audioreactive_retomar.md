@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-**Estado al cerrar (2026-09-19, tag `v0.20`):** todo commiteado en `main`, árbol limpio, y `plan_software.md` del hub UDIT sincronizado. Suite verde de punta a punta: 464 tests unitarios, toda la e2e (`pnpm test:e2e` contra el 5173 de Hugo), los 9 scripts del laboratorio y los dos fotogramas de referencia.
+**Estado al cerrar (2026-09-20, tag `v0.21`):** todo commiteado en `main`, árbol limpio, pero **89 commits sin subir al remoto** — todo el TFG vive en un solo disco hasta que se haga push. El plan ya no se sincroniza con `plan_software.md`: vive en la base `Plan TFG` de Notion (https://app.notion.com/p/3dfbf372e0c38196bfc4fada527c78f6), que lee la skill `plan-tfg`. Suite verde de punta a punta: 464 tests unitarios, toda la e2e (`pnpm test:e2e` contra el 5173 de Hugo), los 9 scripts del laboratorio y los dos fotogramas de referencia.
 
 **Lo hecho en la sesión, por orden:** profundidad para fotos y **para vídeo** (un mapa por fotograma), ajustes del mapa por capa, efectos «Luz de relieve» y «Ver la profundidad», el mapa guardado en el proyecto, «Repujado», y después las **ocho notas de «Ideas rápidas» del 2026-09-19**, todas leídas, colocadas y marcadas como procesadas en Notion: importar **SVG** como trazados, retardo de **Duplicar copia a copia**, **desplazamiento de tiempo** con mapa generado, **«Pegar a la imagen»** en profundidad, e importar **.psd** (capas, grupos, opacidad, fusión, máscaras) y **.ai** (por la copia PDF de Illustrator, rasterizado, con una capa por cada capa de PDF si las trae).
 
