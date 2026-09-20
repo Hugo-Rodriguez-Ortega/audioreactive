@@ -52,31 +52,31 @@ const fmtHz = (n: number) =>
 const fmtBand = (b: Band) => `${fmtHz(b.low)}–${fmtHz(b.high)} Hz`
 
 /**
- * Un mando de color se guarda como número (`0xRRGGBB`) pero `<input
- * type="color">` habla en `#rrggbb`. Aquí se traduce, y solo aquí: el resto de
- * la aplicación no se entera de que ese número es un color.
+ * A colour control is stored as a number (`0xRRGGBB`) but `<input
+ * type="color">` speaks `#rrggbb`. It is translated here, and only here: the
+ * rest of the application never finds out that number is a colour.
  */
 const packedToHex = (packed: number) =>
   `#${Math.max(0, Math.min(0xffffff, Math.round(packed))).toString(16).padStart(6, '0')}`
 const hexToPacked = (hex: string) => parseInt(hex.slice(1), 16) || 0
 
 /**
- * Medidor en vivo de la señal ya moldeada del efecto.
+ * A live meter of the effect's already shaped signal.
  *
- * Toca el DOM desde su propio rAF en vez de pasar por el estado de React: son
- * 60 actualizaciones por segundo y por efecto, y repintar el panel a ese ritmo
- * no lo aguanta nadie.
+ * It touches the DOM from its own rAF instead of going through React state:
+ * that is 60 updates per second per effect, and repainting the panel at that
+ * rate is more than anyone can take.
  */
 function Meter({ id }: { id: string }) {
   const fill = useRef<HTMLDivElement>(null)
 
-  // Por el reloj central: con muchas tarjetas abiertas, un bucle propio por
-  // medidor eran decenas compitiendo (ver `ui/clock.ts`).
+  // On the central clock: with many cards open, one loop per meter meant dozens
+  // competing (see `ui/clock.ts`).
   useTick(() => {
     const level = effectLevels.get(id) ?? 0
-    // En valor absoluto: un LFO bipolar publica señales NEGATIVAS (el mando
-    // baja por debajo de su base), y sin esto la barra se quedaría clavada a
-    // cero media onda, como si el oscilador estuviera parado.
+    // In absolute value: a bipolar LFO publishes NEGATIVE signals (the control
+    // goes below its base), and without this the bar would sit at zero for half
+    // the wave, as if the oscillator were stopped.
     if (fill.current) fill.current.style.width = `${Math.min(Math.abs(level), 1) * 100}%`
   })
 
@@ -88,16 +88,16 @@ function Meter({ id }: { id: string }) {
 }
 
 /**
- * «Todos los mandos de esta tarjeta, a la misma fuente».
+ * «All the controls on this card, to the same source».
  *
- * Es un ATAJO, no otro sitio donde viva el dato: escribe la fuente en cada
- * mando y desaparece. La granularidad de verdad sigue siendo el mando —que es
- * lo que permite que el desplazamiento de un glitch siga al bombo mientras sus
- * cortes van al compás—, pero enganchar una tarjeta entera de seis mandos
- * uno a uno es un peaje que no aporta nada.
+ * It is a SHORTCUT, not another place where the data lives: it writes the source
+ * into every control and disappears. The real granularity is still the control —
+ * which is what lets a glitch's displacement follow the kick while its slices go
+ * on the bar — but hooking up a whole six-control card one by one is a toll that
+ * adds nothing.
  *
- * Vuelve a «—» tras cada uso a propósito: no representa un estado (los mandos
- * pueden tener fuentes distintas), sino una acción.
+ * It goes back to «—» after each use on purpose: it does not represent a state
+ * (the controls can have different sources), but an action.
  */
 function BulkSource({ onPick }: { onPick: (source: ModSource) => void }) {
   const lfos = useStore((s) => s.lfos)
@@ -126,17 +126,17 @@ function BulkSource({ onPick }: { onPick: (source: ModSource) => void }) {
   )
 }
 
-/** Dónde caería la tarjeta arrastrada: antes o después de la tarjeta `id`. */
+/** Where the dragged card would land: before or after card `id`. */
 interface DropTarget {
   id: string
   before: boolean
 }
 
 /**
- * Cadena de efectos (barra lateral derecha). Se pueden tener varias tarjetas
- * desplegadas a la vez (para comparar y ajustar dos efectos en paralelo); los
- * efectos nuevos aparecen arriba y se abren solos. El orden se cambia
- * arrastrando la tarjeta por su asa (⠿).
+ * The effect chain (right-hand sidebar). Several cards can be open at once (to
+ * compare and tune two effects side by side); new effects appear at the top and
+ * open by themselves. The order is changed by dragging a card by its handle
+ * (⠿).
  */
 export function EffectsPanel() {
   const layer = useStore(selectedLayer)
@@ -147,8 +147,8 @@ export function EffectsPanel() {
   const rawSelected = useStore((s) => s.selectedEffectIds)
   const lastAddedId = useStore((s) => s.lastAddedId)
 
-  // La selección puede arrastrar ids de efectos ya borrados (deshacer, quitar):
-  // se poda contra la cadena actual en el momento de usarla.
+  // The selection can drag along ids of already deleted effects (undo, remove):
+  // it is pruned against the current chain at the moment of using it.
   const selectedIds = rawSelected.filter((id) => effects.some((e) => e.id === id))
 
   const [openIds, setOpenIds] = useState<Set<string>>(new Set())
@@ -163,7 +163,7 @@ export function EffectsPanel() {
       return next
     })
 
-  /** Clic en una tarjeta: normal la selecciona, ⇧ rango, ⌘ añade/quita. */
+  /** Clicking a card: plain selects it, ⇧ a range, ⌘ adds/removes. */
   function onCardClick(e: React.MouseEvent, id: string) {
     const ids = effects.map((x) => x.id)
     if (e.shiftKey) {
@@ -185,7 +185,7 @@ export function EffectsPanel() {
   const [dragId, setDragId] = useState<string | null>(null)
   const [drop, setDrop] = useState<DropTarget | null>(null)
 
-  // Arrastrar una tarjeta de la selección mueve el bloque entero.
+  // Dragging a card from the selection moves the whole block.
   const dragBlock =
     dragId && selectedIds.includes(dragId) && selectedIds.length > 1
       ? new Set(selectedIds)
@@ -202,7 +202,7 @@ export function EffectsPanel() {
     endDrag()
   }
 
-  // Sin capa seleccionada no hay cadena que editar: los efectos son suyos.
+  // With no layer selected there is no chain to edit: the effects belong to it.
   if (!layer) {
     return (
       <aside className="panel panel-right">
@@ -320,24 +320,25 @@ export function EffectsPanel() {
 }
 
 /**
- * Colocación del nodo: escala, rotación y posición.
+ * The node's placement: scale, rotation and position.
  *
- * Va FUERA de la cadena de efectos, y arriba, porque es una propiedad del nodo:
- * está siempre, no hay que añadir nada para mover una capa, y su sitio no
- * depende del orden. Antes eran cuatro efectos arrastrables, lo que sugería que
- * colocarlos antes o después cambiaba algo — y no cambiaba nada, porque se
- * acumulaban de forma conmutativa.
+ * It goes OUTSIDE the effect chain, and above it, because it is a property of
+ * the node: it is always there, nothing has to be added to move a layer, and its
+ * place does not depend on the order. It used to be four draggable effects,
+ * which suggested that placing them before or after changed something — and it
+ * changed nothing, because they accumulated commutatively.
  */
 /**
- * Los mandos de una capa DIBUJADA.
+ * A DRAWN layer's controls.
  *
- * Va encima de la cadena de efectos y debajo de la colocación, que es el orden
- * en que se piensa: qué es esta capa, dónde está, y qué le hacemos encima.
+ * It goes above the effect chain and below the placement, which is the order you
+ * think in: what this layer is, where it is, and what we do to it on top.
  *
- * No lleva la clase `.effect-card`: no es un efecto y no se arrastra. Es la
- * misma regla que ya se anotó con el bloque «Colocación» y con las tarjetas de
- * LFO — lo que no es un efecto no lleva esa clase, solo comparte el aspecto por
- * CSS. Saltársela costó tres tests del lab la última vez.
+ * It does not carry the `.effect-card` class: it is not an effect and is not
+ * dragged. It is the same rule already noted with the «Colocación» block and
+ * with the LFO cards — whatever is not an effect does not carry that class, it
+ * only shares the look through CSS. Skipping it cost three lab tests last
+ * time.
  */
 function ShapeSection({ node }: { node: Layer }) {
   const setShapeBase = useStore((s) => s.setShapeBase)
@@ -372,9 +373,9 @@ function ShapeSection({ node }: { node: Layer }) {
             return (
               <ParamControls
                 key={d.key}
-                // El motor publica las señales de la forma bajo `sh:<nodo>`,
-                // separadas de las de la colocación (`tr:`) y las de los
-                // efectos: un nodo tiene las tres cosas a la vez.
+                // The engine publishes the shape's signals under `sh:<node>`,
+                // apart from the placement's (`tr:`) and the effects': a node
+                // has all three at once.
                 effectId={shapeOwner(node.id)}
                 def={d}
                 state={state}
@@ -396,14 +397,15 @@ function ShapeSection({ node }: { node: Layer }) {
 }
 
 /**
- * Los mandos de una capa de TEXTO: la fuente y todo lo demás.
+ * A TEXT layer's controls: the font and everything else.
  *
- * Hermana de `ShapeSection` y, como ella, sin la clase `.effect-card`: no es un
- * efecto y no se arrastra.
+ * Sister to `ShapeSection` and, like it, without the `.effect-card` class: it is
+ * not an effect and is not dragged.
  *
- * La fuente va ARRIBA y separada de los mandos a propósito. No es un mando —no
- * se modula, no se copia con la capa y se comparte entre capas— sino una
- * referencia a un recurso del proyecto, igual que la imagen de una capa de foto.
+ * The font goes at the TOP and apart from the controls on purpose. It is not a
+ * control — it is not modulated, it is not copied with the layer and it is
+ * shared between layers — but a reference to a project resource, just like a
+ * photo layer's image.
  */
 function TextSection({ node }: { node: Layer }) {
   const setTextBase = useStore((s) => s.setTextBase)
@@ -437,8 +439,8 @@ function TextSection({ node }: { node: Layer }) {
             return (
               <ParamControls
                 key={d.key}
-                // Las señales del texto se publican bajo `tx:<nodo>`, separadas
-                // de las de la colocación (`tr:`) y las de los efectos.
+                // The text's signals are published under `tx:<node>`, apart
+                // from the placement's (`tr:`) and the effects'.
                 effectId={textOwner(node.id)}
                 def={d}
                 state={state}
@@ -461,12 +463,12 @@ function TextSection({ node }: { node: Layer }) {
 }
 
 /**
- * La cámara de una capa de cámara: cuál, en espejo o no, y cómo está.
+ * A camera layer's camera: which one, mirrored or not, and how it stands.
  *
- * Sin `.effect-card`, como las secciones de forma y de texto. El estado de la
- * conexión no está en el documento (ver `engine/cameras.ts`) y se lee con su
- * propia suscripción: cambia por cosas de fuera —un permiso, un cable— y no
- * debe repintar nada más que esto.
+ * Without `.effect-card`, like the shape and text sections. The connection's
+ * state is not in the document (see `engine/cameras.ts`) and is read with its
+ * own subscription: it changes because of things outside — a permission, a cable
+ * — and must repaint nothing beyond this.
  */
 function CameraSection({ node }: { node: Layer }) {
   const setCameraDevice = useStore((s) => s.setCameraDevice)
@@ -476,8 +478,8 @@ function CameraSection({ node }: { node: Layer }) {
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(true)
 
-  // La lista se rehace al conectar o desconectar algo, y cuando cambia el
-  // estado: tras dar permiso, por fin llegan los nombres.
+  // The list is rebuilt when something is plugged in or out, and when the state
+  // changes: after granting permission, the names finally arrive.
   useEffect(() => {
     let vivo = true
     const cargar = () => {
@@ -621,8 +623,8 @@ function TransformSection({ node }: { node: LayerNode }) {
           {TRANSFORM_PARAMS.map(({ key, def }) => (
             <ParamControls
               key={key}
-              // El motor publica las señales de la colocación bajo `tr:<nodo>`,
-              // separadas de las de los efectos.
+              // The engine publishes the placement's signals under `tr:<node>`,
+              // apart from the effects'.
               effectId={`tr:${node.id}`}
               def={def}
               state={node.transform[key]}
@@ -642,7 +644,7 @@ function TransformSection({ node }: { node: LayerNode }) {
   )
 }
 
-/** Deslizador compacto para los parámetros de respuesta. */
+/** A compact slider for the response params. */
 function ShapeSlider({
   label,
   unit,
@@ -660,8 +662,8 @@ function ShapeSlider({
   step: number
   value: number
   /**
-   * Factor entre lo que se ve y lo que se guarda. El umbral se enseña en % pero
-   * por dentro va de 0 a 1.
+   * The factor between what is shown and what is stored. The threshold is shown
+   * as a % but internally runs from 0 to 1.
    */
   scale?: number
   onChange: (value: number) => void
@@ -731,8 +733,8 @@ function EffectCard({
   const setEffectSource = useStore((s) => s.setEffectSource)
   const setEffectRandom = useStore((s) => s.setEffectRandom)
 
-  // La tarjeta solo es arrastrable mientras se pulsa el asa: si no, cualquier
-  // arrastre sobre un deslizador o sobre el espectro iniciaría un drag.
+  // The card is only draggable while the handle is held: otherwise any drag
+  // over a slider or over the spectrum would start one.
   const [armed, setArmed] = useState(false)
 
   const cls = [
@@ -745,10 +747,11 @@ function EffectCard({
     .filter(Boolean)
     .join(' ')
 
-  // Efecto que esta build no conoce: viene de un proyecto guardado con una
-  // versión más nueva, o de un tipo que se retiró. NO se borra solo (sería
-  // destruir el trabajo del usuario en silencio) ni se deja reventar el panel
-  // entero al leer sus metadatos: se muestra inerte y con la salida a mano.
+  // An effect this build does not know: it comes from a project saved with a
+  // newer version, or from a type that was withdrawn. It is NOT deleted by
+  // itself (that would silently destroy the user's work) nor allowed to blow up
+  // the whole panel while reading its metadata: it is shown inert and with the
+  // way out at hand.
   if (!meta) {
     return (
       <div className="effect-card disabled">
@@ -867,7 +870,7 @@ function EffectCard({
   )
 }
 
-/** De dónde a dónde va el relleno del deslizador bipolar: del cero al valor. */
+/** Where the bipolar slider's fill runs from and to: from zero to the value. */
 function rellenoBipolar(valor: number, tope: number): React.CSSProperties {
   const pos = 50 + (Math.max(-tope, Math.min(tope, valor)) / tope) * 50
   return {
@@ -877,9 +880,9 @@ function rellenoBipolar(valor: number, tope: number): React.CSSProperties {
 }
 
 /**
- * Cómo va el mapa de profundidad de la capa, en los efectos que lo usan. La
- * primera vez se descarga el modelo (~50 MB): sin decirlo, el efecto parecería
- * roto durante ese rato.
+ * How the layer's depth map is coming along, on the effects that use it. The
+ * first time the model is downloaded (~50 MB): without saying so, the effect
+ * would look broken for that while.
  */
 function DepthHint() {
   const capa = useStore(selectedLayer)
@@ -901,12 +904,12 @@ function DepthHint() {
 }
 
 /**
- * El rombo de los keyframes de un mando, con ‹ › para saltar entre ellos.
+ * A control's keyframe diamond, with ‹ › to jump between them.
  *
- * ◇ apagado: el mando no está animado; pulsarlo pone el primer keyframe con el
- * valor de ahora. ◇ encendido: está animado pero no hay keyframe en la cabeza;
- * pulsarlo pone uno. ◆: hay keyframe aquí; pulsarlo lo quita (y si era el
- * último, el mando se queda fijo en ese valor).
+ * ◇ off: the control is not animated; pressing it puts the first keyframe at
+ * the current value. ◇ on: it is animated but there is no keyframe at the
+ * playhead; pressing it puts one. ◆: there is a keyframe here; pressing it
+ * removes it (and if it was the last, the control stays fixed at that value).
  */
 const CURVAS: { value: Keyframe['ease']; label: string; hint: string }[] = [
   { value: 'linear', label: '╱', hint: 'Recta hasta el siguiente' },
@@ -996,11 +999,11 @@ function KeyButtons({
 }
 
 /**
- * El randomizer del efecto: cada mando numérico sortea su propio valor en cada
- * ciclo, encima de lo que ya haga con el sonido o con su LFO.
+ * The effect's randomizer: each numeric control draws its own value each cycle,
+ * on top of whatever it already does with the sound or with its LFO.
  *
- * Va al final de la tarjeta y plegado en una sola línea mientras está apagado:
- * es una capa por encima de los mandos, no uno más entre ellos.
+ * It goes at the bottom of the card, folded into a single line while off: it is
+ * a layer above the controls, not one more among them.
  */
 function RandomControls({
   random,
@@ -1070,25 +1073,25 @@ function RandomControls({
 }
 
 /**
- * Los mandos de UN parámetro: valor estático, cuánto le afecta el audio, con
- * qué banda del ecualizador y con qué respuesta.
+ * ONE param's controls: static value, how much the audio affects it, with which
+ * equaliser band and with which response.
  *
- * Antes esto era el cuerpo entero de la tarjeta, porque un efecto era un
- * parámetro. Ahora se repite tantas veces como mandos tenga el efecto, y cada
- * repetición es independiente de verdad: su propia envolvente, su propio
- * medidor y su propio osciloscopio.
+ * This used to be the card's whole body, because an effect was one param. Now it
+ * repeats as many times as the effect has controls, and each repetition is
+ * genuinely independent: its own envelope, its own meter and its own
+ * oscilloscope.
  */
 /**
- * Editor de una rampa de color: la tira con el degradado y una fila por parada.
+ * A colour ramp's editor: the strip with the gradient and one row per stop.
  *
- * La tira se pinta con el MISMO `linear-gradient` que describen las paradas, así
- * que lo que se ve aquí es lo que va a interpolar el shader — no una
- * aproximación dibujada aparte que se pueda quedar desincronizada.
+ * The strip is painted with the SAME `linear-gradient` the stops describe, so
+ * what you see here is what the shader is going to interpolate — not an
+ * approximation drawn separately that could drift out of sync.
  *
- * Las paradas se guardan siempre ordenadas (`normalizeStops`), así que arrastrar
- * una por encima de otra las intercambia en vez de romper el interpolador. Por
- * eso la fila se identifica por su POSICIÓN en la lista y no por un id: no hay
- * ninguno que conservar.
+ * The stops are always stored sorted (`normalizeStops`), so dragging one past
+ * another swaps them instead of breaking the interpolator. That is why a row is
+ * identified by its POSITION in the list and not by an id: there is none to
+ * keep.
  */
 function RampControl({
   label,
@@ -1112,10 +1115,10 @@ function RampControl({
           title="Añadir una parada en el hueco más ancho"
           onClick={() =>
             escribir((copia) => {
-              // En el hueco MÁS ANCHO, no al final: es donde de verdad hace
-              // falta una parada, y evita que dos caigan en el mismo sitio (dos
-              // paradas con la misma posición dejan un salto duro y una de las
-              // dos deja de poder tocarse).
+              // In the WIDEST gap, not at the end: that is where a stop is
+              // really needed, and it keeps two from landing in the same place
+              // (two stops at the same position leave a hard jump and one of the
+              // two stops being touchable).
               let mejor = 0
               for (let i = 1; i < copia.length; i++) {
                 if (copia[i].at - copia[i - 1].at > copia[mejor + 1].at - copia[mejor].at) {
@@ -1162,8 +1165,9 @@ function RampControl({
           />
           <button
             className="icon-btn small"
-            // Con menos de dos no hay entre qué interpolar. El botón se apaga en
-            // vez de desaparecer para que la fila no baile al añadir la tercera.
+            // With fewer than two there is nothing to interpolate between. The
+            // button is disabled rather than hidden so the row does not jump
+            // when a third is added.
             disabled={stops.length <= 2}
             title={
               stops.length <= 2
@@ -1180,7 +1184,7 @@ function RampControl({
   )
 }
 
-/** Punto medio de dos colores empaquetados, canal a canal. */
+/** The midpoint of two packed colours, channel by channel. */
 function mezclar(a: number, b: number): number {
   const canal = (desp: number) =>
     Math.round((((a >> desp) & 0xff) + ((b >> desp) & 0xff)) / 2)
@@ -1202,31 +1206,32 @@ function ParamControls({
   onToggleKey,
   keyTarget,
 }: {
-  /** Dueño de la señal: el id del efecto, o `tr:<nodo>` para la colocación. */
+  /** The signal's owner: the effect's id, or `tr:<node>` for the placement. */
   effectId: string
   def: ParamDef
   state: ParamState
   showName: boolean
-  // Los manejadores llegan de fuera para que estos mismos controles sirvan
-  // igual a un mando de efecto que a un canal de colocación.
+  // The handlers come from outside so these same controls serve an effect
+  // control just as well as a placement channel.
   onBase: (value: number) => void
   onAmount: (value: number) => void
   onBand: (band: Band, coalesce: boolean) => void
   onShape: (patch: Partial<Shape>, coalesce?: boolean) => void
   onSource: (source: ModSource) => void
-  /** Solo los mandos de un EFECTO pueden no ser números; la colocación no. */
+  /** Only an EFFECT's controls can be non-numeric; the placement's cannot. */
   onRamp?: (stops: RampStop[]) => void
   onText?: (value: string) => void
-  /** Pone o quita un keyframe en la cabeza. Sin él, el mando no se anima. */
+  /** Puts or removes a keyframe at the playhead. Without it, the control is not animated. */
   onToggleKey?: () => void
-  /** Qué mando es, para cambiar la curva de su keyframe. */
+  /** Which control it is, for changing its keyframe's curve. */
   keyTarget?: ParamTarget
 }) {
   const [showShape, setShowShape] = useState(false)
   const lfos = useStore((s) => s.lfos)
-  // Un mando animado enseña su valor EN LA CABEZA, que se mueve al reproducir:
-  // se sigue por el reloj central, y solo en los animados (los demás no
-  // cambian solos y no tienen por qué repintarse a cada fotograma).
+  // An animated control shows its value AT THE PLAYHEAD, which moves during
+  // playback: it is followed on the central clock, and only on the animated ones
+  // (the rest do not change by themselves and have no reason to repaint every
+  // frame).
   const animado = state.kind === 'number' && !!state.keys?.length
   const [cabeza, setCabeza] = useState(0)
   useTick(() => {
@@ -1236,13 +1241,15 @@ function ParamControls({
   })
 
   /*
-    Los mandos que NO son números salen por aquí, antes de nada, y sin bloque de
-    modulación. Al devolverlos ya, todo lo de abajo trabaja sobre un mando
-    numérico sin tener que comprobarlo: TypeScript estrecha la unión solo.
+    The controls that are NOT numbers leave through here, first of all, and with
+    no modulation block. By returning them right away, everything below works on
+    a numeric control without having to check: TypeScript narrows the union by
+    itself.
 
-    Que no se modulen es la misma decisión que se tomó con el color en la Fase
-    1: lo que un degradado tiene de audio-reactivo —cuánto se mezcla, dónde
-    empieza— son mandos NUMÉRICOS al lado de este, y esos ya se modulan.
+    That they are not modulated is the same decision taken with colour in Phase
+    1: whatever is audio-reactive about a gradient — how much is mixed in, where
+    it starts — are NUMERIC controls next to this one, and those are already
+    modulated.
   */
   if (state.kind === 'ramp') {
     return (
@@ -1251,8 +1258,8 @@ function ParamControls({
       </div>
     )
   }
-  // Una fuente se guarda como texto (su id), pero se elige con el mismo
-  // selector que la de una capa de texto, no tecleando el id.
+  // A font is stored as text (its id), but it is chosen with the same picker as
+  // a text layer's, not by typing the id.
   if (state.kind === 'text' && def.control === 'font') {
     return (
       <div className={showName ? 'param-block' : undefined}>
@@ -1267,10 +1274,11 @@ function ParamControls({
       <div className={showName ? 'param-block' : undefined}>
         <div className="effect-param">
           {/*
-            Un mando de texto de VARIAS líneas (el cuerpo de una capa escrita) y
-            uno de una sola (el carácter que sella una bola) son el mismo dato
-            pero no el mismo acto de editar: en el segundo, pulsar Intro no debe
-            meter nada. De ahí el área en un caso y el campo en el otro.
+            A MULTI-line text control (a written layer's body) and a
+            single-line one (the character a ball stamps) are the same data but
+            not the same act of editing: in the second, pressing Enter must
+            insert nothing. Hence the area in one case and the field in the
+            other.
           */}
           {def.multiline ? (
             <>
@@ -1299,15 +1307,15 @@ function ParamControls({
   }
 
   const { mod } = state
-  // Cada mando publica su señal bajo la clave efecto+parámetro.
+  // Each control publishes its signal under the effect+param key.
   const key = signalKey(effectId, def.key)
 
   /*
-    Una elección DISCRETA se pinta como una lista, no como un deslizador de tres
-    posiciones: en un deslizador hay que adivinar cuál es cuál, y el valor
-    guardado (un índice) no significa nada a la vista. Sin bloque de audio, por
-    el mismo motivo que el color — saltar entre casos que no tienen nada que ver
-    al ritmo del bombo no es un mando, es un fallo.
+    A DISCRETE choice is painted as a list, not as a three-position slider: on a
+    slider you have to guess which is which, and the stored value (an index)
+    means nothing on sight. With no audio block, for the same reason as the
+    colour — jumping between unrelated cases in time with the kick is not a
+    control, it is a bug.
   */
   if (def.control === 'options') {
     return (
@@ -1332,10 +1340,10 @@ function ParamControls({
     )
   }
 
-  // Un mando de color se pinta con un pozo de color y SIN el bloque de audio:
-  // el valor sigue siendo un número (0xRRGGBB), pero interpolar un color con la
-  // energía de una banda no está decidido (ver el mapa de degradado del
-  // roadmap) y hacerlo por inercia sería peor que no ofrecerlo.
+  // A colour control is painted with a colour well and WITHOUT the audio block:
+  // the value is still a number (0xRRGGBB), but interpolating a colour with a
+  // band's energy has not been decided (see the roadmap's gradient map) and
+  // doing it out of inertia would be worse than not offering it.
   if (def.control === 'color') {
     return (
       <div className={showName ? 'param-block' : undefined}>
@@ -1357,8 +1365,8 @@ function ParamControls({
   const valor = animado ? baseAt(state, cabeza) : state.base
 
   return (
-    // `showName` solo separa visualmente un mando del siguiente: el nombre ya
-    // lo pone la fila del deslizador, y repetirlo arriba era ruido.
+    // `showName` only separates one control from the next visually: the name is
+    // already given by the slider's row, and repeating it above was noise.
     <div className={showName ? 'param-block' : undefined}>
       <div className="effect-param">
         <div className="slider-row">
@@ -1462,11 +1470,11 @@ function ParamControls({
 }
 
 /**
- * Resumen del LFO al que está enganchado un mando.
+ * A summary of the LFO a control is hooked to.
  *
- * No se editan aquí sus ajustes a propósito: el LFO es COMPARTIDO, y tocar su
- * velocidad desde la tarjeta de un efecto movería en silencio todo lo demás que
- * cuelgue de él. Se dice a qué apunta y se manda al panel de Ritmo.
+ * Its settings are not edited here on purpose: the LFO is SHARED, and touching
+ * its speed from an effect's card would silently move everything else hanging
+ * from it. It says what it points at and sends you to the Tempo panel.
  */
 function LfoSummary({ lfoId }: { lfoId: string }) {
   const lfo = useStore((s) => s.lfos.find((l) => l.id === lfoId))
@@ -1491,7 +1499,7 @@ function LfoSummary({ lfoId }: { lfoId: string }) {
   )
 }
 
-/** Banda del ecualizador y respuesta: solo tienen sentido con la fuente Sonido. */
+/** Equaliser band and response: they only make sense with the Sound source. */
 function AudioControls({
   mod,
   signalKey: key,

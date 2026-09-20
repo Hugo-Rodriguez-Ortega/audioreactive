@@ -45,25 +45,27 @@ export const COLOR_EFFECTS: EffectDef[] = [
   },
   {
     /**
-     * Blanco o negro puro según el brillo pase o no del corte — con NIVELES de
-     * entrada delante, que son los que deciden qué brillo cuenta como qué.
+     * Pure black or white depending on whether the brightness passes the
+     * cutoff — with input LEVELS in front, which are what decide which
+     * brightness counts as what.
      *
-     * El corte solo, sobre una imagen con poco contraste, es un mando nervioso:
-     * todo el dibujo vive en dos céntimos del deslizador. Los niveles (negro,
-     * blanco y gamma, como los de Photoshop) estiran antes el histograma, así
-     * que el corte trabaja sobre toda su carrera y la silueta se AFINA en vez
-     * de perseguirse. Y la «Suavidad» abre la rampa entre negro y blanco: a 0
-     * es un umbral de verdad; abierta, un blanco y negro de contraste brutal
-     * con el borde fundido.
+     * The cutoff on its own, over a low-contrast image, is a jittery control:
+     * the whole drawing lives in two cents of the slider. The levels (black,
+     * white and gamma, like Photoshop's) stretch the histogram first, so the
+     * cutoff works over its whole travel and the silhouette is TUNED instead of
+     * chased. And «Suavidad» opens the ramp between black and white: at 0 it is
+     * a real threshold; open, a black and white of brutal contrast with a
+     * blended edge.
      *
-     * La gracia de la cadena: lo que está POR ENCIMA de esta tarjeta se aplica
-     * DESPUÉS (ver el orden de los efectos), así que un contorno, un duplicar o
-     * un glitch encima trabajan sobre esta silueta en blanco y negro, no sobre
-     * la imagen original. Es la manera de construir el look "threshold + efecto".
+     * The point of the chain: whatever is ABOVE this card is applied AFTERWARDS
+     * (see the effect order), so an outline, a duplicate or a glitch on top work
+     * on this black-and-white silhouette, not on the original image. It is the
+     * way to build the "threshold + effect" look.
      *
-     * Los mandos nuevos entran con su valor NEUTRO (negro 0, blanco 1, gamma 1,
-     * suavidad 0.02 — el valor que antes iba cosido en el shader): un proyecto
-     * guardado con el umbral viejo se ve exactamente igual, sin migración.
+     * The new controls come in at their NEUTRAL value (black 0, white 1, gamma
+     * 1, smoothness 0.02 — the value that used to be sewn into the shader): a
+     * project saved with the old threshold looks exactly the same, with no
+     * migration.
      */
     type: 'threshold',
     label: 'Umbral',
@@ -90,16 +92,16 @@ uniform float uExp;
 void main(void) {
     vec4 c = texture(uTexture, vTextureCoord);
     float l = lumaOf(c);
-    // Niveles de entrada: reescalan el brillo para que uBlack caiga en 0 y
-    // uWhite en 1, y la gamma dobla los medios. El divisor nunca baja de un
-    // mínimo: si la modulación cruza el blanco por debajo del negro, esto
-    // degenera en un corte seco en vez de dividir por cero.
+    // Input levels: they rescale the brightness so uBlack lands on 0 and uWhite
+    // on 1, and the gamma bends the midtones. The divisor never drops below a
+    // minimum: if the modulation takes the white below the black, this
+    // degenerates into a hard cutoff instead of dividing by zero.
     l = clamp((l - uBlack) / max(uWhite - uBlack, 1e-3), 0.0, 1.0);
-    // pow(l, 1.0) no tiene por qué devolver l EXACTO en todos los drivers; con
-    // la gamma neutra se salta, para que un proyecto viejo no cambie ni un bit.
+    // pow(l, 1.0) need not return l EXACTLY on every driver; with a neutral
+    // gamma it is skipped, so an old project does not change by a single bit.
     if (abs(uExp - 1.0) > 1e-4) l = pow(l, uExp);
-    // El mínimo de suavidad evita el smoothstep con los dos bordes iguales,
-    // que en GLSL es comportamiento indefinido.
+    // The minimum smoothness avoids a smoothstep with both edges equal, which
+    // in GLSL is undefined behaviour.
     float s = max(uSoft, 1e-4);
     float v = smoothstep(uCut - s, uCut + s, l);
     finalColor = vec4(vec3(v) * c.a, c.a);
@@ -111,19 +113,20 @@ void main(void) {
       s.set('uSoft', v.softness)
       s.set('uBlack', v.black)
       s.set('uWhite', v.white)
-      // La gamma se invierte aquí (el shader eleva a 1/gamma, como Photoshop:
-      // subirla aclara los medios) y se acota lejos de cero.
+      // The gamma is inverted here (the shader raises to 1/gamma, like
+      // Photoshop: raising it lightens the midtones) and clamped away from
+      // zero.
       s.set('uExp', 1 / Math.max(0.05, v.gamma))
     },
   },
   {
     /**
-     * Negativo fotográfico.
+     * A photographic negative.
      *
-     * Va con una CANTIDAD en vez de ser un interruptor a propósito: encendido y
-     * apagado sirve de poco, pero cruzar de la imagen al negativo con el bombo
-     * es de los golpes visuales más contundentes que hay. Con la cantidad al
-     * 100 % y sensibilidad 0 se queda como el «Invertir» de toda la vida.
+     * It comes with an AMOUNT rather than being a switch on purpose: on and off
+     * is of little use, but crossing from the image to the negative with the
+     * kick is one of the most forceful visual hits there is. With the amount at
+     * 100 % and sensitivity 0 it behaves like the plain old «Invertir».
      */
     type: 'invert',
     label: 'Invertir',
@@ -131,9 +134,9 @@ void main(void) {
     kind: 'filter',
     params: [
       param('amount', 'Cantidad', { min: 0, max: 1, step: 0.01, default: 1, amount: 80 }),
-      // 0 = negativo completo (el color también se invierte: el rojo se vuelve
-      // cian). 1 = solo se le da la vuelta al BRILLO y el tono se queda, que da
-      // un negativo más raro y a menudo más bonito.
+      // 0 = a full negative (the colour is inverted too: red becomes cyan).
+      // 1 = only the BRIGHTNESS is flipped and the hue stays, which gives a
+      // stranger and often prettier negative.
       param('keepHue', 'Conservar color', { min: 0, max: 1, step: 0.01, default: 0, amount: 40 }),
     ],
     create: () =>
@@ -146,16 +149,16 @@ uniform float uKeepHue;
 
 void main(void) {
     vec4 c = texture(uTexture, vTextureCoord);
-    // Des-premultiplicar antes de invertir: si no, los píxeles medio
-    // transparentes se invierten respecto a un blanco que no es el suyo.
+    // Un-premultiply before inverting: otherwise half-transparent pixels are
+    // inverted against a white that is not theirs.
     vec3 rgb = c.a > 0.0 ? c.rgb / c.a : c.rgb;
 
-    // Negativo completo.
+    // A full negative.
     vec3 negativo = 1.0 - rgb;
 
-    // Negativo SOLO de brillo: se reescala el color para que su luminancia
-    // pase a ser la contraria, conservando la proporción entre canales (y por
-    // tanto el tono). El epsilon evita dividir por cero en los negros.
+    // A BRIGHTNESS-only negative: the colour is rescaled so its luminance
+    // becomes the opposite one, keeping the ratio between channels (and
+    // therefore the hue). The epsilon avoids dividing by zero in the blacks.
     float luz = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
     vec3 soloBrillo = clamp(rgb * ((1.0 - luz) / max(luz, 0.001)), 0.0, 1.0);
 
@@ -192,18 +195,18 @@ void main(void) {
   },
   {
     /**
-     * Rellena la capa de un color plano RESPETANDO SU SILUETA.
+     * Fills the layer with a flat colour RESPECTING ITS SILHOUETTE.
      *
-     * Pinta solo donde hay información: un PNG recortado se rellena por dentro
-     * y su transparencia sigue siendo transparente. Y como es un eslabón más de
-     * la cadena, lo que cuenta como "silueta" es lo que le llega — si por
-     * DEBAJO (que es lo que se aplica ANTES; ver el orden de la cadena) hay un
-     * «Quitar blancos» o un «Quitar negros», el relleno respeta el recorte que
-     * acaban de hacer. Es la forma de teñir un vídeo sin canal alfa: primero se
-     * recorta por brillo, luego se rellena.
+     * It paints only where there is information: a cut-out PNG is filled inside
+     * and its transparency stays transparent. And since it is one more link in
+     * the chain, what counts as the "silhouette" is what reaches it — if BELOW
+     * (which is what is applied BEFORE; see the chain's order) there is a
+     * «Quitar blancos» or a «Quitar negros», the fill respects the cut they
+     * just made. It is the way to tint a video with no alpha channel: first cut
+     * by brightness, then fill.
      *
-     * Los bordes suaves se conservan: el alfa no se toca en ningún momento, así
-     * que un antialias sigue siendo un antialias en vez de un escalón.
+     * Soft edges are preserved: the alpha is never touched, so antialiasing
+     * stays antialiasing instead of becoming a step.
      */
     type: 'fill',
     label: 'Relleno',
@@ -211,12 +214,12 @@ void main(void) {
     kind: 'filter',
     params: [
       colorParam('color', 'Color', 0xff2d55),
-      // Con la mezcla a medias se tiñe en vez de tapar: el color pesa, pero el
-      // detalle de la imagen se sigue leyendo por debajo. Es el mando que se
-      // mueve con el audio, ya que el color no se modula.
+      // With the mix halfway it tints instead of covering: the colour carries
+      // weight, but the image's detail still reads underneath. It is the control
+      // that moves with the audio, since the colour is not modulated.
       param('mix', 'Mezcla', { min: 0, max: 1, step: 0.01, default: 1, amount: 60 }),
-      // 0 = color plano. Subiéndolo, el relleno conserva las luces y sombras
-      // del original: un teñido con cuerpo, no una mancha.
+      // 0 = a flat colour. Raising it, the fill keeps the original's highlights
+      // and shadows: a tint with body, not a blotch.
       param('shading', 'Conservar sombras', {
         min: 0,
         max: 1,
@@ -238,19 +241,19 @@ uniform float uShading;
 
 void main(void) {
     vec4 c = texture(uTexture, vTextureCoord);
-    // El alfa manda y NO se toca: es lo que hace que solo se rellene la parte
-    // con información. Donde el alfa es 0 el resultado sigue siendo 0.
+    // The alpha rules and is NOT touched: it is what makes only the part with
+    // information get filled. Where the alpha is 0 the result stays 0.
     float a = c.a;
     vec3 rgb = a > 0.0 ? c.rgb / a : c.rgb;
 
-    // "Conservar sombras" multiplica el color plano por el brillo del píxel,
-    // reescalado para que un gris medio no oscurezca el tinte a la mitad.
+    // "Keep shadows" multiplies the flat colour by the pixel's brightness,
+    // rescaled so a mid grey does not darken the tint by half.
     float luz = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
     vec3 plano = vec3(uR, uG, uB);
     vec3 tinte = mix(plano, plano * (0.5 + luz), uShading);
 
     vec3 salida = mix(rgb, clamp(tinte, 0.0, 1.0), uMix);
-    // De vuelta a premultiplicado, que es como trabaja PixiJS.
+    // Back to premultiplied, which is how PixiJS works.
     finalColor = vec4(salida * a, a);
 }`,
       }),
@@ -266,21 +269,23 @@ void main(void) {
   },
 
   /**
-   * Mapa de degradado: el duotono de Photoshop.
+   * Gradient map: Photoshop's duotone.
    *
-   * Cada píxel se sustituye por el color que le toca en una rampa SEGÚN SU
-   * BRILLO — los oscuros toman el color de la izquierda, los claros el de la
-   * derecha. No tiene nada que ver con pintar un degradado encima: el degradado
-   * no se dibuja, se usa como diccionario.
+   * Each pixel is replaced by the colour it is due in a ramp ACCORDING TO ITS
+   * BRIGHTNESS — dark ones take the colour on the left, light ones the one on
+   * the right. It has nothing to do with painting a gradient on top: the
+   * gradient is not drawn, it is used as a dictionary.
    *
-   * (`ColorGradientFilter`, que está instalado, hace justamente lo otro: pinta
-   * un degradado posicional sobre la imagen. Por eso hubo que escribir este.)
+   * (`ColorGradientFilter`, which is installed, does precisely the other thing:
+   * it paints a positional gradient over the image. That is why this one had to
+   * be written.)
    *
-   * Es el primer efecto con un mando que NO es un número, y el que estrena la
-   * 2.10. La rampa no se modula —qué significa que un color siga al bombo no
-   * tiene buena respuesta—, pero los tres mandos que la rodean sí, y son los
-   * que le dan el movimiento: con la mezcla al compás el color entra y sale, y
-   * con el desplazamiento en el bombo la paleta entera barre en cada golpe.
+   * It is the first effect with a control that is NOT a number, and the one that
+   * opens 2.10. The ramp is not modulated — what it means for a colour to follow
+   * the kick has no good answer — but the three controls around it are, and they
+   * are what give it movement: with the mix on the bar the colour comes and
+   * goes, and with the offset on the kick the whole palette sweeps on every
+   * beat.
    */
   {
     type: 'gradientMap',
@@ -289,19 +294,19 @@ void main(void) {
     kind: 'filter',
     params: [
       rampParam('gradient', 'Degradado', [
-        // Un duotono con carácter en vez de blanco y negro: si el valor por
-        // defecto fuera la escala de grises, añadir el efecto no se notaría y
-        // parecería que no hace nada.
+        // A duotone with character instead of black and white: if the default
+        // value were greyscale, adding the effect would not show and it would
+        // look as if it did nothing.
         { at: 0, color: 0x1b1b3a },
         { at: 0.5, color: 0xd6336c },
         { at: 1, color: 0xffd166 },
       ]),
       param('mix', 'Mezcla', { min: 0, max: 1, step: 0.01, default: 1, amount: 60 }),
-      // Desplaza QUÉ trozo de la rampa se usa. Con el bombo, la paleta entera
-      // barre en cada golpe sin que cambien los colores.
+      // It shifts WHICH slice of the ramp is used. With the kick, the whole
+      // palette sweeps on every beat without the colours changing.
       param('offset', 'Desplazar', { min: -1, max: 1, step: 0.01, default: 0, amount: 40 }),
-      // Estira el brillo ANTES de mapear. Una imagen de poco contraste usa un
-      // trocito de la rampa y el degradado se desperdicia; esto lo reparte.
+      // It stretches the brightness BEFORE mapping. A low-contrast image uses a
+      // sliver of the ramp and the gradient is wasted; this spreads it out.
       param('contrast', 'Contraste', { min: 0, max: 3, step: 0.01, default: 1, amount: 25 }),
     ],
     create: () => {
@@ -318,33 +323,34 @@ uniform float uContrast;
 
 void main(void) {
     vec4 c = texture(uTexture, vTextureCoord);
-    // El alfa NO se toca: mapear el color no puede recortar ni rellenar la
-    // silueta. Donde no hay nada, sigue sin haber nada.
+    // The alpha is NOT touched: mapping the colour cannot cut or fill the
+    // silhouette. Where there is nothing, there is still nothing.
     float a = c.a;
     vec3 rgb = a > 0.0 ? c.rgb / a : c.rgb;
 
     float luz = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-    // El contraste pivota sobre el gris medio: así subirlo abre el rango hacia
-    // los dos lados en vez de aclarar u oscurecer la imagen entera.
+    // The contrast pivots on mid grey: that way raising it opens the range both
+    // ways instead of lightening or darkening the whole image.
     luz = clamp((luz - 0.5) * uContrast + 0.5 + uOffset, 0.0, 1.0);
 
-    // Una sola lectura, y el hardware interpola entre escalones. La coordenada
-    // vertical es 0.5 (el centro del único texel de alto): con 0.0 se muestrea
-    // el BORDE y el filtrado lineal mete medio texel de fuera.
+    // A single read, and the hardware interpolates between steps. The vertical
+    // coordinate is 0.5 (the centre of the single texel of height): with 0.0 the
+    // EDGE is sampled and linear filtering brings in half a texel from
+    // outside.
     vec3 mapeado = texture(uRamp, vec2(luz, 0.5)).rgb;
 
     vec3 salida = mix(rgb, mapeado, uMix);
     finalColor = vec4(salida * a, a);
 }`,
       })
-      // La tabla cuelga del filtro: `apply` la recibe por ahí para poder
-      // resincronizarla cuando cambian las paradas.
+      // The lookup table hangs off the filter: `apply` receives it there so it
+      // can resync it when the stops change.
       ;(filtro as ShaderFilter & { lut?: RampLut }).lut = lut
       return filtro
     },
     apply: (f, v, _ctx, statics) => {
       const s = f as ShaderFilter & { lut?: RampLut }
-      // Solo redibuja si las paradas han cambiado de verdad (ver `RampLut`).
+      // It only redraws if the stops really changed (see `RampLut`).
       s.lut?.sync(statics.ramp('gradient'))
       s.set('uMix', v.mix)
       s.set('uOffset', v.offset)
@@ -353,16 +359,16 @@ void main(void) {
   },
 
   /**
-   * Tono, saturación y luminosidad — el HSL de toda la vida.
+   * Hue, saturation and lightness — plain old HSL.
    *
-   * El mando que justifica el efecto es el TONO: gira la rueda de color entera
-   * conservando la relación entre los colores de la imagen, así que con un LFO
-   * lento la paleta viaja sin que nada se despinte. No había forma de hacer eso
-   * hasta ahora — «Saturación» y «Brillo» van sobre el mismo `AdjustmentFilter`
-   * pero ninguno toca el tono.
+   * The control that justifies the effect is HUE: it turns the whole colour
+   * wheel keeping the relationship between the image's colours, so with a slow
+   * LFO the palette travels without anything coming unstuck. There was no way to
+   * do that until now — «Saturación» and «Brillo» ride the same
+   * `AdjustmentFilter` but neither touches the hue.
    *
-   * Va en GRADOS (−180..180), que es lo que el filtro pide y además lo que se
-   * lee solo: una vuelta entera en radianes hay que explicarla.
+   * It goes in DEGREES (−180..180), which is what the filter wants and also what
+   * reads by itself: a full turn in radians needs explaining.
    */
   {
     type: 'hsl',
@@ -384,16 +390,17 @@ void main(void) {
   },
 
   /**
-   * Reemplazar un color por otro.
+   * Replacing one colour with another.
    *
-   * Es la tercera cosa que el mapa de degradado dejaba a tiro (con el tinte y
-   * el duotono) y la más quirúrgica de las tres: en vez de remapear la imagen
-   * entera, cambia UN color y deja el resto como está.
+   * It is the third thing the gradient map put within reach (along with the tint
+   * and the duotone) and the most surgical of the three: instead of remapping
+   * the whole image, it changes ONE colour and leaves the rest as it is.
    *
-   * La «Tolerancia» es el mando de verdad: a 0 solo caza el color exacto —o sea
-   * casi nada, porque una foto no tiene dos píxeles iguales— y subiéndola se va
-   * comiendo a los vecinos. Es también el que merece la pena modular: con el
-   * bombo, el color se derrama por la imagen y vuelve.
+   * «Tolerancia» is the real control: at 0 it only catches the exact colour —
+   * that is, almost nothing, because a photo has no two identical pixels — and
+   * raising it starts eating the neighbours. It is also the one worth
+   * modulating: with the kick, the colour spills across the image and comes
+   * back.
    */
   {
     type: 'colorReplace',
@@ -415,12 +422,13 @@ void main(void) {
   },
 ]
 
-/** Suavidad del borde del recorte por brillo. */
+/** The softness of the brightness cut's edge. */
 const KEY_SOFTNESS = 0.06
 
 /**
- * Borra por brillo: deja transparente lo claro (`invert = 0`) o lo oscuro
- * (`invert = 1`). Es el "quitar el blanco de la imagen" de toda la vida.
+ * Erases by brightness: it makes the light parts transparent (`invert = 0`) or
+ * the dark ones (`invert = 1`). It is the plain old "remove the white from the
+ * image".
  */
 function lumaKey(invert: number) {
   return makeShader({
@@ -435,7 +443,7 @@ void main(void) {
     vec4 c = texture(uTexture, vTextureCoord);
     float luma = lumaOf(c);
     float key = mix(luma, 1.0 - luma, uInvert);
-    // keep = 1 conserva el píxel; 0 lo borra del todo.
+    // keep = 1 keeps the pixel; 0 erases it entirely.
     float keep = 1.0 - smoothstep(uCut - uSoftness, uCut + uSoftness, key);
     finalColor = c * keep;
 }`,
@@ -443,12 +451,12 @@ void main(void) {
 }
 
 /**
- * Cuánto se come, de 0 (nada) a 1 (todo).
+ * How much it eats, from 0 (nothing) to 1 (everything).
  *
- * El corte real se remapea a [-s, 1+s] porque el `smoothstep` del borde se
- * extiende media anchura a cada lado: con el corte crudo en 1, un blanco puro
- * caía justo en mitad de la rampa y ya se borraba a medias. Con el margen, el 0
- * no toca NADA y el 1 se lo lleva todo.
+ * The real cutoff is remapped to [-s, 1+s] because the edge's `smoothstep`
+ * extends half a width to each side: with the raw cutoff at 1, pure white landed
+ * right in the middle of the ramp and was already half erased. With the margin,
+ * 0 touches NOTHING and 1 takes everything.
  */
 function applyLumaKey(f: unknown, amount: number) {
   const s = KEY_SOFTNESS
