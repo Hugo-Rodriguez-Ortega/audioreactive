@@ -88,7 +88,10 @@ try {
     g.fillRect(0, 0, 160, 90)
     return c.toDataURL('image/png').split(',')[1]
   })
-  await pagina.setInputFiles('input[accept="image/*,video/*"]', {
+  // Por `video/*`, que es lo único que solo tiene el selector general: su
+  // `accept` fue ganando extensiones (.svg, .psd, .ai, .pdf) y escribirlo
+  // entero dejó este test roto el día que se añadieron.
+  await pagina.setInputFiles('input[type=file][accept*="video/*"]', {
     name: 'foto.png',
     mimeType: 'image/png',
     buffer: Buffer.from(png, 'base64'),
