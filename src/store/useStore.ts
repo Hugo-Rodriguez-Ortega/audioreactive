@@ -711,6 +711,28 @@ interface AppState extends Doc {
     deltas: ReadonlyArray<{ id: string; dx: number; dy: number }>,
     coalesceKey?: string | null,
   ) => void
+  /**
+   * Places SEVERAL nodes at once: the multiple selection's frame.
+   *
+   * It is `moveNodes`'s big brother and exists for the same reason — one
+   * history entry for one gesture — but it also writes scale, rotation and
+   * stretch. Scaling a selection is not «scale each one»: the layers also have
+   * to move apart, so position and size have to travel in the SAME write or
+   * they would be two entries and undo would take back half a gesture.
+   *
+   * `dx`/`dy` are deltas in the parent's space (as in `moveNodes`, the engine
+   * works them out); the channels are ABSOLUTE values, already worked out by
+   * whoever knows the gesture.
+   */
+  transformNodes: (
+    cambios: ReadonlyArray<{
+      id: string
+      dx?: number
+      dy?: number
+      canales?: Partial<Record<keyof LayerTransform, number>>
+    }>,
+    coalesceKey?: string | null,
+  ) => void
   /** Returns the selected node to its factory placement. */
   resetTransform: () => void
 
@@ -1776,6 +1798,54 @@ export const useStore = create<AppState>((set, get) => {
           return isGroup(movido) && !d
             ? { ...movido, children: aplicar(movido.children) }
             : movido
+        })
+
+      commit({ layers: aplicar(layers) }, coalesceKey)
+    },
+    transformNodes: (cambios, coalesceKey = null) => {
+      if (cambios.length === 0) return
+      const layers = get().layers
+      // The same effective selection as in `moveNodes`: a child inside a marked
+      // group already travels with it and touching it as well would apply the
+      // gesture twice.
+      const permitidos = new Set(topLevelIds(layers, new Set(cambios.map((c) => c.id))))
+      const porId = new Map(cambios.filter((c) => permitidos.has(c.id)).map((c) => [c.id, c]))
+      if (porId.size === 0) return
+
+      const acotar = (v: number, canal: keyof LayerTransform) => {
+        const def = TRANSFORM_PARAM_MAP[canal]
+        return Math.max(def.min, Math.min(def.max, v))
+      }
+      const ahora = playhead()
+
+      const aplicar = (nodes: LayerNode[]): LayerNode[] =>
+        nodes.map((node) => {
+          const c = porId.get(node.id)
+          if (!c) {
+            return isGroup(node) ? { ...node, children: aplicar(node.children) } : node
+          }
+          const transform = { ...node.transform }
+          if (c.dx !== undefined || c.dy !== undefined) {
+            if (c.dx !== undefined) {
+              transform.x = writeValue(
+                transform.x,
+                ahora,
+                acotar(baseAt(transform.x, ahora) + c.dx, 'x'),
+              ) as NumberParam
+            }
+            if (c.dy !== undefined) {
+              transform.y = writeValue(
+                transform.y,
+                ahora,
+                acotar(baseAt(transform.y, ahora) + c.dy, 'y'),
+              ) as NumberParam
+            }
+          }
+          for (const [canal, valor] of Object.entries(c.canales ?? {})) {
+            const k = canal as keyof LayerTransform
+            transform[k] = writeValue(transform[k], ahora, acotar(valor, k)) as NumberParam
+          }
+          return { ...node, transform } as LayerNode
         })
 
       commit({ layers: aplicar(layers) }, coalesceKey)

@@ -1237,6 +1237,13 @@ input[type='range'] {
   stroke: var(--accent);
   stroke-width: 1.5;
 }
+/* El marco que envuelve a varias capas: es el que lleva las asas, así que se
+   ve más que los de cada capa, que ahí solo dicen qué está marcado. */
+.selection-frame .marco.conjunto {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+}
 .selection-frame .asa {
   fill: var(--panel);
   stroke: var(--accent);

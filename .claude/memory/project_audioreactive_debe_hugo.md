@@ -20,14 +20,14 @@ Lista que Hugo pidió que se le recordara al volver (2026-09-20, después de com
 4. **Validar tres decisiones tomadas sin él**: los tramos de capa en segundos (no en compases) y el
    imán al pulso por defecto; la agrupación de los ~54 efectos en siete categorías; y si quiere
    carriles por capa en la línea de tiempo (hoy solo se ve el de la capa seleccionada).
-5. **Mirar el reel de animaciones de UI** de Notion (Ideas rápidas, 2026-09-18): desde Claude Code
-   no se puede abrir.
-6. ~~Pasar los apuntes de la clase de Dirección de Arte sobre el «crossmix»~~ ✅ **2026-09-20**:
-   los dos PDF de Renato Seixas. Queda una cosa: **decidir dónde se guardan**. Hoy están en
-   `~/Downloads/` y uno pesa 91 MB, por encima del límite que el hub se puso para Git; lo suyo
-   sería `02_Clases_compartidas/asignaturas/Direccion_de_Arte/material/`, pero ese es el repo
-   compartido con los compañeros. Contexto ya reescrito con la fuente real en el hub UDIT,
-   `trabajos/Memoria_y_Branding/crossmix.md`.
+5. ~~Mirar el reel de animaciones de UI de Notion~~ — **Hugo lo dejó sin procesar a propósito**
+   (2026-09-20). No volver a proponerlo.
+6. ~~Pasar los apuntes del «crossmix»~~ ✅ **2026-09-20**: los dos PDF de Renato Seixas, y
+   decidido que se guardan **en local, no en GitHub**. Van a
+   `udit/01_Asignaturas/Direccion_de_Arte/material_local/`, que ya está en el `.gitignore` del
+   hub (`01_Asignaturas/*/material_local/`). El grande ya estaba ahí;
+   **falta copiar `DA_mapa_Crossmix.pdf`**, que desde la sesión no se puede leer `~/Downloads`.
+   Contexto reescrito con la fuente real en `trabajos/Memoria_y_Branding/crossmix.md`.
 
 **Why:** son las cuatro cosas que ningún test puede contestar —calidad percibida, material real
 suyo, criterio de producto— más la pasada e2e, que necesita su dev server porque él es quien lo
