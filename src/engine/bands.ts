@@ -1,54 +1,54 @@
 /**
- * De un espectro a UN número: la energía de una banda de frecuencias.
+ * From a spectrum to ONE number: a frequency band's energy.
  *
- * Es la señal que mueve toda la aplicación — el usuario arrastra un rango sobre
- * el espectro y esto es lo que sale por el otro lado.
+ * It is the signal that drives the whole application — the user drags a range
+ * over the spectrum and this is what comes out the other side.
  *
- * Va en su propio módulo, sin nada de Web Audio, por el mismo motivo que
- * `shaping.ts`: `audio.ts` crea un `AudioContext` al importarse, así que nada de
- * lo que viva allí se puede comprobar sin un navegador. Aquí la cuenta se
- * verifica con Vitest, que es donde se detectan los errores de este tipo.
+ * It lives in its own module, with nothing from Web Audio, for the same reason
+ * as `shaping.ts`: `audio.ts` creates an `AudioContext` when imported, so
+ * nothing living there can be checked without a browser. Here the arithmetic is
+ * verified with Vitest, which is where errors of this kind are caught.
  */
 
 
 /**
- * Energía media (0..1) de un rango [loHz, hiHz] dentro de un espectro ya
- * calculado (magnitudes 0..255 por bin, como `getByteFrequencyData`).
+ * The mean energy (0..1) of a range [loHz, hiHz] within an already computed
+ * spectrum (magnitudes 0..255 per bin, like `getByteFrequencyData`).
  *
- * **La media va ponderada por 1/f, no bin a bin.** Los bins del analizador están
- * repartidos por igual en HERCIOS, pero el oído —y la música— reparten su
- * contenido por igual en OCTAVAS. De 20 Hz a 20 kHz hay diez octavas: la última
- * (10–20 kHz) se lleva ella sola la mitad de los bins, y en un tema normal está
- * prácticamente vacía. Con una media plana, esa mitad muerta arrastraba el
- * resultado hacia abajo y una banda ancha apenas se movía por mucho que sonara
- * el bombo: el mando parecía roto y había que compensarlo subiendo la ganancia.
+ * **The mean is weighted by 1/f, not bin by bin.** The analyser's bins are
+ * spread evenly in HERTZ, but the ear — and music — spread their content evenly
+ * in OCTAVES. From 20 Hz to 20 kHz there are ten octaves: the last one
+ * (10–20 kHz) takes half the bins on its own, and on a normal track it is
+ * practically empty. With a flat mean, that dead half dragged the result down
+ * and a wide band barely moved however hard the kick hit: the control looked
+ * broken and had to be compensated by raising the gain.
  *
- * Cada bin pesa lo que ocupa EN OCTAVAS, es decir `ln(borde alto / borde bajo)`
- * del trozo que de verdad cae dentro de la banda pedida. Así cada octava aporta
- * lo mismo, que es lo que el usuario espera al abrir una banda "de graves a
- * agudos".
+ * Each bin weighs what it takes up IN OCTAVES, that is, `ln(upper edge / lower
+ * edge)` of the slice that really falls inside the requested band. That way each
+ * octave contributes the same, which is what the user expects when opening a
+ * band "from lows to highs".
  *
- * Pesar por 1/f (el bin entero, por su centro) parece equivalente y no lo es:
- * los bordes quedan en manos del redondeo a bins enteros, y como los pesos
- * bajos son los que mandan, el resultado se movía mucho según dónde cayera el
- * primer bin. La misma banda medida con dos resoluciones distintas daba números
- * distintos. Recortando el trozo real de cada bin, los bordes son los que pidió
- * el usuario y no los que impuso la rejilla.
+ * Weighting by 1/f (the whole bin, by its centre) looks equivalent and is not:
+ * the edges are left to rounding to whole bins, and since the low weights are
+ * the ones that rule, the result moved a lot depending on where the first bin
+ * fell. The same band measured at two different resolutions gave different
+ * numbers. By clipping each bin's real slice, the edges are the ones the user
+ * asked for and not the ones the grid imposed.
  *
- * En una banda estrecha no cambia nada apreciable respecto de la media plana
- * (dentro de ella la frecuencia es casi constante y todos los pesos salen
- * parecidos). El efecto está donde estaba el problema: en las bandas anchas.
+ * On a narrow band nothing noticeable changes against the flat mean (within it
+ * the frequency is almost constant and all the weights come out alike). The
+ * effect is where the problem was: on wide bands.
  *
- * Lo usan LOS DOS caminos —el analizador en vivo y el espectrograma del render
- * offline—, y ahí está la gracia de que sea una sola función: dos cuentas
- * separadas eran dos sitios donde tocar, y el día que se tocara solo uno la
- * vista previa y el vídeo exportado dejarían de coincidir sin avisar.
+ * BOTH paths use it — the live analyser and the offline render's spectrogram —
+ * and that is the point of it being a single function: two separate
+ * calculations were two places to touch, and the day only one was touched the
+ * preview and the exported video would stop matching with no warning.
  */
 export function energyOf(freq: Uint8Array, sampleRate: number, loHz: number, hiHz: number): number {
   const hzPerBin = sampleRate / 2 / freq.length
-  // El bin 0 es la componente continua (0 Hz): no es sonido, y en escala
-  // logarítmica su borde inferior ni siquiera existe. La banda empieza, como
-  // pronto, en el primer bin de verdad.
+  // Bin 0 is the DC component (0 Hz): it is not sound, and on a logarithmic
+  // scale its lower edge does not even exist. The band starts, at the earliest,
+  // at the first real bin.
   const desde = Math.max(loHz, hzPerBin)
   const hasta = Math.min(hiHz, sampleRate / 2)
   if (hasta <= desde) return 0
@@ -70,26 +70,26 @@ export function energyOf(freq: Uint8Array, sampleRate: number, loHz: number, hiH
 }
 
 /**
- * FLUJO ESPECTRAL de una banda: cuánta energía SUBE respecto al instante
- * anterior, sumando solo las subidas.
+ * A band's SPECTRAL FLUX: how much energy RISES against the previous instant,
+ * summing only the rises.
  *
- * Es lo que distingue un golpe de un pasaje fuerte. La heurística de antes
- * —«la energía está muy por encima de su media reciente»— confunde las dos
- * cosas: un sintetizador que entra y se sostiene dispara igual que una caja, y
- * dentro de un pasaje ya fuerte la media sube y los golpes dejan de destacar.
- * Un golpe, en cambio, es energía APARECIENDO de golpe en muchos bins a la vez,
- * y eso es exactamente lo que mide esto.
+ * It is what tells a beat from a loud passage. The old heuristic — «the energy
+ * is well above its recent average» — confuses the two: a synth that enters and
+ * sustains fires just like a snare, and inside an already loud passage the
+ * average rises and the beats stop standing out. A beat, on the other hand, is
+ * energy APPEARING suddenly across many bins at once, and that is exactly what
+ * this measures.
  *
- * Solo cuentan las subidas: al apagarse una nota baja mucha energía de golpe, y
- * sumar también las bajadas convertiría cada final de nota en un golpe.
+ * Only the rises count: when a note dies a lot of energy drops at once, and
+ * summing the falls too would turn every note's ending into a beat.
  *
- * Los valores del analizador ya vienen en decibelios, así que la resta se hace
- * directamente sobre ellos. El detector offline (`tempo.ts`) comprime con
- * `log1p` porque allí trabaja con magnitudes lineales: es el mismo criterio
- * expresado en la escala de cada sitio.
+ * The analyser's values already come in decibels, so the subtraction happens
+ * directly on them. The offline detector (`tempo.ts`) compresses with `log1p`
+ * because there it works with linear magnitudes: it is the same criterion
+ * expressed on each place's scale.
  *
- * La ponderación por octavas es la de `energyOf`, para que el flujo de una banda
- * ancha no lo dominen los agudos.
+ * The octave weighting is `energyOf`'s, so a wide band's flux is not dominated
+ * by the highs.
  */
 export function fluxOf(
   freq: Uint8Array,

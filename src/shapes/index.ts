@@ -4,25 +4,25 @@ import type { PathPoint, ShapeKind } from '../store/tree'
 import { samplePath, trimPath } from './path'
 
 /**
- * El registro de FORMAS: las capas que se dibujan en vez de cargarse.
+ * The SHAPE registry: the layers that are drawn instead of loaded.
  *
- * Es el hermano del registro de efectos y sigue su misma idea — cada forma es un
- * objeto autocontenido que declara sus mandos y qué hace con ellos, y el motor
- * no conoce el nombre de ninguna—, pero vive aparte a propósito: un efecto
- * TRANSFORMA píxeles que ya existen y una forma los CREA. Confundirlos era el
- * error que había que evitar; meter esto en `EffectDef` obligaría a que todo el
- * motor de filtros supiera de un caso que no es un filtro.
+ * It is the effect registry's sibling and follows the same idea — each shape is
+ * a self-contained object that declares its controls and what it does with them,
+ * and the engine knows no shape's name — but it lives apart on purpose: an
+ * effect TRANSFORMS pixels that already exist and a shape CREATES them.
+ * Confusing them was the mistake to avoid; putting this into `EffectDef` would
+ * force the whole filter engine to know about a case that is not a filter.
  *
- * Los mandos son `ParamDef` (los mismos que usan los efectos y la colocación),
- * así que el panel los pinta con los controles de siempre y heredan gratis la
- * sensibilidad al audio, la banda, la respuesta y los LFOs.
+ * The controls are `ParamDef` (the same ones the effects and the placement use),
+ * so the panel paints them with the usual controls and they inherit audio
+ * sensitivity, the band, the response and the LFOs for free.
  */
 
-/** Lo que la forma necesita saber de la mesa para dibujarse. */
+/** What the shape needs to know about the stage in order to draw itself. */
 export interface ShapeContext {
   width: number
   height: number
-  /** Los puntos del trazado (solo la forma `path` los usa). */
+  /** The path's points (only the `path` shape uses them). */
   points?: readonly PathPoint[]
 }
 
@@ -31,32 +31,31 @@ export interface ShapeDef {
   label: string
   params: ParamDef[]
   /**
-   * Dibuja la forma con los valores YA modulados de este fotograma.
+   * Draws the shape with this frame's ALREADY modulated values.
    *
-   * Se dibuja centrada en el origen: quien la coloca es el bloque «Colocación»
-   * del nodo, igual que con una imagen. Si la forma se dibujara en la esquina,
-   * girarla o escalarla lo haría alrededor de un punto que no es su centro y
-   * habría que compensarlo desde fuera.
+   * It is drawn centred on the origin: what places it is the node's
+   * «Colocación» block, just as with an image. If the shape were drawn in the
+   * corner, rotating or scaling it would happen around a point that is not its
+   * centre and it would have to be compensated from outside.
    */
   draw(g: Graphics, values: ParamValues, ctx: ShapeContext): void
 }
 
 /**
- * Los tamaños van en % del LADO CORTO de la mesa.
+ * The sizes go as a % of the stage's SHORT SIDE.
  *
- * Es la misma decisión que ya se tomó con el desplazamiento del eje en
- * «Simetría»: contra el lado corto, el recorrido del mando significa lo mismo en
- * 16:9 que en 9:16, y un círculo al 50 % es igual de grande en los dos. Contra
- * el ancho, cambiar de formato encogería o inflaría todas las formas del
- * proyecto.
+ * It is the same decision already taken with the axis offset in «Simetría»:
+ * against the short side, the control's travel means the same in 16:9 as in
+ * 9:16, and a circle at 50 % is equally large in both. Against the width,
+ * changing format would shrink or inflate every shape in the project.
  */
 const unidad = (ctx: ShapeContext) => Math.min(ctx.width, ctx.height) / 100
 
-/** Mandos que tienen todas las formas: relleno y contorno. */
+/** The controls every shape has: fill and stroke. */
 const PINTURA: ParamDef[] = [
   colorParam('fill', 'Relleno', 0xff2d55),
-  // 0 = sin relleno, solo contorno. Es lo que permite las formas «de línea» sin
-  // un interruptor aparte, y además se puede modular.
+  // 0 = no fill, stroke only. It is what allows «line» shapes with no separate
+  // switch, and it can be modulated on top of that.
   param('fillAlpha', 'Opacidad del relleno', {
     min: 0,
     max: 1,
@@ -67,40 +66,40 @@ const PINTURA: ParamDef[] = [
   param('stroke', 'Grosor del contorno', { min: 0, max: 40, step: 0.5, default: 0, amount: 50 }),
   colorParam('strokeColor', 'Color del contorno', 0xffffff),
   /*
-    Dónde se pinta el contorno respecto del borde de la figura. No es un
-    capricho: cambia el TAMAÑO efectivo de la forma. Con el contorno fuera, un
-    círculo de 60 con un borde de 10 mide 70; con el contorno dentro sigue
-    midiendo 60 y lo que se come es el relleno. Al alinear formas o encajarlas
-    dentro de una máscara, esa diferencia es justo la que descuadra el montaje.
+    Where the stroke is painted relative to the figure's edge. It is not a whim:
+    it changes the shape's effective SIZE. With the stroke outside, a circle of
+    60 with a 10 border measures 70; with the stroke inside it still measures 60
+    and what it eats is the fill. When aligning shapes or fitting them inside a
+    mask, that difference is precisely what throws the montage out.
 
-    Por defecto CENTRO, que es lo que hacía antes de existir este mando (el
-    valor de fábrica de PixiJS) y lo que mantiene igual cualquier proyecto ya
-    guardado.
+    CENTRE by default, which is what it did before this control existed
+    (PixiJS's factory value) and what keeps any already saved project the
+    same.
   */
   optionParam('strokeAlign', 'Posición del contorno', ['Interior', 'Centro', 'Exterior'], 1),
 ]
 
 /**
- * De la opción elegida al número que quiere PixiJS.
+ * From the chosen option to the number PixiJS wants.
  *
- * Va del revés a propósito: en PixiJS `alignment` 1 es DENTRO y 0 es FUERA, que
- * es al contrario de como se lee la lista. Traducirlo aquí, en un sitio, evita
- * tener que recordarlo en cada forma.
+ * It runs backwards on purpose: in PixiJS `alignment` 1 is INSIDE and 0 is
+ * OUTSIDE, which is the opposite of how the list reads. Translating it here, in
+ * one place, saves having to remember it in every shape.
  */
 const ALINEACION = [1, 0.5, 0]
 
-/** Aplica relleno y contorno. Lo comparten las cuatro formas. */
+/** Applies fill and stroke. The four shapes share it. */
 function pintar(g: Graphics, v: ParamValues, ctx: ShapeContext) {
   if (v.fillAlpha > 0) g.fill({ color: v.fill, alpha: v.fillAlpha })
-  // El grosor va también en % del lado corto: si fuera en píxeles del lienzo, el
-  // mismo proyecto exportado a 4K tendría el contorno cuatro veces más fino.
+  // The width also goes as a % of the short side: were it in canvas pixels, the
+  // same project exported at 4K would have a stroke four times thinner.
   if (v.stroke > 0) {
     g.stroke({
       color: v.strokeColor,
       width: v.stroke * unidad(ctx),
-      // El índice puede llegar fuera de rango si un proyecto guardado trae un
-      // valor de una versión con más opciones: se cae al centro, que es el
-      // comportamiento de siempre.
+      // The index can arrive out of range if a saved project carries a value
+      // from a version with more options: it falls back to centre, which is the
+      // usual behaviour.
       alignment: ALINEACION[Math.round(v.strokeAlign)] ?? 0.5,
     })
   }
@@ -113,9 +112,9 @@ export const SHAPES: ShapeDef[] = [
     params: [
       param('width', 'Ancho', { min: 0, max: 200, step: 0.5, default: 60, amount: 40 }),
       param('height', 'Alto', { min: 0, max: 200, step: 0.5, default: 60, amount: 40 }),
-      // El redondeo va en % del lado MÁS CORTO del propio rectángulo, no de la
-      // mesa: al 100 % una barra alargada queda con los extremos en semicírculo
-      // —una pastilla— en vez de deformarse.
+      // The rounding goes as a % of the rectangle's OWN shorter side, not the
+      // stage's: at 100 % a long bar ends up with semicircular ends — a pill —
+      // instead of deforming.
       param('radius', 'Esquinas', { min: 0, max: 100, step: 1, default: 0, amount: 60 }),
       ...PINTURA,
     ],
@@ -147,16 +146,17 @@ export const SHAPES: ShapeDef[] = [
     kind: 'polygon',
     label: 'Polígono',
     params: [
-      // Los lados se redondean al dibujar: modularlos con el audio hace que la
-      // figura cambie de forma a saltos con la música, que es justo la gracia.
+      // The sides are rounded when drawing: modulating them with the audio
+      // makes the figure change shape in steps with the music, which is exactly
+      // the point.
       param('sides', 'Lados', { min: 3, max: 16, step: 1, default: 6, amount: 50 }),
       param('radius', 'Tamaño', { min: 0, max: 120, step: 0.5, default: 35, amount: 45 }),
       ...PINTURA,
     ],
     draw: (g, v, ctx) => {
-      // `regularPoly` arranca el primer vértice a la derecha; se gira un cuarto
-      // de vuelta para que apunte ARRIBA, que es como se dibuja un polígono en
-      // cualquier editor.
+      // `regularPoly` starts its first vertex to the right; it is turned a
+      // quarter turn so it points UP, which is how a polygon is drawn in any
+      // editor.
       g.regularPoly(0, 0, v.radius * unidad(ctx), Math.round(v.sides), -Math.PI / 2)
       pintar(g, v, ctx)
     },
@@ -167,8 +167,8 @@ export const SHAPES: ShapeDef[] = [
     params: [
       param('sides', 'Puntas', { min: 3, max: 16, step: 1, default: 5, amount: 50 }),
       param('radius', 'Tamaño', { min: 0, max: 120, step: 0.5, default: 35, amount: 45 }),
-      // Cuánto se hunden los valles respecto de las puntas. Cerca de 1 la
-      // estrella se vuelve un polígono; cerca de 0, una ráfaga de agujas.
+      // How deep the valleys sink against the points. Near 1 the star becomes a
+      // polygon; near 0, a burst of needles.
       param('inner', 'Hundido', { min: 0.05, max: 1, step: 0.01, default: 0.5, amount: 60 }),
       ...PINTURA,
     ],
@@ -180,13 +180,13 @@ export const SHAPES: ShapeDef[] = [
   },
   {
     /**
-     * Trazado: una línea por los puntos marcados con la pluma (2026-09-19).
+     * Path: a line through the points marked with the pen (2026-09-19).
      *
-     * Lo que lo hace audio-reactivo es el RECORTE: «Inicio», «Fin» y
-     * «Desplazamiento» dicen qué trozo de la línea se ve, así que con el sonido
-     * la línea se dibuja sola, se borra o corre por el trazado. Es el «trim
-     * paths» de After Effects, y el suavizado evita tener que manejar
-     * tiradores: la curva pasa por los puntos.
+     * What makes it audio-reactive is the TRIMMING: «Inicio», «Fin» and
+     * «Desplazamiento» say which stretch of the line is visible, so with the
+     * sound the line draws itself, erases itself or runs along the path. It is
+     * After Effects' «trim paths», and the smoothing saves having to handle
+     * Bézier handles: the curve passes through the points.
      */
     kind: 'path',
     label: 'Trazado',
@@ -207,8 +207,8 @@ export const SHAPES: ShapeDef[] = [
       if (puntos.length < 2) return
       const cerrado = Math.round(v.closed) === 1
       const linea = samplePath(puntos, cerrado, v.smooth)
-      // El relleno es de la figura ENTERA (el recorte es de la línea): solo si
-      // está cerrada, que abierta no encierra nada.
+      // The fill belongs to the WHOLE figure (the trimming is the line's): only
+      // if it is closed, since open it encloses nothing.
       if (cerrado && v.fillAlpha > 0 && puntos.length >= 3) {
         g.poly(linea.flatMap((p) => [p.x, p.y]))
         g.fill({ color: v.fill, alpha: v.fillAlpha })
