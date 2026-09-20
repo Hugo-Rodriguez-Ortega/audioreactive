@@ -62,10 +62,44 @@ tiempo). Por eso la integración es corta:
 | 3 | `stem` en la modulación por sonido (migración), selector en el panel y lectura en el motor (vista previa y export) | 4-6 |
 | **Total** | | **11-17** |
 
+## Revisión del 2026-09-20 — alternativas open source al paso 1
+
+Hugo pidió agotar la vía open source antes de preguntar a nadie. Lo buscado ese día cambia el
+paso 1 y cierra del todo la vía de Demucs:
+
+**Demucs queda descartado, y ya no por duda.** Su autor lo dice por escrito: *«The model weights
+are not covered by the MIT license, and are provided only for scientific purposes»* (adefossez,
+`facebookresearch/demucs` #327). Eso vale también para los exports ONNX que han aparecido desde el
+spike (`StemSplit/demucs-onnx`, `htdemucs-onnx` en Hugging Face): **su MIT cubre el código de
+exportación, no los pesos**, aunque su página diga «MIT-licensed, matching the original
+HT-Demucs». Para un proyecto que se va a publicar, no sirve. De paso resuelve el otro problema que
+medía el spike: sí hay exports que arrancan en `onnxruntime-web`, así que el bloqueo técnico ya no
+existe — el que queda es el de licencia, que es el que no se puede rodear.
+
+**Candidatos con los pesos de verdad libres**, por si interesa más calidad que Spleeter:
+
+| Modelo | Stems | Pesos | Estado |
+|---|---|---|---|
+| **Spleeter** (Deezer) | 2, 4, 5 | MIT, del propio Deezer | La vía segura, la del spike. Solo hay ONNX publicado de 2 stems (`sherpa-onnx`); el de 4 hay que convertirlo con tf2onnx. |
+| **MDX-Net Track A** (kuielab) | **4, ya en ONNX** | MIT en el repo oficial | `kuielab/mdx-net-submission`, rama `leaderboard_A`: los cuatro modelos (voz, batería, bajo, resto) se bajan hechos de Zenodo (`onnx_A.zip`). Entrenado solo con MUSDB18-HQ. **Se ahorra el paso 1 entero.** |
+| **UVR (MDX-NET y VR)** | 2 casi siempre | MIT **con crédito obligatorio** a UVR (Anjok07, aufr33) | Más calidad en voz; hay que citarlos. |
+| Kim Mel-Band RoFormer | voz | MIT | El más moderno de los libres. |
+
+**Qué falta por comprobar antes de elegir** (es el paso 1 revisado, 2-4 h): bajar `onnx_A.zip`,
+mirar el tamaño real de los cuatro modelos y probar si arrancan en `onnxruntime-web` con WebGPU,
+igual que se hizo con Spleeter. Si arrancan, MDX-Net es mejor trato que Spleeter —más calidad, sin
+convertir nada— y solo queda mirar con calma si los pesos entrenados con MUSDB18-HQ se pueden
+redistribuir, que es la única pregunta abierta. Si no arrancan, se convierte el Spleeter de 4
+stems y se sigue el plan tal como está.
+
+**Preguntar al hermano de Álvaro queda como última opción**, no como primer paso (Hugo,
+2026-09-20).
+
 **Límites:**
 
 - Solo con fichero: en directo no hay canción entera que separar de antemano.
 - Spleeter separa peor que Demucs (se cuela algo de un instrumento en otro), pero para modular
   un efecto basta con que la batería domine en su stem.
-- **Pendiente de Hugo:** preguntar al hermano de Álvaro por su solución (el plan lo apuntaba
-  antes de empezar), y probar la separación con temas suyos antes de comprometer el paso 3.
+- **Pendiente de Hugo:** probar la separación con temas suyos antes de comprometer el paso 3.
+  (Preguntar al hermano de Álvaro se movió a última opción el 2026-09-20: primero se agota la vía
+  open source.)
