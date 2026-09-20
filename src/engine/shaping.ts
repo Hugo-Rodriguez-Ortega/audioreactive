@@ -1,45 +1,47 @@
 /**
- * Moldeado de la señal de audio: de energía cruda a valor 0..1 utilizable.
+ * Shaping the audio signal: from raw energy to a usable 0..1 value.
  *
- * Funciones PURAS a propósito. Vivían dentro de `VisualEngine`, que necesita una
- * `Application` de PixiJS con contexto WebGL para existir: eso hacía imposible
- * comprobar la matemática sin arrancar un navegador. Aquí se pueden probar de
- * verdad, y el motor se queda solo con el estado (envolvente por efecto, media
- * lenta, instante del último golpe).
+ * PURE functions on purpose. They used to live inside `VisualEngine`, which
+ * needs a PixiJS `Application` with a WebGL context to exist: that made it
+ * impossible to check the maths without starting a browser. Here they can really
+ * be tested, and the engine keeps only the state (envelope per effect, slow
+ * average, instant of the last beat).
  *
- * Todas las constantes de tiempo van en SEGUNDOS y todos los pasos reciben el
- * `dt` real del fotograma: el mismo ajuste tiene que sonar igual a 24, 30 o 60
- * fps, y en el render offline el `dt` es fijo aunque el fotograma tarde.
+ * Every time constant goes in SECONDS and every step receives the frame's real
+ * `dt`: the same setting has to feel the same at 24, 30 or 60 fps, and in the
+ * offline render the `dt` is fixed however long the frame takes.
  */
 
-/** Cuánto se considera "apagado": e⁻⁴ ≈ 2 % de lo que había. */
+/** How much counts as "died out": e⁻⁴ ≈ 2 % of what was there. */
 const DECAY_CONSTANTS = 4
 
-/** Constante de tiempo de la media lenta del detector de golpes (segundos). */
+/** The time constant of the beat detector's slow average (seconds). */
 export const SLOW_AVERAGE_TAU = 0.35
 
 /**
- * Flujo mínimo, en proporción a su propia media reciente, para que se considere
- * un golpe.
+ * The minimum flux, relative to its own recent average, for something to count
+ * as a beat.
  *
- * Va relativo a la media y no en absoluto porque el flujo depende muchísimo del
- * material: un tema de batería seca da subidas enormes y uno de pads, mínimas.
- * Con un número fijo, el mismo umbral serviría para uno y no para el otro.
+ * It goes relative to the average and not in absolute terms because the flux
+ * depends enormously on the material: a track with dry drums gives enormous
+ * rises and one of pads, minimal ones. With a fixed number, the same threshold
+ * would serve one and not the other.
  */
 export const ONSET_BASE_RATIO = 1.6
 
-/** Flujo por debajo del cual no se dispara nada (silencio o ruido de fondo). */
+/** The flux below which nothing fires (silence or background noise). */
 export const ONSET_FLOOR = 0.004
 
-/** Tiempo muerto tras un golpe, para que un bombo no dispare veinte veces. */
+/** Dead time after a beat, so one kick does not fire twenty times. */
 export const ONSET_DEAD_TIME = 0.12
 
 /**
- * Suavizado exponencial con constantes distintas al subir y al bajar.
+ * Exponential smoothing with different constants on the way up and on the way
+ * down.
  *
- * Es lo que separa un golpe seco (ataque corto, caída larga) de un temblor: con
- * una sola constante, todo late igual. `attackMs`/`releaseMs` son el tiempo que
- * tarda en recorrer ~63 % de la distancia hasta el objetivo.
+ * It is what separates a sharp hit (short attack, long decay) from a tremble:
+ * with a single constant, everything pulses alike. `attackMs`/`releaseMs` are
+ * the time it takes to travel ~63 % of the distance to the target.
  */
 export function envelopeStep(
   raw: number,
@@ -49,32 +51,32 @@ export function envelopeStep(
   dt: number,
 ): number {
   const tau = (raw > previous ? attackMs : releaseMs) / 1000
-  // Con tau 0 el seguimiento es instantáneo; sin este caso saldría 1 - e^(-∞).
+  // With tau 0 the tracking is instantaneous; without this case it would give 1 - e^(-∞).
   const k = tau > 0 ? 1 - Math.exp(-dt / tau) : 1
   return previous + (raw - previous) * k
 }
 
 /**
- * Caída exponencial hacia 0 en `releaseMs`. La usa el modo golpe entre disparo
- * y disparo, y es la misma curva con la que se apagan las estelas.
+ * Exponential decay towards 0 over `releaseMs`. Beat mode uses it between one
+ * trigger and the next, and it is the same curve the trails die out with.
  */
 export function decayStep(previous: number, releaseMs: number, dt: number): number {
   const seconds = Math.max(0.02, releaseMs / 1000)
   return previous * Math.exp((-DECAY_CONSTANTS * dt) / seconds)
 }
 
-/** Un paso de la media lenta contra la que se compara para detectar golpes. */
+/** One step of the slow average beats are detected against. */
 export function slowAverageStep(slow: number, raw: number, dt: number): number {
   const k = 1 - Math.exp(-dt / SLOW_AVERAGE_TAU)
   return slow + (raw - slow) * k
 }
 
 /**
- * ¿Hay golpe en este fotograma?
+ * Is there a beat on this frame?
  *
- * Se compara contra la propia media reciente y no contra un valor fijo: así
- * funciona con cualquier tema, suene fuerte o flojo. `threshold` (0..1) sube el
- * salto exigido, y `sinceLast` evita repetir el mismo golpe.
+ * It is compared against its own recent average and not against a fixed value:
+ * that way it works with any track, loud or quiet. `threshold` (0..1) raises the
+ * required jump, and `sinceLast` avoids repeating the same beat.
  */
 export function isOnset(
   flux: number,
@@ -82,19 +84,19 @@ export function isOnset(
   threshold: number,
   sinceLast: number,
 ): boolean {
-  // El +0.002 evita que en silencio casi absoluto cualquier ruido parezca un
-  // salto gigante al dividir por una media casi cero.
+  // The +0.002 keeps any noise in near-total silence from looking like a giant
+  // jump when divided by an almost-zero average.
   const jump = flux / (slow + 0.002)
   const needed = ONSET_BASE_RATIO + threshold * 2
   return flux > ONSET_FLOOR && jump > needed && sinceLast > ONSET_DEAD_TIME
 }
 
 /**
- * Umbral y curva sobre la envolvente ya calculada.
+ * Threshold and curve over the already computed envelope.
  *
- * El umbral solo tiene sentido siguiendo la amplitud: en modo golpe ese mismo
- * mando significa "lo bruto que tiene que ser el salto", y lo consume `isOnset`.
- * Por encima del umbral la señal se REESCALA a 0..1, para no perder recorrido.
+ * The threshold only makes sense when following the amplitude: in beat mode that
+ * same control means "how sharp the jump has to be", and `isOnset` consumes it.
+ * Above the threshold the signal is RESCALED to 0..1, so no range is lost.
  */
 export function shapeOutput(
   level: number,
@@ -111,10 +113,11 @@ export function shapeOutput(
 }
 
 /**
- * Alfa de desvanecimiento de una estela para este fotograma.
+ * A trail's fade alpha for this frame.
  *
- * `seconds` es lo que tarda el rastro en apagarse, NO un alfa por fotograma:
- * con un alfa fijo, la misma estela duraba el doble al bajar los fps a la mitad.
+ * `seconds` is how long the trail takes to die out, NOT a per-frame alpha: with
+ * a fixed alpha, the same trail lasted twice as long when the fps were
+ * halved.
  */
 export function trailDecay(seconds: number, dt: number): number {
   return seconds > 0 ? Math.exp((-DECAY_CONSTANTS * dt) / seconds) : 0

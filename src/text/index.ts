@@ -9,32 +9,32 @@ import {
 } from '../effects/types'
 
 /**
- * Los mandos de una capa de TEXTO y cómo se traducen al estilo del motor.
+ * A TEXT layer's controls and how they translate into the engine's style.
  *
- * Es el hermano del registro de formas (`src/shapes/`) y comparte su idea: una
- * capa dibujada declara sus mandos como `ParamDef`, así que el panel los pinta
- * con los controles de siempre y heredan gratis sensibilidad, banda, respuesta,
- * LFO y compás. Un titular que engorda con el bombo no cuesta nada específico.
+ * It is the shape registry's sibling (`src/shapes/`) and shares its idea: a
+ * drawn layer declares its controls as `ParamDef`, so the panel paints them with
+ * the usual controls and they inherit sensitivity, band, response, LFO and bar
+ * for free. A headline that fattens with the kick costs nothing specific.
  *
- * Vive aparte de las formas —y no como una quinta primitiva— porque un texto
- * no se dibuja con `Graphics`: lo rasteriza el navegador con una tipografía, y
- * eso trae detrás las fuentes, sus licencias, su carga asíncrona y su coste de
- * re-rasterizado. Meterlo en `ShapeDef` obligaría a que las cuatro primitivas
- * supieran de todo eso.
+ * It lives apart from the shapes — and not as a fifth primitive — because text
+ * is not drawn with `Graphics`: the browser rasterises it with a typeface, and
+ * that brings the fonts, their licences, their asynchronous loading and their
+ * re-rasterisation cost along behind it. Putting it into `ShapeDef` would force
+ * the four primitives to know about all of that.
  */
 
-/** Lo que el texto necesita saber de la mesa para dimensionarse. */
+/** What the text needs to know about the stage in order to size itself. */
 export interface TextContext {
   width: number
   height: number
 }
 
 /**
- * Los tamaños van en % del LADO CORTO de la mesa, igual que en las formas.
+ * The sizes go as a % of the stage's SHORT SIDE, just as with the shapes.
  *
- * Mismo motivo: el recorrido del mando significa lo mismo en 16:9 que en 9:16,
- * cambiar de formato no infla ni encoge el montaje, y exportar a 4K no adelgaza
- * el contorno. Un tamaño en píxeles del lienzo tendría las tres pegas.
+ * Same reason: the control's travel means the same in 16:9 as in 9:16, changing
+ * format neither inflates nor shrinks the montage, and exporting at 4K does not
+ * thin the outline. A size in canvas pixels would have all three drawbacks.
  */
 const unidad = (ctx: TextContext) => Math.min(ctx.width, ctx.height) / 100
 
@@ -45,27 +45,27 @@ export const TEXT_PARAMS: ParamDef[] = [
   textParam('content', 'Texto', 'TEXTO', true),
   param('size', 'Tamaño', { min: 1, max: 120, step: 0.5, default: 14, amount: 40 }),
   /*
-    El grosor es el mando que justifica que cuatro de las cinco fuentes de
-    fábrica sean VARIABLES. Con un eje continuo, engordar un titular con el
-    bombo es un deslizador más; con ficheros de peso fijo habría que saltar
-    entre dos, que no es modular, es parpadear.
+    The weight is the control that justifies four of the five factory fonts
+    being VARIABLE. With a continuous axis, fattening a headline with the kick is
+    one more slider; with fixed-weight files you would have to jump between two,
+    which is not modulating, it is flickering.
 
-    Ojo con lo que se puede prometer: una fuente del sistema SIN eje de peso
-    ignora este mando por completo (ver `EXTERNAL_WEIGHT` en `fonts/local.ts`).
-    No es un fallo, es que esa tipografía solo tiene un grosor.
+    Careful about what can be promised: a system font with NO weight axis ignores
+    this control entirely (see `EXTERNAL_WEIGHT` in `fonts/local.ts`). It is not
+    a bug, it is that the typeface only has one weight.
   */
   param('weight', 'Grosor', { min: 1, max: 1000, step: 1, default: 400, amount: 30 }),
-  // Interletraje en % del tamaño de la letra, no en píxeles: así abrir el
-  // espaciado de un titular grande y de uno pequeño se siente igual, y modular
-  // el tamaño no descuadra el interletraje.
+  // Letter spacing as a % of the letter's size, not in pixels: that way opening
+  // the spacing of a big headline and of a small one feels the same, and
+  // modulating the size does not throw the spacing out.
   param('tracking', 'Interletraje', { min: -20, max: 100, step: 0.5, default: 0, amount: 30 }),
   param('lineHeight', 'Interlineado', { min: 0.5, max: 3, step: 0.01, default: 1.15, amount: 25 }),
   /*
-    Ancho máximo antes de partir la línea, en % del ancho de la mesa. A 0 no se
-    parte nunca y mandan los saltos de línea escritos a mano, que es lo que se
-    espera al teclear un titular. Con ajuste, el texto se recompone —y como es
-    un mando normal, se puede modular: un párrafo que se estrecha con la música
-    se reordena solo.
+    The maximum width before wrapping, as a % of the stage's width. At 0 it
+    never wraps and the hand-typed line breaks rule, which is what you expect
+    when typing a headline. With a value set, the text reflows — and being an
+    ordinary control, it can be modulated: a paragraph narrowing with the music
+    rearranges itself.
   */
   param('wrap', 'Ancho de caja', { min: 0, max: 100, step: 0.5, default: 0, amount: 0 }),
   optionParam('align', 'Alineación', [...TEXT_ALIGNS], 1),
@@ -80,11 +80,11 @@ export const TEXT_PARAM_MAP: Record<string, ParamDef | undefined> = Object.fromE
 )
 
 /**
- * De los valores YA modulados de este fotograma al estilo que quiere PixiJS.
+ * From this frame's ALREADY modulated values to the style PixiJS wants.
  *
- * Función pura y sin PixiJS dentro (solo su tipo), para poder comprobar las
- * conversiones —% del lado corto a píxeles, interletraje relativo al tamaño,
- * interlineado como multiplicador— sin arrancar WebGL.
+ * A pure function with no PixiJS inside (only its type), so the conversions — %
+ * of the short side to pixels, letter spacing relative to the size, line height
+ * as a multiplier — can be checked without starting WebGL.
  */
 export function buildTextStyle(
   values: ParamValues,
@@ -97,21 +97,21 @@ export function buildTextStyle(
   const style: TextStyleOptions = {
     fontFamily: family,
     fontSize,
-    // Se pasa el número EXACTO, no redondeado a centenas: con una fuente
-    // variable el navegador interpola el eje, así que el grosor sube de forma
-    // continua en vez de a saltos de peso en peso.
+    // The EXACT number is passed, not rounded to hundreds: with a variable font
+    // the browser interpolates the axis, so the weight rises continuously
+    // instead of jumping from weight to weight.
     fontWeight: String(Math.round(values.weight)) as TextStyleOptions['fontWeight'],
     fill: { color: values.fill, alpha: Math.max(0, Math.min(1, values.fillAlpha)) },
     letterSpacing: (values.tracking / 100) * fontSize,
-    // PixiJS quiere el interlineado en PÍXELES; el mando es un multiplicador
-    // del tamaño, que es como se piensa («línea y media»).
+    // PixiJS wants the line height in PIXELS; the control is a multiplier of
+    // the size, which is how it is thought about («one and a half lines»).
     lineHeight: values.lineHeight * fontSize,
     align: ALIGN_CSS[Math.round(values.align)] ?? 'center',
-    // A 0 no hay caja: el texto ocupa lo que ocupe y solo lo parten los saltos
-    // de línea escritos.
+    // At 0 there is no box: the text takes up whatever it takes up and only the
+    // written line breaks split it.
     wordWrap: wrapWidth > 0,
     wordWrapWidth: Math.max(1, wrapWidth),
-    // Sin esto, una palabra más larga que la caja se sale en vez de partirse.
+    // Without this, a word longer than the box overflows instead of breaking.
     breakWords: true,
   }
   if (values.stroke > 0) {
@@ -121,22 +121,23 @@ export function buildTextStyle(
 }
 
 /**
- * Firma del texto dibujado: si no cambia, no hay que volver a rasterizar.
+ * The drawn text's signature: if it does not change, there is no need to
+ * rasterise again.
  *
- * Esto NO es una optimización opcional. Rasterizar un texto es dibujarlo en un
- * lienzo 2D y subirlo a la GPU como textura; hacerlo en cada fotograma «por si
- * acaso» costaría milisegundos por capa, y los mandos de una capa de texto
- * nacen estáticos, así que casi siempre no habría cambiado nada.
+ * This is NOT an optional optimisation. Rasterising text means drawing it on a
+ * 2D canvas and uploading it to the GPU as a texture; doing it every frame «just
+ * in case» would cost milliseconds per layer, and a text layer's controls are
+ * born static, so almost always nothing would have changed.
  *
- * Tres cosas entran en la firma y conviene saber por qué:
+ * Three things go into the signature and it is worth knowing why:
  *
- * - **El formato**, porque los tamaños son relativos al lado corto de la mesa.
- * - **La generación de fuentes**: una fuente que termina de cargar DESPUÉS del
- *   primer dibujo dejaría el texto con la letra de repuesto para siempre, y no
- *   se vería ningún error por ninguna parte.
- * - **Los valores redondeados**: se cuantizan a propósito (el tamaño a media
- *   décima, el grosor a entero) para que el temblor de un mando modulado no
- *   dispare un re-rasterizado por cada fotograma sin que se note en pantalla.
+ * - **The format**, because the sizes are relative to the stage's short side.
+ * - **The font generation**: a font finishing its load AFTER the first draw
+ *   would leave the text in the fallback typeface forever, and no error would
+ *   show anywhere.
+ * - **The rounded values**: they are quantised on purpose (the size to half a
+ *   tenth, the weight to a whole number) so a modulated control's jitter does
+ *   not trigger a re-rasterisation per frame without showing on screen.
  */
 export function textSignature(
   content: string,

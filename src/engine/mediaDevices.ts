@@ -1,12 +1,13 @@
 import { LiveInputError } from './mediaErrors'
 
 /**
- * Dispositivos de captura del navegador: listarlos, pedir permiso y abrirlos.
+ * The browser's capture devices: listing them, asking for permission and
+ * opening them.
  *
- * Es el único sitio que habla con `navigator.mediaDevices`. Lo usan la entrada
- * de audio en directo y la capa de cámara, y por eso vive aparte de los dos:
- * los permisos, los nombres de los dispositivos y los avisos al enchufar o
- * desenchufar son los mismos para ambos.
+ * It is the only place that talks to `navigator.mediaDevices`. The live audio
+ * input and the camera layer use it, and that is why it lives apart from both:
+ * the permissions, the device names and the plug/unplug notices are the same for
+ * either.
  */
 
 export type InputKind = 'audioinput' | 'videoinput'
@@ -14,16 +15,16 @@ export type InputKind = 'audioinput' | 'videoinput'
 export interface InputDevice {
   deviceId: string
   label: string
-  /** El que el sistema usa por defecto (el `deviceId` especial `default`). */
+  /** The one the system uses by default (the special `default` `deviceId`). */
   isDefault: boolean
 }
 
 /**
- * Los dispositivos de un tipo, con nombres presentables.
+ * The devices of one kind, with presentable names.
  *
- * `labelsKnown` es falso hasta que la página tiene permiso: antes de eso el
- * navegador devuelve las etiquetas vacías a propósito (para que una web no
- * pueda saber qué hay conectado sin preguntar), y la lista no sirve para elegir.
+ * `labelsKnown` is false until the page has permission: before that the browser
+ * returns empty labels on purpose (so a site cannot know what is plugged in
+ * without asking), and the list is no good for choosing from.
  */
 export async function listDevices(
   kind: InputKind,
@@ -32,8 +33,8 @@ export async function listDevices(
   const todos = await navigator.mediaDevices.enumerateDevices()
   const devices = todos
     .filter((d) => d.kind === kind)
-    // `communications` es un alias de Windows del dispositivo de llamadas: sale
-    // repetido y confunde.
+    // `communications` is a Windows alias for the calls device: it shows up
+    // duplicated and confuses.
     .filter((d) => d.deviceId !== 'communications')
     .map((d) => {
       const isDefault = d.deviceId === 'default'
@@ -48,12 +49,12 @@ export async function listDevices(
 }
 
 /**
- * Estado del permiso, si el navegador sabe decirlo.
+ * The permission's state, if the browser can say.
  *
- * No es fiable para decidir sin más: con «Permitir esta vez» vuelve a `prompt`
- * al cerrar la página, y en algunos entornos (Chromium de pruebas) dice `prompt`
- * aunque el permiso ya se haya dado. Sirve para elegir qué enseñar, no para
- * dejar de intentarlo.
+ * It is not reliable for deciding outright: with «Allow this time» it goes back
+ * to `prompt` when the page closes, and in some environments (test Chromium) it
+ * says `prompt` even though permission has already been granted. It is good for
+ * choosing what to show, not for giving up trying.
  */
 export async function permissionState(
   name: 'microphone' | 'camera',
@@ -67,11 +68,11 @@ export async function permissionState(
 }
 
 /**
- * Avisa cuando se conecta o desconecta un dispositivo.
+ * Announces when a device is plugged in or unplugged.
  *
- * Un único listener de `devicechange` repartido entre quien se suscriba, en vez
- * de uno por panel: el evento llega varias veces seguidas al enchufar una
- * interfaz, y cada suscriptor volvería a enumerar por su cuenta.
+ * A single `devicechange` listener shared among whoever subscribes, instead of
+ * one per panel: the event arrives several times in a row when an interface is
+ * plugged in, and each subscriber would enumerate on its own.
  */
 const suscriptores = new Set<() => void>()
 let escuchando = false
@@ -88,12 +89,12 @@ export function onDevicesChanged(cb: () => void): () => void {
 }
 
 /**
- * Abre una entrada de audio (micrófono, interfaz o dispositivo virtual).
+ * Opens an audio input (microphone, interface or virtual device).
  *
- * Sin procesado de voz: la cancelación de eco, la supresión de ruido y el
- * control automático de ganancia están pensados para videollamadas y destrozan
- * la música — aplanan la dinámica, que es justo lo que los efectos miden, y el
- * cancelador de eco de Chrome además obliga a mono.
+ * With no voice processing: echo cancellation, noise suppression and automatic
+ * gain control are meant for video calls and wreck music — they flatten the
+ * dynamics, which is precisely what the effects measure, and Chrome's echo
+ * canceller also forces mono.
  */
 export async function openAudioDevice(deviceId: string | null): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) throw new LiveInputError('unsupported')
@@ -109,11 +110,11 @@ export async function openAudioDevice(deviceId: string | null): Promise<MediaStr
 }
 
 /**
- * Abre una cámara (la del portátil, una externa o el iPhone con Continuity).
+ * Opens a camera (the laptop's, an external one or the iPhone with Continuity).
  *
- * 1280×720 a 30 fps como ideal, no como requisito: con requisitos exactos una
- * webcam que no los cumpla se negaría a abrir. Sin audio: el sonido de la escena
- * lo pone la fuente de audio, no la cámara.
+ * 1280×720 at 30 fps as an ideal, not as a requirement: with exact requirements
+ * a webcam that does not meet them would refuse to open. With no audio: the
+ * scene's sound comes from the audio source, not from the camera.
  */
 export async function openCamera(deviceId: string | null): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) throw new LiveInputError('unsupported')
@@ -129,17 +130,19 @@ export async function openCamera(deviceId: string | null): Promise<MediaStream> 
 }
 
 /**
- * Captura el sonido de una pestaña, una ventana o el ordenador entero.
+ * Captures the sound of a tab, a window or the whole computer.
  *
- * Tres cosas que no se pueden cambiar y marcan la forma de esto:
+ * Three things that cannot be changed and shape this:
  *
- * - **El navegador exige pedir vídeo.** Se pide y se para en cuanto llega: el
- *   audio sigue vivo (comprobado en Chrome 154), y así no queda nada grabando
- *   la pantalla ni un indicador de más.
- * - **El selector sale siempre** y solo después de un clic: no se puede
- *   recordar ni preseleccionar la pestaña.
- * - **Compartir sin marcar el audio es posible**, y el navegador no dice nada:
- *   llega un stream sin pista de audio. Se comprueba y se explica.
+ * - **The browser demands that video be requested.** It is requested and
+ *   stopped as soon as it arrives: the audio stays alive (checked in Chrome
+ *   154), and that way nothing is left recording the screen nor an extra
+ *   indicator showing.
+ * - **The picker always appears** and only after a click: the tab can neither be
+ *   remembered nor preselected.
+ * - **Sharing without ticking the audio is possible**, and the browser says
+ *   nothing: a stream arrives with no audio track. It is checked and
+ *   explained.
  */
 export async function openDisplayAudio(): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getDisplayMedia) throw new LiveInputError('unsupported')
@@ -149,14 +152,14 @@ export async function openDisplayAudio(): Promise<MediaStream> {
       echoCancellation: false,
       noiseSuppression: false,
       autoGainControl: false,
-      // Que el sonido de la propia aplicación no entre en lo que se captura.
+      // Keeping the application's own sound out of what is captured.
       restrictOwnAudio: true,
     },
-    // Ofrecer el sonido del sistema al elegir una ventana o la pantalla (Chrome
-    // 141+ en macOS 14.2+, y Windows con la pantalla entera).
+    // Offering the system's sound when choosing a window or the screen (Chrome
+    // 141+ on macOS 14.2+, and Windows with the whole screen).
     systemAudio: 'include',
     windowAudio: 'system',
-    // La pestaña de la propia aplicación no tiene nada que capturar.
+    // The application's own tab has nothing to capture.
     selfBrowserSurface: 'exclude',
     surfaceSwitching: 'include',
   } as DisplayMediaStreamOptions
