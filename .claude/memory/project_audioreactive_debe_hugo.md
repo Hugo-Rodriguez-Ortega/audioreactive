@@ -1,15 +1,15 @@
 ---
 name: project_audioreactive_debe_hugo
-description: Las cinco comprobaciones que Hugo tiene pendientes desde el 2026-09-20; recordárselas al volver a la sesión.
+description: Las seis comprobaciones que Hugo tiene pendientes desde el 2026-09-20; recordárselas al volver a la sesión.
 metadata:
   type: project
 ---
 
 Lista que Hugo pidió que se le recordara al volver (2026-09-20, después de comer):
 
-1. **Arrancar el dev server en el 5173 y correr `pnpm test:e2e`** (53 scripts). Es lo único que
-   comprueba que la aplicación arranca de verdad: el trabajo del 2026-09-20 solo pudo verificarse
-   con los 464 tests unitarios, `tsc -b` y `oxlint`.
+1. **Correr `pnpm test:e2e`** (53 scripts) con su dev server. Parcialmente hecho: el 2026-09-20
+   se corrió `tests/e2e/trazados.mjs` contra su servidor y destapó un fallo real (ver
+   [[project_audioreactive_lienzo_directo]]); los otros 52 siguen sin pasar desde entonces.
 2. **Juzgar la calidad de la profundidad** con sus fotos y sus vídeos. Con «Ver la profundidad»
    para calibrar «Fondo» y «Primer plano» sin adivinar, y «Pegar a la imagen» en pelo, ramas o una
    silueta contra el cielo.
@@ -19,6 +19,10 @@ Lista que Hugo pidió que se le recordara al volver (2026-09-20, después de com
    carriles por capa en la línea de tiempo (hoy solo se ve el de la capa seleccionada).
 5. **Mirar el reel de animaciones de UI** de Notion (Ideas rápidas, 2026-09-18): desde Claude Code
    no se puede abrir.
+6. **Pasar los apuntes o la presentación de la clase de Dirección de Arte sobre el «crossmix»**
+   (añadido el 2026-09-20). Buscándolo no aparece con ese nombre en ninguna fuente publicada: la
+   técnica es real y está documentada con otros nombres, pero para citarla en la memoria hace
+   falta la fuente de clase. Contexto en el hub UDIT, `trabajos/Memoria_y_Branding/crossmix.md`.
 
 **Why:** son las cuatro cosas que ningún test puede contestar —calidad percibida, material real
 suyo, criterio de producto— más la pasada e2e, que necesita su dev server porque él es quien lo

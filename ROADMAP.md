@@ -1878,8 +1878,29 @@ puntos (arrastrar, ⌥ clic quita). Sin tiradores de Bézier: un «Suavizado» h
 por los puntos (Catmull-Rom). Lo audio-reactivo es el recorte: «Inicio», «Fin» y
 «Desplazamiento» (el *trim paths* de After Effects), modulables, con vuelta por el punto de
 partida si está cerrado. Geometría pura en `shapes/path.ts`; la pluma, en `ui/PathEditor.tsx`.
-e2e `trazados.mjs`. **Queda:** tiradores de Bézier si hicieran falta, e insertar puntos en mitad
-de un tramo. De esto último hay una **primera versión
+e2e `trazados.mjs`.
+
+**Insertar un punto en mitad de un tramo ✅ (2026-09-20).** Editando, al pasar el cursor cerca de
+la línea aparece un punto fantasma donde caería el nuevo; al hacer clic se inserta **dentro de su
+tramo** (no al final de la lista) y el gesto sigue arrastrándolo, así que ponerlo y ajustarlo son
+un solo movimiento y una sola entrada de historial. Se calcula sobre la línea DIBUJADA, no sobre
+la recta que une dos puntos: con suavizado no son el mismo sitio y insertar sobre la recta hacía
+saltar la línea lejos del cursor. La geometría (`nearestOnPath`, `insertPoint`) es pura y está en
+`shapes/path.ts`, probada sin navegador; en pantalla se ejecuta sobre los puntos ya transformados,
+lo que vale porque la transformación de capa a pantalla es afín y una curva Catmull-Rom la
+aguanta. **De paso apareció un fallo real** que ningún test unitario podía ver: un selector de
+Zustand devolvía un objeto nuevo en cada llamada, Zustand 5 compara por identidad y el editor se
+re-renderizaba sin parar — la pluma creaba la capa y no ponía ni un punto. Arreglado (un selector
+por valor, cada uno devolviendo un número) y el e2e ampliado a 17 casos.
+
+**Tiradores de Bézier — decidido por Hugo el 2026-09-20: se hacen, completos, al estilo
+Illustrator.** Cada punto con dos tiradores, simétricos o rotos, y conversión entre esquina y
+curva. Cambia el modelo de datos (`PathPoint` gana tiradores → `DOC_VERSION` nueva y migración,
+que debe dejar los trazados ya guardados exactamente como se ven hoy) y obliga a decidir qué pasa
+con el mando «Suavizado» cuando un punto tiene tiradores propios. **4-6 h** más la migración. No
+empezado.
+
+De **editar texto en el lienzo** hay una **primera versión
 (2026-09-19)**: doble clic en una capa de texto abre un cuadro pegado a ella, lo escrito se ve en
 el lienzo mientras se escribe y se cierra con Esc, ⌘Intro o clic fuera (e2e
 `texto-en-lienzo.mjs`). Queda la versión completa, con el cursor sobre las letras dibujadas
@@ -1890,7 +1911,7 @@ el lienzo mientras se escribe y se cierra con Esc, ⌘Intro o clic fuera (e2e
 | # | Qué | Coste | Notas |
 |---|---|---|---|
 | 10 | ~~Depth map · spike ✅ · fotos ✅ · vídeo ✅~~ | ✅ 2026-09-19 | Informe en `docs/SPIKE-DEPTH-MAP.md`. Hecho para FOTOS: `engine/depth.ts` calcula el mapa una vez por foto con Depth Anything V2 Small (transformers.js, Apache-2.0, cargado a demanda en su propio trozo; WebGPU o WASM), y el motor lo pinta cada fotograma alineado con la foto en coordenadas de mesa, al final del paso para que no vaya un fotograma por detrás. Cuatro efectos en la categoría nueva «Profundidad»: desenfoque por profundidad, niebla, recorte por profundidad y paralaje. El export espera a los mapas. Aviso en la tarjeta mientras se descarga el modelo (~50 MB la primera vez; con el modelo real, 9,8 s de principio a fin en el Mac de Hugo). e2e `profundidad.mjs` con un mapa inyectado. **Vídeo ✅ (2026-09-19):** un mapa por fotograma (`VideoDepth`). En la vista previa se calcula a 252 px, asíncrono y como mucho cada 0,06 s de vídeo, así que el mapa puede ir uno o dos fotogramas por detrás — no se nota, la profundidad de un plano cambia despacio— y la GPU sigue libre para pintar; en la vuelta del ping-pong el mapa sale de la copia al revés, que es lo que se está viendo. Al exportar, el bucle ESPERA al mapa de cada fotograma a 518 px: medido con el modelo de verdad en el Mac de Hugo, **~140 ms por fotograma** (un tema de 3 min a 30 fps son ~12 min más de render) y 9,2 s la primera vez, que es cargar el modelo. Cada fotograma se normaliza solo, sin medias con los anteriores: el mapa depende SOLO del fotograma, que es lo que mantiene el export determinista. La cámara en directo se queda fuera a propósito. e2e `profundidad.mjs`, con un doble del modelo que lee el rojo del fotograma. **Ajustes del mapa ✅ (2026-09-19):** el plan pedía «depth map CON AJUSTES» y faltaban. Sección «Profundidad» en el panel de la capa (solo si algún efecto lo usa): «Fondo» y «Primer plano» estiran el trozo del mapa que interesa —como los niveles de una foto— e «Invertir» le da la vuelta. Son de la CAPA, no del efecto, así que los ven a la vez la niebla, el recorte, el desenfoque, el paralaje y la luz; van en `store/depthAdjust.ts` (puro, con tests) y el shader hace la misma cuenta en `prof()`. No son modulables a propósito: esto es calibrar el material, no tocar en directo. `DOC_VERSION` 20. **Efecto nuevo «Luz de relieve» ✅:** de la pendiente del mapa sale la normal y con ella una luz direccional (dirección, altura, relieve, intensidad, ambiente y color, todo modulable). Mover la luz enseña el volumen, que es lo que ningún ajuste de contraste puede imitar; con la dirección al bombo, gira con la música. **«Ver la profundidad» ✅:** un efecto más que enseña el MAPA en vez de la imagen (ya ajustado), que es la forma de calibrar «Fondo» y «Primer plano» sin adivinar — y, con «Mapa de degradado» detrás, también sirve de imagen. **El mapa se GUARDA con el proyecto ✅:** un fichero más de la capa en IndexedDB (`p:<proyecto>:depth:<capa>`), así que se borra, se duplica y viaja dentro del `.arproj` sin escribir nada nuevo. Un montaje ya calibrado se abre al momento y **sin conexión**: no hay que recalcular ni descargar los 50 MB del modelo. e2e `profundidad-guardada.mjs`. **Queda:** ver la calidad con fotos y vídeos de Hugo. |
-| 11 | Stems · **spike ✅ 2026-09-19** · implementación pendiente | 11-17 h | Informe en `docs/SPIKE-STEMS.md`. **Viable por Spleeter** (MIT): 2 stems medidos a 15 ms por trozo de 11,6 s con WebGPU (un tema entero en menos de un segundo). HTDemucs no arranca en el navegador tal como está publicado (operadores de secuencias) y la licencia de sus pesos es dudosa; UMX-L es no comercial. Clave del diseño: para modular basta el ESPECTROGRAMA de cada stem, sin reconstruir audio, y el motor ya trabaja con espectrogramas. Siguiente paso: convertir el Spleeter de 4 stems a ONNX. **Pendiente de Hugo:** preguntar al hermano de Álvaro. |
+| 11 | Stems · **spike ✅ cerrado 2026-09-20** · implementación pendiente | 9-13 h | Informe en `docs/SPIKE-STEMS.md`. **Modelo elegido: MDX-Net Track A** (kuielab) — cuatro stems ya exportados a ONNX, 28,3 MB cada uno, y **los pesos son CC BY 4.0** (Zenodo `10.5281/zenodo.6513062`), así que se pueden redistribuir citando a los autores. Medido en WASM con hilos: **1,27 s por cada 11,9 s de audio y stem** → un tema de 3 min son ~81 s la primera vez y después caché. Con esto **desaparece el paso 1** del plan (no hay que convertir nada con tf2onnx) y ya no hace falta preguntar a nadie. Descartados: Demucs (sus pesos son «only for scientific purposes», dicho por el autor) y UMX-L (no comercial); Spleeter queda como plan B más ligero. **WebGPU no sirve para este modelo** (153 s solo de compilar shaders) → hace falta WASM con hilos, y eso obliga a servir la app con las cabeceras COOP/COEP. Clave del diseño: para modular basta el ESPECTROGRAMA de cada stem, sin reconstruir audio, y el motor ya trabaja con espectrogramas. **Pendiente de Hugo:** probar la separación con temas suyos antes de comprometer el paso 3. |
 
 ### Bloque F — el diferencial que solo llega con escritorio
 
@@ -1927,6 +1948,18 @@ tres viven en el hub UDIT o en la investigación de mercado.
 Las otras tres notas: **licencia open source** (decisión suya, ver abajo), **investigación de
 interfaces** (va al hub UDIT, `investigacion_ui.md`) y **Throwie** (ficha en
 `docs/INVESTIGACION-MERCADO.md`, §10.5).
+
+### Notas de Hugo del 2026-09-20 · valoradas *(ideas rápidas de Notion)*
+
+Cuatro notas, todas de **branding e investigación**: ninguna toca el motor y solo una acaba
+tocando la interfaz. Por eso el detalle vive en el hub UDIT y aquí queda el resumen con su coste.
+
+| Qué pide | Valoración | Coste | Prioridad | Dónde |
+|---|---|---:|---|---|
+| **Crossmix** — tablero por columnas para fijar la dirección visual del branding y la UI, visto en clase de Dirección de Arte | Guardado entero: qué es, con qué fuentes se puede citar (el nombre «crossmix» no aparece en la bibliografía; la técnica sí, como *análisis morfológico* / *creative matrix*), las tres columnas de Hugo más **cinco propuestas desde el contexto del proyecto** (registro del movimiento, relación con el sonido, densidad, relación con la herramienta profesional, origen cultural), cómo se usa y qué hace falta de él | 7-9 h | **Más adelante**, y después de la tabla comparativa de `investigacion_ui.md`: antes es elegir a ciegas | UDIT · `trabajos/Memoria_y_Branding/crossmix.md` |
+| **Recursos de iconos** — más librerías libres además de Feather, y cómo se hace un sistema de iconos variable | Investigado. Nueve librerías comparadas con licencia y número de iconos (Feather está sin mantenimiento; su sucesora es **Lucide**), aviso sobre Font Awesome, y las dos vías de «variable»: fuente variable tipo Material Symbols (cara, de tipógrafo) o **SVG parametrizado** con el trazo sin expandir, que es la que encaja aquí —y permitiría que el grosor del icono reaccione al audio—. **Dato del software: hoy no usa iconos, usa emoji** (`✎`, `⏺`, `⌫`), que los dibuja el sistema operativo y no se pueden teñir ni ajustar | Cambiar los emoji por una librería: **3-5 h**. Set propio de ~30 iconos: 10-15 h | **Más adelante**, cuando el branding tenga estilo decidido, o se hace dos veces. Regla desde hoy: **no añadir más emoji nuevos** a la interfaz | UDIT · `iconografia.md` |
+| **Investigación UI** — fuentes de calidad (libros, vídeos, documentación) para aprender antes de diseñar la interfaz | El guion ya existía desde el 19 con su bibliografía académica; lo que faltaba —y es lo que pedía la nota— era el material **audiovisual y de documentación**. Añadido: seis charlas ordenadas por rentabilidad (Bret Victor, Engelbart, Alan Kay, el rediseño de Blender 2.8), documentación en línea, tres libros de oficio y cómo conseguirlo sin gastar | Ya hecho (la lectura, aparte) | **Ahora**, es lo que alimenta todo lo demás | UDIT · `investigacion_ui.md` §4 bis |
+| **Notion frente a Obsidian** — solo quería saber, sin intención de migrar | Contestado. La conclusión útil: **el hub UDIT ya es una bóveda de Obsidian** (carpeta de Markdown enlazado con Git), así que instalarlo no migraría nada, solo añadiría una ventana encima. El reparto actual es el correcto: Notion para capturar, el repo para redactar y razonar | — | **No cambiar nada** | UDIT · `00_General/notion_vs_obsidian.md` |
 
 ### Aparcado a propósito
 

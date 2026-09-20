@@ -13,7 +13,7 @@
 - [Suite de tests Playwright](project_audioreactive_tests_playwright.md) — 9 scripts en `~/Claude/playwright-lab/`, correrlos tras tocar motor/store.
 - [Prioridades y calendario](project_audioreactive_prioridades.md) — calidad y local ahora; open source, a meses vista.
 - [Roadmap y por dónde seguir](project_audioreactive_roadmap.md) — el plan vive en `ROADMAP.md`; se entra por «Por dónde seguir» (bloques A-G del TFG).
-- [Lo que Hugo tiene pendiente de comprobar](project_audioreactive_debe_hugo.md) — e2e, profundidad con su material, PSD/.ai suyos, tres decisiones que validar y el reel de UI.
+- [Lo que Hugo tiene pendiente de comprobar](project_audioreactive_debe_hugo.md) — e2e, profundidad con su material, PSD/.ai suyos, tres decisiones que validar, el reel de UI y los apuntes del crossmix.
 - [Qué espera a Hugo](project_audioreactive_retomar.md) — tras la sesión autónoma del 2026-09-19: stems, profundidad en vídeo, inglés, Tauri y las decisiones a validar.
 - [Plan de software por bloques](project_audioreactive_plan_bloques.md) — bloques A-G con horas, qué está hecho, qué no cabe (~230-370 h vs ~370 h) y las decisiones del 2026-09-18.
 - [Reparto entre los dos repos](project_audioreactive_reparto_repos.md) — código aquí; plan, memoria y branding en UDIT; los dos planes a la par.
@@ -22,6 +22,8 @@
 - [Entradas en directo y ⏺ Grabar](project_audioreactive_directo.md) — pestaña, sistema y micro como fuente; grabar en tiempo real; invariantes del grafo y del reloj; capa de cámara compartida por un pool.
 - [Importar SVG, PSD y AI](project_audioreactive_importar_ficheros.md) — cómo entra cada formato, los topes y qué no se puede importar de un PSD (y por qué).
 - [Profundidad (depth map)](project_audioreactive_profundidad.md) — mapa en fotos y vídeo, ajustes por capa, seis efectos; invariantes del determinismo y lo que no hay que reintentar.
+- [Stems: spike cerrado](project_audioreactive_stems.md) — MDX-Net Track A, pesos CC BY 4.0, WASM con hilos; Demucs y WebGPU, descartados.
+- [Iconografía](project_audioreactive_iconografia.md) — la interfaz usa emoji; no añadir más, y el estudio vive en el hub UDIT.
 - [Encargos pendientes de Hugo](project_audioreactive_encargos_pendientes.md) — Bolas con carácter (ya desbloqueada), editor visual de LFO y el «Blop» sin aclarar.
 - [Cómo se lleva el TFG](project_audioreactive_tfg_decisiones.md) — excelencia, 12 h/semana, de momento solo software; checkpoints y tutorías en la base Entregas de Notion.
 - [Posicionamiento y decisiones de producto](project_audioreactive_posicionamiento.md) — para quién es, editor antes que directo, copyleft, +80 h/mes.

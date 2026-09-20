@@ -4,9 +4,15 @@ Punto 11 del plan de software (Bloque E). Fecha: **2026-09-19**. Pregunta: ¿se 
 canción importada en 3-4 pistas (voz, batería, bajo, resto) dentro del navegador, para que un
 mando reaccione a UN instrumento en vez de a una banda de frecuencias?
 
-**Veredicto: sí, por la vía de Spleeter.** La vía de Demucs, la de más calidad, no funciona con
-los modelos publicados y exigiría re-exportarlo a mano. Medido en el Mac de Hugo (Chrome sin
-cabeza, WebGPU sobre Metal).
+**Veredicto: sí.** El 19 de septiembre la respuesta era «por la vía de Spleeter»; el 20, tras
+agotar la búsqueda open source (ver la revisión al final), es **MDX-Net Track A**: cuatro stems,
+ya exportado a ONNX, con los pesos en CC BY 4.0 y corriendo en WASM a 1,27 s por cada 11,9 s de
+audio. Demucs, la vía de más calidad, queda descartada por licencia de pesos. Medido en el Mac de
+Hugo (M4 Pro, Chrome sin cabeza).
+
+> El **plan vigente** es el de la revisión del 2026-09-20, al final del documento. Lo que viene
+> ahora es el spike original del día 19, que se deja entero porque explica por qué se descartó
+> cada cosa.
 
 ---
 
@@ -57,10 +63,10 @@ tiempo). Por eso la integración es corta:
 
 | Paso | Qué | Horas |
 |---|---|---:|
-| 1 | Convertir el modelo de **4 stems** de Deezer a ONNX (tf2onnx) y comprobar que corre en onnxruntime-web; sherpa-onnx solo publica el de 2 | 2-4 |
-| 2 | Worker de separación: STFT, los modelos y espectrogramas por stem, con caché por tema y aviso de descarga (~40-80 MB la primera vez) | 5-7 |
+| ~~1~~ | ~~Convertir el modelo de **4 stems** de Deezer a ONNX (tf2onnx) y comprobar que corre en onnxruntime-web; sherpa-onnx solo publica el de 2~~ — **ya no hace falta**: MDX-Net Track A viene en ONNX (revisión del 20) | ~~2-4~~ |
+| 2 | Worker de separación: STFT, los modelos y espectrogramas por stem, con caché por tema y aviso de descarga (113 MB la primera vez con MDX-Net) | 5-7 |
 | 3 | `stem` en la modulación por sonido (migración), selector en el panel y lectura en el motor (vista previa y export) | 4-6 |
-| **Total** | | **11-17** |
+| **Total** | | **9-13** |
 
 ## Revisión del 2026-09-20 — alternativas open source al paso 1
 
@@ -85,12 +91,45 @@ existe — el que queda es el de licencia, que es el que no se puede rodear.
 | **UVR (MDX-NET y VR)** | 2 casi siempre | MIT **con crédito obligatorio** a UVR (Anjok07, aufr33) | Más calidad en voz; hay que citarlos. |
 | Kim Mel-Band RoFormer | voz | MIT | El más moderno de los libres. |
 
-**Qué falta por comprobar antes de elegir** (es el paso 1 revisado, 2-4 h): bajar `onnx_A.zip`,
-mirar el tamaño real de los cuatro modelos y probar si arrancan en `onnxruntime-web` con WebGPU,
-igual que se hizo con Spleeter. Si arrancan, MDX-Net es mejor trato que Spleeter —más calidad, sin
-convertir nada— y solo queda mirar con calma si los pesos entrenados con MUSDB18-HQ se pueden
-redistribuir, que es la única pregunta abierta. Si no arrancan, se convierte el Spleeter de 4
-stems y se sigue el plan tal como está.
+**Comprobado el mismo día. MDX-Net Track A vale, y el paso 1 se cierra.** Se bajó `onnx_A.zip`
+de Zenodo y se midió en el Mac de Hugo (M4 Pro, 12 núcleos; Chrome sin cabeza servido con
+`Cross-Origin-Opener-Policy`/`Embedder-Policy` para que WASM pueda usar hilos):
+
+| | MDX-Net Track A | Spleeter 2 stems (spike del 19) |
+|---|---|---|
+| Tamaño por stem | **28,3 MB** (4 stems = 113 MB) | ~20 MB |
+| Entrada / salida | `float32 [1, 4, 2048, 512]` — la STFT compleja de los dos canales | espectrograma de magnitud |
+| Audio por pasada | 11,9 s (salto de 1024, 512 tramas a 44,1 kHz) | 11,6 s |
+| Crear la sesión | 0,7-0,9 s | — |
+| WASM, 8 hilos | **1,27 s** por pasada y stem | 258 ms |
+| WebGPU | peor que WASM (ver abajo) | 15 ms |
+
+Con WASM, un tema de 3 minutos son 16 pasadas × 4 stems ≈ **81 s** la primera vez, y después sale
+de la caché. Es tiempo de sobra para un editor que ya precalcula el espectrograma al importar la
+canción.
+
+**WebGPU aquí no sirve, y conviene no perder tiempo con ello.** Con Spleeter era el camino rápido
+(15 ms); con MDX-Net la primera pasada tarda **153 s** —reproducido dos veces: 154,9 s y 153,2 s—
+compilando los shaders, y las tres pasadas siguientes no llegaron a terminar en más de diez
+minutos de margen. Son convoluciones mucho más grandes (2048 × 512) y el runtime acaba yendo y
+viniendo entre GPU y CPU. Queda **WASM con hilos como el camino bueno** para este modelo, lo que
+además obliga a servir la aplicación con `Cross-Origin-Opener-Policy: same-origin` y
+`Cross-Origin-Embedder-Policy: require-corp`; sin esas dos cabeceras no hay `SharedArrayBuffer`,
+WASM cae a un solo hilo y el tiempo se multiplica. **Es la única condición nueva que la separación
+le impone al resto del proyecto** y hay que comprobar que no rompe nada de lo que ya se carga de
+fuera. La medida se hizo en Chrome sin cabeza; en el Chrome de Hugo, con GPU de verdad, WebGPU
+podría comportarse mejor, pero el plan no debería depender de ello.
+
+**La licencia también se cierra, y a favor.** El registro de Zenodo que publica los pesos
+(`10.5281/zenodo.6513062`, *KUIELab-MDX-Net: A Two-Stream Neural Network for Music Demixing*) está
+bajo **Creative Commons Attribution 4.0**: se pueden redistribuir, también en un producto, con
+crédito a los autores. Eso es lo que faltaba — el `LICENSE` del repo es MIT pero, como en Demucs,
+habla del código y no de los pesos; aquí los pesos llevan su propia licencia y es permisiva. CC BY
+4.0 es compatible con GPL-3.0 en un solo sentido (se puede meter en un proyecto GPL, no al revés),
+que es justo lo que hace falta.
+
+**Queda como deuda:** citar a KUIELab (Choi, Kim, Kim, Lee; ISMIR 2021 MDX Challenge) en los
+créditos y en el `NOTICE` del repo el día que se integre.
 
 **Preguntar al hermano de Álvaro queda como última opción**, no como primer paso (Hugo,
 2026-09-20).
