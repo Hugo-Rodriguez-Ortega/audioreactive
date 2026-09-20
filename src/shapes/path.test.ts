@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { samplePath, trimPath } from './path'
 
 /**
- * La geometría de los trazados. Lo que se vigila: que la curva suavizada pase
- * POR los puntos, que cerrar vuelva al primero, y que el recorte deje ver el
- * trozo justo —también dando la vuelta en un trazado cerrado—.
+ * Path geometry. What is watched here: that the smoothed curve passes THROUGH
+ * the points, that closing comes back to the first one, and that trimming shows
+ * exactly the right stretch — including wrapping around on a closed path.
  */
 
 const cuadrado = [

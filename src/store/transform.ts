@@ -2,17 +2,18 @@ import type { LayerTransform } from './tree'
 import type { ParamDef } from '../effects/types'
 
 /**
- * Los mandos de la transformación de un nodo.
+ * A node's transform controls.
  *
- * Se describen con el MISMO `ParamDef` que usan los efectos para que la interfaz
- * los pinte con los mismos controles (valor estático, sensibilidad al audio,
- * ecualizador y respuesta) sin duplicar nada.
+ * They are described with the SAME `ParamDef` the effects use, so the interface
+ * paints them with the same controls (static value, audio sensitivity, equaliser
+ * and response) without duplicating anything.
  *
- * Los rangos son los que tenían los efectos de transformación que esto sustituye:
- * así, al migrar un proyecto, un valor que antes era válido lo sigue siendo.
+ * The ranges are the ones the transform effects this replaces used to have: that
+ * way, when migrating a project, a value that used to be valid still is.
  *
- * `import type` a propósito: `effects/types` solo aporta el tipo, no arrastra
- * PixiJS hasta el store ni hasta los tests de migración, que corren en Node.
+ * `import type` on purpose: `effects/types` only contributes the type, it does
+ * not drag PixiJS into the store nor into the migration tests, which run in
+ * Node.
  */
 export const TRANSFORM_PARAMS: { key: keyof LayerTransform; def: ParamDef }[] = [
   {
@@ -29,8 +30,8 @@ export const TRANSFORM_PARAMS: { key: keyof LayerTransform; def: ParamDef }[] = 
     },
   },
   {
-    // Estirar/aplastar: por debajo de 1 aplasta, por encima estira. Multiplica
-    // a la escala uniforme, así que 1 es "no tocar".
+    // Stretch/squash: below 1 it squashes, above it stretches. It multiplies
+    // the uniform scale, so 1 means "leave it alone".
     key: 'stretchX',
     def: {
       key: 'stretchX',
@@ -70,8 +71,8 @@ export const TRANSFORM_PARAMS: { key: keyof LayerTransform; def: ParamDef }[] = 
     },
   },
   {
-    // En PORCENTAJE de la mesa, no en píxeles: así el encuadre sobrevive a
-    // cambiar de 16:9 a 9:16.
+    // As a PERCENTAGE of the stage, not in pixels: that way the framing
+    // survives switching from 16:9 to 9:16.
     key: 'x',
     def: {
       key: 'x',
@@ -98,11 +99,11 @@ export const TRANSFORM_PARAMS: { key: keyof LayerTransform; def: ParamDef }[] = 
     },
   },
   {
-    // En PORCENTAJE (100 = opaca). Ver el comentario del canal en `tree.ts`.
+    // As a PERCENTAGE (100 = opaque). See the channel's comment in `tree.ts`.
     //
-    // La sensibilidad por defecto es 0 y no un valor "recomendado" como en el
-    // resto: al arrastrar el mando de una capa que estaba opaca, lo que se
-    // espera es bajarle la opacidad, no que empiece a parpadear sola.
+    // The default sensitivity is 0 and not a "recommended" value like the rest:
+    // when dragging the control of a layer that was opaque, what you expect is
+    // to lower its opacity, not to have it start flickering on its own.
     key: 'opacity',
     def: {
       key: 'opacity',
@@ -117,12 +118,12 @@ export const TRANSFORM_PARAMS: { key: keyof LayerTransform; def: ParamDef }[] = 
   },
 ]
 
-/** Búsqueda rápida por canal. */
+/** Quick lookup by channel. */
 export const TRANSFORM_PARAM_MAP = Object.fromEntries(
   TRANSFORM_PARAMS.map((p) => [p.key, p.def]),
 ) as Record<keyof LayerTransform, ParamDef>
 
-/** ¿Está este nodo en su sitio de fábrica? (para poder ofrecer "restablecer") */
+/** Is this node at its factory placement? (so "reset" can be offered) */
 export function isNeutralTransform(t: LayerTransform): boolean {
   return TRANSFORM_PARAMS.every(({ key, def }) => {
     const p = t[key]

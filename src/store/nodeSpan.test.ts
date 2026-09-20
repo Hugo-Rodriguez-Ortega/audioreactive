@@ -3,10 +3,10 @@ import { applySpans, hasSpans, inSpan, normalizeSpan, snapToBeat, spanSignature 
 import { DEFAULT_TRANSFORM, type Group, type Layer, type LayerNode } from './tree'
 
 /**
- * Tramos de los nodos en la canción. Lo que no puede fallar: los bordes (el
- * inicio entra, el final no), que un grupo corte a sus hijos, que sin tramos
- * no se cree un árbol nuevo en cada fotograma, y que la huella cambie SOLO al
- * cruzar un borde (es lo que decide cuándo reconcilia el motor).
+ * Node spans within the song. What must not break: the edges (the start is
+ * included, the end is not), that a group cuts its children, that with no spans
+ * a new tree is not built on every frame, and that the fingerprint changes ONLY
+ * when crossing an edge (that is what decides when the engine reconciles).
  */
 
 const layer = (id: string, extra: Partial<Layer> = {}): Layer => ({
@@ -123,7 +123,7 @@ describe('spanSignature', () => {
 
 describe('snapToBeat', () => {
   it('se pega al pulso más cercano, contando desde el primer golpe', () => {
-    // 120 BPM: un pulso cada 0,5 s, el primero en 0,1.
+    // 120 BPM: one beat every 0.5 s, the first one at 0.1.
     expect(snapToBeat(1.32, 120, 0.1)).toBeCloseTo(1.1)
     expect(snapToBeat(1.36, 120, 0.1)).toBeCloseTo(1.6)
   })

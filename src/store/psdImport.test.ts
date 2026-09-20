@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { colocar, contarCapas, psdANodos, type CapaLeida } from './psdImport'
 
-/** Una capa de PSD de mentira: lo que importa es su caja, no sus píxeles. */
+/** A fake PSD layer: what matters is its box, not its pixels. */
 const capa = (p: Partial<CapaLeida> & { left: number; top: number; right: number; bottom: number }): CapaLeida => ({
   name: 'capa',
   canvas: {} as HTMLCanvasElement,
@@ -21,23 +21,23 @@ describe('colocar una capa del PSD en el proyecto', () => {
     const r = colocar({ left: 250, top: 250, ancho: 500, alto: 500 }, doc, formato)
     expect(r.x).toBe(0)
     expect(r.y).toBe(0)
-    // Ocupa la mitad del documento: en el proyecto tiene que verse a la mitad.
+    // It takes up half the document: in the project it has to show at half size.
     expect(r.escala).toBeCloseTo(0.5)
   })
 
   it('una capa en la esquina se va a su esquina', () => {
     const r = colocar({ left: 0, top: 0, ancho: 500, alto: 500 }, doc, formato)
-    // Su centro está a un cuarto del ancho por encima y a la izquierda.
+    // Its centre sits a quarter of the width up and to the left.
     expect(r.x).toBeCloseTo(-25)
     expect(r.y).toBeCloseTo(-25)
   })
 
   it('con el formato más ancho que el PSD, manda el lado que limita', () => {
-    // Documento cuadrado en una mesa 16:9: cabe por el alto.
+    // A square document on a 16:9 stage: it fits by height.
     const r = colocar({ left: 0, top: 0, ancho: 1000, alto: 1000 }, doc, { width: 1920, height: 1080 })
     expect(r.escala).toBeCloseTo(1)
     expect(r.x).toBe(0)
-    // Media capa a la derecha del centro del documento, medida en % del ancho.
+    // Half a layer to the right of the document centre, measured in % of the width.
     const media = colocar({ left: 500, top: 0, ancho: 500, alto: 1000 }, doc, { width: 1920, height: 1080 })
     expect(media.x).toBeCloseTo(((250 * (1080 / 1000)) / 1920) * 100, 1)
   })
@@ -177,7 +177,7 @@ describe('lo que Photoshop hace y aquí no', () => {
       ],
     }
     const nodo = psdANodos(psd, formato).nodos[0]
-    // La máscara empieza 20 px a la derecha y 30 px por debajo de la capa.
+    // The mask starts 20 px to the right and 30 px below the layer.
     expect(nodo.mascara).toEqual({ lienzo: {}, x: 20, y: 30, fuera: 0 })
   })
 

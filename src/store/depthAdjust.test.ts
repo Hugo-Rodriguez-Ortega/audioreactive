@@ -56,7 +56,7 @@ describe('ajustes del mapa de profundidad', () => {
 
   it('reconoce el ajuste de siempre', () => {
     expect(isDefaultDepthAdjust(DEFAULT_DEPTH_ADJUST)).toBe(true)
-    // Pegar los bordes a la imagen también es un ajuste: no se puede perder.
+    // Snapping the edges to the image is an adjustment too: it must not be lost.
     expect(isDefaultDepthAdjust({ ...DEFAULT_DEPTH_ADJUST, edge: 0.5 })).toBe(false)
     expect(normalizeDepthAdjust({ edge: 0.5 })).toEqual({ far: 0, near: 1, invert: false, edge: 0.5 })
     expect(isDefaultDepthAdjust({ far: 0, near: 0.9, invert: false, edge: 0 })).toBe(false)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parsePathD, simplificar } from './svgPath'
 import { parseTransform, primitivaAD } from './svgImport'
 
-/** ¿Está el punto (x, y) en la lista, con holgura? */
+/** Is point (x, y) in the list, within tolerance? */
 const tiene = (ps: { x: number; y: number }[], x: number, y: number, eps = 0.01) =>
   ps.some((p) => Math.abs(p.x - x) < eps && Math.abs(p.y - y) < eps)
 
@@ -33,7 +33,7 @@ describe('la `d` de un SVG a polilíneas', () => {
     expect(t.points[0]).toEqual({ x: 0, y: 0 })
     expect(t.points[t.points.length - 1].x).toBeCloseTo(10)
     expect(t.points[t.points.length - 1].y).toBeCloseTo(0)
-    // El punto de en medio de esa curva está a 7,5 de altura.
+    // The midpoint of that curve sits at height 7.5.
     expect(tiene(t.points, 5, 7.5, 0.2)).toBe(true)
   })
 
@@ -55,7 +55,7 @@ describe('la `d` de un SVG a polilíneas', () => {
   })
 
   it('un arco de media circunferencia pasa por su punto más alto', () => {
-    // De (0,0) a (20,0) por arriba, radio 10.
+    // From (0,0) to (20,0) over the top, radius 10.
     const [t] = parsePathD('M 0 0 A 10 10 0 0 1 20 0')
     expect(t.points[t.points.length - 1].x).toBeCloseTo(20)
     expect(tiene(t.points, 10, -10, 0.3)).toBe(true)
@@ -115,7 +115,7 @@ describe('simplificar', () => {
 
 describe('las piezas del importador de SVG que no necesitan navegador', () => {
   it('`transform` compone en el orden en que se escribe', () => {
-    // Primero mover, luego escalar: el punto (1,0) acaba en (12,0).
+    // Translate first, then scale: point (1,0) ends up at (12,0).
     const m = parseTransform('translate(10 0) scale(2)')
     expect(m[4]).toBeCloseTo(10)
     expect(m[0]).toBeCloseTo(2)
@@ -123,9 +123,9 @@ describe('las piezas del importador de SVG que no necesitan navegador', () => {
 
   it('`rotate` con centro gira alrededor de ese punto', () => {
     const m = parseTransform('rotate(90 10 10)')
-    // El punto (10, 0) pasado por la matriz.
+    // Point (10, 0) run through the matrix.
     const p = { x: m[0] * 10 + m[4], y: m[1] * 10 + m[5] }
-    // (10,0) girado 90° alrededor de (10,10) cae en (20,10).
+    // (10,0) rotated 90° around (10,10) lands on (20,10).
     expect(p.x).toBeCloseTo(20)
     expect(p.y).toBeCloseTo(10)
   })

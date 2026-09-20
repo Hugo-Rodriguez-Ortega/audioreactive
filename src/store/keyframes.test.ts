@@ -15,10 +15,10 @@ import {
 import { DEFAULT_MODULATION, type Keyframe, type NumberParam } from './tree'
 
 /**
- * Keyframes de la base de un mando. Lo que no puede fallar: la interpolación
- * y sus extremos, que escribir un valor en un mando animado grabe un keyframe
- * (y en uno fijo, no), y que quitar el último deje el mando QUIETO en el valor
- * que tenía, sin salto.
+ * Keyframes on a control's base value. What must not break: interpolation and
+ * its endpoints, that writing a value into an animated control records a
+ * keyframe (and into a fixed one, does not), and that removing the last one
+ * leaves the control STILL at the value it had, with no jump.
  */
 
 const k = (t: number, v: number, ease: Keyframe['ease'] = 'linear'): Keyframe => ({ t, v, ease })

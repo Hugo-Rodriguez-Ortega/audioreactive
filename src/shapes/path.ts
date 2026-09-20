@@ -1,17 +1,17 @@
 import type { PathPoint } from '../store/tree'
 
 /**
- * La geometría de un TRAZADO (capa de forma `path`, 2026-09-19): de los puntos
- * que se han marcado con la pluma a la línea que se dibuja.
+ * The geometry of a PATH (`path` shape layer, 2026-09-19): from the points
+ * marked with the pen to the line that gets drawn.
  *
- * Todo es puro y en las unidades del documento (% del lado corto de la mesa,
- * con el centro de la capa en el origen): se prueba sin PixiJS.
+ * It is all pure and in document units (% of the stage's short side, with the
+ * layer's centre at the origin): it is tested with no PixiJS.
  */
 
-/** Tramos por segmento al suavizar: de sobra para que no se vean las rectas. */
+/** Steps per segment when smoothing: plenty for the straight bits not to show. */
 const PASOS = 16
 
-/** Un punto de Catmull-Rom entre `b` y `c`, con `a` y `d` como vecinos. */
+/** A Catmull-Rom point between `b` and `c`, with `a` and `d` as neighbours. */
 function catmull(a: PathPoint, b: PathPoint, c: PathPoint, d: PathPoint, u: number): PathPoint {
   const u2 = u * u
   const u3 = u2 * u
@@ -21,10 +21,10 @@ function catmull(a: PathPoint, b: PathPoint, c: PathPoint, d: PathPoint, u: numb
 }
 
 /**
- * La línea muestreada. Con `suavizado` 0 son las rectas entre los puntos; con 1,
- * una curva de Catmull-Rom que pasa POR los puntos (lo que se marca es por
- * donde va la línea, que es lo que se espera sin tener que manejar tiradores).
- * En medio, una mezcla de las dos.
+ * The sampled line. With `suavizado` 0 it is the straight segments between the
+ * points; with 1, a Catmull-Rom curve that passes THROUGH the points (what you
+ * mark is where the line goes, which is what you expect without having to
+ * handle Bézier handles). In between, a blend of the two.
  */
 export function samplePath(puntos: readonly PathPoint[], cerrado: boolean, suavizado: number): PathPoint[] {
   const n = puntos.length
@@ -49,12 +49,12 @@ export function samplePath(puntos: readonly PathPoint[], cerrado: boolean, suavi
       out.push({ x: recto.x + (curvo.x - recto.x) * s, y: recto.y + (curvo.y - recto.y) * s })
     }
   }
-  // El final: el último punto, o el primero otra vez si está cerrado.
+  // The end: the last point, or the first one again if it is closed.
   out.push({ ...at(cerrado ? n : n - 1) })
   return out
 }
 
-/** Longitudes acumuladas a lo largo de una línea muestreada. */
+/** Cumulative lengths along a sampled line. */
 function acumuladas(linea: readonly PathPoint[]): number[] {
   const l = [0]
   for (let i = 1; i < linea.length; i++) {
@@ -63,7 +63,7 @@ function acumuladas(linea: readonly PathPoint[]): number[] {
   return l
 }
 
-/** El trozo de la línea entre las fracciones `a` y `b` (0..1) de su longitud. */
+/** The stretch of line between fractions `a` and `b` (0..1) of its length. */
 function tramo(linea: readonly PathPoint[], largos: number[], a: number, b: number): PathPoint[] {
   const total = largos[largos.length - 1]
   const la = a * total
@@ -85,12 +85,12 @@ function tramo(linea: readonly PathPoint[], largos: number[], a: number, b: numb
 }
 
 /**
- * Lo que se ve del CONTORNO con el recorte y el desplazamiento aplicados (el
- * «trim paths» de After Effects). Devuelve una o dos polilíneas: en un trazado
- * cerrado, la ventana puede dar la vuelta por el punto de partida.
+ * What is visible of the OUTLINE with trimming and offset applied (After
+ * Effects' «trim paths»). It returns one or two polylines: on a closed path the
+ * window can wrap around past the starting point.
  *
- * `inicio`, `fin` y `desplazamiento` van en % (0..100). Con el desplazamiento
- * modulado por el sonido, la línea corre por el trazado al ritmo.
+ * `inicio`, `fin` and `desplazamiento` are in % (0..100). With the offset
+ * modulated by the sound, the line runs along the path in time.
  */
 export function trimPath(
   linea: readonly PathPoint[],
@@ -107,7 +107,7 @@ export function trimPath(
   if (b - a <= 0) return []
   const d = desplazamiento / 100
   if (!cerrado) {
-    // Abierto: la ventana se mueve pero no da la vuelta; lo que se sale, no se ve.
+    // Open: the window moves but does not wrap; whatever leaves is not seen.
     a = Math.max(0, Math.min(1, a + d))
     b = Math.max(0, Math.min(1, b + d))
     return b - a > 1e-6 ? [tramo(linea, largos, a, b)] : []

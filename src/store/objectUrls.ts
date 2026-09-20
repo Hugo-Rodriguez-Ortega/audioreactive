@@ -1,27 +1,27 @@
 /**
- * Registro de URLs `blob:` vivas.
+ * A registry of live `blob:` URLs.
  *
- * `URL.createObjectURL` ata el Blob a la pestaña hasta que alguien llama a
- * `revokeObjectURL`: mientras la URL exista, el navegador NO puede liberar el
- * fichero aunque nadie lo use. Un vídeo de 200 MB cambiado cinco veces son
- * 1 GB retenidos hasta recargar.
+ * `URL.createObjectURL` ties the Blob to the tab until someone calls
+ * `revokeObjectURL`: while the URL exists the browser CANNOT free the file,
+ * even if nobody is using it. A 200 MB video swapped five times is 1 GB held
+ * until you reload.
  *
- * Aquí se guarda UNA url por clave, de modo que adoptar una nueva libera
- * automáticamente la anterior de esa misma clave. Las claves de capa llevan el
- * prefijo `layer:` para poder soltarlas todas de golpe al cambiar de proyecto.
+ * ONE url per key is kept here, so adopting a new one automatically releases
+ * the previous one under that same key. Layer keys carry the `layer:` prefix so
+ * they can all be dropped at once when switching projects.
  */
 
 const urls = new Map<string, string>()
 
-/** Prefijo de las claves de capa, para soltarlas todas de golpe. */
+/** Prefix for layer keys, so they can all be dropped at once. */
 export const LAYER_URL_PREFIX = 'layer:'
 
-/** Clave de la imagen/vídeo de una capa. */
+/** Key for a layer's image/video. */
 export const layerUrlKey = (layerId: string) => `${LAYER_URL_PREFIX}${layerId}`
 
 /**
- * Registra `url` bajo `key`, soltando la que hubiera antes. Devuelve la misma
- * url por comodidad, para poder encadenarlo donde se crea.
+ * Registers `url` under `key`, releasing whatever was there before. It returns
+ * the same url for convenience, so it can be chained where the url is made.
  */
 export function adoptObjectUrl(key: string, url: string): string {
   const previous = urls.get(key)
@@ -30,7 +30,7 @@ export function adoptObjectUrl(key: string, url: string): string {
   return url
 }
 
-/** Suelta la url de una clave (al borrar la capa dueña). */
+/** Releases a key's url (when the owning layer is deleted). */
 export function releaseObjectUrl(key: string): void {
   const url = urls.get(key)
   if (!url) return
@@ -39,9 +39,9 @@ export function releaseObjectUrl(key: string): void {
 }
 
 /**
- * Suelta todas las urls cuya clave empieza por `prefix`. Es lo que hay que
- * hacer al cerrar un proyecto: sus capas dejan de existir de golpe y nadie va a
- * llamar a `releaseObjectUrl` una por una.
+ * Releases every url whose key starts with `prefix`. That is what has to happen
+ * when closing a project: its layers stop existing all at once and nobody is
+ * going to call `releaseObjectUrl` one by one.
  */
 export function releaseObjectUrls(prefix: string): void {
   for (const [key, url] of urls) {

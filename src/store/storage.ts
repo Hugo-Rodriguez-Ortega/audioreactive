@@ -1,30 +1,30 @@
 /**
- * Durabilidad del almacenamiento del navegador.
+ * How durable the browser's storage is.
  *
- * Todo el trabajo (documentos, imágenes, vídeos y audio) vive en IndexedDB, y
- * por defecto eso es almacenamiento **"best-effort"**: si al navegador le
- * aprieta el disco, puede vaciarlo sin avisar. Para un editor donde el proyecto
- * ES el trabajo, eso no es aceptable en silencio.
+ * All the work (documents, images, videos and audio) lives in IndexedDB, and by
+ * default that is **"best-effort"** storage: if the browser is short on disk it
+ * can wipe it without warning. For an editor where the project IS the work,
+ * that is not acceptable in silence.
  *
- * `navigator.storage.persist()` le pide al navegador que lo marque como
- * persistente; concedido, deja de poder desalojarlo por su cuenta (solo lo
- * borra el usuario). Chrome lo concede por heurística — sitio instalado como
- * aplicación, marcado en favoritos, mucho uso — así que **puede decir que no**,
- * y por eso el resultado se enseña en la interfaz en vez de tragárselo.
+ * `navigator.storage.persist()` asks the browser to mark it as persistent; once
+ * granted, it can no longer evict it on its own (only the user deletes it).
+ * Chrome grants it by heuristics — site installed as an application,
+ * bookmarked, heavy use — so it **can say no**, and that is why the result is
+ * shown in the interface instead of being swallowed.
  *
- * Nada de esto sustituye a tener el proyecto en un fichero: ver el `.arproj` y,
- * en el futuro, la carpeta local (ver ROADMAP).
+ * None of this replaces having the project in a file: see the `.arproj` and, in
+ * the future, the local folder (see ROADMAP).
  */
 
 export type StorageDurability =
-  /** Marcado como persistente: el navegador no lo desaloja solo. */
+  /** Marked as persistent: the browser does not evict it on its own. */
   | { kind: 'persistent'; used: number | null; quota: number | null }
-  /** El navegador PUEDE borrarlo si necesita espacio. */
+  /** The browser CAN delete it if it needs room. */
   | { kind: 'best-effort'; used: number | null; quota: number | null }
-  /** Navegador sin la API (Safari antiguo, contextos no seguros). */
+  /** A browser without the API (old Safari, insecure contexts). */
   | { kind: 'unsupported' }
 
-/** Cuánto ocupa lo guardado y cuánto deja el navegador, si lo sabe decir. */
+/** How much the saved data takes and how much the browser allows, if it can say. */
 async function measure(): Promise<{ used: number | null; quota: number | null }> {
   try {
     const est = await navigator.storage.estimate()
@@ -35,11 +35,11 @@ async function measure(): Promise<{ used: number | null; quota: number | null }>
 }
 
 /**
- * Pide que el almacenamiento sea persistente y devuelve en qué quedó la cosa.
+ * Asks for storage to be persistent and reports how it turned out.
  *
- * Es idempotente: si ya estaba concedido no vuelve a pedirlo, y si el navegador
- * dice que no, no insiste — volver a preguntar en cada arranque no cambia la
- * heurística y solo gasta tiempo.
+ * It is idempotent: if it was already granted it does not ask again, and if the
+ * browser says no it does not insist — asking again on every start does not
+ * change the heuristics and only wastes time.
  */
 export async function ensurePersistentStorage(): Promise<StorageDurability> {
   if (typeof navigator === 'undefined' || !navigator.storage?.persist) {
@@ -54,7 +54,7 @@ export async function ensurePersistentStorage(): Promise<StorageDurability> {
   }
 }
 
-/** Tamaño legible: 340 MB, 1.2 GB… */
+/** Readable size: 340 MB, 1.2 GB… */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
   const mb = bytes / (1024 * 1024)

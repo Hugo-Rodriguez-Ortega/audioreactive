@@ -1,24 +1,24 @@
 /**
- * Fichero de proyecto `.arproj`: exportar e importar proyectos completos
- * (documento + imágenes/vídeos + audio + fuentes) para llevarlos a otro
- * ordenador o guardar copia fuera del navegador.
+ * The `.arproj` project file: exporting and importing whole projects (document
+ * + images/videos + audio + fonts) to carry them to another computer or keep a
+ * copy outside the browser.
  *
- * **Las fuentes viajan dentro, y eso tiene una consecuencia que conviene decir
- * en voz alta.** Es lo que hace que el proyecto se vea igual en la otra máquina
- * —y lo que hace reproducible el export— pero también significa que mandar un
- * `.arproj` con una fuente comercial dentro es REDISTRIBUIRLA. Las cinco de
- * fábrica son libres (SIL OFL 1.1) y no viajan siquiera: las trae la propia
- * aplicación. Las que se cogen del sistema, sí.
+ * **The fonts travel inside, and that has a consequence worth saying out
+ * loud.** It is what makes the project look the same on the other machine — and
+ * what makes the export reproducible — but it also means that sending an
+ * `.arproj` with a commercial font inside is REDISTRIBUTING it. The five
+ * factory ones are free (SIL OFL 1.1) and do not even travel: the application
+ * itself carries them. The ones taken from the system do.
  *
- * Formato contenedor propio, sin dependencias:
+ * Our own container format, with no dependencies:
  *
- *   "ARPROJ1"                 · 7 bytes de magia
- *   uint32 LE                 · longitud del manifiesto en bytes
- *   manifiesto JSON (UTF-8)   · nombre, documento y tabla de ficheros
- *   blobs concatenados        · en el orden de la tabla, sin separadores
+ *   "ARPROJ1"                 · 7 magic bytes
+ *   uint32 LE                 · manifest length in bytes
+ *   JSON manifest (UTF-8)     · name, document and file table
+ *   concatenated blobs        · in table order, with no separators
  *
- * Se escribe con `new Blob([...])` y se lee con `slice()`: el navegador no
- * carga los blobs en memoria hasta que hacen falta.
+ * It is written with `new Blob([...])` and read with `slice()`: the browser does
+ * not load the blobs into memory until they are needed.
  */
 
 import {
@@ -42,7 +42,7 @@ import { migrateDoc } from './migrations'
 const MAGIC = 'ARPROJ1'
 
 interface ManifestFile {
-  /** Clave SIN el prefijo de proyecto: 'audio' o 'layer:<id>'. */
+  /** The key WITHOUT the project prefix: 'audio' or 'layer:<id>'. */
   key: string
   name: string
   type: string
@@ -56,13 +56,13 @@ interface Manifest {
   files: ManifestFile[]
 }
 
-/** Nombre de fichero seguro a partir del nombre del proyecto. */
+/** A safe file name built from the project's name. */
 export function projectFileName(name: string): string {
   const clean = name.trim().replace(/[/\\:*?"<>|]+/g, '-') || 'proyecto'
   return `${clean}.arproj`
 }
 
-/** Empaqueta un proyecto guardado como fichero `.arproj`. */
+/** Packs a saved project as an `.arproj` file. */
 export async function exportProjectFile(projectId: string): Promise<Blob | null> {
   const record = await loadProject(projectId)
   if (!record) return null
@@ -97,8 +97,8 @@ export async function exportProjectFile(projectId: string): Promise<Blob | null>
 }
 
 /**
- * Lee un `.arproj` y lo da de alta como proyecto NUEVO (no pisa ninguno).
- * Devuelve el proyecto creado, o lanza si el fichero no es válido.
+ * Reads an `.arproj` and registers it as a NEW project (it overwrites none).
+ * It returns the project it created, or throws if the file is not valid.
  */
 export async function importProjectFile(file: File | Blob): Promise<ProjectRecord> {
   const headerSize = MAGIC.length + 4
@@ -121,9 +121,9 @@ export async function importProjectFile(file: File | Blob): Promise<ProjectRecor
   if (manifest.version !== 1 || !Array.isArray(manifest.files)) {
     throw new Error('Versión de fichero de proyecto no reconocida')
   }
-  // El CONTENEDOR es de la versión 1, pero el documento de dentro puede venir de
-  // cualquier versión del esquema: se sube antes de guardarlo, para que lo que
-  // quede en la base ya esté al día.
+  // The CONTAINER is version 1, but the document inside can come from any
+  // schema version: it is migrated before saving, so whatever lands in the
+  // database is already up to date.
   const doc = manifest.doc ? migrateDoc<SavedDoc>(manifest.doc) : null
   if (manifest.doc && !doc) {
     throw new Error('El fichero de proyecto está dañado')
@@ -137,7 +137,7 @@ export async function importProjectFile(file: File | Blob): Promise<ProjectRecor
     for (const entry of manifest.files) {
       const blob = file.slice(offset, offset + entry.size, entry.type)
       offset += entry.size
-      // Solo claves conocidas: nada de escribir donde diga un fichero ajeno.
+      // Known keys only: no writing wherever someone else's file says to.
       const key: FileKey | null =
         entry.key === 'audio'
           ? audioKey(record.id)
@@ -151,7 +151,7 @@ export async function importProjectFile(file: File | Blob): Promise<ProjectRecor
       if (key) await saveFileBlob(key, { blob, name: entry.name })
     }
   } catch (error) {
-    // Importación a medias: mejor ningún proyecto que uno cojo.
+    // A half-done import: better no project at all than a lame one.
     await deleteProject(record.id)
     throw error
   }

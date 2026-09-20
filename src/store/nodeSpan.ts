@@ -1,33 +1,35 @@
 import { isGroup, type LayerNode, type NodeSpan } from './tree'
 
 /**
- * Tramos de los nodos en la canción (punto 8 del plan, 2026-09-19).
+ * Node spans within the song (item 8 of the plan, 2026-09-19).
  *
- * El motor no conoce los tramos: antes de reconciliar y de animar, aplica al
- * árbol la visibilidad que toca en el instante de canción, y todo lo demás
- * —máscaras, estelas, grupos— funciona como con el ojo del panel. Es la misma
- * regla que ya tenía el ojo, llevada al tiempo.
+ * The engine knows nothing about spans: before reconciling and before
+ * animating, it applies to the tree whatever visibility belongs to the song
+ * instant, and everything else — masks, trails, groups — works just as it does
+ * with the panel's eye. It is the same rule the eye already had, carried over
+ * to time.
  *
- * Todo aquí es puro: se prueba sin motor ni navegador.
+ * Everything here is pure: it is tested with no engine and no browser.
  */
 
-/** ¿Existe el nodo en el instante `t`? El inicio entra; el final, no. */
+/** Does the node exist at instant `t`? The start is included; the end is not. */
 export function inSpan(span: NodeSpan | null, t: number): boolean {
   return !span || (t >= span.start && t < span.end)
 }
 
-/** ¿Tiene algún nodo del árbol un tramo? Si no, no hay nada que aplicar. */
+/** Does any node in the tree have a span? If not, there is nothing to apply. */
 export function hasSpans(nodes: readonly LayerNode[]): boolean {
   return nodes.some((n) => n.span !== null || (isGroup(n) && hasSpans(n.children)))
 }
 
 /**
- * El árbol con los tramos aplicados en `t`: lo que está fuera de su tramo pasa
- * a `visible: false`.
+ * The tree with spans applied at `t`: whatever is outside its span becomes
+ * `visible: false`.
  *
- * Devuelve el MISMO array si no cambia nada —y en particular si ningún nodo
- * tiene tramo, que es lo normal—: el motor compara por referencia, y crear un
- * árbol nuevo en cada fotograma sin motivo lo obligaría a mirar de más.
+ * It returns the SAME array if nothing changes — and in particular if no node
+ * has a span, which is the normal case: the engine compares by reference, and
+ * building a new tree every frame for no reason would force it to look
+ * harder.
  */
 export function applySpans(nodes: LayerNode[], t: number): LayerNode[] {
   let cambiado = false
@@ -45,8 +47,8 @@ export function applySpans(nodes: LayerNode[], t: number): LayerNode[] {
 }
 
 /**
- * Huella de qué nodos con tramo están dentro en `t`. Cambia solo al cruzar un
- * borde de tramo: es lo que le dice al motor cuándo tiene que reconciliar.
+ * A fingerprint of which spanned nodes are inside at `t`. It only changes when
+ * a span edge is crossed: that is what tells the engine when to reconcile.
  */
 export function spanSignature(nodes: readonly LayerNode[], t: number): string {
   let firma = ''
@@ -61,10 +63,10 @@ export function spanSignature(nodes: readonly LayerNode[], t: number): string {
 }
 
 /**
- * Ajusta un instante al pulso más cercano de la canción.
+ * Snaps an instant to the song's nearest beat.
  *
- * Es lo que se quiere casi siempre al cortar sobre música; con ⌥ se coloca
- * libre. Sin tempo válido, se deja donde está.
+ * It is what you want almost always when cutting to music; with ⌥ it is placed
+ * freely. With no valid tempo, it is left where it is.
  */
 export function snapToBeat(t: number, bpm: number, offset: number): number {
   if (!(bpm > 0)) return t
@@ -72,10 +74,10 @@ export function snapToBeat(t: number, bpm: number, offset: number): number {
   return offset + Math.round((t - offset) / pulso) * pulso
 }
 
-/** Tramo mínimo, para que arrastrando no se quede en nada. */
+/** Minimum span, so dragging cannot shrink it to nothing. */
 export const MIN_SPAN = 0.05
 
-/** Completa un tramo venga como venga: lo que no tenga sentido, toda la canción. */
+/** Completes a span however it arrives: anything that makes no sense becomes the whole song. */
 export function normalizeSpan(raw: unknown): NodeSpan | null {
   if (typeof raw !== 'object' || raw === null) return null
   const r = raw as Partial<NodeSpan>
