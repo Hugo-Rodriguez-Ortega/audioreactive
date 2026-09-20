@@ -1,28 +1,28 @@
 /**
- * Importar un `.ai` de Illustrator (o un PDF), nota de Hugo del 2026-09-19.
+ * Importing an Illustrator `.ai` (or a PDF), Hugo's note of 2026-09-19.
  *
- * Un `.ai` NO es un formato abierto: por dentro es el formato privado PGF de
- * Illustrator. Lo que salva la papeleta es que, con la casilla «Crear archivo
- * PDF compatible» —activada por defecto—, Illustrator mete además una copia
- * PDF completa del documento en el mismo fichero. Eso es lo que se lee aquí,
- * con pdf.js (Apache-2.0, cargado a demanda).
+ * An `.ai` is NOT an open format: inside it is Illustrator's private PGF. What
+ * saves the day is that, with the «Create PDF Compatible File» box — on by
+ * default — Illustrator also puts a complete PDF copy of the document in the
+ * same file. That is what is read here, with pdf.js (Apache-2.0, loaded on
+ * demand).
  *
- * Lo que se obtiene y lo que no, dicho claro:
+ * What you get and what you do not, said plainly:
  *
- * - Se obtiene el DIBUJO, rasterizado a la resolución que se pida. Un `.ai`
- *   guardado sin compatibilidad PDF no se puede abrir, y se avisa.
- * - Si el documento trae capas de PDF (los «grupos de contenido opcional», que
- *   Illustrator escribe al exportar PDF con «Crear capas de Acrobat»), se
- *   importa **una capa por cada una**. Un `.ai` normal no las trae y entra como
- *   una sola imagen.
- * - NO se obtienen trazados editables. Para eso está importar SVG, que
- *   Illustrator exporta en dos clics y aquí entra como capas de trazado con su
- *   recorte audio-reactivo.
+ * - You get the DRAWING, rasterised at whatever resolution is asked for. An
+ *   `.ai` saved without PDF compatibility cannot be opened, and it says so.
+ * - If the document carries PDF layers (the «optional content groups»
+ *   Illustrator writes when exporting a PDF with «Create Acrobat Layers»),
+ *   **one layer per each** is imported. A normal `.ai` does not carry them and
+ *   comes in as a single image.
+ * - You do NOT get editable paths. That is what importing SVG is for, which
+ *   Illustrator exports in two clicks and which arrives here as path layers
+ *   with their audio-reactive trimming.
  */
 
-/** Lado máximo del rasterizado: por encima, la GPU no lo admite como textura. */
+/** Maximum side of the rasterisation: above it, the GPU will not take it as a texture. */
 const MAX_LADO = 4096
-/** Cuántas veces el formato se rasteriza, para que aguante un zoom. */
+/** How many times the format is rasterised, so it survives a zoom. */
 const NITIDEZ = 2
 
 export interface CapaAi {
@@ -32,11 +32,11 @@ export interface CapaAi {
 
 export interface AiImportado {
   capas: CapaAi[]
-  /** `true` si el documento traía capas de PDF y se ha importado una por cada una. */
+  /** `true` if the document carried PDF layers and one was imported for each. */
   porCapas: boolean
 }
 
-/** La escala a la que conviene rasterizar para este formato. */
+/** The scale it is worth rasterising at for this format. */
 export function escalaPara(
   pagina: { width: number; height: number },
   formato: { width: number; height: number },
@@ -52,8 +52,8 @@ export async function aiACapas(
   formato: { width: number; height: number },
 ): Promise<AiImportado> {
   const pdfjs = await import('pdfjs-dist')
-  // El worker va en su propio fichero; con Vite se resuelve así y se queda en
-  // el mismo trozo a demanda que la librería.
+  // The worker lives in its own file; with Vite it is resolved this way and
+  // stays in the same on-demand chunk as the library.
   pdfjs.GlobalWorkerOptions.workerSrc = new URL(
     'pdfjs-dist/build/pdf.worker.min.mjs',
     import.meta.url,
@@ -85,14 +85,14 @@ export async function aiACapas(
     return lienzo
   }
 
-  // ¿Trae capas de PDF? Entonces una capa del proyecto por cada una. El objeto
-  // de configuración se recorre como un mapa de id → grupo.
+  // Does it carry PDF layers? Then one project layer per each. The config
+  // object is walked as a map of id → group.
   const config = await doc.getOptionalContentConfig()
   const grupos: [string, { name?: string }][] = config ? [...config] : []
   if (grupos.length > 1) {
     const capas: CapaAi[] = []
     for (const [id, grupo] of grupos) {
-      // Solo esta encendida: lo demás, apagado.
+      // Only this one on: everything else off.
       for (const [otro] of grupos) config.setVisibility(otro, otro === id)
       capas.push({ nombre: grupo?.name?.trim() || 'Capa', lienzo: await pintar(config) })
     }

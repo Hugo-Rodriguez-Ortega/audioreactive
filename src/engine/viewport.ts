@@ -1,26 +1,27 @@
 /**
- * Las cuentas de la VISTA del lienzo: cuánto zoom y cuánto desplazamiento.
+ * The canvas VIEW's arithmetic: how much zoom and how much pan.
  *
- * Es estado de la pantalla, no del proyecto: no se guarda, no entra en el
- * historial y no cambia nada de lo que se exporta. Vive aparte del motor para
- * poder comprobar sin navegador las dos cosas que se notan al instante si
- * fallan: que el zoom acerque el punto que hay bajo el cursor (y no el centro)
- * y que desplazarse nunca deje la mesa perdida fuera del hueco.
+ * It is screen state, not project state: it is not saved, it does not enter the
+ * history and it changes nothing about what gets exported. It lives apart from
+ * the engine so the two things you notice instantly if they break can be
+ * checked with no browser: that zooming moves in on the point under the cursor
+ * (and not the centre) and that panning never leaves the stage lost outside the
+ * viewport.
  *
- * Unidades: el desplazamiento va en píxeles de PANTALLA, medido desde el centro
- * del hueco hasta el centro del lienzo. El zoom multiplica al ajuste que hace
- * caber la mesa en el hueco (1 = cabe justa).
+ * Units: the pan is in SCREEN pixels, measured from the viewport's centre to
+ * the canvas's centre. The zoom multiplies the fit that makes the stage fit the
+ * viewport (1 = exactly fitting).
  */
 
 export const ZOOM_MIN = 0.15
 export const ZOOM_MAX = 10
 
 /**
- * Lo mínimo que se queda a la vista del lienzo, en píxeles de pantalla.
+ * The least of the canvas that stays in view, in screen pixels.
  *
- * Sin un tope, un arrastre largo (o un deslizamiento de trackpad con inercia)
- * se lleva la mesa fuera del hueco y no hay nada que agarrar para traerla de
- * vuelta: parece que el lienzo ha desaparecido.
+ * Without a limit, a long drag (or a trackpad flick with inertia) carries the
+ * stage out of the viewport and there is nothing to grab to bring it back: it
+ * looks as if the canvas had disappeared.
  */
 export const PAN_MARGIN = 64
 
@@ -30,9 +31,9 @@ export interface ViewState {
   panY: number
 }
 
-/** Lo que hace falta saber del hueco y de la mesa para acotar la vista. */
+/** What has to be known about the viewport and the stage to clamp the view. */
 export interface ViewSizes {
-  /** Escala que hace caber la mesa en el hueco. */
+  /** The scale that makes the stage fit the viewport. */
   fit: number
   formatW: number
   formatH: number
@@ -45,29 +46,29 @@ export const clampZoom = (zoom: number) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX,
 const acotar = (v: number, limite: number) => Math.max(-limite, Math.min(limite, v))
 
 /**
- * Deja el desplazamiento dentro de lo permitido: siempre queda a la vista, en
- * cada eje, al menos `PAN_MARGIN` píxeles del lienzo (o el lienzo entero si es
- * más pequeño que eso).
+ * Keeps the pan within what is allowed: on each axis at least `PAN_MARGIN`
+ * pixels of the canvas always stay in view (or the whole canvas if it is
+ * smaller than that).
  */
 export function clampPan(view: ViewState, sizes: ViewSizes): ViewState {
   const escala = sizes.fit * view.zoom
   const ancho = sizes.formatW * escala
   const alto = sizes.formatH * escala
-  // Con el centro del lienzo en `pan`, su borde más cercano al hueco queda a
-  // `pan ∓ tamaño/2`; el hueco llega hasta `±lado/2`.
+  // With the canvas's centre at `pan`, its edge nearest the viewport sits at
+  // `pan ∓ size/2`; the viewport reaches to `±side/2`.
   const limX = Math.max(0, (sizes.hostW + ancho) / 2 - Math.min(PAN_MARGIN, ancho))
   const limY = Math.max(0, (sizes.hostH + alto) / 2 - Math.min(PAN_MARGIN, alto))
   return { zoom: view.zoom, panX: acotar(view.panX, limX), panY: acotar(view.panY, limY) }
 }
 
 /**
- * Zoom con un punto fijo: lo que hay bajo `point` sigue bajo `point`.
+ * Zoom with a fixed point: whatever is under `point` stays under `point`.
  *
- * `point` va en píxeles de pantalla desde el CENTRO del hueco. Un punto del
- * lienzo está en `(point − pan) / escala`; para que siga en el mismo sitio con
- * la escala nueva, el desplazamiento se multiplica por la misma razón que el
- * zoom alrededor de ese punto. La razón sale del zoom YA acotado, así que en
- * los topes el punto tampoco se mueve: simplemente no se acerca más.
+ * `point` is in screen pixels from the viewport's CENTRE. A canvas point sits
+ * at `(point − pan) / scale`; for it to stay in the same place at the new
+ * scale, the pan is multiplied by the same ratio as the zoom around that point.
+ * The ratio comes from the ALREADY clamped zoom, so at the limits the point
+ * does not move either: it simply stops moving closer.
  */
 export function zoomAt(view: ViewState, factor: number, point: { x: number; y: number }): ViewState {
   const zoom = clampZoom(view.zoom * factor)

@@ -5,12 +5,12 @@ import { engineRef } from '../engine/VisualEngine'
 import { EFFECT_MAP } from '../effects/registry'
 
 /**
- * Contador de fotogramas por segundo.
+ * Frames-per-second counter.
  *
- * Sin esto, "va lento" es una sensación: no sabes si te sobra margen para
- * añadir otro efecto o si ya estás ahogando la tarjeta. Toca el DOM desde su
- * propio rAF — meterlo en el estado de React repintaría el panel entero varias
- * veces por segundo, que es justo lo que se quiere medir.
+ * Without this, "it feels slow" is a hunch: you cannot tell whether you have
+ * room left for another effect or are already choking the card. It touches the
+ * DOM from its own rAF — putting it in React state would repaint the whole
+ * panel several times a second, which is exactly what is being measured.
  */
 function Fps() {
   const salida = useRef<HTMLSpanElement>(null)
@@ -20,13 +20,13 @@ function Fps() {
     const c = cuenta.current
     if (!c.desde) c.desde = ahora
     c.frames++
-    // Se promedia cada medio segundo: fotograma a fotograma el número baila
-    // tanto que no se puede leer.
+    // Averaged every half second: frame by frame the number dances so much it
+    // cannot be read.
     if (ahora - c.desde >= 500) {
       const fps = Math.round((c.frames * 1000) / (ahora - c.desde))
       if (salida.current) {
         salida.current.textContent = `${fps} fps`
-        // Por debajo de 30 el trabajo ya se nota incómodo.
+        // Below 30 the work already feels uncomfortable.
         salida.current.dataset.nivel = fps >= 50 ? 'bien' : fps >= 30 ? 'justo' : 'mal'
       }
       c.frames = 0
@@ -38,11 +38,12 @@ function Fps() {
 }
 
 /**
- * A qué zoom se ve la mesa, y un clic para volver a ajustarla al hueco.
+ * What zoom the stage is seen at, and a click to fit it back into the
+ * viewport.
  *
- * Mismo trato que el contador de fps: el número cambia con cada pellizco, así
- * que se escribe en el DOM desde el reloj central en vez de pasar por el estado
- * de React. El 100 % es un píxel de mesa por píxel de pantalla.
+ * Same deal as the fps counter: the number changes with every pinch, so it is
+ * written to the DOM from the central clock instead of going through React
+ * state. 100 % is one stage pixel per screen pixel.
  */
 function ZoomPill() {
   const salida = useRef<HTMLButtonElement>(null)
@@ -65,15 +66,16 @@ function ZoomPill() {
 }
 
 /**
- * Calidad de la previsualización, sobre el lienzo.
+ * Preview quality, over the canvas.
  *
- * Cada filtro es una pasada a pantalla completa a la resolución del formato POR
- * la densidad de la pantalla: en 1080p sobre una Retina, 3840×2160 por pasada.
- * Con una cadena larga eso no se sostiene, y la única salida era bajar el
- * tamaño de la mesa — que cambia el proyecto.
+ * Every filter is a full-screen pass at the format's resolution TIMES the
+ * screen's density: at 1080p on a Retina, 3840×2160 per pass. With a long
+ * chain that does not hold up, and the only way out used to be lowering the
+ * stage size — which changes the project.
  *
- * Esto solo afecta a lo que ves mientras trabajas: **el export no lo mira**, y
- * por eso no forma parte del proyecto sino de las preferencias de esta máquina.
+ * This only affects what you see while working: **the export does not look at
+ * it**, and that is why it is not part of the project but of this machine's
+ * preferences.
  */
 export function PreviewQuality() {
   const previewQuality = useStore((s) => s.previewQuality)
@@ -82,11 +84,11 @@ export function PreviewQuality() {
   const [midiendo, setMidiendo] = useState(false)
 
   /**
-   * Mide cuánto cuesta cada efecto de la capa seleccionada.
+   * Measures what each effect on the selected layer costs.
    *
-   * Bajo demanda y no en continuo: la medida apaga y enciende efectos y dibuja
-   * decenas de fotogramas, así que hacerlo mientras se trabaja daría tirones y
-   * mediría el propio hecho de estar midiendo.
+   * On demand and not continuously: the measurement switches effects off and on
+   * and draws dozens of frames, so doing it while you work would stutter and
+   * would be measuring the act of measuring.
    */
   async function medir() {
     const engine = engineRef.current

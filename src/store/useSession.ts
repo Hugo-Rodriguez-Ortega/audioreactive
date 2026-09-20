@@ -13,14 +13,15 @@ import {
 import { onDepthComputed } from '../engine/depth'
 import { watchProjectFonts } from '../fonts/project'
 
-const SAVE_DELAY = 400 // ms de calma antes de guardar (arrastrar un slider dispara muchos cambios)
-const THUMB_EVERY = 5000 // ms mínimos entre capturas de miniatura (toBlob no es gratis)
+const SAVE_DELAY = 400 // ms of quiet before saving (dragging a slider fires many changes)
+const THUMB_EVERY = 5000 // minimum ms between thumbnail captures (toBlob is not free)
 
 /**
- * Restaura el último proyecto al arrancar y va guardando el activo solo.
+ * Restores the last project at startup and keeps saving the active one by
+ * itself.
  *
- * Devuelve `true` cuando ya ha terminado de restaurar: hasta entonces NO se
- * guarda, o el estado inicial vacío pisaría lo guardado antes de cargarlo.
+ * It returns `true` once restoring is done: until then NOTHING is saved, or the
+ * empty initial state would overwrite what was saved before loading it.
  */
 export function useSession(): boolean {
   const [restored, setRestored] = useState(false)
@@ -31,8 +32,8 @@ export function useSession(): boolean {
       .getState()
       .init()
       .catch((error) => {
-        // Sin persistencia (modo privado, cuota…) la app tiene que funcionar
-        // igual: se trabaja en memoria y no se guarda.
+        // With no persistence (private mode, quota…) the app still has to
+        // work: you work in memory and nothing is saved.
         console.error('No se pudo restaurar la sesión:', error)
       })
       .then(() => {
@@ -44,35 +45,36 @@ export function useSession(): boolean {
   }, [])
 
   /*
-    Las fuentes que el documento dice usar se cargan solas, aquí.
+    The fonts the document says it uses load themselves, here.
 
-    Va junto al autoguardado y no en un componente porque es lo mismo que hace
-    este módulo: sostener lo que el documento necesita de fuera del documento.
-    Cubre las tres entradas de una fuente —abrir un proyecto, crear una capa de
-    texto y elegir una fuente nueva— con una sola suscripción.
+    It sits next to the autosave and not in a component because it is the same
+    thing this module does: holding up what the document needs from outside the
+    document. It covers the three ways a font arrives — opening a project,
+    creating a text layer and choosing a new font — with a single
+    subscription.
   */
   useEffect(() => {
     if (!restored) return
     return watchProjectFonts()
   }, [restored])
 
-  // Autoguardado del documento (con espera, para no escribir en cada fotograma).
+  // Autosaving the document (debounced, so it does not write on every frame).
   useEffect(() => {
     if (!restored) return
     let timer: ReturnType<typeof setTimeout> | undefined
     let lastSaved = ''
     let lastThumb = 0
     const unsubscribe = useStore.subscribe(() => {
-      // El store cambia también por cosas que no son del documento (posición
-      // del audio, progreso del export…): solo se reacciona si cambió el doc.
+      // The store also changes for things that are not the document (audio
+      // position, export progress…): it only reacts if the doc changed.
       const doc = currentDoc()
       const json = JSON.stringify(doc)
       if (json === lastSaved) return
       lastSaved = json
       clearTimeout(timer)
       timer = setTimeout(() => {
-        // Al cambiar de proyecto, `switchTo` guarda él mismo antes de abrir el
-        // otro: un guardado pendiente a mitad de cambio no debe disparar.
+        // When switching project, `switchTo` saves by itself before opening the
+        // other one: a save pending mid-switch must not fire.
         if (useProjects.getState().switching) return
         const withThumbnail = Date.now() - lastThumb > THUMB_EVERY
         if (withThumbnail) lastThumb = Date.now()
@@ -88,21 +90,21 @@ export function useSession(): boolean {
   return restored
 }
 
-/** Id del proyecto activo (o `null` si aún no se ha restaurado nada). */
+/** The active project's id (or `null` if nothing has been restored yet). */
 const activeId = () => useProjects.getState().activeId
 
-/** Guarda el audio elegido en el proyecto activo. */
+/** Saves the chosen audio into the active project. */
 export function rememberAudio(file: File) {
   const id = activeId()
   if (id) saveFileBlob(audioKey(id), { blob: file, name: file.name })
 }
 
 /**
- * Guarda cada mapa de profundidad recién calculado en su capa.
+ * Saves each freshly computed depth map onto its layer.
  *
- * Se engancha una sola vez, al cargar el módulo: `depth.ts` avisa con la URL de
- * la foto y aquí se busca de qué capa es. Si el proyecto cambia a mitad de
- * cálculo, la capa ya no se encuentra y no se guarda nada — se recalculará.
+ * It hooks in once, when the module loads: `depth.ts` announces the photo's URL
+ * and here it is matched to a layer. If the project changes mid-computation the
+ * layer is no longer found and nothing is saved — it will be recomputed.
  */
 onDepthComputed((url, lienzo) => {
   const id = activeId()
@@ -116,39 +118,39 @@ onDepthComputed((url, lienzo) => {
   }, 'image/png')
 })
 
-/** Guarda la imagen de una capa en el proyecto activo. */
+/** Saves a layer's image into the active project. */
 export function rememberLayerImage(layerId: string, file: File) {
   const id = activeId()
   if (id) saveFileBlob(layerKey(id, layerId), { blob: file, name: file.name })
 }
 
 /**
- * Olvida el fichero guardado de una capa borrada.
+ * Forgets a deleted layer's saved file.
  *
- * OJO: aquí NO se suelta la url `blob:`. Deshacer resucita la capa con la MISMA
- * `imageUrl` en el documento, así que revocarla al borrar dejaría la capa
- * restaurada sin imagen hasta recargar. Las urls se sueltan todas juntas al
- * cerrar el proyecto (`releaseObjectUrls`), que es cuando el historial se tira
- * y ya nadie puede volver atrás.
+ * CAREFUL: the `blob:` url is NOT released here. Undo brings the layer back
+ * with the SAME `imageUrl` in the document, so revoking it on delete would
+ * leave the restored layer with no image until a reload. The urls are all
+ * released together when the project is closed (`releaseObjectUrls`), which is
+ * when the history is thrown away and nobody can go back any more.
  */
 export function forgetLayerImage(layerId: string) {
   const id = activeId()
   if (!id) return
   deleteFileBlob(layerKey(id, layerId))
-  // El mapa es de esa foto: sin ella no sirve de nada.
+  // The map belongs to that photo: without it, it is of no use.
   deleteFileBlob(depthKey(id, layerId))
 }
 
 /**
- * Duplica el fichero guardado de una capa bajo el id de su copia (al pegar o
- * duplicar capas): sin esto la copia perdería su imagen al recargar.
+ * Duplicates a layer's saved file under its copy's id (when pasting or
+ * duplicating layers): without this the copy would lose its image on reload.
  */
 export async function duplicateLayerImage(oldId: string, newId: string) {
   const id = activeId()
   if (!id) return
   const file = await loadFileBlob(layerKey(id, oldId))
   if (file) await saveFileBlob(layerKey(id, newId), file)
-  // Y su mapa, si ya estaba calculado: la copia es la misma foto.
+  // And its map, if it was already computed: the copy is the same photo.
   const mapa = await loadFileBlob(depthKey(id, oldId))
   if (mapa) await saveFileBlob(depthKey(id, newId), mapa)
 }

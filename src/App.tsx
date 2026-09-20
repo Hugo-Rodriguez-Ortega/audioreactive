@@ -46,58 +46,60 @@ export default function App() {
   const setAudioError = useStore((s) => s.setAudioError)
   const autoGain = useStore((s) => s.autoGain)
   const trackLufs = useStore((s) => s.trackLufs)
-  // Cuántos dB se están corrigiendo AHORA MISMO: 0 si está apagado o si la
-  // pista todavía no se ha medido.
+  // How many dB are being corrected RIGHT NOW: 0 if it is off or if the track
+  // has not been measured yet.
   const correccionDb = autoGain && trackLufs !== null ? autoGainDb(trackLufs) : 0
   const setFormatSize = useStore((s) => s.setFormatSize)
   const audioInput = useRef<HTMLInputElement>(null)
 
-  // Tope real de la GPU: pasarse no da un error claro, salen texturas negras.
-  // Por el hook y no leyendo `engineRef` aquí: el motor no existe en el primer
-  // render, y sin suscripción el aviso se quedaba con el valor de reserva.
+  // The GPU's real limit: going over it does not give a clear error, it gives
+  // black textures. Through the hook and not by reading `engineRef` here: the
+  // engine does not exist on the first render, and with no subscription the
+  // notice was stuck with the fallback value.
   const maxLado = Math.min(MAX_CANVAS, useMaxTextureSize())
   const megapixeles = (format.width * format.height) / 1e6
 
-  // Restaura la sesión anterior y la mantiene guardada.
+  // Restores the previous session and keeps it saved.
   useSession()
 
   /**
-   * ÚNICO sitio que decide cuánto se corrige.
+   * The ONE place that decides how much is corrected.
    *
-   * La medida la hace el worker y el ajuste vive en el documento; juntarlos aquí
-   * evita que dos sitios manden sobre el mismo número. Vuelve a correr al
-   * apagar el interruptor, y entonces deja la corrección en 0.
+   * The worker does the measuring and the setting lives in the document;
+   * joining them here keeps two places from ruling over the same number. It
+   * runs again when the switch is turned off, and then leaves the correction at
+   * 0.
    */
   useEffect(() => {
     audioEngine.setAutoGainDb(correccionDb)
   }, [correccionDb])
 
-  // Reset del play cuando el audio termina.
+  // Resetting play when the audio ends.
   useEffect(() => {
     audioEngine.onEnded(() => setPlaying(false))
   }, [setPlaying])
 
-  // Atajos de teclado: deshacer/rehacer, copiar/pegar/duplicar y borrar.
+  // Keyboard shortcuts: undo/redo, copy/paste/duplicate and delete.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      // No secuestrar nada dentro de un campo del formulario.
+      // Do not hijack anything inside a form field.
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
 
-      // Esc: soltar la selección de efectos (⌘C vuelve a copiar capas).
+      // Esc: drop the effect selection (⌘C copies layers again).
       if (e.key === 'Escape') {
         selectEffects([])
         return
       }
 
-      // Flechas: empujar la selección por la mesa, lo mismo que arrastrarla.
+      // Arrows: nudge the selection around the stage, the same as dragging it.
       const flecha = FLECHAS[e.key]
       if (flecha && !e.metaKey && !e.ctrlKey) {
         if (nudgeSelection(flecha, e.shiftKey, e.altKey)) e.preventDefault()
         return
       }
 
-      // ⌫/Supr: borra la selección — efectos si los hay, capas si no.
+      // ⌫/Del: deletes the selection — effects if there are any, layers if not.
       if (!e.metaKey && !e.ctrlKey && (e.key === 'Backspace' || e.key === 'Delete')) {
         e.preventDefault()
         if (useStore.getState().selectedEffectIds.length > 0) {
@@ -119,7 +121,7 @@ export default function App() {
         copySelection()
       } else if (key === 'v') {
         e.preventDefault()
-        // Las capas pegadas duplican su fichero guardado bajo el id nuevo.
+        // Pasted layers duplicate their saved file under the new id.
         for (const [oldId, newId] of pasteClipboard()) {
           void duplicateLayerImage(oldId, newId)
         }
@@ -129,8 +131,8 @@ export default function App() {
           void duplicateLayerImage(oldId, newId)
         }
       } else if (key === '=' || key === '+' || key === '-' || key === '0' || key === '1') {
-        // Zoom de la vista. Se le quitan al navegador, que haría zoom de la
-        // interfaz entera en vez del lienzo.
+        // View zoom. Taken away from the browser, which would zoom the whole
+        // interface instead of the canvas.
         e.preventDefault()
         const engine = engineRef.current
         if (key === '-') engine?.zoomBy(0.8)
@@ -158,14 +160,14 @@ export default function App() {
     e.target.value = ''
     setAudioError(null)
     setPlaying(false)
-    // El nombre se pone YA: cargar un archivo largo tarda un momento y quedarse
-    // sin señal de que ha pasado algo es la misma sensación de avería que se
-    // quiere quitar de en medio.
+    // The name goes up RIGHT AWAY: loading a long file takes a moment, and
+    // being left with no sign that anything happened is the same feeling of
+    // breakage this is meant to get rid of.
     setAudioName(file.name)
     try {
-      // La pista se da por cargada cuando el navegador confirma que sabe leerla.
-      // Si no puede (AIFF, ALAC…), `loadFile` lo intenta rescatar y, si tampoco,
-      // lanza con el motivo ya escrito para enseñarlo.
+      // The track counts as loaded when the browser confirms it can read it. If
+      // it cannot (AIFF, ALAC…), `loadFile` tries to rescue it and, failing
+      // that, throws with the reason already written out to be shown.
       await audioEngine.loadFile(file)
       rememberAudio(file)
     } catch (error) {
@@ -177,11 +179,11 @@ export default function App() {
   return (
     <div className="app">
       {/*
-        La tarjeta gráfica ha perdido el contexto de WebGL. Sin este aviso la
-        aplicación se queda enseñando el último fotograma, sin error y sin nada
-        que se mueva: parece colgada. Rehacer texturas, shaders y estelas es un
-        trabajo que hoy no se hace, así que lo honesto es decirlo y pedir que se
-        recargue — el proyecto está guardado, no se pierde nada.
+        The graphics card has lost the WebGL context. Without this notice the
+        application sits there showing the last frame, with no error and nothing
+        moving: it looks hung. Rebuilding textures, shaders and trails is work
+        that is not done today, so the honest thing is to say so and ask for a
+        reload — the project is saved, nothing is lost.
       */}
       {glLost && (
         <div className="gl-lost" role="alert">
@@ -193,9 +195,9 @@ export default function App() {
       )}
 
       {/*
-        Todo fallo de sonido acaba aquí. Antes no acababa en ningún sitio: el
-        botón de reproducir se quedaba apagado y no había forma de saber que el
-        archivo era de un formato que este navegador no lee.
+        Every sound failure ends up here. It used to end up nowhere: the play
+        button stayed dark and there was no way to know the file was in a format
+        this browser does not read.
       */}
       {audioError && (
         <div className="audio-error" role="alert">
@@ -255,8 +257,8 @@ export default function App() {
                   key={f.id}
                   className={`format-btn ${f.id === format.id ? 'active' : ''}`}
                   onClick={() => setFormat(f)}
-                  // Un preset que no cabe en esta tarjeta gráfica no se ofrece:
-                  // elegirlo recortaría el lado sin avisar.
+                  // A preset that does not fit this graphics card is not
+                  // offered: choosing it would clamp the side without warning.
                   disabled={Math.max(f.width, f.height) > maxLado}
                   title={
                     Math.max(f.width, f.height) > maxLado

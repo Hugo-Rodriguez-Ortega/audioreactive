@@ -11,14 +11,14 @@ import {
 } from './shaping'
 
 /**
- * Moldeado de la señal. Lo que se comprueba aquí, sobre todo, es la
- * INDEPENDENCIA DE LOS FOTOGRAMAS POR SEGUNDO: es el error que más veces se ha
- * colado en este tipo de motores (un alfa fijo por fotograma hace que la misma
- * estela dure el doble al bajar de 60 a 30 fps) y el que peor se detecta a ojo,
- * porque solo se nota comparando la previsualización con el vídeo exportado.
+ * Signal shaping. What is checked here, above all, is INDEPENDENCE FROM THE
+ * FRAME RATE: it is the mistake that has slipped into this kind of engine most
+ * often (a fixed per-frame alpha makes the same trail last twice as long when
+ * dropping from 60 to 30 fps) and the hardest to catch by eye, because it only
+ * shows when comparing the preview with the exported video.
  */
 
-/** Aplica `step` durante `seconds` a `fps`, y devuelve el valor final. */
+/** Applies `step` for `seconds` at `fps`, and returns the final value. */
 function simular(
   seconds: number,
   fps: number,
@@ -45,10 +45,10 @@ describe('envelopeStep', () => {
   })
 
   it('usa el ataque al subir y la caída al bajar', () => {
-    // Con caída lentísima, bajar desde 1 apenas se mueve...
+    // With a very slow decay, coming down from 1 barely moves...
     const bajando = envelopeStep(0, 1, 10, 5000, 1 / 60)
     expect(bajando).toBeGreaterThan(0.99)
-    // ...aunque el ataque sea instantáneo.
+    // ...even if the attack is instantaneous.
     const subiendo = envelopeStep(1, 0, 10, 5000, 1 / 60)
     expect(subiendo).toBeGreaterThan(bajando - 1)
   })
@@ -79,7 +79,7 @@ describe('decayStep', () => {
   })
 
   it('no se queda clavado con una caída de 0', () => {
-    // Sin el suelo de la constante, un release 0 daría exp(-inf) o NaN.
+    // Without the constant's floor, a release of 0 would give exp(-inf) or NaN.
     const out = decayStep(1, 0, 1 / 60)
     expect(Number.isFinite(out)).toBe(true)
     expect(out).toBeLessThan(1)
@@ -90,7 +90,7 @@ describe('slowAverageStep', () => {
   it('persigue a la señal sin alcanzarla de golpe', () => {
     const next = slowAverageStep(0, 1, 1 / 60)
     expect(next).toBeGreaterThan(0)
-    expect(next).toBeLessThan(0.2) // es una media LENTA
+    expect(next).toBeLessThan(0.2) // it is a SLOW average
   })
 
   it('converge al mismo valor a 30 que a 60 fps', () => {
@@ -111,12 +111,13 @@ describe('isOnset', () => {
   })
 
   it('no dispara en silencio, aunque la media sea aún menor', () => {
-    // Sin el suelo, en silencio casi absoluto cualquier ruido parecería un salto
-    // gigante al dividir por una media casi cero.
+    // Without the floor, in near-total silence any noise would look like a
+    // giant jump when divided by an almost-zero average.
     //
-    // Los números son de FLUJO, no de energía: el detector pasó a mirar cuánta
-    // energía SUBE, y esas cifras son un orden de magnitud más pequeñas que las
-    // de "cuánta energía hay". Por eso el suelo bajó de 0.04 a 0.004.
+    // The numbers are about FLUX, not energy: the detector moved to watching
+    // how much energy RISES, and those figures are an order of magnitude
+    // smaller than "how much energy there is". That is why the floor went down
+    // from 0.04 to 0.004.
     expect(isOnset(0.001, 0.00001, 0, holgado)).toBe(false)
   })
 
@@ -125,17 +126,17 @@ describe('isOnset', () => {
   })
 
   it('subir el umbral exige un salto más bruto', () => {
-    // Un salto de ×2 (0.2 sobre una media de 0.08) pasa con umbral 0...
+    // A ×2 jump (0.2 over an average of 0.08) passes with threshold 0...
     expect(isOnset(0.2, 0.08, 0, holgado)).toBe(true)
-    // ...pero no con el umbral arriba, que pide ×2.95.
+    // ...but not with the threshold up, which demands ×2.95.
     expect(isOnset(0.2, 0.08, 0.9, holgado)).toBe(false)
   })
 
   it('el umbral al máximo sigue dejando pasar un golpe muy bruto', () => {
-    // Documenta el techo real del mando: pida lo que pida, un salto de ×3
-    // dispara igual. El deslizador va de 0 a 0.9, así que el salto exigido
-    // nunca pasa de ×2.95 — si algún día hace falta cortar más, hay que tocar
-    // ONSET_BASE_RATIO, no el rango del control.
+    // It documents the control's real ceiling: ask what you like, a ×3 jump
+    // fires anyway. The slider runs from 0 to 0.9, so the required jump never
+    // goes past ×2.95 — if one day it has to cut harder, the thing to touch is
+    // ONSET_BASE_RATIO, not the control's range.
     expect(isOnset(0.3, 0.08, 0.9, holgado)).toBe(true)
   })
 })
@@ -147,9 +148,9 @@ describe('shapeOutput', () => {
 
   it('el umbral corta por debajo y REESCALA por encima', () => {
     expect(shapeOutput(0.3, 'follow', 0.5, 1)).toBe(0)
-    // Justo en el medio del tramo que queda: 0.75 sobre un umbral de 0.5 → 0.5
+    // Right in the middle of what is left: 0.75 over a threshold of 0.5 → 0.5
     expect(shapeOutput(0.75, 'follow', 0.5, 1)).toBeCloseTo(0.5, 10)
-    // Y el tope sigue siendo 1: no se pierde recorrido.
+    // And the ceiling is still 1: no range is lost.
     expect(shapeOutput(1, 'follow', 0.5, 1)).toBeCloseTo(1, 10)
   })
 
@@ -173,9 +174,9 @@ describe('trailDecay', () => {
   })
 
   it('la MISMA estela dura lo mismo a 24, 30 y 60 fps', () => {
-    // El bug clásico: con un alfa fijo por fotograma, bajar los fps a la mitad
-    // hacía durar la estela el doble, y el vídeo exportado no se parecía a la
-    // previsualización.
+    // The classic bug: with a fixed per-frame alpha, halving the fps made the
+    // trail last twice as long, and the exported video did not look like the
+    // preview.
     const tras = (fps: number) => simular(1, fps, (v, dt) => v * trailDecay(2, dt), 1)
     expect(tras(30)).toBeCloseTo(tras(60), 6)
     expect(tras(24)).toBeCloseTo(tras(60), 6)
@@ -197,13 +198,13 @@ describe('modulate', () => {
   })
 
   it('el mismo porcentaje significa lo mismo en rangos distintos', () => {
-    // La mitad del recorrido, vaya el efecto de 0 a 1 o de 0 a 200.
+    // Half the range, whether the effect runs from 0 to 1 or from 0 to 200.
     expect(modulate(0, 0.5, 100, 0, 1)).toBeCloseTo(0.5, 10)
     expect(modulate(0, 0.5, 100, 0, 200)).toBeCloseTo(100, 10)
   })
 
   it('en negativo el golpe BAJA el mando, en la misma medida', () => {
-    // Sensibilidad en los dos sentidos (2026-09-18): −50 % es el espejo de +50 %.
+    // Sensitivity both ways (2026-09-18): −50 % mirrors +50 %.
     expect(modulate(150, 1, -50, 0, 200)).toBe(50)
     expect(modulate(50, 1, 50, 0, 200)).toBe(150)
   })

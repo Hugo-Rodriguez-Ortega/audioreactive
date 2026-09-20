@@ -5,22 +5,22 @@ import { ensureFont, fontsReady } from './index'
 import type { ProjectFont } from '../store/tree'
 
 /**
- * Quién carga las fuentes del proyecto, y cuándo.
+ * Who loads the project's fonts, and when.
  *
- * El motor NO las carga. Dibuja con lo que haya en `document.fonts` y mira la
- * generación para saber si tiene que re-rasterizar; nada más. Es a propósito:
- * cargar una fuente embebida es leer un blob de IndexedDB, o sea persistencia, y
- * meter eso dentro de `VisualEngine` lo ataría a la base de datos — que es justo
- * lo que no tiene hoy y lo que permite que los tests visuales monten escenas sin
- * proyecto.
+ * The engine does NOT load them. It draws with whatever is in `document.fonts`
+ * and watches the generation to know whether it has to re-rasterise; nothing
+ * more. That is deliberate: loading an embedded font means reading a blob from
+ * IndexedDB, that is, persistence, and putting that inside `VisualEngine` would
+ * tie it to the database — which is exactly what it does not have today and
+ * what lets the visual tests build scenes with no project.
  *
- * Así que se hace desde fuera, en UN solo sitio: una suscripción al store que
- * reacciona a la lista `doc.fonts`. Ese único camino cubre las tres formas en
- * que una fuente aparece —abrir un proyecto guardado, crear una capa de texto y
- * elegir una fuente nueva— sin que ninguna de las tres tenga que acordarse.
+ * So it is done from outside, in ONE place: a store subscription that reacts to
+ * the `doc.fonts` list. That single path covers the three ways a font shows up
+ * — opening a saved project, creating a text layer and choosing a new font —
+ * without any of the three having to remember.
  */
 
-/** Lee los bytes de una fuente embebida del proyecto activo. */
+/** Reads the bytes of a font embedded in the active project. */
 function bytesOf(font: ProjectFont): () => Promise<ArrayBuffer | null> {
   return async () => {
     const projectId = useProjects.getState().activeId
@@ -30,23 +30,23 @@ function bytesOf(font: ProjectFont): () => Promise<ArrayBuffer | null> {
   }
 }
 
-/** Deja cargadas todas las fuentes que el documento dice usar. */
+/** Leaves every font the document says it uses loaded. */
 export function syncProjectFonts() {
   for (const font of useStore.getState().fonts) {
-    // `ensureFont` es idempotente y comparte la carga en curso, así que llamarlo
-    // en cada cambio del store no repite trabajo: la segunda vez devuelve la
-    // misma promesa.
+    // `ensureFont` is idempotent and shares the load in progress, so calling it
+    // on every store change repeats no work: the second time it returns the
+    // same promise.
     void ensureFont(font, bytesOf(font))
   }
 }
 
 /**
- * Empieza a vigilar la lista de fuentes. Devuelve cómo dejar de hacerlo.
+ * Starts watching the font list. It returns how to stop.
  *
- * Se suscribe a TODO el store y filtra por identidad de `fonts` en vez de usar
- * un selector: la lista solo cambia de identidad cuando se añade una fuente, así
- * que la comprobación es un `!==` y se hace 60 veces por segundo sin coste
- * mientras se arrastra un deslizador.
+ * It subscribes to the WHOLE store and filters by the identity of `fonts`
+ * instead of using a selector: the list only changes identity when a font is
+ * added, so the check is a `!==` and it happens 60 times a second at no cost
+ * while a slider is being dragged.
  */
 export function watchProjectFonts(): () => void {
   let previa = useStore.getState().fonts
@@ -60,20 +60,20 @@ export function watchProjectFonts(): () => void {
 }
 
 /**
- * Guarda los bytes de una fuente en el proyecto y la da de alta en el documento.
+ * Saves a font's bytes into the project and registers it in the document.
  *
- * Este es el momento en que se cumple lo decidido: **una fuente que viene de
- * fuera se embebe AL ELEGIRLA**, no al guardar. Hacerlo al guardar obligaría a
- * que el guardado supiera qué fuentes se han usado y a pedirle los bytes al
- * sistema otra vez —y en ese momento la fuente podría estar desinstalada, o el
- * permiso revocado, y el proyecto se guardaría cojo sin que nadie se enterara.
+ * This is the moment the decision is kept: **a font that comes from outside is
+ * embedded WHEN IT IS CHOSEN**, not when saving. Doing it on save would force
+ * the save to know which fonts had been used and to ask the system for the
+ * bytes again — and by then the font could be uninstalled, or the permission
+ * revoked, and the project would be saved lame with nobody the wiser.
  */
 export async function embedFont(font: ProjectFont, blob: Blob, name: string) {
   const projectId = useProjects.getState().activeId
   if (projectId) await saveFileBlob(fontKey(projectId, font.id), { blob, name })
   useStore.getState().addProjectFont(font)
-  // La suscripción también la cargaría, pero se espera aquí para poder decir en
-  // la interfaz si la fuente sirve ANTES de que el usuario la elija en una capa.
+  // The subscription would load it too, but it is awaited here so the interface
+  // can say whether the font works BEFORE the user picks it on a layer.
   return ensureFont(font, async () => await blob.arrayBuffer())
 }
 

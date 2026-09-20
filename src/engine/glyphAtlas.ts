@@ -10,40 +10,41 @@ import {
 } from './glyphLayout'
 
 /**
- * Los caracteres que sellan las Bolas, dibujados en una tira que muestrea el
- * shader.
+ * The characters the Balls stamp with, drawn into a strip the shader samples.
  *
- * Hermana de `RampLut` y con las mismas reglas: se redibuja SOLO cuando cambia
- * la firma, y se reutiliza el mismo lienzo y la misma textura en vez de crear
- * otros (una textura nueva por cambio deja la anterior huérfana en la GPU).
+ * Sister to `RampLut` and under the same rules: it is redrawn ONLY when the
+ * signature changes, and the same canvas and the same texture are reused
+ * instead of creating new ones (a new texture per change leaves the previous
+ * one orphaned on the GPU).
  *
- * **Por qué una tira y no un glifo por bola.** El shader decide el color de
- * cada píxel mirando texturas; no puede dibujar texto. Cada carácter distinto
- * se dibuja UNA vez en su hueco, y cada bola lee el hueco que le toca: da igual
- * que la rejilla tenga cuarenta bolas o cuatro mil.
+ * **Why a strip and not one glyph per ball.** The shader decides each pixel's
+ * colour by looking at textures; it cannot draw text. Each distinct character
+ * is drawn ONCE into its cell, and each ball reads the cell it is assigned: it
+ * makes no difference whether the grid has forty balls or four thousand.
  *
- * **Tamaño común.** Todos los caracteres se dibujan al mismo cuerpo, el que
- * hace caber al más grande de la cadena en su hueco. Ajustarlos uno a uno haría
- * que un punto saliera tan grande como una «M». Cada uno sí se centra por su
- * propia caja, para que una «g» con descendente no quede más alta que la «a».
+ * **A common size.** Every character is drawn at the same body size, the one
+ * that makes the largest in the string fit its cell. Fitting them one by one
+ * would make a full stop come out as big as an «M». Each one is centred by its
+ * own box, though, so a «g» with a descender does not sit higher than the
+ * «a».
  */
 export class GlyphAtlas {
   readonly source: ImageSource
   private readonly lienzo: HTMLCanvasElement
   private readonly ctx: CanvasRenderingContext2D
   private firma = ''
-  /** Cuántos caracteres hay dibujados. 0 = la cadena está vacía. */
+  /** How many characters are drawn. 0 = the string is empty. */
   count = 0
-  /** Huecos por lado de la tira (ver `atlasGrid`). */
+  /** Cells per side of the strip (see `atlasGrid`). */
   grid = 1
 
   constructor() {
     /*
-      Nace diminuta (con la forma en «Esfera» la tira no se usa y no debe ocupar
-      memoria de la GPU), pero de 2 px y NO de 1: PixiJS decide si el sampler de
-      esta textura usa mipmaps al crearlo, mirando cuántos niveles tiene la
-      textura en ese momento, y con 1 px tendría uno solo y se quedaría sin
-      mipmaps para siempre.
+      It is born tiny (with the shape set to «Esfera» the strip is unused and
+      must not take up GPU memory), but 2 px and NOT 1: PixiJS decides whether
+      this texture's sampler uses mipmaps when it creates it, looking at how
+      many levels the texture has at that moment, and with 1 px it would have
+      just one and would go without mipmaps forever.
     */
     this.lienzo = document.createElement('canvas')
     this.lienzo.width = 2
@@ -56,39 +57,39 @@ export class GlyphAtlas {
       addressMode: 'clamp-to-edge',
       scaleMode: 'linear',
       /*
-        Mipmap «nearest» a propósito, por dos motivos que vienen de PixiJS:
+        Mipmap «nearest» on purpose, for two reasons that come from PixiJS:
 
-        - En WebGL2 el sampler se cachea por la COMBINACIÓN de parámetros del
-          estilo, no por textura. Con el estilo por defecto (clamp + lineal) la
-          tira compartiría sampler con todas las texturas corrientes —la tabla
-          del degradado, las imágenes— y el modo de mipmap lo fijaría la primera
-          que lo creara: según el orden de carga, las letras salían sin mipmaps
-          (finas, con dientes) o contagiaban su modo a las demás. Un estilo
-          distinto le da un sampler propio.
-        - Con «linear», PixiJS no escribe el filtro de reducción al crear el
-          sampler y se queda el de WebGL por defecto (NEAREST_MIPMAP_LINEAR).
-          Con «nearest» lo escribe: LINEAR_MIPMAP_NEAREST, bilineal dentro de
-          cada nivel.
+        - In WebGL2 the sampler is cached by the COMBINATION of style
+          parameters, not per texture. With the default style (clamp + linear)
+          the strip would share a sampler with every ordinary texture — the
+          gradient's lookup table, the images — and the mipmap mode would be
+          fixed by whichever created it first: depending on load order, the
+          letters came out with no mipmaps (thin, jagged) or passed their mode
+          on to the others. A different style gives it a sampler of its own.
+        - With «linear», PixiJS does not write the minification filter when
+          creating the sampler and WebGL's default stands
+          (NEAREST_MIPMAP_LINEAR). With «nearest» it does write it:
+          LINEAR_MIPMAP_NEAREST, bilinear within each level.
 
-        La mezcla ENTRE niveles la hace el shader leyendo dos (ver `sello` en
-        las Bolas), así que el resultado es trilineal igualmente.
+        The blend BETWEEN levels is done by the shader reading two of them (see
+        `sello` in the Balls), so the result is trilinear all the same.
       */
       mipmapFilter: 'nearest',
-      // Una letra de 128 px leída en una bola de 20 px necesita los niveles
-      // reducidos, o parpadea al moverse. La tira mide potencia de dos justo
-      // para poder tenerlos.
+      // A 128 px letter read into a 20 px ball needs the reduced levels, or it
+      // flickers as it moves. The strip is a power of two precisely so it can
+      // have them.
       autoGenerateMipmaps: true,
     })
   }
 
-  /** Redibuja la tira si ha cambiado algo de lo que la define. */
+  /** Redraws the strip if anything that defines it has changed. */
   sync(text: string, fontId: string, weight: number, fontGeneration: number) {
     const glyphs = splitGlyphs(text)
     const firma = glyphSignature(glyphs, fontId, weight, fontGeneration)
     if (firma === this.firma) return
     this.firma = firma
     this.count = glyphs.length
-    // Sin caracteres el shader no dibuja nada y ni siquiera lee la tira.
+    // With no characters the shader draws nothing and does not even read the strip.
     if (glyphs.length === 0) return
 
     const grid = atlasGrid(glyphs.length)
@@ -97,17 +98,16 @@ export class GlyphAtlas {
       this.lienzo.width = lado
       this.lienzo.height = lado
       /*
-        Los niveles de mipmap, ANTES de redimensionar. PixiJS los calcula una
-        sola vez, la primera vez que sube la textura, y `resize` no los rehace:
-        una tira que se subió con 1 px (un Bolas que empezó en «Esfera») se
-        quedaba con un único nivel para siempre. Las letras pequeñas salían
-        finas y con dientes, y tras recargar el proyecto —la tira nacía ya
-        grande— se veían bien. El lado es potencia de dos, así que el
-        logaritmo es exacto.
+        The mipmap levels, BEFORE resizing. PixiJS works them out just once,
+        the first time it uploads the texture, and `resize` does not redo them:
+        a strip uploaded at 1 px (a Balls that started on «Esfera») was stuck
+        with a single level forever. Small letters came out thin and jagged,
+        and after reloading the project — the strip was born large — they
+        looked right. The side is a power of two, so the logarithm is exact.
       */
       this.source.mipLevelCount = Math.log2(lado) + 1
-      // Sin esto la textura de la GPU conserva su tamaño anterior y la tira
-      // nueva se sube recortada.
+      // Without this the GPU texture keeps its previous size and the new strip
+      // is uploaded cropped.
       this.source.resize(lado, lado)
     }
     this.grid = grid
@@ -121,8 +121,8 @@ export class GlyphAtlas {
     ctx.textBaseline = 'alphabetic'
     ctx.fillStyle = '#ffffff'
 
-    // Se mide a un cuerpo de referencia y se escala para que el carácter más
-    // grande de la cadena llene el hueco.
+    // It is measured at a reference body size and scaled so the largest
+    // character in the string fills the cell.
     ctx.font = `${peso} ${interior}px ${familia}`
     const mayor = Math.max(
       0,
@@ -134,8 +134,8 @@ export class GlyphAtlas {
         )
       }),
     )
-    // Una cadena de solo espacios no tiene caja: se dibuja (en blanco) al
-    // cuerpo de referencia.
+    // A string of nothing but spaces has no box: it is drawn (blank) at the
+    // reference body size.
     const cuerpo = mayor > 0 ? (interior * interior) / mayor : interior
     ctx.font = `${peso} ${cuerpo}px ${familia}`
 
@@ -149,8 +149,8 @@ export class GlyphAtlas {
         cy + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2,
       )
     })
-    // El lienzo ha cambiado, pero nadie le ha dicho a la GPU que lo vuelva a
-    // subir (ni que rehaga los mipmaps).
+    // The canvas has changed, but nobody told the GPU to upload it again (nor
+    // to rebuild the mipmaps).
     this.source.update()
   }
 }
