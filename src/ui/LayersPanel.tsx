@@ -275,7 +275,7 @@ export function LayersPanel() {
       setAvisoImportar(
         porCapas
           ? `Entró una capa por cada capa del documento (${ids.length}), rasterizadas. Para trazados editables, exporta SVG desde Illustrator.`
-          : 'De un .ai entra el dibujo rasterizado. Para trazados editables —y que reaccionen al sonido—, exporta SVG desde Illustrator e impórtalo con «⬡ SVG».',
+          : 'De un .ai entra el dibujo rasterizado, en UNA capa. Para que entre una capa por cada una de las tuyas, en Illustrator: Archivo › Guardar como › Adobe PDF, y marca «Crear capas de Acrobat a partir de capas de nivel superior» — lo que esté dentro de un grupo o de una subcapa entra junto. Para trazados editables —y que reaccionen al sonido—, exporta SVG e impórtalo con «⬡ SVG».',
       )
     } catch (error) {
       setAvisoImportar(error instanceof Error ? error.message : 'No se pudo importar el documento')

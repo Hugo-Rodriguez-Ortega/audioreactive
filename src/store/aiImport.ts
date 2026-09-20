@@ -80,6 +80,18 @@ export async function aiACapas(
       canvas: lienzo,
       canvasContext: lienzo.getContext('2d')!,
       viewport,
+      /*
+        TRANSPARENT background, which is not what pdf.js does by default: it
+        paints the page white, as a page. Here the document is a LAYER, and a
+        white rectangle behind it hides everything underneath — which was
+        exactly the complaint (2026-09-20, Hugo): an `.ai` with no background
+        came in with one.
+
+        A PDF that really does carry a white rectangle (an artboard filled in
+        Illustrator) still brings it, and that is correct: that white is part of
+        the drawing.
+      */
+      background: 'rgba(0,0,0,0)',
       ...(config ? { optionalContentConfigPromise: Promise.resolve(config) } : {}),
     } as never).promise
     return lienzo

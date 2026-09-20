@@ -178,6 +178,63 @@ try {
     conCapas.hijos.join(','),
   )
 
+  // --- Lo que el documento NO pinta tiene que quedar transparente (2026-09-20) ---
+  // pdf.js pinta la página de blanco por defecto, como una página. Aquí el
+  // documento es una CAPA: ese blanco tapaba todo lo que hubiera debajo.
+  await pagina.evaluate(() => {
+    const s = () => window.__store.getState()
+    s().layers.slice().forEach((n) => s().removeNode(n.id))
+    // Un fondo de mesa bien reconocible: si se ve, es que el .ai no lo tapa.
+    window.__store.setState({ canvasColor: '#00c000' })
+  })
+  const hoja2 = await navegador.newPage()
+  // Sin fondo en el body: Chrome deja el resto de la página SIN PINTAR, que es
+  // lo que hace un .ai sin fondo.
+  await hoja2.setContent(`
+    <style>
+      @page { size: 400px 400px; margin: 0 }
+      body { margin: 0; width: 400px; height: 400px }
+      .c { position: absolute; left: 0; top: 0; width: 400px; height: 120px; background: #1040d0 }
+    </style>
+    <div class="c"></div>
+  `)
+  const pdfSinFondo = await hoja2.pdf({ width: '400px', height: '400px', printBackground: true, pageRanges: '1' })
+  await hoja2.close()
+
+  await pagina.setInputFiles('input[type=file][accept*=".ai"]', {
+    name: 'sinFondo.ai',
+    mimeType: 'application/postscript',
+    buffer: pdfSinFondo,
+  })
+  await pagina.waitForFunction(() => window.__store.getState().layers.length === 1, null, { timeout: 20000 })
+  await pagina.waitForTimeout(700)
+  const transparencia = await pagina.evaluate(() => {
+    const e = window.__engine
+    e.beginOffline(1, 0)
+    try {
+      e.renderFrame(1 / 30, 0)
+      const o = document.createElement('canvas')
+      o.width = 400
+      o.height = 400
+      const ctx = o.getContext('2d')
+      ctx.drawImage(e.app.canvas, 0, 0, 400, 400)
+      const leer = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3))
+      return { dibujo: leer(200, 60), vacio: leer(200, 300) }
+    } finally {
+      e.endOffline()
+    }
+  })
+  check(
+    'donde el documento dibuja, se ve el dibujo',
+    transparencia.dibujo[2] > 120 && transparencia.dibujo[1] < 120,
+    transparencia.dibujo.join(','),
+  )
+  check(
+    'y donde no dibuja se ve el fondo de la mesa, no un blanco',
+    transparencia.vacio[1] > 120 && transparencia.vacio[0] < 120 && transparencia.vacio[2] < 120,
+    transparencia.vacio.join(','),
+  )
+
   check('sin errores en la consola del navegador', erroresConsola.length === 0, erroresConsola[0])
 } finally {
   await navegador.close()
