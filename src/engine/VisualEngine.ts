@@ -1081,7 +1081,7 @@ export class VisualEngine {
     const numero = (p: ParamState | undefined) => (p && isNumberParam(p) ? p.base : 0)
     const walk = (nodes: LayerNode[]) => {
       for (const node of nodes) {
-        // El retardo escalonado de «Duplicar» también guarda pasado, y puede ir
+        // «Duplicar»'s staggered delay stores the past too, and it can sit
         // inside a group: its ring needs the same filling time as the echo.
         for (const fx of node.effects) {
           if (!fx.enabled || fx.type !== 'duplicate') continue
@@ -1371,7 +1371,7 @@ export class VisualEngine {
       view.sprite.texture.source.resize(video.videoWidth, video.videoHeight)
       this.layoutView(view)
     })
-    // Desenchufada a mitad de sesión.
+    // Unplugged mid-session.
     for (const pista of stream.getVideoTracks()) {
       pista.addEventListener('ended', () => {
         if (view.liveVideo === video) this.cameraUnavailable(view, nodeId, 'missing')
@@ -2967,7 +2967,7 @@ export class VisualEngine {
     const { tempo, lfos, duration } = useStore.getState()
     const rate = TIME_MAP_RATE
     // With no audio there is no clock advancing, but the offline render can ask
-    // cualquier instante: 10 minutos de tabla cubren cualquier uso razonable.
+    // for any instant: 10 minutes of table cover any reasonable use.
     const seconds = duration > 0 ? duration + 1 : 600
     const steps = Math.max(2, Math.round(seconds * rate))
     const dt = 1 / rate

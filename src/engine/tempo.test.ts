@@ -2,21 +2,22 @@ import { describe, expect, it } from 'vitest'
 import { ONSET_FPS, bestPhase, estimateTempo, onsetCurve, sharpen } from './tempo'
 
 /**
- * El detector de tempo, contra pistas sintéticas de BPM conocido.
+ * The tempo detector, against synthetic tracks of known BPM.
  *
- * Se generan aquí en vez de meter mp3s al repo: así el test dice exactamente
- * qué se le está dando y por qué debería acertar, y se pueden fabricar los
- * casos difíciles a voluntad (tempo raro, entrada con silencio, ruido de fondo,
- * un tema sin pulso). Lo que NO comprueba —ni puede— es que acierte con música
- * de verdad: eso se mira a oído y por eso el número es editable.
+ * They are generated here instead of putting mp3s into the repo: that way the
+ * test says exactly what it is being given and why it should get it right, and
+ * the hard cases can be built at will (an odd tempo, an intro with silence,
+ * background noise, a track with no beat). What it does NOT check — nor can — is
+ * that it gets real music right: that is judged by ear, and that is why the
+ * number is editable.
  */
 
 const SR = 44100
 
 /**
- * Pista de clics: un golpe corto de ruido con caída rápida en cada pulso, sobre
- * un fondo suave. Es lo mínimo que se parece a una batería para el flujo
- * espectral: un impulso ancho en frecuencia que aparece de golpe.
+ * A click track: a short burst of noise with a fast decay on each beat, over a
+ * soft background. It is the least that resembles drums for the spectral flux: a
+ * frequency-wide impulse appearing all at once.
  */
 function clickTrack(opts: {
   bpm: number
@@ -29,8 +30,8 @@ function clickTrack(opts: {
   const n = Math.round(seconds * SR)
   const out = new Float32Array(n)
 
-  // Ruido reproducible: un generador congruencial, no Math.random(), para que
-  // un fallo del detector se pueda repetir tal cual.
+  // Reproducible noise: a congruential generator, not Math.random(), so a
+  // detector failure can be repeated exactly.
   let estado = (opts.seed ?? 12345) >>> 0
   const rnd = () => {
     estado = (Math.imul(estado, 1664525) + 1013904223) >>> 0
@@ -40,11 +41,11 @@ function clickTrack(opts: {
   for (let i = 0; i < n; i++) out[i] = rnd() * noise
 
   const periodo = (60 / bpm) * SR
-  const largo = Math.round(SR * 0.03) // 30 ms de golpe
+  const largo = Math.round(SR * 0.03) // a 30 ms hit
   for (let t = offset * SR; t < n; t += periodo) {
     const inicio = Math.round(t)
     for (let k = 0; k < largo && inicio + k < n; k++) {
-      // Ruido con envolvente exponencial: ancho de banda y ataque brusco.
+      // Noise with an exponential envelope: wide bandwidth and a sharp attack.
       out[inicio + k] += rnd() * 2 * Math.exp(-k / (largo * 0.25))
     }
   }
@@ -54,7 +55,7 @@ function clickTrack(opts: {
 describe('onsetCurve', () => {
   it('marca un pico por golpe y casi nada entre medias', () => {
     const curva = onsetCurve(clickTrack({ bpm: 120, seconds: 6 }), SR)
-    // 120 BPM = 2 golpes por segundo; a 100 fps, un pico cada 50 fotogramas.
+    // 120 BPM = 2 hits per second; at 100 fps, one peak every 50 frames.
     const media = curva.reduce((a, b) => a + b, 0) / curva.length
     const picos = [...curva].filter((v) => v > media * 3).length
     expect(picos).toBeGreaterThan(5)
@@ -70,14 +71,14 @@ describe('onsetCurve', () => {
 
 describe('sharpen', () => {
   it('se lleva por delante una subida lenta y deja el pico', () => {
-    // Una rampa (la canción subiendo de intensidad) con un golpe encima.
+    // A ramp (the song building in intensity) with a hit on top.
     const curva = new Float32Array(200)
     for (let i = 0; i < 200; i++) curva[i] = i / 200
     curva[100] += 5
 
     const salida = sharpen(curva, 20)
     expect(salida[100]).toBeGreaterThan(4)
-    // El resto de la rampa queda aplastado contra el cero.
+    // The rest of the ramp is flattened against zero.
     expect(salida[50]).toBeLessThan(0.05)
     expect(salida[150]).toBeLessThan(0.05)
   })
@@ -105,17 +106,18 @@ describe('estimateTempo', () => {
     const offset = 0.37
     const curva = onsetCurve(clickTrack({ bpm: 120, seconds: 30, offset }), SR)
     const { offset: detectado } = estimateTempo(curva)
-    // La fase se mide dentro de UN pulso (0.5 s a 120 BPM): 0.37 y 0.87 son el
-    // mismo sitio de la rejilla, así que se compara por el módulo del periodo.
+    // The phase is measured within ONE beat (0.5 s at 120 BPM): 0.37 and 0.87
+    // are the same place on the grid, so it is compared by the period's
+    // modulo.
     const periodo = 0.5
     const error = Math.abs(((detectado - offset) % periodo) + periodo) % periodo
     expect(Math.min(error, periodo - error)).toBeLessThan(0.05)
   })
 
   it('no se queda en la MITAD del tempo real', () => {
-    // El fallo de octava. La autocorrelación puntúa 70 igual de bien que 140
-    // —los golpes de 140 caen en todos los sitios donde caerían los de 70—, así
-    // que sin mirar el contratiempo esto salía a 70 la mitad de las veces.
+    // The octave error. Autocorrelation scores 70 just as well as 140 — 140's
+    // hits land in every place 70's would — so without looking at the off-beat
+    // this came out at 70 half the time.
     expect(estimateTempo(onsetCurve(clickTrack({ bpm: 140, seconds: 30 }), SR)).bpm).toBeCloseTo(
       140,
       0,
@@ -123,9 +125,9 @@ describe('estimateTempo', () => {
   })
 
   it('un tema de verdad LENTO se queda lento: no se dobla por gusto', () => {
-    // La otra cara del mismo mando. Empujar el resultado hacia una franja
-    // "normal" arreglaría el drum and bass rompiendo esto: aquí el
-    // contratiempo está VACÍO, así que 70 es la respuesta y hay que respetarla.
+    // The other side of the same coin. Pushing the result towards a "normal"
+    // band would fix drum and bass by breaking this: here the off-beat is EMPTY,
+    // so 70 is the answer and it has to be respected.
     expect(estimateTempo(onsetCurve(clickTrack({ bpm: 70, seconds: 40 }), SR)).bpm).toBeCloseTo(
       70,
       0,
@@ -133,11 +135,11 @@ describe('estimateTempo', () => {
   })
 
   it('es lo bastante preciso como para no despegarse del beat en un tema entero', () => {
-    // La prueba que de verdad importa, y no se ve en el número: un error
-    // relativo pequeño se convierte en DERIVA acumulada. Un 0,4 % a 140 BPM son
-    // casi nueve décimas de segundo al final de un tema de cuatro minutos — el
-    // LFO arranca clavado y termina visiblemente detrás. Se exige que la deriva
-    // en 4 minutos se quede por debajo de un tercio de segundo.
+    // The test that really matters, and that does not show in the number: a
+    // small relative error becomes accumulated DRIFT. 0.4 % at 140 BPM is almost
+    // nine tenths of a second by the end of a four-minute track — the LFO starts
+    // nailed and ends visibly behind. The drift over 4 minutes is required to
+    // stay below a third of a second.
     const TEMA = 240
     for (const bpm of [100, 128, 140]) {
       const { bpm: detectado } = estimateTempo(onsetCurve(clickTrack({ bpm, seconds: 30 }), SR))
@@ -152,7 +154,7 @@ describe('estimateTempo', () => {
   })
 
   it('con ruido SIN pulso avisa de que no se fía', () => {
-    // Es el caso ambient/rubato: hay que decirlo, no inventar un número.
+    // It is the ambient/rubato case: it has to be said, not have a number invented.
     const n = 30 * SR
     const ruido = new Float32Array(n)
     let estado = 999
@@ -172,8 +174,8 @@ describe('estimateTempo', () => {
 
 describe('bestPhase', () => {
   it('encuentra la rejilla aunque el periodo no sea entero', () => {
-    // Periodo 7.3 fotogramas: sin interpolar, el error se acumularía pulso a
-    // pulso hasta perder la rejilla entera.
+    // A period of 7.3 frames: without interpolating, the error would accumulate
+    // beat by beat until the whole grid was lost.
     const periodo = 7.3
     const curva = new Float32Array(300)
     for (let t = 3; t < 300; t += periodo) curva[Math.round(t)] = 1

@@ -3,17 +3,18 @@ import { MAP_RATE, averageSpeed, buildTimeMap, mapLookup, shapedCurve } from './
 import type { Shape } from '../store/tree'
 
 /**
- * El mapa de tiempo.
+ * The time map.
  *
- * Lo que se vigila: que a velocidad 1 el mapa sea la identidad —o sea que meter
- * el efecto sin tocarlo no mueva un fotograma—, que la integral sea exacta para
- * los casos con solución conocida, y que consultar el mismo instante dé siempre
- * lo mismo, que es la propiedad por la que existe todo esto.
+ * What is watched: that at speed 1 the map is the identity — that is, that
+ * adding the effect and not touching it moves not a single frame — that the
+ * integral is exact for the cases with a known solution, and that querying the
+ * same instant always gives the same thing, which is the property all of this
+ * exists for.
  */
 
 describe('buildTimeMap', () => {
   it('a velocidad 1 el mapa es la identidad', () => {
-    // Es lo que garantiza que añadir el efecto y no tocarlo no cambie nada.
+    // It is what guarantees that adding the effect and not touching it changes nothing.
     const tabla = buildTimeMap(() => 1, MAP_RATE * 10)
     for (const t of [0, 0.5, 3.33, 9.99]) {
       expect(mapLookup(tabla, t)).toBeCloseTo(t, 6)
@@ -31,9 +32,9 @@ describe('buildTimeMap', () => {
   })
 
   it('integra exacto una rampa (donde el rectángulo se equivocaría)', () => {
-    // velocidad(t) = t → integral = t²/2. Con integración por rectángulo el
-    // error crece con la duración, que es el fallo que se ve como un desfase
-    // cada vez peor hacia el final del tema.
+    // speed(t) = t → integral = t²/2. With rectangle integration the error grows
+    // with the duration, which is the failure that shows as a lag getting worse
+    // towards the end of the track.
     const rate = MAP_RATE
     const tabla = buildTimeMap((i) => i / rate, rate * 10, rate)
     expect(mapLookup(tabla, 10)).toBeCloseTo(50, 4)
@@ -56,8 +57,8 @@ describe('buildTimeMap', () => {
 
 describe('mapLookup', () => {
   it('el mismo instante da SIEMPRE lo mismo', () => {
-    // La propiedad por la que existe la tabla: sin ella, la posición del vídeo
-    // dependería del camino recorrido para llegar al instante.
+    // The property the table exists for: without it, the video's position would
+    // depend on the path taken to reach the instant.
     const tabla = buildTimeMap((i) => 1 + Math.sin(i / 30), MAP_RATE * 10)
     const a = mapLookup(tabla, 6.25)
     for (let i = 0; i < 5; i++) expect(mapLookup(tabla, 6.25)).toBe(a)
@@ -72,8 +73,8 @@ describe('mapLookup', () => {
   })
 
   it('más allá del final EXTRAPOLA en vez de congelarse', () => {
-    // La canción puede seguir sonando después de lo analizado, y la cabeza se
-    // puede arrastrar más allá: recortar dejaría el vídeo parado ahí.
+    // The song can carry on playing past what was analysed, and the playhead can
+    // be dragged beyond it: clamping would leave the video stopped there.
     const tabla = buildTimeMap(() => 2, MAP_RATE * 3)
     expect(mapLookup(tabla, 3)).toBeCloseTo(6, 4)
     expect(mapLookup(tabla, 5)).toBeCloseTo(10, 4)
@@ -92,7 +93,7 @@ describe('mapLookup', () => {
 
 describe('averageSpeed', () => {
   it('da la velocidad media, no la instantánea', () => {
-    // Media de un cuadrado de 0.5 y 1.5 = 1.
+    // The mean of a square wave of 0.5 and 1.5 = 1.
     const tabla = buildTimeMap((i) => (Math.floor(i / 50) % 2 === 0 ? 0.5 : 1.5), MAP_RATE * 10)
     expect(averageSpeed(tabla)).toBeCloseTo(1, 1)
   })
@@ -114,12 +115,12 @@ describe('shapedCurve', () => {
   })
 
   it('con energía constante sube hasta esa energía y se queda', () => {
-    // Ataque de 200 ms: con el de 20 ms y pasos de 20 ms, el primer paso ya
-    // llega al 63 % del objetivo y la subida no se puede observar.
+    // A 200 ms attack: with the 20 ms one and 20 ms steps, the first step
+    // already reaches 63 % of the target and the rise cannot be observed.
     const out = shapedCurve(() => 0.8, shape({ attack: 200 }), 200, 1 / 50)
-    // Tras cuatro segundos la envolvente está de sobra en régimen.
+    // After four seconds the envelope is well into its steady state.
     expect(out[199]).toBeCloseTo(0.8, 1)
-    // Y sube de verdad: el ataque no es instantáneo.
+    // And it really rises: the attack is not instantaneous.
     expect(out[0]).toBeLessThan(0.2)
     expect(out[0]).toBeLessThan(out[10])
   })
@@ -137,12 +138,13 @@ describe('shapedCurve', () => {
   })
 
   it('el modo golpe dispara en el salto y cae después', () => {
-    // Silencio, un golpe seco, silencio: la señal tiene que ir a 1 en el golpe
-    // y decaer, no seguir a la energía.
+    // Silence, a sharp hit, silence: the signal has to go to 1 on the hit and
+    // decay, not follow the energy.
     const energia = (i: number) => (i >= 100 && i < 104 ? 1 : 0.02)
-    // El flujo es lo que dispara: sube solo EN el instante del golpe, no
-    // mientras la energía sigue alta. Es justamente la diferencia entre las dos
-    // señales, y la razón de que el modo golpe mire esta y no aquella.
+    // The flux is what fires: it rises only AT the instant of the hit, not while
+    // the energy stays high. That is precisely the difference between the two
+    // signals, and the reason beat mode looks at this one and not at that
+    // one.
     const flujo = (i: number) => (i === 100 ? 0.4 : 0)
     const out = shapedCurve(
       energia,
@@ -151,8 +153,8 @@ describe('shapedCurve', () => {
       1 / 50,
       flujo,
     )
-    // El disparo es EN el golpe (paso 100), y desde ahí cae aunque la energía
-    // siga alta: eso es lo que distingue un golpe de un seguimiento.
+    // The trigger is AT the hit (step 100), and from there it falls even though
+    // the energy stays high: that is what tells a beat from a follow.
     expect(out[100]).toBe(1)
     expect(out[101]).toBeLessThan(1)
     expect(out[103]).toBeLessThan(out[101])

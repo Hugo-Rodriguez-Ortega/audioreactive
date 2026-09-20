@@ -124,12 +124,12 @@ export function trailDecay(seconds: number, dt: number): number {
 }
 
 /**
- * Valor final de un parámetro:
- *   base + señal · (sensibilidad/100) · recorrido, acotado a [min, max]
+ * A param's final value:
+ *   base + signal · (sensitivity/100) · range, clamped to [min, max]
  *
- * La sensibilidad es un PORCENTAJE del recorrido, no un número en las unidades
- * del efecto: así el 100 % significa lo mismo en todos aunque uno vaya de 0 a
- * 200 píxeles y otro de 0 a 1.
+ * The sensitivity is a PERCENTAGE of the range, not a number in the effect's
+ * units: that way 100 % means the same in all of them even if one runs from 0 to
+ * 200 pixels and another from 0 to 1.
  */
 export function modulate(
   base: number,

@@ -1159,8 +1159,8 @@ export const useStore = create<AppState>((set, get) => {
           kind,
           // A shape's controls are born STATIC, unlike an effect's: an effect
           // is added so that it reacts, but a shape is added so that it is
-          // there — and if it were born pulsing, placing it would be
-          // perseguir un blanco móvil.
+          // there — and if it were born pulsing, placing it would be chasing a
+          // moving target.
           params: Object.fromEntries(def.params.map((p) => [p.key, defaultParamState(p, true)])),
           // A path is born empty: the pen puts the points in.
           ...(kind === 'path' ? { points: [] } : {}),
@@ -1214,8 +1214,8 @@ export const useStore = create<AppState>((set, get) => {
         text: {
           fontId: font.id,
           // Static, for the same reason as a shape's: text is added in order to
-          // be placed, and if it were born pulsing, placing it would be
-          // perseguir un blanco móvil.
+          // be placed, and if it were born pulsing, placing it would be chasing
+          // a moving target.
           params: Object.fromEntries(
             TEXT_PARAMS.map((p) => [p.key, defaultParamState(p, true)]),
           ),
@@ -1892,8 +1892,9 @@ export const useStore = create<AppState>((set, get) => {
           // a preset must sound as it was saved, not debut reactions its author
           // never put in.
           params: { ...defaultParams(spec.type, true), ...cloneParams(spec.params ?? {}) },
-          // The randomizer travels with the preset, put through the same sieve as when
-          // abrir un proyecto: un preset viejo o ajeno no puede colar basura.
+          // The randomizer travels with the preset, put through the same sieve
+          // as when opening a project: an old or foreign preset cannot slip
+          // rubbish in.
           random: normalizeEffectRandom(spec.random),
         }))
       patchSelectedEffects(() => effects)

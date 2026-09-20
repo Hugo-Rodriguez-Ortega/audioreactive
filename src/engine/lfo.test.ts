@@ -3,15 +3,14 @@ import { DEFAULT_LFO, DEFAULT_TEMPO, type Lfo, type Tempo } from '../store/tree'
 import { cycleSeconds, lfoPhase, lfoSignal, stepDivision, customWave, sampleWave } from './lfo'
 
 /**
- * El LFO.
+ * The LFO.
  *
- * Lo que de verdad se vigila aquí no son las formas de onda (eso es
- * trigonometría de instituto) sino las dos propiedades de las que depende todo
- * lo demás: que la señal sea una FUNCIÓN del tiempo de canción —el mismo
- * instante da siempre el mismo valor, se llegue como se llegue— y que el ciclo
- * caiga en la rejilla del compás. Si alguna de las dos se rompe, la vista
- * previa y el vídeo exportado dejan de coincidir, que es el fallo más caro de
- * detectar de todo el motor.
+ * What is really watched here are not the waveforms (that is school
+ * trigonometry) but the two properties everything else depends on: that the
+ * signal is a FUNCTION of song time — the same instant always gives the same
+ * value, however you got there — and that the cycle lands on the bar's grid. If
+ * either breaks, the preview and the exported video stop matching, which is the
+ * costliest failure to detect in the whole engine.
  */
 
 const lfo = (patch: Partial<Lfo> = {}): Lfo => ({ ...DEFAULT_LFO('L1', 'LFO 1'), ...patch })
@@ -41,25 +40,25 @@ describe('cycleSeconds', () => {
 
 describe('lfoPhase', () => {
   it('vuelve al principio del ciclo en cada compás', () => {
-    // Se mide la distancia al corte por el lado corto, no el valor. En un
-    // límite de ciclo la coma flotante cae indistintamente en 0 o en 1−ε
-    // ((2.3−0.3)/2 da 0.9999999999999999), y las dos cosas son el mismo sitio
-    // de la onda: exigir un 0 exacto sería testear la representación binaria,
-    // no el comportamiento.
+    // The distance to the boundary is measured the short way round, not the
+    // value. At a cycle boundary floating point lands indifferently on 0 or on
+    // 1−ε ((2.3−0.3)/2 gives 0.9999999999999999), and both are the same place on
+    // the wave: demanding an exact 0 would be testing the binary representation,
+    // not the behaviour.
     const alCorte = (f: number) => Math.min(f, 1 - f)
     const t = tempo({ bpm: 120, offset: 0.3 })
     const l = lfo({ division: 1 })
     for (const time of [0.3, 2.3, 4.3]) {
       expect(alCorte(lfoPhase(l, t, time))).toBeLessThan(1e-9)
     }
-    // Y a mitad de compás está, efectivamente, a mitad.
+    // And half way through the bar it is, indeed, half way.
     expect(lfoPhase(l, t, 1.3)).toBeCloseTo(0.5)
   })
 
   it('ANTES del primer pulso sigue siendo 0..1, no negativa', () => {
-    // El tiempo de canción es menor que el offset durante la entrada del tema.
-    // Con el `%` de JavaScript esto daría fases negativas y la onda saldría
-    // rota justo al empezar, que es donde más se mira.
+    // Song time is less than the offset during the track's intro. With
+    // JavaScript's `%` this would give negative phases and the wave would come
+    // out broken right at the start, which is where it is looked at most.
     const f = lfoPhase(lfo({ division: 1 }), tempo({ bpm: 120, offset: 2 }), 0.5)
     expect(f).toBeGreaterThanOrEqual(0)
     expect(f).toBeLessThan(1)
@@ -75,9 +74,9 @@ describe('lfoPhase', () => {
 
 describe('lfoSignal', () => {
   it('es una FUNCIÓN del tiempo: el mismo instante da siempre lo mismo', () => {
-    // Es la propiedad que hace que el export coincida con la preview. Si el
-    // oscilador acumulara fase, llegar al segundo 7 reproduciendo o saltando
-    // daría valores distintos.
+    // It is the property that makes the export match the preview. If the
+    // oscillator accumulated phase, reaching second 7 by playing or by jumping
+    // would give different values.
     const l = lfo({ wave: 'triangle', division: 1 / 4 })
     const t = tempo({ bpm: 128, offset: 0.11 })
     const directo = lfoSignal(l, t, 7)
@@ -109,7 +108,7 @@ describe('lfoSignal', () => {
     const t = tempo({ bpm: 120 })
     const l = lfo({ wave: 'sine' })
     expect(lfoSignal(l, t, 0)).toBeCloseTo(0)
-    expect(lfoSignal(l, t, 1)).toBeCloseTo(1) // medio compás: arriba del todo
+    expect(lfoSignal(l, t, 1)).toBeCloseTo(1) // half a bar: right at the top
   })
 
   it('la cuadrada está arriba media onda y abajo la otra media', () => {
@@ -131,43 +130,43 @@ describe('lfoSignal', () => {
   it('el azar SOSTIENE su valor durante todo el ciclo y salta en el siguiente', () => {
     const t = tempo({ bpm: 120 })
     const l = lfo({ wave: 'random', division: 1 })
-    // Dentro del mismo compás (0..2 s) no se mueve.
+    // Within the same bar (0..2 s) it does not move.
     const dentro = lfoSignal(l, t, 0.1)
     expect(lfoSignal(l, t, 1.9)).toBe(dentro)
-    // En el compás siguiente, otro valor.
+    // On the next bar, another value.
     expect(lfoSignal(l, t, 2.1)).not.toBe(dentro)
   })
 
   it('el azar es REPRODUCIBLE: mismo id y mismo ciclo, mismo valor', () => {
-    // Sin esto, el mismo proyecto se vería distinto en cada carga y ni el
-    // golden frame ni dos exports seguidos coincidirían.
+    // Without this, the same project would look different on every load and
+    // neither the golden frame nor two consecutive exports would match.
     const t = tempo({ bpm: 120 })
     const a = lfoSignal(lfo({ wave: 'random' }), t, 5)
     const b = lfoSignal(lfo({ wave: 'random' }), t, 5)
     expect(b).toBe(a)
-    // Y dos LFOs distintos no van sorteando lo mismo.
+    // And two different LFOs do not draw the same values.
     const otro = lfoSignal(lfo({ id: 'L2', wave: 'random' }), t, 5)
     expect(otro).not.toBe(a)
   })
 
   it('«drift» pasa por los MISMOS valores que «random», sin sostenerlos', () => {
-    // Comparten semilla a propósito: cambiar de una onda a otra conserva por
-    // dónde va el movimiento y solo cambia cómo llega.
-    const t = tempo({ bpm: 120 }) // compás = 2 s
+    // They share a seed on purpose: switching from one wave to the other keeps
+    // where the movement is and only changes how it gets there.
+    const t = tempo({ bpm: 120 }) // one bar = 2 s
     const azar = lfo({ wave: 'random', division: 1 })
     const deriva = lfo({ wave: 'drift', division: 1 })
-    // Al FINAL de un ciclo, la deriva ha llegado al valor que el azar sostendrá
-    // durante el siguiente.
+    // At the END of a cycle, the drift has reached the value the randomness will
+    // hold during the next one.
     expect(lfoSignal(deriva, t, 1.9999)).toBeCloseTo(lfoSignal(azar, t, 2.1), 3)
-    // Y al principio, al de este.
+    // And at the start, this one's.
     expect(lfoSignal(deriva, t, 0.0001)).toBeCloseTo(lfoSignal(azar, t, 0.1), 3)
   })
 
   it('«drift» no da tirones: entra y sale de cada valor con velocidad cero', () => {
-    // Es lo que la separa de una interpolación lineal, que cambia de velocidad
-    // de golpe en cada compás y deja un pico visible justo donde se quería
-    // quitar. Se mide comparando el avance en el borde del ciclo con el del
-    // centro: en el borde tiene que ser mucho menor.
+    // It is what separates it from linear interpolation, which changes speed
+    // abruptly on every bar and leaves a visible spike precisely where one was
+    // to be removed. It is measured by comparing the advance at the cycle's edge
+    // with the one at its centre: at the edge it has to be far smaller.
     const t = tempo({ bpm: 120 })
     const l = lfo({ wave: 'drift', division: 1 })
     const paso = 0.01
@@ -180,12 +179,12 @@ describe('lfoSignal', () => {
     const t = tempo({ bpm: 128 })
     const l = lfo({ wave: 'drift' })
     expect(lfoSignal(l, t, 7.35)).toBe(lfoSignal(l, t, 7.35))
-    // Y se mueve de verdad: no es una constante disfrazada.
+    // And it really moves: it is not a constant in disguise.
     expect(lfoSignal(l, t, 0.3)).not.toBe(lfoSignal(l, t, 0.9))
   })
 
   it('cambiar el BPM reescala el movimiento, no lo desplaza', () => {
-    // A la mitad de tempo, el mismo punto de la onda llega al doble de tarde.
+    // At half the tempo, the same point of the wave arrives twice as late.
     const l = lfo({ wave: 'triangle', division: 1 })
     const rapido = lfoSignal(l, tempo({ bpm: 120 }), 1)
     const lento = lfoSignal(l, tempo({ bpm: 60 }), 2)
@@ -199,8 +198,9 @@ describe('stepDivision', () => {
   })
 
   it('acelerar desde un tresillo cae en una división binaria, no en otro tresillo', () => {
-    // Duplicar la velocidad de 1/8 de tresillo (1/12) da 1/24, que no está en
-    // la lista: se elige la binaria más cercana en vez de inventar un valor.
+    // Doubling the speed of an eighth-note triplet (1/12) gives 1/24, which is
+    // not in the list: the closest binary one is chosen instead of inventing a
+    // value.
     const salida = stepDivision(1 / 12, true)
     expect([1 / 16, 1 / 8]).toContain(salida)
   })
@@ -222,7 +222,7 @@ describe('onda dibujada a mano (custom)', () => {
     expect(customWave(puntos, 0.5)).toBeCloseTo(0.5)
   })
   it('es periódica: el último enlaza con el primero cruzando el final', () => {
-    // De (0.75, 0) a (1.25, 1): en 1.0 (= 0.0) va por la mitad.
+    // From (0.75, 0) to (1.25, 1): at 1.0 (= 0.0) it is half way.
     expect(customWave(puntos, 0)).toBeCloseTo(0.5)
     expect(customWave(puntos, 0.999)).toBeCloseTo(0.498, 2)
   })
@@ -232,9 +232,9 @@ describe('onda dibujada a mano (custom)', () => {
   })
   it('la señal del LFO la usa, y es función del tiempo de canción', () => {
     const lfo = { ...DEFAULT_LFO('c', 'c'), wave: 'custom' as const, points: puntos }
-    const tempo = { ...DEFAULT_TEMPO(), bpm: 120, offset: 0 } // ciclo de 1 compás = 2 s
+    const tempo = { ...DEFAULT_TEMPO(), bpm: 120, offset: 0 } // a 1-bar cycle = 2 s
     expect(lfoSignal(lfo, tempo, 0.5)).toBe(1) // fase 0.25
-    expect(lfoSignal(lfo, tempo, 2.5)).toBe(1) // el ciclo siguiente, igual
+    expect(lfoSignal(lfo, tempo, 2.5)).toBe(1) // the next cycle, the same
   })
   it('muestrear una onda da la curva con la que nace la dibujada', () => {
     const tri = { ...DEFAULT_LFO('t', 't'), wave: 'triangle' as const }

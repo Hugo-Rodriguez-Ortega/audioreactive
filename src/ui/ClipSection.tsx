@@ -261,7 +261,7 @@ function ClipTrack({
     const xIn = (inicio / duracion) * r.width
     const xOut = (fin / duracion) * r.width
 
-    // En compases la longitud no se toca: cualquier agarre mueve el tramo.
+    // In bars the length is not touched: any grab moves the stretch.
     if (clip.unit === 'bars') {
       arrastre.current = 'move'
       agarre.current = clamp(tiempoEn(e.clientX) - inicio, 0, largo)
@@ -273,7 +273,7 @@ function ClipTrack({
       arrastre.current = 'move'
       agarre.current = tiempoEn(e.clientX) - inicio
     } else {
-      // Clic fuera del bloque: se coloca ahí el principio.
+      // A click outside the block: the start is placed there.
       arrastre.current = 'move'
       agarre.current = 0
     }

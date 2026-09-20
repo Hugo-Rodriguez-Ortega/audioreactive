@@ -847,7 +847,8 @@ class AudioEngine {
   }
 
   /**
-   * Energía media (0..1) de un rango de frecuencias arbitrario [loHz, hiHz].
+   * The mean energy (0..1) of an arbitrary frequency range [loHz, hiHz].
+   *
    * It is the modulation signal: the user picks the range by dragging on the
    * spectrum.
    *

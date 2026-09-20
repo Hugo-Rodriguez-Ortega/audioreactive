@@ -408,7 +408,7 @@ void main(void) {
     },
   },
   {
-    /** Televisor viejo: líneas de barrido, curvatura y ruido. */
+    /** An old television set: scan lines, curvature and noise. */
     type: 'crt',
     label: 'Televisor',
     category: 'Textura y señal',
@@ -426,21 +426,21 @@ void main(void) {
       crt.lineContrast = v.lineContrast
       crt.curvature = v.curvature
       crt.noise = v.noise
-      // El ruido tiene que hervir con el tiempo, o se queda como una textura
-      // pegada encima.
+      // The noise has to boil over time, or it sits there like a texture stuck
+      // on top.
       crt.seed = ctx.time
       crt.time = ctx.time
     },
   },
   {
-    /** Borde de color alrededor de lo opaco. Con capas recortadas, muy vistoso. */
+    /** A coloured border around whatever is opaque. With cut-out layers, very showy. */
     type: 'outline',
     label: 'Contorno',
     category: 'Textura y señal',
     kind: 'filter',
     params: [
       param('thickness', 'Grosor', { min: 0, max: 20, step: 0.5, default: 3, amount: 60 }),
-      // Tono del borde, en vueltas de la rueda de color (0 = rojo, 0.33 = verde…).
+      // The border's hue, in turns of the colour wheel (0 = red, 0.33 = green…).
       param('hue', 'Tono', { min: 0, max: 1, step: 0.005, default: 0, amount: 40 }),
     ],
     create: () => new OutlineFilter({ thickness: 3, color: 0xffffff }),
@@ -452,8 +452,8 @@ void main(void) {
   },
   {
     /**
-     * Onda de choque que se expande desde el centro. Con la sensibilidad al
-     * bombo es el efecto de "golpe" más directo que hay.
+     * A shockwave expanding from the centre. With the sensitivity on the kick it
+     * is the most direct "hit" effect there is.
      */
     type: 'shockwave',
     label: 'Onda expansiva',
@@ -462,8 +462,8 @@ void main(void) {
     params: [
       param('amplitude', 'Amplitud', { min: 0, max: 100, step: 1, default: 30, amount: 60 }),
       param('wavelength', 'Longitud', { min: 20, max: 400, step: 5, default: 160 }),
-      // Píxeles por segundo a los que se abre la onda. El ciclo se deriva de
-      // esto, no se pide aparte (ver abajo).
+      // Pixels per second the wave opens at. The cycle is derived from this, it
+      // is not asked for separately (see below).
       param('speed', 'Velocidad', { min: 50, max: 2000, step: 10, default: 500, amount: 30 }),
     ],
     create: () => new ShockwaveFilter(),
@@ -473,24 +473,26 @@ void main(void) {
       wave.wavelength = v.wavelength
       wave.center = { x: ctx.width / 2, y: ctx.height / 2 }
       wave.speed = v.speed
-      // Diagonal: es lo que tarda la onda en salir del lienzo por la esquina.
+      // The diagonal: it is how long the wave takes to leave the canvas by the corner.
       const alcance = Math.hypot(ctx.width, ctx.height) / 2
       wave.radius = alcance
-      // El ciclo se DERIVA del alcance y la velocidad. Al principio se pedía un
-      // "cada N segundos" suelto, y con velocidad 500 px/s la onda cruzaba el
-      // lienzo en medio segundo: durante el resto del ciclo no se veía nada y
-      // el efecto parecía roto. Así siempre hay onda en pantalla.
+      // The cycle is DERIVED from the reach and the speed. At first a loose
+      // "every N seconds" was asked for, and at 500 px/s the wave crossed the
+      // canvas in half a second: for the rest of the cycle nothing was visible
+      // and the effect looked broken. This way there is always a wave on
+      // screen.
       wave.time = ctx.time % (alcance / Math.max(1, v.speed))
     },
   },
 ]
 
 /**
- * Color de la rueda (0..1) a entero 0xRRGGBB, con saturación y brillo al máximo.
+ * A colour wheel hue (0..1) to an 0xRRGGBB integer, with saturation and
+ * brightness at maximum.
  *
- * Es el HSV→RGB de manual. Ojo al `1 -`: el canal vale el COMPLEMENTO de la
- * rampa, no la rampa. Sin él, el tono sale desfasado media vuelta — el 0.5, que
- * debe ser cian, salía rojo.
+ * It is textbook HSV→RGB. Careful with the `1 -`: the channel is worth the
+ * COMPLEMENT of the ramp, not the ramp. Without it the hue comes out half a turn
+ * off — 0.5, which should be cyan, came out red.
  */
 function hueToRgb(hue: number): number {
   const h = ((hue % 1) + 1) % 1

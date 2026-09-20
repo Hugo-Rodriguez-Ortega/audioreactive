@@ -11,7 +11,7 @@ import type { ParamDef } from '../effects/types'
  * range.
  */
 
-const tempo = { ...DEFAULT_TEMPO(), bpm: 120, offset: 0 } // compás de 2 s
+const tempo = { ...DEFAULT_TEMPO(), bpm: 120, offset: 0 } // a 2 s bar
 const azar = (patch: Partial<EffectRandom> = {}): EffectRandom => ({
   division: 1,
   amount: 50,

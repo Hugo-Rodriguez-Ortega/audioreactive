@@ -2,20 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { energyOf, fluxOf } from './bands'
 
 /**
- * La energía de una banda es la señal que mueve la aplicación entera. Un error
- * aquí no rompe nada: solo hace que los mandos reaccionen poco, o de más, o al
- * revés de lo que se ajustó — y eso se atribuye al tema, a la ganancia o al
- * ojo, nunca a la fórmula.
+ * A band's energy is the signal that drives the whole application. An error
+ * here breaks nothing: it just makes the controls react too little, or too much,
+ * or the opposite of how they were tuned — and that gets blamed on the track, on
+ * the gain or on the eye, never on the formula.
  */
 
 const RATE = 44100
 const BINS = 2048
 const HZ_PER_BIN = RATE / 2 / BINS
 
-/** Espectro con un valor constante en todos los bins. */
+/** A spectrum with a constant value in every bin. */
 const plano = (v: number) => new Uint8Array(BINS).fill(v)
 
-/** Espectro con energía SOLO dentro de [loHz, hiHz]. */
+/** A spectrum with energy ONLY inside [loHz, hiHz]. */
 function soloEn(loHz: number, hiHz: number, v = 200) {
   const out = new Uint8Array(BINS)
   for (let i = 0; i < BINS; i++) {
@@ -27,9 +27,10 @@ function soloEn(loHz: number, hiHz: number, v = 200) {
 
 describe('energyOf', () => {
   it('un espectro plano da su propio valor, se pida la banda que se pida', () => {
-    // La ponderación reparte el peso, no lo inventa: si todos los bins valen lo
-    // mismo, cualquier media de ellos tiene que dar ese mismo valor. Sin esto,
-    // un peso mal normalizado pasaría desapercibido en el resto de los tests.
+    // The weighting distributes the weight, it does not invent it: if every bin
+    // is worth the same, any mean of them has to give that same value. Without
+    // this, a badly normalised weight would go unnoticed in the rest of the
+    // tests.
     const espectro = plano(128)
     const esperado = 128 / 255
     for (const [lo, hi] of [
@@ -43,16 +44,15 @@ describe('energyOf', () => {
   })
 
   it('en una banda ancha, los graves NO los tapa el silencio de los agudos', () => {
-    // El defecto que arregla la ponderación logarítmica. Los bins están
-    // repartidos por igual en hercios, así que la mitad de ellos cae por encima
-    // de 11 kHz — una sola octava, y en un tema normal casi vacía. Con una media
-    // plana esa mitad muerta arrastraba el resultado y una banda de "graves a
-    // agudos" apenas se movía con el bombo.
+    // The defect the logarithmic weighting fixes. The bins are spread evenly in
+    // hertz, so half of them fall above 11 kHz — a single octave, and on a
+    // normal track almost empty. With a flat mean that dead half dragged the
+    // result down and a "lows to highs" band barely moved with the kick.
     const soloGraves = soloEn(20, 200)
 
     const conPeso = energyOf(soloGraves, RATE, 20, 20000)
 
-    // La media plana equivalente, para tener la referencia delante.
+    // The equivalent flat mean, to have the reference in front of us.
     let suma = 0
     let n = 0
     for (let i = 1; i < BINS; i++) {
@@ -65,18 +65,18 @@ describe('energyOf', () => {
   })
 
   it('una banda estrecha da casi lo mismo que la media plana', () => {
-    // Dentro de una banda estrecha la frecuencia es casi constante, así que
-    // todos los pesos salen parecidos. Es lo que garantiza que el cambio afecte
-    // donde estaba el problema y no a los ajustes finos ya hechos a mano.
+    // Within a narrow band the frequency is almost constant, so all the weights
+    // come out alike. It is what guarantees the change affects where the problem
+    // was and not the fine tuning already done by hand.
     const espectro = new Uint8Array(BINS)
     for (let i = 0; i < BINS; i++) espectro[i] = (i * 7) % 256
 
     const lo = 1000
     const hi = 1100
-    // La referencia se calcula sobre el MISMO tramo recortado, pesando por
-    // ancho lineal en vez de logarítmico: así lo único que se compara es la
-    // ponderación. Promediar bins enteros mediría además el recorte de los
-    // bordes, que es otro cambio y se estaría atribuyendo a este.
+    // The reference is computed over the SAME clipped stretch, weighting by
+    // linear width instead of logarithmic: that way the only thing compared is
+    // the weighting. Averaging whole bins would also measure the edge clipping,
+    // which is another change and would be attributed to this one.
     let suma = 0
     let ancho = 0
     for (let i = Math.floor(lo / HZ_PER_BIN); i <= Math.floor(hi / HZ_PER_BIN); i++) {
@@ -92,15 +92,15 @@ describe('energyOf', () => {
   })
 
   it('no depende de la resolución de la ventana', () => {
-    // El mismo sonido medido con dos ventanas distintas tiene que dar
-    // prácticamente el mismo número. Es lo que permite volver a tocar FFT_SIZE
-    // sin que todos los proyectos cambien de comportamiento.
+    // The same sound measured with two different windows has to give
+    // practically the same number. It is what allows touching FFT_SIZE again
+    // without every project changing behaviour.
     //
-    // La banda arranca en 100 Hz a propósito: con una ventana de 512 el primer
-    // bin ya cubre hasta 43 Hz, así que por debajo de eso NO HAY información que
-    // comparar y las dos medidas difieren por fuerza. Eso no es un defecto de la
-    // ponderación —ninguna fórmula inventa lo que la ventana no midió— y es
-    // justamente lo que se compró subiendo la ventana a 4096.
+    // The band starts at 100 Hz on purpose: with a 512 window the first bin
+    // already covers up to 43 Hz, so below that there IS no information to
+    // compare and the two measurements necessarily differ. That is not a defect
+    // of the weighting — no formula invents what the window did not measure —
+    // and it is exactly what was bought by raising the window to 4096.
     const conBins = (n: number) => {
       const out = new Uint8Array(n)
       const hzPorBin = RATE / 2 / n
@@ -121,9 +121,8 @@ describe('energyOf', () => {
   })
 
   it('la continua no cuenta', () => {
-    // El bin 0 es 0 Hz: no es sonido, y en escala logarítmica su borde inferior
-    // ni siquiera existe. Un desplazamiento de continua no puede disparar un
-    // efecto.
+    // Bin 0 is 0 Hz: it is not sound, and on a logarithmic scale its lower edge
+    // does not even exist. A DC offset cannot fire an effect.
     const espectro = new Uint8Array(BINS)
     espectro[0] = 255
     expect(energyOf(espectro, RATE, 0, 20000)).toBe(0)
@@ -143,8 +142,9 @@ describe('fluxOf', () => {
   })
 
   it('una subida da flujo; la misma bajada, no', () => {
-    // La asimetría es el diseño, no un descuido: al apagarse una nota baja mucha
-    // energía de golpe, y contarlo convertiría cada final de nota en un golpe.
+    // The asymmetry is the design, not an oversight: when a note dies a lot of
+    // energy drops at once, and counting it would turn every note's ending into
+    // a beat.
     const flojo = plano(100)
     const fuerte = plano(160)
     expect(fluxOf(fuerte, flojo, RATE, 20, 20000)).toBeGreaterThan(0)
@@ -152,15 +152,15 @@ describe('fluxOf', () => {
   })
 
   it('distingue un golpe de un pasaje sostenido fuerte', () => {
-    // LA razón de cambiar de heurística. Los dos instantes tienen la MISMA
-    // energía; lo que los diferencia es de dónde vienen.
+    // THE reason for changing heuristic. Both instants have the SAME energy;
+    // what tells them apart is where they come from.
     const golpe = fluxOf(plano(200), plano(90), RATE, 20, 20000)
     const sostenido = fluxOf(plano(200), plano(198), RATE, 20, 20000)
     expect(golpe).toBeGreaterThan(sostenido * 10)
   })
 
   it('solo mira la banda pedida', () => {
-    // Un golpe de bombo no puede disparar un mando enganchado a los agudos.
+    // A kick hit cannot fire a control hooked to the highs.
     const antes = plano(80)
     const despues = new Uint8Array(antes)
     for (let i = 0; i < BINS; i++) {
