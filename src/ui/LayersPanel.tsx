@@ -35,36 +35,36 @@ const BLEND_LABELS: Record<BlendMode, string> = {
 }
 
 /**
- * Píxeles de sangrado por nivel. La comparten el sangrado de la fila y el
- * arrastre, que traduce la posición horizontal del cursor a un nivel del árbol.
+ * Pixels of indentation per level. The row's indentation and the drag share it,
+ * the latter translating the cursor's horizontal position into a tree level.
  */
 const SANGRIA = 14
 
 interface DropTarget {
   /**
-   * Nodo del árbol al que apunta de verdad. Puede ser un ANCESTRO de la fila
-   * sobrevolada: es lo que permite sacar una capa de su grupo.
+   * The tree node it really points at. It can be an ANCESTOR of the hovered
+   * row: that is what makes it possible to take a layer out of its group.
    */
   id: string
   position: DropPosition
   /**
-   * Fila sobre la que está el cursor, o `null` en la franja del final de la
-   * lista. Manda dónde se PINTA la guía, que no siempre es la fila del destino:
-   * al sacar una capa de su grupo el destino sube al abuelo, pero el ratón
-   * sigue abajo, y llevarse la línea allí arriba se lee como que el panel ha
-   * dejado de responder.
+   * The row the cursor is over, or `null` in the strip at the end of the list.
+   * It rules where the guide is PAINTED, which is not always the destination's
+   * row: when taking a layer out of its group the destination moves up to the
+   * grandparent, but the mouse is still down there, and taking the line up there
+   * reads as the panel having stopped responding.
    */
   rowId: string | null
-  /** Cuántos niveles a la izquierda queda el destino respecto de esa fila. */
+  /** How many levels to the left the destination sits from that row. */
   shift: number
 }
 
 /**
- * Árbol de capas y grupos. La primera fila es la que se dibuja ARRIBA.
+ * The tree of layers and groups. The first row is the one drawn on TOP.
  *
- * Un grupo se compone aparte y sus efectos se aplican al resultado ya mezclado
- * de sus hijos; el panel derecho edita la cadena del nodo seleccionado, sea
- * capa o grupo.
+ * A group is composed apart and its effects apply to its children's
+ * already-mixed result; the right-hand panel edits the selected node's chain, be
+ * it layer or group.
  */
 export function LayersPanel() {
   const layers = useStore((s) => s.layers)
@@ -80,13 +80,14 @@ export function LayersPanel() {
   const addCamera = useStore((s) => s.addCamera)
   const groupSelected = useStore((s) => s.groupSelected)
   const [errorCamara, setErrorCamara] = useState<string | null>(null)
-  /** Lo que haya que contar tras importar (SVG o PSD): cuántas capas, o el error. */
+  /** Whatever has to be said after importing (SVG or PSD): how many layers, or the error. */
   const [avisoImportar, setAvisoImportar] = useState<string | null>(null)
 
   /**
-   * Crea una capa de cámara. La cámara se abre AQUÍ, dentro del clic, porque es
-   * lo único que hace que el navegador pregunte por el permiso; la pista se la
-   * queda el pool y el motor la reutiliza en vez de abrirla otra vez.
+   * Creates a camera layer. The camera is opened HERE, inside the click,
+   * because that is the only thing that makes the browser ask for permission;
+   * the track is kept by the pool and the engine reuses it instead of opening it
+   * again.
    */
   async function nuevaCamara() {
     setErrorCamara(null)
@@ -97,13 +98,13 @@ export function LayersPanel() {
     }
   }
   /**
-   * Importa un SVG como capas de TRAZADO (nota de Hugo, 2026-09-19).
+   * Imports an SVG as PATH layers (Hugo's note, 2026-09-19).
    *
-   * Cada subtrazado es una capa —aquí un trazado es una lista de puntos— y,
-   * si hay más de uno, se meten todas en un grupo con el nombre del fichero,
-   * que es lo que permite moverlas y darles efectos como una sola cosa. El
-   * suavizado entra a 0: los puntos ya vienen de muestrear las curvas del SVG,
-   * y volver a curvarlos deformaría el dibujo.
+   * Each subpath is a layer — a path here is a list of points — and, if there
+   * is more than one, they all go into a group named after the file, which is
+   * what makes it possible to move them and give them effects as a single thing.
+   * The smoothing comes in at 0: the points already come from sampling the SVG's
+   * curves, and curving them again would deform the drawing.
    */
   async function importarSvg(file: File) {
     setAvisoImportar(null)
@@ -135,14 +136,16 @@ export function LayersPanel() {
   }
 
   /**
-   * Importa un `.psd` con sus capas separadas (nota de Hugo, 2026-09-19).
+   * Imports a `.psd` with its layers separated (Hugo's note, 2026-09-19).
    *
-   * Cada capa de Photoshop entra como una capa de aquí —con su sitio, su
-   * opacidad, su fusión y su visibilidad— y cada grupo, como un grupo. Se crean
-   * de abajo arriba porque una capa nueva nace siempre encima de la pila, y los
-   * grupos se montan de dentro afuera con el mismo «agrupar» del panel.
+   * Each Photoshop layer comes in as a layer here — with its place, its opacity,
+   * its blending and its visibility — and each group as a group. They are
+   * created from the bottom up because a new layer is always born at the top of
+   * the stack, and the groups are assembled from the inside out with the panel's
+   * own «group».
    *
-   * `ag-psd` se carga a demanda: quien no importe un PSD no se descarga nada.
+   * `ag-psd` is loaded on demand: whoever does not import a PSD downloads
+   * nothing.
    */
   async function importarPsd(file: File) {
     setAvisoImportar(null)
@@ -159,7 +162,7 @@ export function LayersPanel() {
 
       const crear = async (lista: NodoImportado[]): Promise<string[]> => {
         const ids: string[] = []
-        // Del final al principio: lo último que se crea queda arriba del todo.
+        // From the end to the beginning: the last one created ends up at the very top.
         for (const nodo of lista.slice().reverse()) {
           let id: string
           if (nodo.hijos) {
@@ -169,8 +172,9 @@ export function LayersPanel() {
             useStore.getState().groupSelected()
             id = useStore.getState().selectedLayerId!
           } else if (nodo.lienzo) {
-            // Con su máscara ya aplicada: en el PSD es un canal aparte y, sin
-            // aplicarla, la capa entra entera y el montaje no se parece.
+            // With its mask already applied: in the PSD it is a separate
+            // channel and, without applying it, the layer comes in whole and the
+            // montage does not match.
             const lienzo = conMascara(nodo) ?? nodo.lienzo
             const blob = await new Promise<Blob | null>((r) => lienzo.toBlob(r, 'image/png'))
             if (!blob) continue
@@ -194,8 +198,8 @@ export function LayersPanel() {
           if (!nodo.visible) st.toggleLayerVisible(id)
           ids.push(id)
         }
-        // Devuelto en el orden de la lista (arriba primero), que es el que
-        // espera «agrupar» para no darle la vuelta a la pila.
+        // Returned in list order (top first), which is what «group» expects so
+        // as not to flip the stack.
         return ids.reverse()
       }
 
@@ -206,9 +210,9 @@ export function LayersPanel() {
         const grupo = useStore.getState().selectedLayerId
         if (grupo) useStore.getState().renameLayer(grupo, file.name.replace(/\.psd$/i, ''))
       }
-      // Lo que Photoshop resuelve por su cuenta y aquí no se puede reproducir:
-      // se dice con nombres y apellidos en vez de dejar un montaje distinto sin
-      // explicación.
+      // What Photoshop resolves on its own and cannot be reproduced here: it is
+      // said by name instead of leaving a different montage with no
+      // explanation.
       const avisos: string[] = []
       if (descartadas > 0) {
         avisos.push(`El PSD traía más de ${MAX_CAPAS_PSD} capas: ${descartadas} se quedaron fuera.`)
@@ -235,13 +239,13 @@ export function LayersPanel() {
   }
 
   /**
-   * Importa un `.ai` (o un PDF) rasterizando su dibujo.
+   * Imports an `.ai` (or a PDF) by rasterising its drawing.
    *
-   * De un `.ai` no salen trazados editables —por dentro es el formato privado
-   * de Illustrator; lo único legible es la copia PDF que guarda al marcar
-   * «Crear archivo PDF compatible»—, así que entra como imagen. Si el documento
-   * trae capas de PDF, entra una capa por cada una. Se avisa de las dos cosas:
-   * quien quiera trazados tiene que exportar SVG.
+   * An `.ai` yields no editable paths — inside it is Illustrator's private
+   * format; the only readable part is the PDF copy it stores when «Create PDF
+   * Compatible File» is ticked — so it comes in as an image. If the document
+   * carries PDF layers, one layer comes in per each. Both things are said out
+   * loud: whoever wants paths has to export SVG.
    */
   async function importarAi(file: File) {
     setAvisoImportar(null)
@@ -290,18 +294,18 @@ export function LayersPanel() {
 
   const rows = flatten(layers)
 
-  // Qué se está arrastrando de verdad: el bloque seleccionado entero si el asa
-  // pertenece a la selección, o solo esa fila si es de fuera.
+  // What is really being dragged: the whole selected block if the handle
+  // belongs to the selection, or only that row if it is from outside.
   const dragBlock =
     dragId && selectedLayerIds.includes(dragId) && selectedLayerIds.length > 1
       ? new Set(selectedLayerIds)
       : new Set(dragId ? [dragId] : [])
 
-  /** Clic en una fila: normal sustituye, ⇧ selecciona el rango, ⌘ añade/quita. */
+  /** Clicking a row: plain replaces, ⇧ selects the range, ⌘ adds/removes. */
   function onRowClick(e: React.MouseEvent, id: string) {
     if (e.shiftKey) {
-      // Rango sobre la lista tal como se ve (grupos plegados incluidos), del
-      // ancla (la capa activa) hasta la fila pulsada.
+      // A range over the list as it is seen (collapsed groups included), from
+      // the anchor (the active layer) to the clicked row.
       const ids = rows.map((r) => r.node.id)
       const a = ids.indexOf(selectedLayerId ?? id)
       const b = ids.indexOf(id)
@@ -312,7 +316,7 @@ export function LayersPanel() {
       const ids = has
         ? selectedLayerIds.filter((x) => x !== id)
         : [...selectedLayerIds, id]
-      if (ids.length === 0) return // siempre queda algo seleccionado
+      if (ids.length === 0) return // something always stays selected
       selectLayers(ids, has ? ids[ids.length - 1] : id)
     } else {
       selectLayer(id)
@@ -320,12 +324,12 @@ export function LayersPanel() {
   }
 
   function onFiles(e: React.ChangeEvent<HTMLInputElement>) {
-    // Varios archivos a la vez = varias capas, en el orden elegido.
+    // Several files at once = several layers, in the chosen order.
     for (const file of Array.from(e.target.files ?? [])) {
-      // Un SVG, un PSD o un .ai tienen su propia forma de entrar, y nadie
-      // tiene por qué acordarse de qué botón usar: se desvían solos. Un SVG
-      // cargado como imagen entraría de una pieza, sin puntos ni recorte, que
-      // es justo lo que NO se quiere.
+      // An SVG, a PSD or an .ai each have their own way in, and nobody should
+      // have to remember which button to use: they are routed by themselves. An
+      // SVG loaded as an image would come in as one piece, with no points and no
+      // trimming, which is exactly what is NOT wanted.
       const importador = importadorDe(file)
       if (importador) {
         void importador(file)
@@ -334,15 +338,15 @@ export function LayersPanel() {
       const tipo = file.type.startsWith('video/') ? 'video' : 'image'
       const url = URL.createObjectURL(file)
       const id = addLayer(url, file.name, tipo)
-      // La url queda a nombre de la capa: al borrarla o al cerrar el proyecto
-      // se suelta, y el navegador puede liberar el fichero.
+      // The url is registered under the layer's name: when it is deleted or the
+      // project is closed it is released, and the browser can free the file.
       adoptObjectUrl(layerUrlKey(id), url)
       rememberLayerImage(id, file)
     }
     e.target.value = ''
   }
 
-  /** Qué hacer con este fichero, si no es una imagen o un vídeo normales. */
+  /** What to do with this file, if it is not a normal image or video. */
   function importadorDe(file: File): ((f: File) => Promise<void>) | null {
     const nombre = file.name.toLowerCase()
     if (file.type === 'image/svg+xml' || nombre.endsWith('.svg')) return importarSvg
@@ -364,31 +368,31 @@ export function LayersPanel() {
   }
 
   /**
-   * Traduce lo que hay bajo el cursor a un destino del ÁRBOL.
+   * Translates whatever is under the cursor into a TREE destination.
    *
-   * Soltar hacia ABAJO es lo único ambiguo (ver `resolveDropLevel`): el mismo
-   * hueco de la pantalla vale para varios sitios del árbol, y entre ellos elige
-   * la posición horizontal. Hacia arriba y hacia dentro no hay nada que
-   * resolver.
+   * Dropping DOWNWARDS is the only ambiguous case (see `resolveDropLevel`): the
+   * same gap on screen stands for several places in the tree, and the horizontal
+   * position chooses between them. Upwards and inwards there is nothing to
+   * resolve.
    */
   function onDragOverRow(index: number, position: DropPosition, level: number) {
     if (!dragId) return
     const row = rows[index]
     const id = position === 'after' ? resolveDropLevel(rows, index, level) : row.node.id
-    // Se descarta por el destino RESUELTO, no por la fila. Pasar el cursor por
-    // el hueco de la propia capa que se está moviendo, corrido a la izquierda,
-    // es justo el gesto con el que se la saca del grupo: bloquear la fila
-    // entera —que es lo que se hacía— lo volvía imposible.
+    // It is discarded by the RESOLVED destination, not by the row. Passing the
+    // cursor over the gap of the very layer being moved, shifted to the left, is
+    // exactly the gesture that takes it out of the group: blocking the whole row
+    // — which is what used to happen — made it impossible.
     if (dragBlock.has(id)) return
     const destino = rows.find((r) => r.node.id === id)
     setDrop({ id, position, rowId: row.node.id, shift: (destino?.depth ?? 0) - row.depth })
   }
 
   /**
-   * La franja del final de la lista: significa siempre "abajo del todo, en la
-   * raíz". Es la salida más descubrible de un grupo — el borde inferior de la
-   * fila del grupo también sirve, pero es una franja de pocos píxeles que
-   * además comparte sitio con "dentro, abajo".
+   * The strip at the end of the list: it always means "at the very bottom, at
+   * the root". It is a group's most discoverable exit — the bottom edge of the
+   * group's row works too, but it is a strip a few pixels tall that also shares
+   * its place with "inside, at the bottom".
    */
   const raizId = lastRootId(layers)
   function onDragOverRoot() {
@@ -509,8 +513,8 @@ export function LayersPanel() {
             dropShift={drop?.rowId === node.id ? drop.shift : 0}
             onSelect={(e) => onRowClick(e, node.id)}
             onDragStart={() => {
-              // Arrastrar una fila de fuera de la selección la selecciona sola
-              // (lo estándar); una de dentro arrastra el bloque entero.
+              // Dragging a row from outside the selection selects it alone (the
+              // standard behaviour); one from inside drags the whole block.
               if (!selectedLayerIds.includes(node.id)) selectLayer(node.id)
               setDragId(node.id)
             }}
@@ -646,10 +650,10 @@ function LayerRow({
     (s) => s.clipboard?.kind === 'effects' && s.clipboard.sourceId === node.id,
   )
 
-  // Igual que en los efectos: solo arrastrable mientras se pulsa el asa, para
-  // no secuestrar el arrastre del deslizador de opacidad.
+  // As with the effects: draggable only while the handle is held, so as not to
+  // hijack the opacity slider's drag.
   const [armed, setArmed] = useState(false)
-  // Renombrando: el nombre pasa a ser un campo de texto en su sitio.
+  // Renaming: the name becomes a text field in place.
   const [editando, setEditando] = useState(false)
   const group = isGroup(node)
 
@@ -669,12 +673,12 @@ function LayerRow({
 
   return (
     /*
-      La fila es una banda de ancho COMPLETO y el sangrado se lo queda la caja
-      de dentro. Parece un detalle de maquetación y no lo es: el gesto con el
-      que se saca una capa de su grupo es arrastrarla hacia la IZQUIERDA, y con
-      el sangrado puesto como margen de la propia caja ese trozo de la izquierda
-      no era de nadie — el `dragover` no llegaba, y el único nivel que no se
-      podía señalar era justo al que se quiere ir.
+      The row is a FULL-width band and the indentation is taken by the box
+      inside. It looks like a layout detail and it is not: the gesture that takes
+      a layer out of its group is dragging it LEFT, and with the indentation set
+      as the box's own margin that left-hand slice belonged to nobody — the
+      `dragover` never arrived, and the one level that could not be pointed at
+      was precisely the one you want to reach.
     */
     <div
       className="layer-row"
@@ -683,11 +687,11 @@ function LayerRow({
         e.dataTransfer.dropEffect = 'move'
         const rect = e.currentTarget.getBoundingClientRect()
         const y = (e.clientY - rect.top) / rect.height
-        // A qué sangría ha llegado el cursor, contando desde el borde de la
-        // banda, que es el nivel 0.
+        // Which indentation the cursor has reached, counting from the band's
+        // edge, which is level 0.
         const level = Math.floor((e.clientX - rect.left) / SANGRIA)
-        // En un grupo, la franja central significa "dentro", y dentro de ella
-        // la mitad de arriba lo pone encima de sus hijos y la de abajo debajo.
+        // On a group, the central strip means "inside", and within it the top
+        // half puts it above its children and the bottom half below.
         if (group) {
           onDragOverRow(
             y < 0.25 ? 'before' : y > 0.75 ? 'after' : y < 0.5 ? 'inside-top' : 'inside-bottom',
@@ -705,8 +709,8 @@ function LayerRow({
         style={
           {
             marginLeft: depth * SANGRIA,
-            // Cuánto se corre hacia la izquierda la guía de "soltar debajo":
-            // es lo que enseña a qué nivel del árbol va a caer la capa.
+            // How far left the "drop below" guide is shifted: it is what shows
+            // which tree level the layer is going to land at.
             '--drop-shift': `${dropShift * SANGRIA}px`,
           } as React.CSSProperties
         }
@@ -753,35 +757,36 @@ function LayerRow({
           )}
           {editando ? (
             /*
-              El nombre se edita EN SU SITIO, no en un diálogo: renombrar capas es
-              algo que se hace en rachas de cinco o seis seguidas mientras ordenas
-              el montaje, y un diálogo por cada una lo vuelve insufrible.
+              The name is edited IN PLACE, not in a dialog: renaming layers is
+              something you do in runs of five or six while tidying up the
+              montage, and a dialog for each one makes it unbearable.
             */
             <input
               className="layer-name-input"
               defaultValue={node.name}
               autoFocus
-              // El clic dentro del campo no debe seleccionar ni arrastrar la fila.
+              // A click inside the field must neither select nor drag the row.
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
               onFocus={(e) => e.currentTarget.select()}
               onBlur={(e) => {
                 const nuevo = e.currentTarget.value.trim()
-                // Un nombre vacío dejaría una fila sin nada donde pinchar: se
-                // descarta el cambio y se queda el que había.
+                // An empty name would leave a row with nothing to click: the
+                // change is discarded and the old one stays.
                 if (nuevo && nuevo !== node.name) renameLayer(node.id, nuevo)
                 setEditando(false)
               }}
               onKeyDown={(e) => {
-                // Enter confirma (por el blur) y Esc descarta. Sin Esc, empezar a
-                // renombrar sin querer no tendría marcha atrás salvo deshacer.
+                // Enter confirms (through the blur) and Esc discards. Without
+                // Esc, starting to rename by accident would have no way back
+                // other than undo.
                 if (e.key === 'Enter') e.currentTarget.blur()
                 if (e.key === 'Escape') {
                   e.currentTarget.value = node.name
                   e.currentTarget.blur()
                 }
-                // Las teclas del panel (Supr borra la capa, ⌘C copia) no pueden
-                // dispararse mientras se escribe un nombre.
+                // The panel's keys (Del deletes the layer, ⌘C copies) must not
+                // fire while a name is being typed.
                 e.stopPropagation()
               }}
             />
@@ -827,8 +832,8 @@ function LayerRow({
             className={`copy-fx ${copied ? 'copied' : ''}`}
             disabled={node.effects.length === 0}
             onClick={(e) => {
-              // Sin propagar: copiar no debe cambiar la selección, que es
-              // justamente la capa donde vas a pegar después.
+              // Without propagating: copying must not change the selection,
+              // which is precisely the layer you are about to paste into.
               e.stopPropagation()
               copyEffects(node.id)
             }}
@@ -846,9 +851,9 @@ function LayerRow({
             className="icon-btn small"
             onClick={(e) => {
               e.stopPropagation()
-              // `removeNode` devuelve TODAS las capas que se van, también las de
-              // dentro de un grupo: si no, sus imágenes quedaban para siempre en
-              // IndexedDB sin nadie que las reclamara.
+              // `removeNode` returns ALL the layers that go, including those
+              // inside a group: otherwise their images stayed in IndexedDB
+              // forever with nobody to claim them.
               for (const id of removeNode(node.id)) forgetLayerImage(id)
             }}
             title={group ? 'Quitar grupo y su contenido' : 'Quitar capa'}

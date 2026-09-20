@@ -12,9 +12,10 @@ import {
 } from './tree'
 
 /**
- * La banda y la respuesta solo existen si el mando cuelga del SONIDO. Desde que
- * `Modulation` es una unión hay que estrecharla para leerlas, y aquí interesa
- * que el test reviente con un mensaje claro si la fuente no es la esperada.
+ * The band and the response only exist if the control hangs from the SOUND.
+ * Since `Modulation` became a union it has to be narrowed to read them, and here
+ * we want the test to blow up with a clear message if the source is not the
+ * expected one.
  */
 function audioMod(mod: Modulation): AudioModulation {
   if (mod.kind !== 'audio') throw new Error(`se esperaba fuente de audio, llegó "${mod.kind}"`)
@@ -22,10 +23,11 @@ function audioMod(mod: Modulation): AudioModulation {
 }
 
 /**
- * Lo mismo con el mando: desde la v10 `ParamState` es una unión y hay que
- * estrecharla para leer `base`. Todo lo que migra de una versión anterior es
- * numérico por construcción, así que si aquí sale otra cosa es que la migración
- * ha cambiado el tipo de un mando guardado — y eso hay que verlo, no tragarlo.
+ * The same with the control: since v10 `ParamState` is a union and has to be
+ * narrowed to read `base`. Everything migrating from an earlier version is
+ * numeric by construction, so if something else comes out here it means the
+ * migration has changed a saved control's type — and that has to be seen, not
+ * swallowed.
  */
 function num(p: ParamState): NumberParam {
   if (p.kind !== 'number') throw new Error(`se esperaba un mando numérico, llegó "${p.kind}"`)
@@ -33,12 +35,12 @@ function num(p: ParamState): NumberParam {
 }
 
 /**
- * Las migraciones son la única defensa de los proyectos ya guardados frente a
- * los cambios del código. Un fallo aquí no da un error: abre el proyecto MAL, o
- * revienta al arrancar con el trabajo del usuario dentro.
+ * The migrations are saved projects' only defence against changes to the code.
+ * A failure here does not raise an error: it opens the project WRONG, or blows
+ * up at startup with the user's work inside.
  */
 
-/** Documento tal como lo escribían las versiones anteriores al versionado. */
+/** A document as the versions before versioning wrote it. */
 const legacyDoc = () => ({
   formatId: '1:1',
   canvasColor: '#000000',
@@ -46,13 +48,13 @@ const legacyDoc = () => ({
   audioName: 'tema.mp3',
   layers: [
     {
-      // Sin `kind`: es de cuando todo eran capas sueltas y no había grupos.
+      // With no `kind`: from when everything was loose layers and there were no groups.
       id: 'ly1',
       name: 'foto',
       visible: true,
       opacity: 1,
       blend: 'normal',
-      // Sin `shape`: el motor calcularía NaN con estos efectos.
+      // With no `shape`: the engine would compute NaN with these effects.
       effects: [{ id: 'fx1', type: 'blur', enabled: true, base: 0, amount: 40 }],
     },
   ],
@@ -74,19 +76,19 @@ describe('migrateDoc', () => {
   })
 
   it('convierte el efecto de un mando al modelo multi-parámetro (v1 → v2)', () => {
-    // El salto que más puede doler: si esto falla, todos los proyectos
-    // guardados pierden sus ajustes de efectos en silencio.
+    // The step that can hurt most: if this fails, every saved project silently
+    // loses its effect settings.
     const out = migrateDoc<{ layers: LayerNode[] }>(legacyDoc())!
     const fx = out.layers[0].effects[0]
     expect(fx.type).toBe('blur')
-    // 'blur' tenía un solo mando, que en la v2 se llama 'strength'.
+    // 'blur' had a single control, which in v2 is called 'strength'.
     expect(Object.keys(fx.params)).toEqual(['strength'])
     const p = num(fx.params.strength)
     expect(p.base).toBe(0)
     expect(p.mod.kind).toBe('audio')
     expect(p.mod.amount).toBe(40)
     expect(audioMod(p.mod).band).toEqual({ low: 20, high: 20000 })
-    // Sin `shape` completo el moldeado de la señal daría NaN.
+    // Without a complete `shape` the signal shaping would give NaN.
     expect(audioMod(p.mod).shape).toEqual(DEFAULT_SHAPE)
   })
 
@@ -113,7 +115,7 @@ describe('migrateDoc', () => {
   })
 
   it('guarda el ajuste de un tipo desconocido bajo una clave genérica', () => {
-    // No se sabe cómo se llamaba su mando, pero tirar el valor sería peor.
+    // There is no telling what its control was called, but throwing the value away would be worse.
     const doc = legacyDoc()
     doc.layers[0].effects = [
       { id: 'fx9', type: 'del-futuro', enabled: true, base: 7, amount: 90 },
@@ -136,8 +138,8 @@ describe('migrateDoc', () => {
   })
 
   it('NO borra los efectos de tipo desconocido', () => {
-    // Vienen de una versión más nueva: tirarlos destruiría el trabajo del
-    // usuario en silencio. El motor los ignora y el panel los marca.
+    // They come from a newer version: throwing them away would silently destroy
+    // the user's work. The engine ignores them and the panel marks them.
     const doc = legacyDoc()
     doc.layers[0].effects.push({
       id: 'fx2',
@@ -147,9 +149,9 @@ describe('migrateDoc', () => {
       amount: 50,
     })
     const out = migrateDoc<{ layers: LayerNode[] }>(doc)!
-    // Invertido respecto a como se escribió: la migración v3 → v4 da la vuelta
-    // a la cadena porque el orden pasó a leerse al revés. Lo que importa aquí
-    // es que el efecto desconocido SIGA ESTANDO.
+    // Reversed against how it was written: the v3 → v4 migration flips the
+    // chain because the order started reading the other way. What matters here
+    // is that the unknown effect IS STILL THERE.
     expect(out.layers[0].effects.map((e) => e.type)).toEqual([
       'efecto-del-futuro',
       'blur',
@@ -160,7 +162,7 @@ describe('migrateDoc', () => {
     const futuro = { ...legacyDoc(), version: DOC_VERSION + 5 }
     const out = migrateDoc<Record<string, unknown>>(futuro)
     expect(out).not.toBeNull()
-    // No se sabe migrar hacia atrás, así que se respeta su versión.
+    // Migrating backwards is not something we know how to do, so its version is respected.
     expect(out?.version).toBe(DOC_VERSION + 5)
   })
 
@@ -173,7 +175,7 @@ describe('migrateDoc', () => {
 })
 
 describe('migración v2 → v3 · la colocación sale de la cadena', () => {
-  /** Documento v2: efectos multi-mando, con la transformación aún como efecto. */
+  /** A v2 document: multi-control effects, with the transform still an effect. */
   const v2 = (effects: unknown[]) => ({
     version: 2,
     formatId: '1:1',
@@ -233,9 +235,9 @@ describe('migración v2 → v3 · la colocación sale de la cadena', () => {
         fx('fx3', 'pixelate', 'size', 8),
       ]),
     )!
-    // La cadena conserva SOLO lo que cascadea. Sale invertido porque después
-    // pasa por la migración v3 → v4, que da la vuelta al orden; lo que se
-    // comprueba aquí es que la escala desaparece y los filtros no.
+    // The chain keeps ONLY what cascades. It comes out reversed because it then
+    // goes through the v3 → v4 migration, which flips the order; what is checked
+    // here is that the scale disappears and the filters do not.
     expect(out.layers[0].effects.map((e) => e.type)).toEqual(['pixelate', 'blur'])
   })
 
@@ -250,8 +252,8 @@ describe('migración v2 → v3 · la colocación sale de la cadena', () => {
   })
 
   it('compone varias escalas MULTIPLICANDO, como hacía el motor', () => {
-    // Es lo que garantiza que el encuadre no se mueva: dos escalas de 2 y 1.5
-    // daban ×3 antes, y tienen que seguir dando ×3.
+    // It is what guarantees the framing does not move: two scales of 2 and 1.5
+    // gave ×3 before, and they have to go on giving ×3.
     const out = migrateDoc<{ layers: LayerNode[] }>(
       v2([fx('fx1', 'scale', 'scale', 2), fx('fx2', 'scale', 'scale', 1.5)]),
     )!
@@ -272,7 +274,7 @@ describe('migración v2 → v3 · la colocación sale de la cadena', () => {
   })
 
   it('de varias modulaciones del mismo canal conserva la más fuerte', () => {
-    // Un canal solo puede llevar una respuesta: se queda la que más se notaba.
+    // A channel can only carry one response: the one that showed most is kept.
     const out = migrateDoc<{ layers: LayerNode[] }>(
       v2([fx('fx1', 'scale', 'scale', 1.2, 30), fx('fx2', 'scale', 'scale', 1.1, 200)]),
     )!
@@ -317,7 +319,7 @@ describe('migración v2 → v3 · la colocación sale de la cadena', () => {
 })
 
 describe('migración v3 → v4 · el orden de la cadena se lee al revés', () => {
-  /** Documento v3: ya con `transform`, y la cadena con el orden antiguo. */
+  /** A v3 document: already with `transform`, and the chain in the old order. */
   const v3 = (tipos: string[]) => ({
     version: 3,
     formatId: '1:1',
@@ -347,8 +349,8 @@ describe('migración v3 → v4 · el orden de la cadena se lee al revés', () =>
   })
 
   it('da la vuelta a la cadena para que el resultado no cambie', () => {
-    // Hasta la v3 el primero se aplicaba primero; desde la v4, el último. Sin
-    // invertir la lista, todos los proyectos guardados cambiarían de aspecto.
+    // Up to v3 the first was applied first; from v4, the last. Without
+    // reversing the list, every saved project would change its look.
     const out = migrateDoc<{ layers: LayerNode[] }>(v3(['blur', 'pixelate', 'noise']))!
     expect(out.layers[0].effects.map((e) => e.type)).toEqual([
       'noise',
@@ -404,7 +406,7 @@ describe('migración v3 → v4 · el orden de la cadena se lee al revés', () =>
 })
 
 describe('migración v5 → v6 · la opacidad baja a la colocación', () => {
-  /** Documento v5: la opacidad todavía es un campo suelto del nodo, de 0 a 1. */
+  /** A v5 document: the opacity is still a loose field on the node, from 0 to 1. */
   const v5 = (opacity: number | undefined) => ({
     version: 5,
     formatId: '1:1',
@@ -498,7 +500,7 @@ describe('migración v5 → v6 · la opacidad baja a la colocación', () => {
 })
 
 describe('migración v6 → v7 · el pulso y los osciladores', () => {
-  /** Documento v6: no existían ni `tempo` ni `lfos`. */
+  /** A v6 document: neither `tempo` nor `lfos` existed. */
   const v6 = () => ({
     version: 6,
     formatId: '1:1',
@@ -544,9 +546,9 @@ describe('migración v6 → v7 · el pulso y los osciladores', () => {
   })
 
   it('los mandos siguen enganchados al sonido: el proyecto se ve igual', () => {
-    // Es la regla de siempre — abrir un proyecto guardado no puede cambiar cómo
-    // se ve. Ningún mando de la v6 podía apuntar a un LFO, así que ninguno debe
-    // salir apuntando a uno.
+    // It is the usual rule — opening a saved project cannot change how it
+    // looks. No v6 control could point at an LFO, so none must come out pointing
+    // at one.
     const out = migrateDoc<{ layers: LayerNode[] }>(v6())!
     const mod = num(out.layers[0].effects[0].params.strength).mod
     expect(mod.kind).toBe('audio')
@@ -554,9 +556,9 @@ describe('migración v6 → v7 · el pulso y los osciladores', () => {
   })
 
   it('un mando enganchado a un LFO SOBREVIVE a la carga', () => {
-    // El fallo que esto vigila: si la normalización aplastara todo a
-    // `kind: 'audio'`, un montaje guardado con LFOs se abriría quieto y sin
-    // ningún aviso. Es exactamente lo que hacía antes de partir `normalizeMod`.
+    // The failure this watches for: if the normalisation flattened everything
+    // to `kind: 'audio'`, a montage saved with LFOs would open still and with no
+    // warning at all. It is exactly what it did before `normalizeMod` was split.
     const doc = v6() as unknown as { layers: Record<string, unknown>[]; lfos: unknown }
     doc.lfos = [{ id: 'lfoA', name: 'Respiración', wave: 'triangle', division: 2 }]
     ;(doc.layers[0].effects as Record<string, unknown>[])[0].params = {
@@ -573,8 +575,9 @@ describe('migración v6 → v7 · el pulso y los osciladores', () => {
   })
 
   it('un enganche a un LFO que ya no existe no revienta nada', () => {
-    // Se conserva el id en vez de tirarlo: el motor lo lee como señal 0 y el
-    // panel puede enseñarlo para reasignarlo, que es mejor que borrar el ajuste.
+    // The id is kept rather than thrown away: the engine reads it as signal 0
+    // and the panel can show it for reassignment, which beats deleting the
+    // setting.
     const doc = v6() as unknown as { layers: Record<string, unknown>[] }
     ;(doc.layers[0].effects as Record<string, unknown>[])[0].params = {
       strength: { base: 5, mod: { kind: 'lfo', amount: 30, lfoId: 'fantasma' } },
@@ -585,8 +588,9 @@ describe('migración v6 → v7 · el pulso y los osciladores', () => {
   })
 
   it('sanea valores imposibles en vez de propagar NaN al motor', () => {
-    // Un BPM a 0 daría un periodo infinito y toda la modulación saldría NaN,
-    // que en PixiJS es una capa que desaparece sin decir por qué.
+    // A BPM of 0 would give an infinite period and all the modulation would
+    // come out NaN, which in PixiJS is a layer disappearing without saying
+    // why.
     const doc = v6() as unknown as Record<string, unknown>
     doc.tempo = { bpm: 0, offset: -5, beatsPerBar: 0, detected: true }
     doc.lfos = [{ id: 'x', wave: 'inventada', division: 0, hz: -3, phase: 999 }]
@@ -623,7 +627,7 @@ describe('normalizeNodes', () => {
   })
 
   it('aguanta un nodo sin `effects` sin reventar', () => {
-    // Un `.arproj` de otra máquina puede llegar con cualquier cosa dentro.
+    // An `.arproj` from another machine can arrive with anything inside.
     const out = normalizeNodes([{ id: 'ly1', name: 'x' }] as unknown as LayerNode[])
     expect(out[0].effects).toEqual([])
   })
@@ -646,8 +650,8 @@ describe('normalizeNodes', () => {
 
 describe('migrateEffectChain', () => {
   it('sube un preset guardado con el esquema de un mando', () => {
-    // Los presets viven en localStorage aparte del documento: sin esto,
-    // dejarían de aplicarse sin dar ningún error.
+    // The presets live in localStorage apart from the document: without this,
+    // they would stop applying with no error at all.
     const out = migrateEffectChain([
       { type: 'pixelate', base: 30, amount: 120, band: { low: 20, high: 160 } },
     ])
@@ -678,7 +682,7 @@ describe('migrateEffectChain', () => {
 })
 
 describe('migración v8 → v9 · el auto-gain por sonoridad', () => {
-  /** Documento v8: `autoGain` no existía. */
+  /** A v8 document: `autoGain` did not exist. */
   const v8 = () => ({
     version: 8,
     formatId: '1:1',
@@ -689,18 +693,18 @@ describe('migración v8 → v9 · el auto-gain por sonoridad', () => {
   })
 
   it('un proyecto viejo llega con el auto-gain ACTIVADO', () => {
-    // Es una excepción consciente a la regla de que abrir un proyecto guardado
-    // no cambia cómo se ve. La corrección ya venía aplicándose a todo desde que
-    // se añadió, así que dejarla apagada aquí no restauraría el aspecto
-    // original: crearía un tercer comportamiento distinto de los dos que ha
-    // habido. Se prefiere que todos los proyectos se comporten igual, con el
-    // ajuste a la vista para apagarlo.
+    // It is a deliberate exception to the rule that opening a saved project
+    // does not change how it looks. The correction had already been applied to
+    // everything since it was added, so leaving it off here would not restore
+    // the original look: it would create a third behaviour different from the
+    // two there have been. Better that every project behaves the same, with the
+    // setting in plain sight to switch it off.
     const out = migrateDoc<{ autoGain: boolean }>(v8())
     expect(out?.autoGain).toBe(true)
   })
 
   it('un proyecto que lo trae apagado lo conserva apagado', () => {
-    // Lo que NO puede pasar: que migrar pise una decisión ya tomada.
+    // What must NOT happen: migrating stomping on a decision already made.
     const out = migrateDoc<{ autoGain: boolean }>({ ...v8(), version: 9, autoGain: false })
     expect(out?.autoGain).toBe(false)
   })
@@ -713,13 +717,13 @@ describe('migración v8 → v9 · el auto-gain por sonoridad', () => {
 })
 
 /**
- * v9 → v10: el estado de un mando pasa a ser una unión discriminada.
+ * v9 → v10: a control's state becomes a discriminated union.
  *
- * Es el salto que desbloquea el mapa de degradado y las Bolas con carácter, y
- * también el que más silenciosamente puede estropear un proyecto guardado: si
- * un mando llegara sin `kind`, el motor leería `base` de algo que no sabe si es
- * un número y el efecto se quedaría plantado en su valor por defecto sin dar
- * ningún error.
+ * It is the step that unlocks the gradient map and the Balls with a character,
+ * and also the one that can spoil a saved project most silently: if a control
+ * arrived with no `kind`, the engine would read `base` off something it cannot
+ * tell is a number and the effect would sit at its default value with no error
+ * at all.
  */
 describe('v9 → v10 · mandos que no son números', () => {
   const v9 = () => ({
@@ -748,8 +752,8 @@ describe('v9 → v10 · mandos que no son números', () => {
   })
 
   it('todo lo guardado hasta la v9 se lee como NUMÉRICO', () => {
-    // Es correcto por construcción: un número era lo único que el modelo
-    // permitía. Lo que importa es que el discriminante llegue puesto.
+    // It is correct by construction: a number was all the model allowed. What
+    // matters is that the discriminant arrives set.
     const out = migrateDoc<{ layers: LayerNode[]; version: number }>(v9())!
     expect(out.version).toBe(DOC_VERSION)
     const p = num(out.layers[0].effects[0].params.strength)
@@ -762,7 +766,7 @@ describe('v9 → v10 · mandos que no son números', () => {
     const out = migrateDoc<{ layers: LayerNode[] }>(v9())!
     expect(out.layers[0].transform.scale.kind).toBe('number')
     expect(out.layers[0].transform.scale.base).toBe(2)
-    // Los canales que el documento no traía nacen en su neutro, no en 0.
+    // The channels the document did not carry are born at their neutral, not at 0.
     expect(out.layers[0].transform.opacity.base).toBe(100)
   })
 
@@ -771,7 +775,7 @@ describe('v9 → v10 · mandos que no son números', () => {
     doc.version = 10
     ;(doc.layers[0].effects[0].params as Record<string, unknown>).gradient = {
       kind: 'ramp',
-      // Desordenada y con un valor fuera de rango a propósito.
+      // Out of order and with an out-of-range value on purpose.
       stops: [
         { at: 1.4, color: 0xffffff },
         { at: 0.2, color: 0xff0000 },
@@ -780,7 +784,7 @@ describe('v9 → v10 · mandos que no son números', () => {
     const out = migrateDoc<{ layers: LayerNode[] }>(doc)!
     const p = out.layers[0].effects[0].params.gradient
     expect(p.kind).toBe('ramp')
-    // Se guarda saneada: ordenada y dentro de 0..1.
+    // It is stored sanitised: sorted and within 0..1.
     expect(p.kind === 'ramp' && p.stops.map((s) => s.at)).toEqual([0.2, 1])
   })
 
@@ -793,14 +797,14 @@ describe('v9 → v10 · mandos que no son números', () => {
     const out = migrateDoc<{ layers: LayerNode[] }>(doc)!
     const p = out.layers[0].effects[0].params
     expect(p.glyph.kind === 'text' && p.glyph.value).toBe('@')
-    // Un valor que no es una cadena se cae a vacío en vez de tumbar el proyecto.
+    // A value that is not a string falls back to empty instead of bringing the project down.
     expect(p.roto.kind === 'text' && p.roto.value).toBe('')
   })
 
   it('un mando SIN discriminante se completa aunque el doc diga ser de la v10', () => {
-    // Es el caso que obliga a que la normalización corra en cada carga y no
-    // solo en el paso de migración: un `.arproj` traído de otra máquina puede
-    // decir v10 y llegar con un mando a medias.
+    // It is the case that forces the normalisation to run on every load and not
+    // only on the migration step: an `.arproj` brought from another machine can
+    // claim v10 and arrive with a half-done control.
     const doc = v9() as unknown as { version: number; layers: LayerNode[] }
     doc.version = 10
     const out = migrateDoc<{ layers: LayerNode[] }>(doc)!
@@ -808,8 +812,9 @@ describe('v9 → v10 · mandos que no son números', () => {
   })
 
   it('los presets también se migran (viven fuera del documento)', () => {
-    // Sin esto dejarían de aplicarse sin dar ningún error, que es exactamente
-    // lo que ya pasó una vez con el cambio de orden de la cadena (v3 → v4).
+    // Without this they would stop applying with no error at all, which is
+    // exactly what happened once before with the chain's order change
+    // (v3 → v4).
     const out = migrateEffectChain([
       { id: 'fx9', type: 'blur', params: { strength: { base: 5, mod: { amount: 20 } } } },
     ])
@@ -819,13 +824,13 @@ describe('v9 → v10 · mandos que no son números', () => {
 })
 
 /**
- * v10 → v11: una capa puede DIBUJARSE en vez de venir de un fichero.
+ * v10 → v11: a layer can be DRAWN instead of coming from a file.
  *
- * Lo que hay que vigilar no es el salto (no convierte nada: en la v10 no
- * existían las formas) sino que los dos campos que la describen no puedan
- * discrepar. Una capa que dice ser de forma pero llega sin `shape` no se podría
- * dibujar, y una que trae `shape` sin decirlo no se dibujaría nunca: las dos
- * saldrían en blanco sin ningún error.
+ * What has to be watched is not the step (it converts nothing: in v10 shapes did
+ * not exist) but that the two fields describing it cannot disagree. A layer
+ * claiming to be a shape but arriving with no `shape` could not be drawn, and
+ * one carrying `shape` without saying so would never be drawn: both would come
+ * out blank with no error at all.
  */
 describe('v10 → v11 · capas dibujadas', () => {
   const capa = (extra: Record<string, unknown>) => ({
@@ -856,14 +861,14 @@ describe('v10 → v11 · capas dibujadas', () => {
     expect(
       capa0.kind === 'layer' && num(capa0.shape!.params.radius).base,
     ).toBe(42)
-    // Y su modulación queda completa, no a medias.
+    // And its modulation ends up complete, not half done.
     expect(capa0.kind === 'layer' && num(capa0.shape!.params.radius).mod.kind).toBe('audio')
   })
 
   it('«shape» sin `mediaType: shape` se descarta', () => {
-    // El campo que manda es `mediaType`. Dejar la forma colgando sería guardar
-    // un estado que nadie va a dibujar y que reaparecería el día que alguien
-    // cambiara el tipo de la capa.
+    // The field in charge is `mediaType`. Leaving the shape dangling would mean
+    // storing a state nobody is going to draw and that would resurface the day
+    // someone changed the layer's type.
     const out = migrateDoc<{ layers: LayerNode[] }>(
       capa({ mediaType: 'video', shape: { kind: 'rect', params: {} } }),
     )!
@@ -874,8 +879,8 @@ describe('v10 → v11 · capas dibujadas', () => {
   it('una forma sin `shape` no se queda sin nada que dibujar', () => {
     const out = migrateDoc<{ layers: LayerNode[] }>(capa({ mediaType: 'shape' }))!
     const capa0 = out.layers[0]
-    // Se completa con la primitiva más simple en vez de dejar `null`, que
-    // dejaría la capa muerta en el panel sin decir por qué.
+    // It is completed with the simplest primitive instead of leaving `null`,
+    // which would leave the layer dead in the panel without saying why.
     expect(capa0.kind === 'layer' && capa0.shape?.kind).toBe('rect')
   })
 
@@ -886,13 +891,13 @@ describe('v10 → v11 · capas dibujadas', () => {
 })
 
 /**
- * v11 → v12: una capa puede ser un TEXTO, y el documento gana la lista de
- * fuentes que usa.
+ * v11 → v12: a layer can be TEXT, and the document gains the list of fonts it
+ * uses.
  *
- * Como con las formas, el salto no convierte nada (en la v11 no había textos).
- * Lo que hay que vigilar es lo mismo —que `mediaType` y `text` no discrepen— más
- * una cosa nueva: la lista de fuentes. Una entrada rota ahí no deja una capa en
- * blanco, deja un texto con la letra equivocada, que es más difícil de atribuir.
+ * As with the shapes, the step converts nothing (in v11 there was no text). What
+ * has to be watched is the same — that `mediaType` and `text` do not disagree —
+ * plus something new: the font list. A broken entry there does not leave a layer
+ * blank, it leaves text in the wrong typeface, which is harder to attribute.
  */
 describe('v11 → v12 · capas de texto y fuentes del proyecto', () => {
   const doc = (extra: Record<string, unknown>, fonts?: unknown) => ({
@@ -932,7 +937,7 @@ describe('v11 → v12 · capas de texto y fuentes del proyecto', () => {
       value: 'HOLA',
     })
     expect(capa0.kind === 'layer' && num(capa0.text!.params.size).base).toBe(30)
-    // Y su modulación queda completa, no a medias.
+    // And its modulation ends up complete, not half done.
     expect(capa0.kind === 'layer' && num(capa0.text!.params.size).mod.kind).toBe('audio')
   })
 
@@ -945,8 +950,9 @@ describe('v11 → v12 · capas de texto y fuentes del proyecto', () => {
   })
 
   it('un texto sin fuente apunta a ninguna en vez de inventarse una', () => {
-    // La de repuesto la pone el motor al dibujar. Escribir aquí una fuente que
-    // el usuario no eligió dejaría en el documento una decisión que no tomó.
+    // The fallback is set by the engine when drawing. Writing a font the user
+    // did not choose here would leave a decision in the document that they never
+    // made.
     const out = migrateDoc<{ layers: LayerNode[] }>(doc({ mediaType: 'text' }))!
     const capa0 = out.layers[0]
     expect(capa0.kind === 'layer' && capa0.text?.fontId).toBe('')
@@ -961,16 +967,16 @@ describe('v11 → v12 · capas de texto y fuentes del proyecto', () => {
     const out = migrateDoc<{ fonts: Array<Record<string, unknown>> }>(
       doc({ mediaType: 'image' }, [
         { id: 'b-inter', label: 'Inter', weight: '100 900', embedded: false, bundledId: 'inter' },
-        // Sin id no hay forma de que ninguna capa la apunte ni de encontrar sus
-        // bytes: se cae en vez de quedarse dando error por fotograma.
+        // With no id there is no way for any layer to point at it nor to find
+        // its bytes: it is dropped instead of raising an error per frame.
         { label: 'Rota' },
-        // Sin nombre ni peso: se completa, que sí tiene arreglo.
+        // With no name and no weight: it is completed, which can be fixed.
         { id: 'l-x', embedded: true },
       ]),
     )!
     expect(out.fonts.map((f) => f.id)).toEqual(['b-inter', 'l-x'])
     expect(out.fonts[1]).toMatchObject({ label: 'l-x', weight: '400', embedded: true })
-    // Una fuente embebida NO se marca como de fábrica por descuido.
+    // An embedded font is NOT marked as a factory one by oversight.
     expect(out.fonts[1].bundledId).toBeUndefined()
   })
 
