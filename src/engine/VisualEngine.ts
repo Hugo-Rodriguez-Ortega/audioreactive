@@ -24,10 +24,10 @@ import {
 } from '../store/tree'
 
 /**
- * Lee un píxel del lienzo para OBLIGAR a la GPU a terminar lo pendiente.
+ * Reads one pixel from the canvas to FORCE the GPU to finish what is pending.
  *
- * Sin esto, medir el tiempo de dibujar N fotogramas mediría lo que cuesta
- * encolarlos, que es casi nada y no se parece al trabajo real.
+ * Without this, timing the drawing of N frames would time what it costs to
+ * queue them, which is almost nothing and looks nothing like the real work.
  */
 async function leerUnPixel(canvas: HTMLCanvasElement): Promise<void> {
   const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl')
@@ -36,7 +36,7 @@ async function leerUnPixel(canvas: HTMLCanvasElement): Promise<void> {
     ;(gl as WebGLRenderingContext).readPixels(0, 0, 1, 1, 0x1908, 0x1401, px)
     return
   }
-  // Sin acceso al contexto, `toBlob` sirve igual: también espera al render.
+  // With no access to the context, `toBlob` does the job too: it also waits for the render.
   await new Promise<void>((r) => canvas.toBlob(() => r()))
 }
 import {
@@ -99,21 +99,21 @@ import {
 } from './shaping'
 
 /**
- * Resolución del mapa de tiempo de los vídeos, en pasos por segundo.
+ * The videos' time map resolution, in steps per second.
  *
- * A 50 el espectrograma de un tema de 4 minutos son ~12.000 FFTs (un par de
- * segundos, troceados); a 100 sería el doble para ganar una precisión que un
- * envolvente con 20 ms de ataque no tiene. La tabla interpola entre pasos.
+ * At 50, a 4-minute track's spectrogram is ~12,000 FFTs (a couple of seconds, in
+ * chunks); at 100 it would be twice that to gain a precision an envelope with a
+ * 20 ms attack does not have. The table interpolates between steps.
  */
 const TIME_MAP_RATE = 50
 
 /**
- * Mapa de tiempo de UN nodo con efectos de velocidad.
+ * ONE node's time map, for nodes with speed effects.
  *
- * `table` es la integral acumulada de la velocidad (ver `timeMap.ts`). Se
- * conserva la tabla ANTERIOR mientras se calcula la nueva: saltar a la
- * identidad durante el recálculo haría que el vídeo pegara un bandazo cada vez
- * que se toca un deslizador.
+ * `table` is the accumulated integral of the speed (see `timeMap.ts`). The
+ * PREVIOUS table is kept while the new one is computed: jumping to the identity
+ * during the recomputation would make the video lurch every time a slider is
+ * touched.
  */
 interface TimeMapState {
   key: string
@@ -123,22 +123,21 @@ interface TimeMapState {
 }
 
 /**
- * Motor activo. `PixiCanvas` lo publica aquí al arrancar para que el exportador
- * (que no vive en el árbol de React) pueda capturar el lienzo.
+ * The active engine. `PixiCanvas` publishes it here at startup so the exporter
+ * (which does not live in React's tree) can capture the canvas.
  */
 export const engineRef: { current: VisualEngine | null } = { current: null }
 
 const engineSubs = new Set<() => void>()
 
 /**
- * Suscribirse a "el motor ya existe" (o dejó de existir).
+ * Subscribing to "the engine now exists" (or stopped existing).
  *
- * El motor se crea de forma asíncrona, bastante después del primer render, y
- * `engineRef` es un objeto suelto: React no tiene forma de enterarse de que se
- * ha rellenado. Cualquier dato que salga del motor y se pinte en la interfaz
- * —el tope de textura de la tarjeta gráfica, por ejemplo— se quedaba con el
- * valor de reserva del primer render para siempre, enseñando un número
- * inventado con toda la confianza del mundo.
+ * The engine is created asynchronously, well after the first render, and
+ * `engineRef` is a loose object: React has no way of finding out it has been
+ * filled. Any figure coming out of the engine and painted in the interface — the
+ * graphics card's texture limit, for instance — stayed at the first render's
+ * fallback value forever, showing an invented number with total confidence.
  */
 export function subscribeEngine(cb: () => void): () => void {
   engineSubs.add(cb)
@@ -147,77 +146,77 @@ export function subscribeEngine(cb: () => void): () => void {
   }
 }
 
-/** Lo llama `PixiCanvas` al publicar o retirar el motor. */
+/** `PixiCanvas` calls it when publishing or withdrawing the engine. */
 export function notifyEngineChanged() {
   for (const cb of engineSubs) cb()
 }
 
 /**
- * Área de filtro de cualquier nodo con efectos: un rectángulo enorme que PixiJS
- * recorta él solo al lienzo (`clipToViewport`).
+ * The filter area of any node with effects: a huge rectangle PixiJS clips to
+ * the canvas by itself (`clipToViewport`).
  *
- * Sin esto, el área del filtro son los bounds del contenido — el RECTÁNGULO de
- * la imagen original — y todo lo que el efecto derrama fuera (un difuminado
- * fuerte sobre una capa sin fondo, un glitch, una separación RGB) se corta a
- * cuchillo justo en ese borde. Enorme a propósito y no "la mesa exacta": el
- * rect se declara en coordenadas locales del nodo, y un grupo encogido o
- * rotado encogería/rotaría con él un rect ajustado.
+ * Without it, the filter area is the content's bounds — the original image's
+ * RECTANGLE — and everything the effect spills outside (a heavy blur on a layer
+ * with no background, a glitch, an RGB split) is cut off with a knife right at
+ * that edge. Huge on purpose and not "the exact stage": the rect is declared in
+ * the node's local coordinates, and a shrunk or rotated group would
+ * shrink/rotate a snug rect along with it.
  */
 const FILTER_AREA = new Rectangle(-1e5, -1e5, 2e5, 2e5)
 
 /**
- * Estado de la estela de un nodo.
+ * A node's trail state.
  *
- * Son DOS texturas que se alternan: en cada fotograma se pinta la acumulada
- * anterior con menos alfa sobre la otra, y encima el contenido actual. No se
- * puede acumular sobre una sola textura porque leerla y escribirla a la vez en
- * la misma pasada no está definido en WebGL.
+ * It is TWO textures alternating: on each frame the previous accumulation is
+ * painted onto the other with less alpha, and the current content on top. It
+ * cannot accumulate onto a single texture because reading and writing it in the
+ * same pass is undefined in WebGL.
  */
 /**
- * Lo que hace falta para dibujar las copias del eco.
+ * What is needed to draw the echo's copies.
  *
- * `frame` guarda el nodo YA compuesto (con su cadena de efectos aplicada) de
- * este fotograma; las copias son sprites de esa misma textura colocados donde
- * el nodo estaba en cada instante pasado. Es lo que hace que el eco cueste UN
- * render y N sprites en vez de N composiciones enteras del nodo — con la cadena
- * de filtros medida en la 2.7, recomponer ocho veces multiplicaría por ocho un
- * coste que ya no cabe en el presupuesto de un fotograma.
+ * `frame` stores this frame's node ALREADY composed (with its effect chain
+ * applied); the copies are sprites of that same texture placed where the node
+ * was at each past instant. It is what makes the echo cost ONE render and N
+ * sprites instead of N whole compositions of the node — with the filter chain
+ * measured in 2.7, recomposing eight times would multiply by eight a cost that
+ * no longer fits a frame's budget.
  */
 /**
- * Tope de copias. Cada una es una textura del tamaño de la mesa viva a la vez,
- * así que el tope no es de dibujo sino de MEMORIA: a 1080×1080 son ~4,6 MB cada
- * una. Se crean solo las que hagan falta (ver `ensureEcho`), de modo que un eco
- * de tres pasos paga tres, no doce.
+ * The copy cap. Each one is a stage-sized texture alive at the same time, so the
+ * cap is not about drawing but about MEMORY: at 1080×1080 that is ~4.6 MB each.
+ * Only the ones needed are created (see `ensureEcho`), so a three-step echo pays
+ * for three, not twelve.
  */
 const MAX_ECHO_STEPS = 12
 
-/** Una instantánea de la capa: cómo quedó, y en qué instante de la canción. */
+/** A snapshot of the layer: how it ended up, and at which song instant. */
 interface EchoSlot {
   texture: RenderTexture
-  /** Instante de canción en que se tomó. `NaN` = ranura todavía sin llenar. */
+  /** The song instant it was taken at. `NaN` = a slot not filled yet. */
   songTime: number
 }
 
 /**
- * El eco no recalcula el pasado: lo GUARDA.
+ * The echo does not recompute the past: it STORES it.
  *
- * Cada `spacing` segundos se archiva cómo quedó la capa —ya compuesta, con su
- * cadena de efectos aplicada y con el fotograma de vídeo que estuviera
- * enseñando— y cada copia dibuja la instantánea que le toca. Eso es lo que hace
- * que el eco reproduzca CON RETRASO todo lo que hizo la capa, y no solo por
- * dónde pasó: los efectos modulados por el audio salen en las copias tal como
- * sonaron, sin ningún caso especial, porque nadie los está recalculando.
+ * Every `spacing` seconds it archives how the layer ended up — already composed,
+ * with its effect chain applied and with whatever video frame it was showing —
+ * and each copy draws the snapshot it is assigned. That is what makes the echo
+ * replay, WITH A DELAY, everything the layer did, and not just where it went:
+ * the audio-modulated effects appear in the copies exactly as they sounded, with
+ * no special case, because nobody is recomputing them.
  *
- * El precio es que esto sí es historia acumulada, con lo que eso implica: tras
- * un salto de la cabeza lectora el eco tarda `pasos · spacing` en rellenarse, y
- * al exportar un fragmento que empieza tarde hay que dibujar en silencio ese
- * mismo rato antes (ver `echoPreRoll`).
+ * The price is that this really is accumulated history, with everything that
+ * implies: after the playhead jumps, the echo takes `steps · spacing` to fill
+ * up, and when exporting a fragment that starts late, that same stretch has to
+ * be drawn silently beforehand (see `echoPreRoll`).
  */
-/** La copia al revés de un tramo de vídeo (ver `reverseProxy`). */
+/** The reversed copy of a video stretch (see `reverseProxy`). */
 interface Reverso {
-  /** Qué tramo de qué vídeo es: si cambia, la copia ya no vale. */
+  /** Which stretch of which video it is: if it changes, the copy is no good. */
   clave: string
-  /** Para descartar una copia que termina de hacerse cuando ya no hace falta. */
+  /** For discarding a copy that finishes being made once it is no longer needed. */
   token: number
   url: string | null
   video: HTMLVideoElement | null
@@ -228,176 +227,178 @@ interface Reverso {
 interface EchoState {
   slots: EchoSlot[]
   copies: Sprite[]
-  /** Lo que se presenta en el árbol: las copias, hermanas de la capa. */
+  /** What is presented in the tree: the copies, siblings of the layer. */
   holder: Container
   width: number
   height: number
-  /** Cuándo se archivó la última instantánea. */
+  /** When the last snapshot was archived. */
   lastCapture: number
-  /** Siguiente ranura a escribir (el anillo avanza en círculo). */
+  /** The next slot to write (the ring advances in a circle). */
   next: number
-  /** Con qué separación se llenó: si cambia, lo guardado ya no vale. */
+  /** The spacing it was filled at: if it changes, what is stored is no good. */
   spacing: number
 }
 
 interface TrailState {
-  a: RenderTexture // acumulador visible ahora
-  b: RenderTexture // el que se está componiendo
-  sprite: Sprite // lo que ve el árbol de PixiJS en lugar del contenedor
-  fade: Sprite // el acumulador anterior, dibujado con alfa < 1
-  holder: Container // envuelve a `fade`: el alfa del nodo raíz no se aplica
+  a: RenderTexture // the accumulator currently visible
+  b: RenderTexture // the one being composed
+  sprite: Sprite // what PixiJS's tree sees instead of the container
+  fade: Sprite // the previous accumulator, drawn with alpha < 1
+  holder: Container // wraps `fade`: the root node's alpha does not apply
   width: number
   height: number
 }
 
-/** Objetos de PixiJS que dan vida a un nodo del documento (capa o grupo). */
+/** The PixiJS objects that bring a document node to life (layer or group). */
 interface LayerView {
   container: Container
   sprite: Sprite | null
   /**
-   * El dibujo de una capa de FORMA. Excluyente con `sprite`: una capa o carga
-   * un fichero o se dibuja, nunca las dos cosas.
+   * A SHAPE layer's drawing. Mutually exclusive with `sprite`: a layer either
+   * loads a file or is drawn, never both.
    */
   graphics: Graphics | null
   /**
-   * Firma de lo último que se dibujó en `graphics`.
+   * A signature of the last thing drawn into `graphics`.
    *
-   * Redibujar una forma es rehacer su geometría y volver a subirla, así que no
-   * puede hacerse en cada fotograma «por si acaso»: con los mandos estáticos
-   * —que es como nacen— la forma no cambia nunca y el trabajo sería tirarlo
-   * entero. Con un mando modulado la firma cambia sola y se redibuja, que es
-   * justo cuando hace falta.
+   * Redrawing a shape means rebuilding its geometry and uploading it again, so
+   * it cannot be done every frame «just in case»: with static controls — which
+   * is how they are born — the shape never changes and the work would be thrown
+   * away entirely. With a modulated control the signature changes on its own and
+   * it is redrawn, which is exactly when it is needed.
    */
   shapeKey: string
   /**
-   * El texto rasterizado de una capa escrita. Excluyente con `sprite` y con
-   * `graphics`, por el mismo motivo: una capa es de una clase.
+   * A written layer's rasterised text. Mutually exclusive with `sprite` and with
+   * `graphics`, for the same reason: a layer is of one kind.
    */
   text: Text | null
   /**
-   * Firma de lo último que se rasterizó en `text`.
+   * A signature of the last thing rasterised into `text`.
    *
-   * Aquí importa más que en las formas. Rasterizar un texto es dibujarlo en un
-   * lienzo 2D con la tipografía y subir el resultado a la GPU: cuesta bastante
-   * más que rehacer una geometría, y hacerlo «por si acaso» en cada fotograma
-   * se notaría en los fps con dos o tres capas de texto en pantalla. La firma la
-   * calcula `textSignature`, que además cuantiza los valores para que el temblor
-   * de un mando modulado no dispare un re-rasterizado invisible por fotograma.
+   * It matters more here than with shapes. Rasterising text means drawing it on
+   * a 2D canvas with the typeface and uploading the result to the GPU: it costs
+   * considerably more than rebuilding a geometry, and doing it «just in case»
+   * every frame would show in the fps with two or three text layers on screen.
+   * The signature is computed by `textSignature`, which also quantises the
+   * values so that a modulated control's jitter does not trigger an invisible
+   * re-rasterisation per frame.
    */
   textKey: string
-  loadedUrl: string | null // qué imagen tiene cargada ahora mismo
-  baseScale: number // escala para "contener" la imagen en el formato
+  loadedUrl: string | null // which image it currently has loaded
+  baseScale: number // the scale that "contains" the image within the format
   filters: Map<string, { type: string; filter: Filter }>
-  chainKey: string // firma de la cadena activa, para no rehacerla cada fotograma
+  chainKey: string // a signature of the active chain, so it is not rebuilt every frame
   trail: TrailState | null
   echo: EchoState | null
   /**
-   * Salida del nodo a una textura estable. Hace falta cuando el nodo es una
-   * máscara o está enmascarado: el filtro de recorte necesita una textura que
-   * NO cambie de identidad cada fotograma (la estela alterna entre dos).
+   * The node's output to a stable texture. It is needed when the node is a mask
+   * or is masked: the clipping filter needs a texture that does NOT change
+   * identity every frame (the trail alternates between two).
    */
   offscreen: RenderTexture | null
   offscreenSize: string
-  /** Elemento de vídeo de la capa, si es de vídeo. Lo pilota el reloj del audio. */
+  /** The layer's video element, if it is a video layer. The audio clock drives it. */
   video: HTMLVideoElement | null
   /**
-   * La cámara en directo de una capa de cámara.
+   * A camera layer's live camera.
    *
-   * NUNCA en `video`: un `<video>` con una cámara tiene duración infinita, y todo
-   * lo que colocan los vídeos (tramo, «Velocidad», export fotograma a fotograma)
-   * haría cuentas con ella —posiciones `NaN`, búsquedas imposibles, la cámara
-   * pausada al exportar—. Aquí nadie la toca: corre sola.
+   * NEVER in `video`: a `<video>` holding a camera has infinite duration, and
+   * everything that positions videos (stretch, «Velocidad», frame-by-frame
+   * export) would do arithmetic with it — `NaN` positions, impossible seeks, the
+   * camera paused while exporting. Here nobody touches it: it runs on its own.
    */
   liveVideo: HTMLVideoElement | null
   /**
-   * Qué tiene abierto la capa de cámara (`deviceId|generación de permiso`), o
-   * vacío. Evita reabrir la cámara en cada reconciliado: `syncLayers` también
-   * corre al empezar y al terminar un export.
+   * What the camera layer has open (`deviceId|permission generation`), or empty.
+   * It avoids reopening the camera on every reconciliation: `syncLayers` also
+   * runs when an export starts and ends.
    */
   cameraKey: string
-  /** El dispositivo que se pidió al pool, para soltarlo. */
+  /** The device requested from the pool, so it can be released. */
   cameraDevice: string | null
   mirror: boolean
   /**
-   * Tramo del vídeo que se repite, copiado del nodo al reconciliar.
+   * The stretch of video that repeats, copied from the node when reconciling.
    *
-   * Se cachea aquí y no se busca el nodo en cada fotograma porque `syncVideos`
-   * recorre las VISTAS, no el árbol; es el mismo trato que `loadedUrl`.
+   * It is cached here rather than looking the node up every frame because
+   * `syncVideos` walks the VIEWS, not the tree; the same deal as `loadedUrl`.
    */
   clip: VideoClip | null
-  /** Bucle de ida y vuelta, copiado del nodo igual que `clip`. */
+  /** Out-and-back looping, copied from the node just like `clip`. */
   pingPong: boolean
-  /** La copia al revés del tramo, para la vuelta del ping-pong (solo vista previa). */
+  /** The stretch's reversed copy, for the ping-pong's way back (preview only). */
   reverso: Reverso | null
   /**
-   * El mapa de profundidad de la foto, pintado cada fotograma en coordenadas de
-   * MESA y alineado con ella (ver `updateDepthMaps`). Solo si algún efecto de
-   * la capa lo pide.
+   * The photo's depth map, painted every frame in STAGE coordinates and aligned
+   * with it (see `updateDepthMaps`). Only if some effect on the layer asks for
+   * it.
    */
   depth: { rt: RenderTexture; holder: Container; sprite: Sprite; size: string; listo: boolean } | null
   /**
-   * El mapa de un vídeo, que hay que rehacer cada fotograma (`engine/depth.ts`).
-   * En las fotos se calcula una vez y vive en la caché del módulo; aquí es de la
-   * capa, porque depende del fotograma que se esté viendo.
+   * A video's map, which has to be rebuilt every frame (`engine/depth.ts`). For
+   * photos it is computed once and lives in the module's cache; here it belongs
+   * to the layer, because it depends on the frame being shown.
    */
   depthVideo: VideoDepth | null
-  /** Los ajustes del mapa de la capa, copiados del nodo para el contexto. */
+  /** The layer's map adjustments, copied from the node for the context. */
   depthAdjust: DepthAdjust | null
-  /** La textura del vídeo original, para volver a ella al acabar la vuelta. */
+  /** The original video's texture, to come back to it when the return leg ends. */
   texturaVideo: Texture | null
   /**
-   * Reloj propio del vídeo EN DIRECTO con ida y vuelta, en segundos de vídeo.
+   * The video's own clock when LIVE with out-and-back looping, in video seconds.
    *
-   * Con fichero la posición sale del tiempo de canción; en directo no hay
-   * posición a la que volver, pero para saber si toca ir o volver hace falta
-   * contar cuánto vídeo se ha consumido, a la velocidad de cada fotograma.
+   * With a file the position comes from song time; live there is no position to
+   * go back to, but to know whether it is going out or coming back you have to
+   * count how much video has been consumed, at each frame's speed.
    */
   liveClock: number
   /**
-   * Velocidad instantánea del vídeo en ESTE fotograma (la publica `animate`).
+   * The video's instantaneous speed on THIS frame (`animate` publishes it).
    *
-   * OJO con lo que es y lo que no: la POSICIÓN esperada del vídeo sale siempre
-   * del mapa de tiempo, que es lo determinista; esto solo ajusta el
-   * `playbackRate` del elemento para que entre corrección y corrección el
-   * vídeo corra a la velocidad buena en vez de perseguirla a saltos.
+   * Careful about what it is and is not: the video's expected POSITION always
+   * comes from the time map, which is the deterministic part; this only adjusts
+   * the element's `playbackRate` so that between corrections the video runs at
+   * the right speed instead of chasing it in jumps.
    */
   speedNow: number
-  /** Sprite que se muestra en el árbol cuando el nodo va recortado. */
+  /** The sprite shown in the tree when the node is clipped. */
   present: Sprite | null
   matte: MatteFilter | null
   /**
-   * La colocación YA MODULADA de este nodo en el último fotograma dibujado.
+   * This node's ALREADY MODULATED placement on the last frame drawn.
    *
-   * Se guarda porque hay una pregunta que solo se puede contestar mirando lo que
-   * de verdad se pintó: cuánto hay que mover un nodo para que siga al ratón. Si
-   * el nodo cuelga de un grupo girado o escalado, un píxel de pantalla no es un
-   * píxel suyo, y la conversión necesita la rotación y la escala EFECTIVAS de
-   * sus padres — que pueden venir del audio y no del documento.
+   * It is kept because there is a question that can only be answered by looking
+   * at what was really painted: how far a node has to move to follow the mouse.
+   * If the node hangs from a rotated or scaled group, a screen pixel is not one
+   * of its pixels, and the conversion needs its parents' EFFECTIVE rotation and
+   * scale — which can come from the audio and not from the document.
    *
-   * Es una foto del fotograma anterior, no del actual, y da igual: a 60 fps la
-   * diferencia es menor que el temblor de la mano.
+   * It is a snapshot of the previous frame, not the current one, and that is
+   * fine: at 60 fps the difference is smaller than the shake of a hand.
    */
   placed: Record<keyof LayerTransform, number> | null
   /**
-   * Qué objeto de PixiJS representa AHORA al nodo: su contenedor, el sprite de
-   * la estela o el del recorte. Lo decide `syncLevel` según lo que haya, y lo
-   * necesita `animate` para poner ahí la opacidad de este fotograma sin volver
-   * a resolver la misma cadena de casos.
+   * Which PixiJS object represents the node RIGHT NOW: its container, the
+   * trail's sprite or the clipping one. `syncLevel` decides according to what is
+   * there, and `animate` needs it in order to put this frame's opacity on it
+   * without resolving the same chain of cases again.
    */
   surface: Container | null
 }
 
 /**
- * Los mandos que NO son números, tal como los ve un efecto.
+ * The controls that are NOT numbers, as an effect sees them.
  *
- * No se modulan y no cambian de un fotograma a otro, así que aquí no hay
- * ninguna cadena de señal que recorrer: se lee el documento y, si el proyecto
- * no trae el mando, se cae en lo que declare el registro. Un efecto sin mandos
- * de este tipo ni se entera — `apply` puede ignorar el argumento.
+ * They are not modulated and do not change from one frame to the next, so there
+ * is no signal chain to walk here: the document is read and, if the project does
+ * not carry the control, it falls back to what the registry declares. An effect
+ * with no controls of this kind never even notices — `apply` can ignore the
+ * argument.
  *
- * Es una fachada con métodos, y no el objeto en crudo, para que el efecto no
- * tenga que estrechar tipos ni tratar el caso "no está": pide una rampa y
- * recibe una rampa usable, siempre.
+ * It is a facade with methods, and not the raw object, so the effect does not
+ * have to narrow types nor handle the "it is missing" case: it asks for a ramp
+ * and receives a usable ramp, always.
  */
 function staticParams(fx: EffectInstance, def: EffectDef): StaticParams {
   const declarado = (key: string) => def.params.find((p) => p.key === key)
@@ -416,55 +417,55 @@ function staticParams(fx: EffectInstance, def: EffectDef): StaticParams {
 }
 
 /**
- * Motor visual.
+ * The visual engine.
  *
- * Dibuja una PILA de capas: cada una con su imagen, su cadena de efectos, su
- * opacidad y su modo de fusión. Cada efecto se modula con su propio rango de
- * ecualizador y su propia sensibilidad al audio.
+ * It draws a STACK of layers: each with its image, its effect chain, its opacity
+ * and its blend mode. Each effect is modulated with its own equaliser range and
+ * its own audio sensitivity.
  *
- * El estado declarativo vive en el store; aquí solo se reconcilia (`syncLayers`)
- * y se anima (`update`, que lee el store cada fotograma para no cachear nada
- * que pueda quedarse viejo).
+ * The declarative state lives in the store; here it is only reconciled
+ * (`syncLayers`) and animated (`update`, which reads the store every frame so as
+ * to cache nothing that could go stale).
  */
 export class VisualEngine {
   readonly app = new Application()
   private root = new Container()
   private views = new Map<string, LayerView>()
   private placeholder: Graphics | null = null
-  private t = 0 // tiempo acumulado (para la animación del placeholder)
+  private t = 0 // accumulated time (for the placeholder's animation)
 
   /**
-   * Instante de la CANCIÓN que se está dibujando. No es lo mismo que `t`, que
-   * es el reloj interno acumulado: `t` corre siempre, y este se queda quieto al
-   * pausar, salta al hacer scrub y, en el render offline, es el instante que
-   * manda el exportador.
+   * The SONG instant being drawn. It is not the same as `t`, which is the
+   * accumulated internal clock: `t` always runs, while this one stands still on
+   * pause, jumps when scrubbing and, in the offline render, is the instant the
+   * exporter dictates.
    *
-   * Es lo que leen los LFOs, y por eso el vídeo exportado sale idéntico a lo
-   * que se veía en pantalla: se dibuja el mismo instante de canción, no el
-   * mismo número de fotogramas desde que arrancó nada.
+   * It is what the LFOs read, and that is why the exported video comes out
+   * identical to what was on screen: the same song instant is drawn, not the
+   * same number of frames since anything started.
    */
   private songTime = 0
-  /** Instante de canción que manda el exportador mientras dura el render. */
+  /** The song instant the exporter dictates while the render lasts. */
   private offlineTime = 0
-  /** Pulso y osciladores del documento, releídos en cada fotograma. */
+  /** The document's beat and oscillators, re-read on every frame. */
   private tempo: Tempo = DEFAULT_TEMPO()
-  /** Para descartar copias al revés que terminan cuando ya no hacen falta. */
+  /** For discarding reversed copies that finish once they are no longer needed. */
   private reversoToken = 0
-  /** Qué nodos con tramo estaban dentro al reconciliar por última vez. */
+  /** Which spanned nodes were inside at the last reconciliation. */
   private spanFirma = ''
-  /** Los que ahora mismo están fuera de su tramo (no se ven: el clic no los coge). */
+  /** The ones currently outside their span (not visible: a click does not pick them). */
   private fueraDeTramo = new Set<string>()
 
-  /** ¿Está el nodo fuera de su tramo en este instante? */
+  /** Is the node outside its span at this instant? */
   isOutOfSpan(id: string): boolean {
     return this.fueraDeTramo.has(id)
   }
 
   /**
-   * El árbol con los tramos aplicados en el instante de canción actual.
+   * The tree with the spans applied at the current song instant.
    *
-   * En directo no se aplican: no hay canción, y el reloj del directo empieza
-   * al activarlo, así que un corte en el segundo 30 no significaría nada.
+   * Live they are not applied: there is no song, and the live clock starts when
+   * it is switched on, so a cut at second 30 would mean nothing.
    */
   private conTramos(nodes: LayerNode[]): LayerNode[] {
     return audioEngine.liveActive ? nodes : applySpans(nodes, this.songTime)
@@ -474,55 +475,56 @@ export class VisualEngine {
     return audioEngine.liveActive ? '' : spanSignature(nodes, this.songTime)
   }
   private lfos: readonly Lfo[] = []
-  /** Última generación de fuentes vista, para saber cuándo tirar las métricas. */
+  /** The last font generation seen, to know when to throw the metrics away. */
   private generacionFuentes = -1
-  private fitScale = 1 // escala para "caber" en el hueco
-  private viewZoom = 1 // zoom del usuario sobre el ajuste
+  private fitScale = 1 // the scale that "fits" it into the viewport
+  private viewZoom = 1 // the user's zoom over that fit
   /**
-   * Desplazamiento de la vista, en píxeles de pantalla, del centro del hueco al
-   * centro del lienzo. Como el zoom, es de la pantalla y no del proyecto: ni se
-   * guarda ni entra en el historial. Las cuentas viven en `viewport.ts`.
+   * The view's pan, in screen pixels, from the viewport's centre to the canvas's
+   * centre. Like the zoom, it belongs to the screen and not to the project: it is
+   * neither saved nor entered in the history. The arithmetic lives in
+   * `viewport.ts`.
    */
   private viewPanX = 0
   private viewPanY = 0
   /**
-   * Calidad de la PREVISUALIZACIÓN (1 = nativa, 0.5 = mitad, 0.25 = un cuarto).
+   * The PREVIEW's quality (1 = native, 0.5 = half, 0.25 = a quarter).
    *
-   * Cada filtro es una pasada a pantalla completa, y la previsualización dibuja
-   * a la resolución del formato MULTIPLICADA por la densidad de la pantalla: en
-   * un 1080p sobre una Retina son 3840×2160 por pasada. Con una cadena de seis
-   * efectos eso no se sostiene a 60 fps. Bajar esto solo afecta a lo que ves
-   * mientras trabajas — el export usa siempre su propia resolución.
+   * Every filter is a full-screen pass, and the preview draws at the format's
+   * resolution MULTIPLIED by the screen's density: on a 1080p over a Retina that
+   * is 3840×2160 per pass. With a chain of six effects that does not hold up at
+   * 60 fps. Lowering this only affects what you see while working — the export
+   * always uses its own resolution.
    */
   private previewQuality = 1
-  /** Cierto mientras el exportador manda: nadie más debe tocar la resolución. */
+  /** True while the exporter is in charge: nobody else should touch the resolution. */
   private exporting = false
-  // En modo offline manda el exportador: nadie sincroniza vídeos por su cuenta.
+  // In offline mode the exporter is in charge: nobody syncs videos on their own.
   private offline = false
   /**
-   * Supermuestreo del export: se dibuja todo a este factor y se reduce al
-   * final. Es lo que hace que la previsualización se vea mejor que el fichero
-   * — la pantalla Retina ya dibuja al doble y reduce al mostrar.
+   * The export's supersampling: everything is drawn at this factor and scaled
+   * down at the end. It is what made the preview look better than the file — a
+   * Retina screen already draws at double and scales down when displaying.
    */
   private exportScale = 1
-  // Envolvente (valor suavizado) de cada efecto, entre fotogramas.
+  // Each effect's envelope (smoothed value), between frames.
   private envelopes = new Map<string, number>()
-  // Vista previa en pausa: si llega un scrub mientras se calcula otro, se
-  // apunta el último instante pedido y se atiende al terminar.
+  // Preview while paused: if a scrub arrives while another is being computed,
+  // the last instant asked for is noted and served when it finishes.
   private previewBusy = false
   private previewQueued: number | null = null
-  // Solo para el modo golpe: media lenta con la que comparar, e instante del
-  // último disparo (para no dispararse cien veces en el mismo bombo).
+  // For beat mode only: the slow average to compare against, and the instant of
+  // the last trigger (so it does not fire a hundred times on the same kick).
   private slowAverages = new Map<string, number>()
   private lastOnsets = new Map<string, number>()
-  /** Mapa de tiempo por nodo con efectos de velocidad (ver `TimeMapState`). */
+  /** The time map per node with speed effects (see `TimeMapState`). */
   private timeMaps = new Map<string, TimeMapState>()
   /**
-   * Espectrograma offline cacheado para los mapas de tiempo.
+   * The offline spectrogram, cached for the time maps.
    *
-   * Rehacerlo cuesta segundos; rehacer un mapa desde él, nada. Con la caché,
-   * arrastrar un deslizador del efecto recalcula solo la envolvente y la
-   * integral, no las doce mil FFTs.
+   * Rebuilding it costs seconds; rebuilding a map from it costs nothing. With
+   * the cache, dragging the effect's slider recomputes only the envelope and the
+   * integral, not the twelve thousand FFTs.
    */
   private specCache: {
     key: string
@@ -535,16 +537,16 @@ export class VisualEngine {
       antialias: true,
       resolution: window.devicePixelRatio || 1,
       autoDensity: true,
-      // Sin esto, el navegador puede vaciar el buffer tras pintar y el
-      // fotograma exportado a PNG/JPEG saldría en negro.
+      // Without this, the browser may clear the buffer after painting and the
+      // frame exported to PNG/JPEG would come out black.
       preserveDrawingBuffer: true,
-      // Los filtros propios (umbral, quitar blancos, trazados) están escritos
-      // solo en GLSL: forzamos WebGL para que no intente usarlos con WebGPU.
+      // Our own filters (threshold, dropping whites, paths) are written in GLSL
+      // only: we force WebGL so it does not try to use them with WebGPU.
       preference: 'webgl',
     })
     host.appendChild(this.app.canvas)
 
-    // El orden de la pila se aplica por zIndex, no por orden de inserción.
+    // The stack's order is applied by zIndex, not by insertion order.
     this.root.sortableChildren = true
     this.app.stage.addChild(this.root)
 
@@ -556,31 +558,31 @@ export class VisualEngine {
   }
 
   /**
-   * Píxeles máximos por lado que admite esta GPU. Pasarse no da un error
-   * claro: las texturas salen negras o el contexto se cae.
+   * The maximum pixels per side this GPU allows. Going over does not give a
+   * clear error: the textures come out black or the context falls over.
    */
   get maxTextureSize(): number {
     const gl = (this.app.renderer as unknown as { gl?: WebGL2RenderingContext }).gl
     return gl?.getParameter(gl.MAX_TEXTURE_SIZE) ?? 4096
   }
 
-  /** Cambia el color de la mesa de trabajo (fondo del lienzo). */
+  /** Changes the stage's colour (the canvas's background). */
   setCanvasColor(color: string) {
     this.app.renderer.background.color = color
   }
 
   /**
-   * Reconcilia la pila de capas con el documento: crea y destruye contenedores,
-   * carga las imágenes que hayan cambiado, ajusta opacidad/fusión/orden y
-   * rehace las cadenas de filtros que lo necesiten.
+   * Reconciles the layer stack with the document: it creates and destroys
+   * containers, loads the images that changed, adjusts opacity/blend/order and
+   * rebuilds the filter chains that need it.
    *
-   * Se llama en CADA cambio del documento (incluido arrastrar un deslizador),
-   * así que todo lo caro está protegido por una comprobación de "¿cambió?".
+   * It is called on EVERY document change (including dragging a slider), so
+   * everything expensive is guarded by a "did it change?" check.
    */
   syncLayers(nodes: LayerNode[]) {
-    // 0. Los tramos en la canción: lo que está fuera del suyo en este instante
-    // se reconcilia como oculto (ver `nodeSpan`). Se apunta la huella para que
-    // `step` sepa cuándo vuelve a hacer falta.
+    // 0. The spans within the song: whatever is outside its own at this instant
+    // is reconciled as hidden (see `nodeSpan`). The fingerprint is noted so
+    // `step` knows when it is needed again.
     this.spanFirma = this.firmaTramos(nodes)
     const conTramos = this.conTramos(nodes)
     this.fueraDeTramo = new Set()
@@ -595,7 +597,7 @@ export class VisualEngine {
     }
     nodes = conTramos
 
-    // 1. Fuera las vistas de nodos que ya no existen en NINGÚN nivel.
+    // 1. Out go the views of nodes that no longer exist at ANY level.
     const live = new Set<string>()
     const collect = (list: LayerNode[]) => {
       for (const node of list) {
@@ -606,10 +608,10 @@ export class VisualEngine {
     collect(nodes)
     const dead = [...this.views].filter(([id]) => !live.has(id))
     if (dead.length > 0) {
-      // Antes de destruir nada, soltar del árbol las superficies de las vistas
-      // VIVAS: pueden colgar de un contenedor muerto (deshacer un agrupado
-      // deja vivo al hijo pero mata al grupo) y `destroy({children: true})`
-      // se las llevaría por delante. `syncLevel` las recoloca después.
+      // Before destroying anything, detach the LIVE views' surfaces from the
+      // tree: they can hang from a dead container (undoing a grouping leaves the
+      // child alive but kills the group) and `destroy({children: true})` would
+      // take them down with it. `syncLevel` puts them back afterwards.
       for (const [id, view] of this.views) {
         if (!live.has(id)) continue
         view.container.parent?.removeChild(view.container)
@@ -618,8 +620,8 @@ export class VisualEngine {
         view.echo?.holder.parent?.removeChild(view.echo.holder)
       }
       for (const [id, view] of dead) {
-        // La cámara primero: con el contenedor se iría el sprite, pero la pista
-        // seguiría abierta y la luz de la cámara, encendida.
+        // The camera first: the sprite would go with the container, but the
+        // track would stay open and the camera's light on.
         this.dropCamera(view)
         this.dropReverso(view)
         this.dropDepth(view)
@@ -629,23 +631,25 @@ export class VisualEngine {
         view.present?.destroy()
         view.matte?.destroy()
         view.graphics?.destroy()
-        // Con los hijos se va también la textura de la imagen o el vídeo: si no
-        // se pide explícitamente, PixiJS deja la textura viva en la GPU y la
-        // capa borrada sigue ocupando memoria hasta recargar la página.
+        // The image's or video's texture goes with the children too: unless it
+        // is asked for explicitly, PixiJS leaves the texture alive on the GPU
+        // and the deleted layer keeps taking up memory until the page
+        // reloads.
         view.container.destroy({ children: true, texture: true, textureSource: true })
         for (const { filter } of view.filters.values()) filter.destroy()
         this.views.delete(id)
       }
     }
 
-    // 2. Alta o actualización del resto, nivel por nivel.
+    // 2. Registering or updating the rest, level by level.
     this.syncLevel(nodes, this.root)
 
-    // El círculo teaser solo mientras no haya nada montado.
+    // The teaser circle only while nothing is set up.
     if (this.placeholder) this.placeholder.visible = nodes.length === 0
 
-    // Soltar envolventes y niveles de lo que ya no existe. Hay dos clases de
-    // dueño de señal: un efecto (`fx3`) y la colocación de un nodo (`tr:ly1`).
+    // Release the envelopes and levels of whatever no longer exists. There are
+    // two kinds of signal owner: an effect (`fx3`) and a node's placement
+    // (`tr:ly1`).
     const liveOwners = new Set<string>()
     const collectFx = (list: LayerNode[]) => {
       for (const node of list) {
@@ -655,8 +659,8 @@ export class VisualEngine {
       }
     }
     collectFx(nodes)
-    // La clave es `<dueño>:<mando>`, y el dueño puede llevar dos puntos dentro
-    // (`tr:ly1:scale`), así que se corta por el ÚLTIMO.
+    // The key is `<owner>:<control>`, and the owner can carry a colon inside
+    // (`tr:ly1:scale`), so it is split at the LAST one.
     const stale = (key: string) => !liveOwners.has(key.slice(0, key.lastIndexOf(':')))
     for (const map of [this.envelopes, this.slowAverages, this.lastOnsets, effectLevels, effectRaw]) {
       for (const key of map.keys()) {
@@ -665,14 +669,14 @@ export class VisualEngine {
     }
   }
 
-  /** Reconcilia un nivel del árbol dentro de su contenedor padre. */
+  /** Reconciles one level of the tree inside its parent container. */
   private syncLevel(nodes: LayerNode[], parent: Container) {
     const { format } = useStore.getState()
 
     nodes.forEach((node, i) => {
       const view = this.views.get(node.id) ?? this.createView(node.id)
 
-      // Una máscara oculta no recorta: se comporta como si no estuviera.
+      // A hidden mask does not clip: it behaves as if it were not there.
       const masking = !!node.maskMode && node.visible && i + 1 < nodes.length
       const above = i > 0 ? nodes[i - 1] : null
       const maskedBy = above?.maskMode && above.visible ? above : null
@@ -680,7 +684,7 @@ export class VisualEngine {
       const hasTrail = node.effects.some(
         (e) => e.enabled && EFFECT_MAP[e.type]?.kind === 'trail',
       )
-      // Máscara y enmascarado necesitan salida a textura; la estela ya la tiene.
+      // Mask and masked both need output to a texture; the trail already has one.
       const needsOffscreen = masking || !!maskedBy
       if (needsOffscreen) this.ensureOffscreen(view, format)
       else this.dropOffscreen(view)
@@ -688,10 +692,10 @@ export class VisualEngine {
       if (hasTrail) this.ensureTrail(view)
       else this.dropTrail(view)
 
-      // Qué objeto representa al nodo en el árbol de PixiJS.
+      // Which object represents the node in PixiJS's tree.
       let surface: Container
       if (masking) {
-        // No se dibuja: solo alimenta el recorte del de abajo.
+        // It is not drawn: it only feeds the clipping of the one below.
         this.present(view, parent, null)
         surface = view.container
       } else if (maskedBy) {
@@ -704,37 +708,37 @@ export class VisualEngine {
         this.present(view, parent, surface)
       }
 
-      // La opacidad ya NO se fija aquí: es un canal de la colocación y puede
-      // reaccionar al audio, así que la pone `animate` en cada fotograma. Aquí
-      // solo se apunta DÓNDE hay que ponerla.
+      // Opacity is NO longer set here: it is a placement channel and can react
+      // to the audio, so `animate` sets it on every frame. Here only WHERE to
+      // set it is noted.
       view.surface = surface
-      // OJO: nunca `visible = false` para ocultar una máscara. `render()`
-      // descarta los contenedores invisibles, así que su textura saldría vacía
-      // y no recortaría nada. Para que no se dibuje basta con que esté fuera
-      // del árbol, de lo que ya se encarga `present()`.
+      // CAREFUL: never `visible = false` to hide a mask. `render()` discards
+      // invisible containers, so its texture would come out empty and clip
+      // nothing. To keep it from being drawn it is enough that it is out of the
+      // tree, which `present()` already takes care of.
       surface.visible = node.visible
       surface.blendMode = node.blend
-      // El índice 0 del documento se dibuja ARRIBA: en PixiJS, mayor zIndex.
+      // Index 0 of the document is drawn on TOP: in PixiJS, a higher zIndex.
       surface.zIndex = nodes.length - i
 
       if (view.trail && surface !== view.trail.sprite) {
-        // Si la estela no es la superficie, su sprite solo alimenta texturas:
-        // debe volcarse limpio, sin la opacidad ni la fusión del nodo.
+        // If the trail is not the surface, its sprite only feeds textures: it
+        // has to be rendered clean, without the node's opacity or blend.
         view.trail.sprite.alpha = 1
         view.trail.sprite.blendMode = 'normal'
       }
 
       if (surface !== view.container) {
-        // La opacidad y la fusión las lleva la superficie: si se quedaran
-        // también en el contenedor se aplicarían dos veces.
+        // Opacity and blending are carried by the surface: if they stayed on
+        // the container as well they would be applied twice.
         view.container.alpha = 1
         view.container.blendMode = 'normal'
         view.container.visible = true
       }
 
       if (isGroup(node)) {
-        // El pivote en el centro de la mesa hace que escalar o rotar el grupo
-        // gire alrededor del centro, no de la esquina superior izquierda.
+        // A pivot at the stage's centre makes scaling or rotating the group
+        // turn around the centre, not the top-left corner.
         view.container.pivot.set(format.width / 2, format.height / 2)
         view.container.sortableChildren = true
         this.syncLevel(node.children, view.container)
@@ -742,15 +746,17 @@ export class VisualEngine {
         view.clip = node.clip
         view.pingPong = node.pingPong
         /*
-          Una capa es de UNA clase: fichero, forma o texto. Cambiar de clase
-          tiene que soltar lo de la clase anterior — si no, el `Graphics` de una
-          forma convertida en texto se quedaría dibujado debajo, vivo y sin que
-          nadie lo apunte, y ni el panel ni el árbol dirían nada.
+          A layer is of ONE kind: file, shape or text. Changing kind has to
+          release the previous kind's belongings — otherwise the `Graphics` of a
+          shape turned into text would stay drawn underneath, alive and with
+          nobody pointing at it, and neither the panel nor the tree would say a
+          word.
         */
         if (node.mediaType === 'shape') {
-          // Una forma no tiene fichero que cargar. Si la capa VENÍA de uno hay
-          // que soltarlo igualmente: `loadMedia(null)` destruye sprite, textura
-          // y vídeo, que si no se quedarían vivos sin que nadie los apunte.
+          // A shape has no file to load. If the layer CAME from one it still
+          // has to be released: `loadMedia(null)` destroys sprite, texture and
+          // video, which would otherwise stay alive with nobody pointing at
+          // them.
           if (view.loadedUrl !== null) this.loadMedia(view, null)
           this.dropCamera(view)
           this.dropText(view)
@@ -778,15 +784,15 @@ export class VisualEngine {
       this.syncFilters(view, node)
     })
 
-    // Mapas de tiempo de los vídeos con efectos de velocidad. Va aquí y no en
-    // el bucle de animación: depende solo de la CONFIGURACIÓN (documento), y
-    // esto corre una vez por cambio del store, no una por fotograma.
+    // Time maps for the videos with speed effects. It goes here and not in the
+    // animation loop: it depends only on the CONFIGURATION (the document), and
+    // this runs once per store change, not once per frame.
     this.syncTimeMaps(nodes)
   }
 
   /**
-   * Deja EXACTAMENTE `surface` como representante del nodo en `parent` (o
-   * ninguno con `null`), sacando del árbol a los otros dos candidatos.
+   * Leaves EXACTLY `surface` as the node's representative in `parent` (or none
+   * with `null`), taking the other two candidates out of the tree.
    */
   private present(view: LayerView, parent: Container, surface: Container | null) {
     for (const candidate of [view.container, view.trail?.sprite, view.present]) {
@@ -797,9 +803,9 @@ export class VisualEngine {
     if (surface && surface.parent !== parent) parent.addChild(surface)
   }
 
-  /** Textura estable a la que se vuelca el nodo cada fotograma. */
+  /** The stable texture the node is rendered into every frame. */
   private ensureOffscreen(view: LayerView, format: { width: number; height: number }) {
-    // La escala entra en la firma: al cambiarla hay que rehacer la textura.
+    // The scale is part of the signature: changing it means rebuilding the texture.
     const size = `${format.width}x${format.height}@${this.exportScale}`
     if (view.offscreen && view.offscreenSize === size) return
     view.offscreen?.destroy(true)
@@ -809,7 +815,7 @@ export class VisualEngine {
       resolution: this.exportScale,
     })
     view.offscreenSize = size
-    // La textura cambió de identidad: el filtro que la muestrea ya no vale.
+    // The texture changed identity: the filter sampling it is no longer valid.
     view.matte?.destroy()
     view.matte = null
   }
@@ -821,12 +827,12 @@ export class VisualEngine {
     view.offscreenSize = ''
   }
 
-  /** Sprite del contenido recortado por la textura de la máscara de arriba. */
+  /** The sprite of the content clipped by the mask above's texture. */
   private ensureMatte(view: LayerView, parent: Container, mask: LayerNode): Container {
     const maskView = this.views.get(mask.id)
     const matteTexture = maskView?.offscreen
     if (!view.offscreen || !matteTexture) {
-      // Todavía no hay texturas (primer fotograma): se dibuja sin recortar.
+      // There are no textures yet (first frame): it is drawn unclipped.
       this.present(view, parent, view.container)
       return view.container
     }
@@ -890,10 +896,10 @@ export class VisualEngine {
   }
 
   /**
-   * Prepara la estela de un nodo y devuelve el sprite que lo representa.
+   * Prepares a node's trail and returns the sprite that represents it.
    *
-   * El contenedor SALE del árbol de PixiJS: a partir de aquí se dibuja a mano
-   * dentro de la textura acumuladora, y lo que se ve en su lugar es el sprite.
+   * The container LEAVES PixiJS's tree: from here on it is drawn by hand into
+   * the accumulating texture, and what is seen in its place is the sprite.
    */
   private ensureTrail(view: LayerView): Sprite {
     const { format } = useStore.getState()
@@ -922,14 +928,14 @@ export class VisualEngine {
     return view.trail.sprite
   }
 
-  /** Quita la estela y libera sus texturas. */
+  /** Removes the trail and frees its textures. */
   /**
-   * Deja listo el anillo del eco para el número de pasos que hagan falta.
+   * Gets the echo's ring ready for however many steps are needed.
    *
-   * El anillo CRECE pero no encoge: «Pasos» puede estar modulado por el audio y
-   * cambiar varias veces por segundo, y destruir y recrear texturas a ese ritmo
-   * sería peor que quedarse con alguna de más. Solo se rehace del todo si cambia
-   * el formato de la mesa.
+   * The ring GROWS but does not shrink: «Pasos» can be modulated by the audio
+   * and change several times a second, and destroying and recreating textures at
+   * that rate would be worse than keeping one or two extra. It is only rebuilt
+   * entirely if the stage's format changes.
    */
   private ensureEcho(
     view: LayerView,
@@ -987,14 +993,14 @@ export class VisualEngine {
     const e = view.echo
     if (!e) return
     e.holder.parent?.removeChild(e.holder)
-    // Los sprites NO son dueños de su textura (la comparten con el anillo), así
-    // que se destruyen sin ella y las texturas se sueltan aparte.
+    // The sprites do NOT own their texture (they share it with the ring), so
+    // they are destroyed without it and the textures are released separately.
     e.holder.destroy({ children: true })
     for (const slot of e.slots) slot.texture.destroy(true)
     view.echo = null
   }
 
-  /** Olvida lo archivado: lo de antes ya no encadena con lo de ahora. */
+  /** Forgets what was archived: the old no longer joins up with the new. */
   private resetEcho(state: EchoState, spacing: number) {
     for (const slot of state.slots) slot.songTime = Number.NaN
     state.lastCapture = Number.NaN
@@ -1003,12 +1009,12 @@ export class VisualEngine {
   }
 
   /**
-   * Archiva la capa si toca, y coloca las copias.
+   * Archives the layer if it is due, and places the copies.
    *
-   * Las copias NO se recolocan: la instantánea ya lleva dentro dónde estaba la
-   * capa, cómo estaban sus efectos y qué fotograma enseñaba. Se dibujan tal
-   * cual, centradas, y lo único que se les aplica es el desvanecido y —si se
-   * pide— la escala por paso, que es el único adorno que queda.
+   * The copies are NOT repositioned: the snapshot already carries where the
+   * layer was, how its effects stood and which frame it was showing. They are
+   * drawn as they are, centred, and the only things applied to them are the fade
+   * and — if asked for — the per-step scale, which is the one ornament left.
    */
   private drawEcho(
     view: LayerView,
@@ -1020,9 +1026,9 @@ export class VisualEngine {
     const ahora = this.songTime
     const spacing = Math.max(0.01, echo.spacing)
 
-    // Lo archivado deja de valer si cambia la separación (las instantáneas
-    // estarían a destiempo) o si el reloj ha dado un salto: un scrub, o el
-    // arranque de un render offline en mitad del tema.
+    // What is archived stops being valid if the spacing changes (the snapshots
+    // would be out of time) or if the clock jumped: a scrub, or the start of an
+    // offline render in the middle of the track.
     const salto =
       !Number.isFinite(state.lastCapture) ||
       ahora < state.lastCapture ||
@@ -1043,10 +1049,10 @@ export class VisualEngine {
         copia.visible = false
         continue
       }
-      // La instantánea de hace `n` pasos: se retrocede por el anillo desde la
-      // última escrita. Si todavía no se ha llenado (el eco acaba de empezar o
-      // hubo un salto), esa copia simplemente no se dibuja — mejor que enseñar
-      // una instantánea de otro momento.
+      // The snapshot from `n` steps ago: it walks back through the ring from
+      // the last one written. If it has not filled up yet (the echo has just
+      // started or there was a jump), that copy is simply not drawn — better
+      // than showing a snapshot from another moment.
       const idx = (state.next - 1 - n + state.slots.length * 2) % state.slots.length
       const slot = state.slots[idx]
       if (!Number.isFinite(slot.songTime)) {
@@ -1064,12 +1070,11 @@ export class VisualEngine {
   }
 
   /**
-   * Cuántos segundos de pasado necesita el eco para estar lleno.
+   * How many seconds of past the echo needs in order to be full.
    *
-   * El exportador lo usa para dibujar en silencio ese rato ANTES del primer
-   * fotograma del rango: sin eso, exportar desde el minuto 2 empezaría con el
-   * eco vacío y se iría llenando a la vista, que no es lo que se ve en la
-   * previsualización.
+   * The exporter uses it to draw that stretch silently BEFORE the range's first
+   * frame: without it, exporting from minute 2 would start with an empty echo
+   * that filled up in plain sight, which is not what the preview shows.
    */
   echoPreRoll(): number {
     let max = 0
@@ -1077,7 +1082,7 @@ export class VisualEngine {
     const walk = (nodes: LayerNode[]) => {
       for (const node of nodes) {
         // El retardo escalonado de «Duplicar» también guarda pasado, y puede ir
-        // en un grupo: su anillo necesita el mismo rato de relleno que el eco.
+        // inside a group: its ring needs the same filling time as the echo.
         for (const fx of node.effects) {
           if (!fx.enabled || fx.type !== 'duplicate') continue
           const retardo = numero(fx.params.delay)
@@ -1116,16 +1121,17 @@ export class VisualEngine {
   }
 
   /**
-   * Un fotograma de estela: se desvanece lo acumulado y se pinta encima lo de
-   * ahora.
+   * One frame of trail: what has accumulated is faded and the present is painted
+   * on top.
    *
-   * `seconds` es cuánto tarda el rastro en apagarse. Se convierte a un alfa por
-   * fotograma con una caída exponencial que TIENE EN CUENTA `dt`: por eso el
-   * mismo ajuste dura igual a 24 que a 60 fps. Con un alfa fijo por fotograma,
-   * la misma estela duraba el doble al bajar la mitad los fotogramas.
+   * `seconds` is how long the trail takes to die out. It is turned into a
+   * per-frame alpha with an exponential decay that TAKES `dt` INTO ACCOUNT: that
+   * is why the same setting lasts the same at 24 as at 60 fps. With a fixed
+   * per-frame alpha, the same trail lasted twice as long when the frame rate was
+   * halved.
    *
-   * El 4 del exponente es a cuántas constantes de tiempo se considera apagado
-   * (e⁻⁴ ≈ 2 % de lo que había).
+   * The 4 in the exponent is how many time constants count as died out
+   * (e⁻⁴ ≈ 2 % of what was there).
    */
   private drawTrail(
     view: LayerView,
@@ -1140,9 +1146,9 @@ export class VisualEngine {
     const renderer = this.app.renderer
     t.fade.texture = t.a
     t.fade.alpha = trailDecay(seconds, dt)
-    // El rastro se repinta transformado: como cada paso parte del acumulado
-    // anterior, un zoom pequeñito repetido produce el túnel infinito. Ambos
-    // van por segundo, no por fotograma, para no depender de los fps.
+    // The trail is repainted transformed: since each step starts from the
+    // previous accumulation, a tiny zoom repeated produces the infinite tunnel.
+    // Both are per second, not per frame, so as not to depend on the fps.
     t.fade.anchor.set(0.5)
     t.fade.position.set(format.width / 2, format.height / 2)
     t.fade.scale.set(Math.pow(zoomPerSecond, dt))
@@ -1150,7 +1156,7 @@ export class VisualEngine {
     renderer.render({ container: t.holder, target: t.b, clear: true })
     renderer.render({ container: view.container, target: t.b, clear: false })
 
-    // Se intercambian: lo recién compuesto pasa a ser lo que se ve.
+    // They are swapped: what was just composed becomes what is seen.
     const previous = t.a
     t.a = t.b
     t.b = previous
@@ -1158,7 +1164,7 @@ export class VisualEngine {
 
   }
 
-  /** Rehace las texturas de estela al cambiar el formato de mesa o la escala. */
+  /** Rebuilds the trail textures when the stage format or the scale changes. */
   private refreshTrails() {
     const { format } = useStore.getState()
     for (const view of this.views.values()) {
@@ -1177,10 +1183,11 @@ export class VisualEngine {
       const viejaB = t.b
       t.a = make()
       t.b = make()
-      // El acumulado NO se tira: se vuelca reescalado a la textura nueva.
-      // Antes se destruía sin más y la estela desaparecía entera justo al
-      // exportar (el cambio de resolución rehace las texturas): el PNG o el
-      // vídeo arrancaban sin rastro aunque en pantalla se viera.
+      // The accumulation is NOT thrown away: it is rendered rescaled into the
+      // new texture. It used to be destroyed outright and the trail vanished
+      // entirely right when exporting (the resolution change rebuilds the
+      // textures): the PNG or the video started with no trail even though it was
+      // on screen.
       const puente = new Sprite(viejaA)
       puente.width = format.width
       puente.height = format.height
@@ -1192,26 +1199,26 @@ export class VisualEngine {
       t.height = format.height
       t.sprite.texture = t.a
     }
-    // Las texturas de máscara también son del tamaño de la mesa.
+    // The mask textures are stage-sized too.
     for (const view of this.views.values()) {
       if (view.offscreen) this.ensureOffscreen(view, format)
     }
   }
 
   /**
-   * Deja lista la superficie de dibujo de una capa de forma.
+   * Gets a shape layer's drawing surface ready.
    *
-   * Solo crea el `Graphics`; lo que se pinta dentro lo decide `drawShape` en
-   * cada fotograma, porque depende de los valores YA modulados y esos no se
-   * conocen al reconciliar.
+   * It only creates the `Graphics`; what is painted inside is decided by
+   * `drawShape` on every frame, because it depends on the ALREADY modulated
+   * values and those are not known when reconciling.
    */
   private syncShape(view: LayerView) {
     if (view.graphics) return
     const g = new Graphics()
-    // Centrado en la mesa, como el sprite de una imagen: la forma se dibuja
-    // alrededor de su propio origen y quien la coloca es el bloque
-    // «Colocación» del nodo. Si se dibujara en la esquina, escalarla o girarla
-    // lo haría alrededor de un punto que no es su centro.
+    // Centred on the stage, like an image's sprite: the shape is drawn around
+    // its own origin and what places it is the node's «Colocación» block. If it
+    // were drawn in the corner, scaling or rotating it would do so around a
+    // point that is not its centre.
     const { format } = useStore.getState()
     g.position.set(format.width / 2, format.height / 2)
     view.container.addChild(g)
@@ -1220,11 +1227,11 @@ export class VisualEngine {
   }
 
   /**
-   * Redibuja la forma de una capa si algo ha cambiado.
+   * Redraws a layer's shape if anything has changed.
    *
-   * La firma incluye el formato porque los tamaños van en % del lado corto de
-   * la mesa: al cambiar de formato hay que rehacer la geometría aunque los
-   * mandos estén exactamente igual.
+   * The signature includes the format because the sizes are a % of the stage's
+   * short side: when the format changes the geometry has to be rebuilt even if
+   * the controls are exactly the same.
    */
   private drawShape(view: LayerView, node: Layer, dt: number, frozen: boolean) {
     const g = view.graphics
@@ -1237,8 +1244,9 @@ export class VisualEngine {
     const values: Record<string, number> = {}
     for (const p of def.params) {
       const state = estado.params[p.key]
-      // Igual que en los efectos: un mando que el proyecto no traiga (o que no
-      // sea un número) cae a su valor neutro en vez de dejar el hueco.
+      // As with the effects: a control the project does not carry (or that is
+      // not a number) falls back to its neutral value instead of leaving a
+      // gap.
       if (!state || !isNumberParam(state)) {
         values[p.key] = p.default
         continue
@@ -1257,7 +1265,7 @@ export class VisualEngine {
     def.draw(g, values, { width: format.width, height: format.height, points: estado.points })
   }
 
-  /** Suelta el dibujo de una forma (la capa ha dejado de serlo). */
+  /** Releases a shape's drawing (the layer has stopped being one). */
   private dropShape(view: LayerView) {
     if (!view.graphics) return
     view.graphics.destroy()
@@ -1266,11 +1274,12 @@ export class VisualEngine {
   }
 
   /**
-   * Deja la cámara de una capa abierta (o lo que haya que enseñar en su lugar).
+   * Leaves a layer's camera open (or whatever has to be shown in its place).
    *
-   * Idempotente por clave: si ya tiene abierta ESA cámara con ESE permiso, no
-   * hace nada más que apuntar el espejo. Cambiar de cámara, o que se conceda
-   * permiso (`activateCamera` sube la generación), cambia la clave y reabre.
+   * Idempotent by key: if it already has THAT camera open with THAT permission,
+   * it does nothing beyond noting the mirroring. Changing camera, or permission
+   * being granted (`activateCamera` raises the generation), changes the key and
+   * reopens.
    */
   private syncCamera(view: LayerView, nodeId: string, cam: CameraState | null) {
     view.mirror = !!cam?.mirror
@@ -1339,7 +1348,7 @@ export class VisualEngine {
     await new Promise<void>((resolve) => {
       if (video.readyState >= 2) return resolve()
       video.onloadeddata = () => resolve()
-      // Una cámara que no manda ningún fotograma no puede dejar esto colgado.
+      // A camera sending no frames at all must not leave this hanging.
       setTimeout(resolve, 4000)
     })
     await video.play().catch(() => {})
@@ -1354,8 +1363,9 @@ export class VisualEngine {
     view.container.addChild(sprite)
     view.sprite = sprite
     view.liveVideo = video
-    // Una cámara puede cambiar de resolución sola (al girar un móvil, o cuando
-    // negocia): la textura y el encaje en la mesa tienen que seguirla.
+    // A camera can change resolution on its own (when a phone is rotated, or
+    // while negotiating): the texture and the fit on the stage have to follow
+    // it.
     video.addEventListener('resize', () => {
       if (view.liveVideo !== video || !view.sprite) return
       view.sprite.texture.source.resize(video.videoWidth, video.videoHeight)
@@ -1372,12 +1382,13 @@ export class VisualEngine {
   }
 
   /**
-   * Enseña en el sitio de la cámara un marcador que explica que no está.
+   * Shows a placeholder in the camera's place explaining that it is not there.
    *
-   * Un marcador y no nada: la capa sigue ahí, con su marco de selección, su
-   * colocación y sus efectos, y se puede mover mientras se resuelve el permiso.
-   * La clave NO se borra, igual que `loadedUrl` al fallar un fichero: si no,
-   * cada reconciliado volvería a intentarlo contra el mismo muro.
+   * A placeholder and not nothing: the layer is still there, with its selection
+   * frame, its placement and its effects, and it can be moved while the
+   * permission is being sorted out. The key is NOT cleared, just as `loadedUrl`
+   * is not when a file fails: otherwise every reconciliation would try again
+   * against the same wall.
    */
   private cameraUnavailable(view: LayerView, nodeId: string, status: CameraStatus) {
     if (view.liveVideo) {
@@ -1404,9 +1415,9 @@ export class VisualEngine {
     view.sprite = null
   }
 
-  /** Suelta la cámara de una capa (se borró, cambió de clase o de cámara). */
+  /** Releases a layer's camera (it was deleted, changed kind or changed camera). */
   private dropCamera(view: LayerView) {
-    // Sin clave no hay cámara: el sprite, si lo hay, es de una imagen o un vídeo.
+    // With no key there is no camera: the sprite, if any, belongs to an image or a video.
     if (!view.cameraKey) return
     if (view.liveVideo) {
       view.liveVideo.pause()
@@ -1421,30 +1432,30 @@ export class VisualEngine {
     view.cameraKey = ''
   }
 
-  /** Suelta el texto rasterizado (la capa ha dejado de ser de texto). */
+  /** Releases the rasterised text (the layer has stopped being a text layer). */
   private dropText(view: LayerView) {
     if (!view.text) return
-    // Con `destroy()` a secas se tira el objeto pero NO la textura que el
-    // rasterizado subió a la GPU, que es lo caro. Es el mismo cuidado que ya se
-    // tiene con el sprite de una imagen.
+    // A bare `destroy()` throws the object away but NOT the texture the
+    // rasterisation uploaded to the GPU, which is the expensive part. It is the
+    // same care already taken with an image's sprite.
     view.text.destroy({ texture: true, textureSource: true })
     view.text = null
     view.textKey = ''
   }
 
   /**
-   * Deja lista la superficie de una capa de texto.
+   * Gets a text layer's surface ready.
    *
-   * Como con las formas, aquí solo se crea el objeto: lo que dice y con qué
-   * pinta lo decide `drawText` en cada fotograma, porque depende de valores ya
-   * modulados que al reconciliar todavía no se conocen.
+   * As with the shapes, only the object is created here: what it says and how it
+   * looks is decided by `drawText` on every frame, because it depends on already
+   * modulated values that are not known when reconciling.
    */
   private syncText(view: LayerView) {
     if (view.text) return
     const t = new Text({ text: '' })
-    // Anclado en su centro, igual que el sprite de una imagen: quien lo coloca
-    // es el bloque «Colocación» del nodo, y girar o escalar tiene que hacerlo
-    // alrededor del centro del texto, no de su esquina.
+    // Anchored at its centre, like an image's sprite: what places it is the
+    // node's «Colocación» block, and rotating or scaling has to happen around
+    // the text's centre, not its corner.
     t.anchor.set(0.5)
     const { format } = useStore.getState()
     t.position.set(format.width / 2, format.height / 2)
@@ -1454,13 +1465,14 @@ export class VisualEngine {
   }
 
   /**
-   * Re-rasteriza el texto de una capa si algo ha cambiado.
+   * Re-rasterises a layer's text if anything has changed.
    *
-   * Hermano de `drawShape` y con la misma estructura: se modulan los mandos
-   * numéricos, se compone la firma y solo se trabaja si la firma cambió. La
-   * diferencia es que aquí entran dos cosas más en juego — el contenido, que es
-   * un mando de texto y no se modula, y la fuente, que puede terminar de cargar
-   * DESPUÉS del primer dibujo (de ahí la generación en la firma).
+   * Sibling of `drawShape` and with the same structure: the numeric controls are
+   * modulated, the signature is composed and work only happens if the signature
+   * changed. The difference is that two more things come into play here — the
+   * content, which is a text control and is not modulated, and the font, which
+   * can finish loading AFTER the first draw (hence the generation in the
+   * signature).
    */
   private drawText(view: LayerView, node: Layer, dt: number, frozen: boolean) {
     const t = view.text
@@ -1476,8 +1488,9 @@ export class VisualEngine {
         content = state?.kind === 'text' ? state.value : (p.defaultText ?? '')
         continue
       }
-      // Igual que en los efectos y en las formas: un mando que el proyecto no
-      // traiga (o que no sea del tipo esperado) cae a su valor neutro.
+      // As with the effects and the shapes: a control the project does not
+      // carry (or that is not of the expected type) falls back to its neutral
+      // value.
       if (!state || !isNumberParam(state)) {
         values[p.key] = p.default
         continue
@@ -1486,10 +1499,10 @@ export class VisualEngine {
       values[p.key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, p.min, p.max)
     }
 
-    // La fuente puede no estar en la lista (proyecto a medio migrar, o una
-    // entrada borrada a mano): se dibuja con la de repuesto en vez de no
-    // dibujar nada. Verlo con otra letra es un fallo que se explica solo; no
-    // ver el texto parece que la capa está rota.
+    // The font may not be in the list (a half-migrated project, or an entry
+    // deleted by hand): it is drawn with the fallback instead of drawing
+    // nothing. Seeing it in another typeface is a failure that explains itself;
+    // not seeing the text makes the layer look broken.
     const font = fonts.find((f) => f.id === estado.fontId)
     const family = familyStack(font?.id ?? 'none')
     const ctx = { width: format.width, height: format.height }
@@ -1501,21 +1514,21 @@ export class VisualEngine {
     t.style = buildTextStyle(values, family, ctx)
   }
 
-  /** Carga (o quita) el medio de una capa. Asíncrono: la textura tarda. */
+  /** Loads (or removes) a layer's media. Asynchronous: the texture takes time. */
   private async loadMedia(
     view: LayerView,
     url: string | null,
     mediaType: 'image' | 'video' = 'image',
   ) {
     view.loadedUrl = url
-    // La copia al revés era de ESTE vídeo; con otro ya no vale. Se suelta antes
-    // de destruir el sprite, que podría estar enseñándola.
+    // The reversed copy belonged to THIS video; with another one it is no good.
+    // It is released before destroying the sprite, which might be showing it.
     this.dropReverso(view)
     view.texturaVideo = null
     if (view.sprite) {
-      // Con `destroy()` a secas se tira el sprite pero NO su textura, que se
-      // queda ocupando memoria de la GPU sin que nadie la apunte. Cada cambio
-      // de imagen dejaba una huérfana; con vídeos 4K eso se nota rápido.
+      // A bare `destroy()` throws the sprite away but NOT its texture, which
+      // stays taking up GPU memory with nobody pointing at it. Every image
+      // change left an orphan; with 4K videos that shows up fast.
       view.sprite.destroy({ texture: true, textureSource: true })
       view.sprite = null
     }
@@ -1532,17 +1545,17 @@ export class VisualEngine {
       video = mediaType === 'video' ? await loadVideoElement(url) : null
       texture = video ? videoTexture(video) : await loadTextureFromUrl(url)
     } catch (error) {
-      // Fichero corrupto o formato que este navegador no decodifica. Sin este
-      // `catch` la promesa quedaba rechazada sin que nadie la mirase y la capa
-      // salía en blanco sin ninguna explicación.
-      console.error('No se pudo cargar el medio de la capa:', url, error)
-      // `loadedUrl` se queda apuntando a la url fallida A PROPÓSITO:
-      // `syncLayers` corre en cada cambio del documento y volvería a intentarlo
-      // sin parar contra un fichero que no va a cargar nunca.
+      // A corrupt file or a format this browser does not decode. Without this
+      // `catch` the promise was left rejected with nobody looking at it and the
+      // layer came out blank with no explanation at all.
+      console.error('Could not load the layer media:', url, error)
+      // `loadedUrl` keeps pointing at the failed url ON PURPOSE: `syncLayers`
+      // runs on every document change and would retry endlessly against a file
+      // that is never going to load.
       return
     }
 
-    // Entre la petición y la respuesta la capa pudo cambiar de imagen o morir.
+    // Between the request and the response the layer may have changed image or died.
     if (view.loadedUrl !== url || view.container.destroyed) {
       texture.destroy(true)
       return
@@ -1557,10 +1570,10 @@ export class VisualEngine {
   }
 
   /**
-   * Se asegura de que haya (o se esté haciendo) la copia al revés del tramo.
+   * Makes sure the stretch's reversed copy exists (or is being made).
    *
-   * Espera medio segundo a que el tramo deje de cambiar: arrastrando los
-   * corchetes del tramo se rehacería decenas de veces para nada.
+   * It waits half a second for the stretch to stop changing: dragging the
+   * stretch's brackets would rebuild it dozens of times for nothing.
    */
   private ensureReverso(view: LayerView, tramo: { start: number; length: number }) {
     const url = view.loadedUrl
@@ -1593,13 +1606,13 @@ export class VisualEngine {
         reverso.texture = videoTexture(video)
         reverso.listo = true
       } catch (error) {
-        // Sin copia se sigue buscando a mano, que funciona (a menos fps).
+        // With no copy it keeps seeking by hand, which works (at fewer fps).
         console.warn('No se pudo preparar la vuelta del ping-pong:', error)
       }
     }, 500)
   }
 
-  /** Suelta la copia al revés, volviendo antes a la textura original si hacía falta. */
+  /** Releases the reversed copy, going back to the original texture first if needed. */
   private dropReverso(view: LayerView) {
     const r = view.reverso
     if (!r) return
@@ -1611,28 +1624,28 @@ export class VisualEngine {
     view.reverso = null
   }
 
-  /** Qué enseña el sprite de un vídeo: el original o la copia al revés. */
+  /** What a video's sprite shows: the original or the reversed copy. */
   private mostrarVideo(view: LayerView, cual: 'original' | 'reverso') {
     const sprite = view.sprite
     const textura = cual === 'reverso' ? view.reverso?.texture : view.texturaVideo
     if (!sprite || !textura || sprite.texture === textura) return
     sprite.texture = textura
-    // La copia es más pequeña: recolocar hace que ocupe lo mismo en pantalla.
+    // The copy is smaller: rescaling makes it take up the same room on screen.
     this.layoutView(view)
   }
 
   /**
-   * Reconcilia los filtros de PixiJS de UNA capa.
+   * Reconciles ONE layer's PixiJS filters.
    *
-   * LA POSICIÓN DE LA ESTELA PARTE LA CADENA EN DOS. Los filtros que están por
-   * ENCIMA de «Estelas» se aplican al fotograma antes de acumularlo; los que
-   * están por DEBAJO se aplican al rastro ya acumulado. Son dos cosas muy
-   * distintas: difuminar cada fotograma y luego dejar rastro no se parece nada
-   * a dejar rastro y luego difuminar el rastro entero.
+   * THE TRAIL'S POSITION SPLITS THE CHAIN IN TWO. The filters ABOVE «Estelas»
+   * are applied to the frame before accumulating it; those BELOW are applied to
+   * the already accumulated trail. They are very different things: blurring each
+   * frame and then leaving a trail looks nothing like leaving a trail and then
+   * blurring the whole trail.
    *
-   * Antes toda la cadena iba al contenedor y la estela se acumulaba siempre al
-   * final, así que mover la tarjeta de «Estelas» arriba o abajo no cambiaba
-   * nada. Ahora su sitio significa algo.
+   * The whole chain used to go on the container and the trail always accumulated
+   * at the end, so moving the «Estelas» card up or down changed nothing. Now its
+   * position means something.
    */
   private syncFilters(view: LayerView, layer: LayerNode) {
     const ids = new Set(layer.effects.map((e) => e.id))
@@ -1647,9 +1660,9 @@ export class VisualEngine {
       const def = EFFECT_MAP[e.type]
       if (def?.kind !== 'filter') continue
       if (!view.filters.has(e.id)) {
-        // El efecto se construye a sí mismo. Lo que gira o zooma alrededor de un
-        // punto se ancla al centro de la mesa en cada `apply`, no solo aquí:
-        // así cambiar de formato no deja el pivote en el centro antiguo.
+        // The effect builds itself. Whatever rotates or zooms around a point is
+        // anchored to the stage's centre on every `apply`, not only here:
+        // that way changing format does not leave the pivot at the old centre.
         view.filters.set(e.id, {
           type: e.type,
           filter: def.create(this.renderContext(e.id, format)),
@@ -1657,42 +1670,42 @@ export class VisualEngine {
       }
     }
 
-    // Dónde está «Estelas» en la cadena. Es lo que separa "antes" de "después".
+    // Where «Estelas» sits in the chain. It is what separates "before" from "after".
     const trailAt = layer.effects.findIndex((e) => e.enabled && e.type === 'trail')
-    // Índice de cada efecto en la lista, para saber si cae por encima o por
-    // debajo de la estela sin buscarlo una y otra vez.
+    // Each effect's index in the list, to know whether it falls above or below
+    // the trail without looking it up over and over.
     const activos = layer.effects
       .map((e, i) => ({ e, i }))
       .filter(({ e }) => e.enabled && EFFECT_MAP[e.type]?.kind === 'filter')
 
     // EL PRIMERO DE LA LISTA ES EL ÚLTIMO EN APLICARSE.
     //
-    // Es la misma lectura que el panel de capas: lo de arriba va ENCIMA. Un
-    // difuminado sobre un pixelado difumina el pixelado, y no al revés. Además
-    // los efectos nuevos entran arriba, así que lo que acabas de añadir actúa
-    // sobre lo que ya tenías, que es lo que uno espera.
+    // It reads the same way as the layers panel: what is above goes ON TOP. A
+    // blur over a pixelation blurs the pixelation, and not the other way round.
+    // On top of that, new effects come in at the top, so what you just added
+    // acts on what you already had, which is what one expects.
     const debajo = trailAt < 0 ? activos : activos.filter(({ i }) => i > trailAt)
     const encima = trailAt < 0 ? [] : activos.filter(({ i }) => i < trailAt)
 
-    // Rehacer la cadena solo si cambió de verdad (no en cada tirón del slider).
-    // El corte entra en la firma: mover «Estelas» sin tocar los filtros también
-    // tiene que rehacerla.
+    // Rebuild the chain only if it really changed (not on every tug of the
+    // slider). The split point is part of the signature: moving «Estelas»
+    // without touching the filters also has to rebuild it.
     const firma = (l: typeof activos) => l.map(({ e }) => e.id).join(',')
     const chainKey = `${firma(debajo)}|${firma(encima)}`
     if (chainKey === view.chainKey) return
     view.chainKey = chainKey
 
-    // `.reverse()` es lo que traduce "arriba = el último" al orden que espera
-    // PixiJS, que aplica `filters[0]` primero.
+    // `.reverse()` is what translates "top = the last one" into the order
+    // PixiJS expects, which applies `filters[0]` first.
     const cadena = (l: typeof activos) =>
       l
         .map(({ e }) => view.filters.get(e.id)!.filter)
         .reverse()
 
-    // Lo que está por DEBAJO de la estela se aplica al fotograma antes de
-    // acumularlo; lo de por ENCIMA, al rastro ya acumulado.
+    // What is BELOW the trail is applied to the frame before accumulating it;
+    // what is ABOVE, to the already accumulated trail.
     view.container.filters = cadena(debajo)
-    // Con filtros, el área de trabajo es la mesa entera, no la imagen.
+    // With filters, the working area is the whole stage, not the image.
     view.container.filterArea = debajo.length ? FILTER_AREA : undefined
 
     if (view.trail) {
@@ -1702,25 +1715,25 @@ export class VisualEngine {
   }
 
   /**
-   * Cada efecto calcula su valor con SU ecualizador y SU sensibilidad:
-   *   valor = clamp(base + señal_de_su_banda * (amount/100) * recorrido, min, max)
-   * donde `recorrido` = max - min. La sensibilidad es un porcentaje de ese
-   * recorrido, así que el 100 % significa lo mismo en todos los efectos.
-   * Con amount = 0 el efecto queda estático (base puro), sin reaccionar.
+   * Each effect computes its value with ITS equaliser and ITS sensitivity:
+   *   value = clamp(base + its_band_signal * (amount/100) * range, min, max)
+   * where `range` = max - min. The sensitivity is a percentage of that range, so
+   * 100 % means the same thing across every effect.
+   * With amount = 0 the effect stays static (pure base), reacting to nothing.
    */
   private update = (ticker: Ticker) => this.step(ticker.deltaMS / 1000)
 
   /**
-   * Avanza la animación un intervalo concreto y la deja pintada.
+   * Advances the animation by a specific interval and leaves it painted.
    *
-   * Separado del ticker a propósito: en el render offline se llama con un `dt`
-   * fijo (1/fps) tantas veces como haga falta, tarde lo que tarde cada
-   * fotograma. Así el resultado no depende de la velocidad del ordenador.
+   * Separated from the ticker on purpose: in the offline render it is called
+   * with a fixed `dt` (1/fps) as many times as needed, however long each frame
+   * takes. That way the result does not depend on the computer's speed.
    */
   private step(dt: number) {
     this.t += dt
-    // Fotograma nuevo: el espectro cacheado deja de valer. A partir de aquí, el
-    // primer mando que pida energía le pregunta al analizador y los demás
+    // A new frame: the cached spectrum stops being valid. From here on, the
+    // first control that asks for energy queries the analyser and the rest
     // reaprovechan esa lectura.
     audioEngine.beginFrame()
     const { format, layers, isPlaying, tempo, lfos } = useStore.getState()
@@ -1754,15 +1767,16 @@ export class VisualEngine {
       latency: audioEngine.visualLatency,
     })
     this.songTime = reloj.songTime
-    // El vídeo también va al instante que se OYE, no a la posición del
-    // reproductor: si no, la imagen del vídeo se adelantaría a su sonido.
-    // Offline manda el exportador: aquí no se toca ningún vídeo.
+    // The video also goes to the instant being HEARD, not to the player's
+    // position: otherwise the video's image would run ahead of its sound.
+    // Offline the exporter is in charge: no video is touched here.
     if (reloj.videos === 'file') this.syncVideos(this.songTime, isPlaying)
     else if (reloj.videos === 'live') this.syncVideosLive(dt)
     const frozen = reloj.frozen
 
-    // Una capa acaba de entrar o salir de su tramo: se reconcilia, que es lo
-    // que hace el ojo del panel. Solo pasa al cruzar un borde, no cada fotograma.
+    // A layer has just entered or left its span: it is reconciled, which is what
+    // the panel's eye does. It only happens when crossing an edge, not every
+    // frame.
     if (this.firmaTramos(layers) !== this.spanFirma) this.syncLayers(layers)
 
     /*
@@ -1802,15 +1816,15 @@ export class VisualEngine {
   }
 
   /**
-   * Coloca los vídeos donde toca según el reloj del audio.
+   * Places the videos where they belong according to the audio clock.
    *
-   * La regla: el vídeo se repite tantas veces como haga falta para cubrir el
-   * fragmento. Su posición es una FUNCIÓN del tiempo del audio (un módulo), no
-   * un reloj aparte — así el vídeo cae siempre igual en cada pasada del bucle,
-   * y la vista previa y el vídeo exportado coinciden.
+   * The rule: the video repeats as many times as needed to cover the fragment.
+   * Its position is a FUNCTION of audio time (a modulo), not a separate clock —
+   * that way the video lands the same on every pass of the loop, and the preview
+   * and the exported video match.
    *
-   * En marcha se deja correr solo y solo se corrige si se desvía: forzar
-   * `currentTime` en cada fotograma da tirones.
+   * While running it is left to run on its own and only corrected if it drifts:
+   * forcing `currentTime` every frame stutters.
    */
   private syncVideos(time: number, playing: boolean) {
     const { loopEnabled, loopStart, tempo } = useStore.getState()
@@ -1818,21 +1832,23 @@ export class VisualEngine {
     for (const [id, view] of this.views) {
       const video = view.video
       if (!video?.duration) continue
-      // Con un efecto de velocidad, el instante y el origen del bucle pasan por
-      // el mapa de tiempo: la posición sigue siendo función del tiempo de
-      // canción, solo que medida en "vídeo consumido".
+      // With a speed effect, the instant and the loop's origin go through the
+      // time map: the position is still a function of song time, only measured
+      // in "video consumed".
       const { t: mt, b: mb } = this.mappedTimes(id, time, base)
       const esperado = videoTimeAt(mt, mb, view.clip, tempo, video.duration, view.pingPong)
-      // El vídeo se deja correr solo, así que el bucle se cierra a mano al
-      // llegar al final del TRAMO: sin esto seguiría hasta el final del clip.
+      // The video is left to run on its own, so the loop is closed by hand on
+      // reaching the end of the STRETCH: without this it would carry on to the
+      // end of the clip.
       const tramo = clipRange(view.clip, tempo, video.duration)
-      // Con ida y vuelta, el `loop` del propio elemento saltaría al principio
-      // justo antes de dar la vuelta y se vería un fotograma de A colado en B.
+      // With out-and-back looping, the element's own `loop` would jump to the
+      // beginning right before turning around and a frame of A would show up in
+      // the middle of B.
       if (video.loop === view.pingPong) video.loop = !view.pingPong
       if (view.pingPong) this.ensureReverso(view, tramo)
       else if (view.reverso) this.dropReverso(view)
       if (!playing) {
-        // En pausa manda el original: el fotograma exacto, como en el export.
+        // Paused the original rules: the exact frame, as in the export.
         view.reverso?.video?.pause()
         this.mostrarVideo(view, 'original')
         if (!video.paused) video.pause()
@@ -1850,8 +1866,8 @@ export class VisualEngine {
         if (!video.paused) video.pause()
         const r = view.reverso
         if (r?.listo && r.video) {
-          // Con la copia al revés lista, la vuelta es reproducirla hacia
-          // delante, con la misma corrección de deriva que el vídeo normal.
+          // With the reversed copy ready, the way back is playing it forwards,
+          // with the same drift correction as the normal video.
           this.mostrarVideo(view, 'reverso')
           const rv = r.video
           const q = positiveMod(mt - mb, tramo.length * 2) - tramo.length
@@ -1871,16 +1887,17 @@ export class VisualEngine {
         }
         continue
       }
-      // Ida: el original, y la copia quieta hasta la próxima vuelta.
+      // Outward: the original, with the copy still until the next return leg.
       if (view.reverso?.video && !view.reverso.video.paused) view.reverso.video.pause()
       this.mostrarVideo(view, 'original')
 
       if (video.paused) void video.play().catch(() => {})
 
-      // El elemento de vídeo corre solo y no sabe nada del sub-bucle, así que se
-      // sale del tramo por su cuenta. En cuanto pasa, se vuelve a meter dentro de
-      // un salto: corregirlo con la velocidad tardaría segundos y durante ese
-      // rato se estaría viendo material de fuera del tramo elegido.
+      // The video element runs on its own and knows nothing about the sub-loop,
+      // so it leaves the stretch by itself. The moment it does, it is put back
+      // inside with a jump: correcting it with the speed would take seconds and
+      // during that time material from outside the chosen stretch would be on
+      // screen.
       const fuera =
         video.currentTime < tramo.start - 0.05 ||
         video.currentTime > tramo.start + tramo.length + 0.05
@@ -1890,10 +1907,11 @@ export class VisualEngine {
         continue
       }
 
-      // Diferencia por el camino corto DEL TRAMO: si el tramo dura 2 s, el vídeo
-      // va por 1.9 y toca 0.05, faltan 0.15 hacia delante, no sobran 1.85 hacia
-      // atrás. Medido sobre la duración del clip entero, esta cuenta daría el
-      // camino largo y el vídeo iría frenando sin llegar nunca.
+      // The difference by the STRETCH's short way round: if the stretch lasts
+      // 2 s, the video is at 1.9 and 0.05 is due, that is 0.15 missing forwards,
+      // not 1.85 to spare backwards. Measured over the whole clip's duration,
+      // this calculation would give the long way round and the video would keep
+      // slowing without ever arriving.
       const desfase = wrapDiff(esperado - video.currentTime, tramo.length)
 
       if (Math.abs(desfase) > 0.5) {
@@ -1902,10 +1920,10 @@ export class VisualEngine {
         video.playbackRate = view.speedNow
       } else {
         // Desfases pequenos se corrigen ACELERANDO O FRENANDO, no buscando:
-        // cada busqueda vacia el decodificador y, si el video va justo, el
-        // remedio sale peor que la enfermedad. La velocidad del efecto es la
-        // BASE de la corrección: sin ella, un vídeo a ×2 acumularía medio
-        // segundo de desfase por segundo y viviría saltando.
+        // every seek empties the decoder and, if the video is already tight,
+        // the cure is worse than the disease. The effect's speed is the BASE of
+        // the correction: without it, a video at ×2 would pile up half a second
+        // of lag per second and would live jumping.
         video.playbackRate = Math.max(
           0.0625,
           Math.min(16, view.speedNow * (1 + desfase * 1.5)),
@@ -1915,14 +1933,14 @@ export class VisualEngine {
   }
 
   /**
-   * Los vídeos con la entrada en directo: corren solos.
+   * The videos with live input: they run on their own.
    *
-   * Con fichero, la posición de un vídeo es una función del tiempo de canción,
-   * para que la preview y el export coincidan fotograma a fotograma. En directo
-   * no hay export que igualar ni posición a la que volver, así que corregir la
-   * deriva contra un reloj sería dar tirones para nada: el vídeo se deja correr,
-   * a la velocidad que diga su efecto «Velocidad» (que puede seguir al sonido en
-   * directo), y solo se vuelve a meter en su tramo cuando se sale.
+   * With a file, a video's position is a function of song time, so the preview
+   * and the export match frame by frame. Live there is no export to match and no
+   * position to go back to, so correcting drift against a clock would be
+   * stuttering for nothing: the video is left to run, at whatever speed its
+   * «Velocidad» effect says (which can follow the sound live), and it is only
+   * put back inside its stretch when it leaves.
    */
   private syncVideosLive(dt: number) {
     const { tempo } = useStore.getState()
@@ -1932,8 +1950,8 @@ export class VisualEngine {
       const tramo = clipRange(view.clip, tempo, video.duration)
       if (video.loop === view.pingPong) video.loop = !view.pingPong
       if (view.pingPong) {
-        // Ida y vuelta en directo: el reloj propio cuenta el vídeo consumido y
-        // la vuelta se busca a mano, igual que con fichero.
+        // Out-and-back live: its own clock counts the video consumed and the
+        // return leg is seeked by hand, just as with a file.
         view.liveClock = positiveMod(view.liveClock + dt * view.speedNow, tramo.length * 2)
         const esperado = tramo.start + pingPongAt(view.liveClock, tramo.length)
         if (isPingPongReturn(view.liveClock, tramo.length)) {
@@ -1957,25 +1975,25 @@ export class VisualEngine {
     }
   }
 
-  /** El tiempo de canción del último fotograma (lo miran los tests). */
+  /** The last frame's song time (the tests look at it). */
   get currentSongTime(): number {
     return this.songTime
   }
 
   /**
-   * Coloca los vídeos en un instante EXACTO y espera a que estén ahí.
+   * Places the videos at an EXACT instant and waits for them to be there.
    *
-   * Lo usa el render offline: como no se reproduce nada, hay que buscar el
-   * fotograma y esperar al evento `seeked`. El plazo de seguridad evita que un
-   * navegador que no lo dispare (por ejemplo si ya estaba en ese punto) deje el
-   * export colgado para siempre.
+   * The offline render uses it: since nothing is playing, the frame has to be
+   * seeked and the `seeked` event awaited. The safety timeout keeps a browser
+   * that does not fire it (for instance if it was already at that point) from
+   * leaving the export hanging forever.
    */
   /**
-   * Espera a los mapas de profundidad de las capas de VÍDEO de este fotograma.
+   * Waits for this frame's VIDEO layers' depth maps.
    *
-   * El export lo llama después de llevar los vídeos a su sitio y antes de
-   * dibujar: si no, el fichero llevaría el mapa del fotograma anterior (que es
-   * lo que se permite en la vista previa, donde no se nota, pero no aquí).
+   * The export calls it after placing the videos and before drawing: otherwise
+   * the file would carry the previous frame's map (which is what the preview is
+   * allowed to do, where it does not show, but not here).
    */
   async depthFramesReady(): Promise<void> {
     const esperas: Promise<void>[] = []
@@ -1993,8 +2011,8 @@ export class VisualEngine {
     for (const [id, view] of this.views) {
       const video = view.video
       if (!video?.duration) continue
-      // El export (y el scrub) usan SIEMPRE el original: la copia al revés es
-      // de menos resolución y solo existe para que la vista previa vaya fluida.
+      // The export (and scrubbing) ALWAYS use the original: the reversed copy
+      // is lower resolution and only exists so the preview runs smoothly.
       view.reverso?.video?.pause()
       this.mostrarVideo(view, 'original')
       const { t: mt, b: mb } = this.mappedTimes(id, time, base)
@@ -2017,25 +2035,25 @@ export class VisualEngine {
     }
     await Promise.all(esperas)
 
-    // Con el vídeo parado hay que pedir la subida del fotograma a la GPU.
+    // With the video stopped, the frame's upload to the GPU has to be requested.
     for (const view of this.views.values()) {
       if (view.video) view.sprite?.texture.source.update()
     }
   }
 
   /**
-   * Recoloca el visual en el instante `time` con el audio EN PAUSA.
+   * Repositions the visual at instant `time` with the audio PAUSED.
    *
-   * Al arrastrar la cabeza sin sonido no hay nada que analizar en vivo, así
-   * que se calcula el espectro de ese instante desde las muestras (la misma
-   * FFT del export offline) y se "precalienta" medio segundo de envolventes a
-   * 60 pasos por segundo: sin esa historia, ataque, caída y golpe no
-   * significarían nada. Así eliges el fotograma exacto mirándolo, no
-   * adivinando dónde pausar.
+   * When dragging the playhead with no sound there is nothing to analyse live,
+   * so that instant's spectrum is computed from the samples (the same FFT as the
+   * offline export) and half a second of envelopes is "warmed up" at 60 steps
+   * per second: without that history, attack, decay and beat would mean nothing.
+   * That way you choose the exact frame by looking at it, not by guessing where
+   * to pause.
    */
   async previewAt(time: number) {
-    // En directo no hay canción entera que analizar, y el espectro impuesto
-    // taparía al analizador que está escuchando la entrada.
+    // Live there is no whole song to analyse, and an imposed spectrum would
+    // cover up the analyser listening to the input.
     if (useStore.getState().isPlaying || this.offline || audioEngine.liveActive) return
     if (this.previewBusy) {
       this.previewQueued = time
@@ -2045,22 +2063,23 @@ export class VisualEngine {
     try {
       const dt = 1 / 60
       const from = Math.max(0, time - 1.5)
-      // En el worker: son 90 FFT por cada arrastre de la cabeza, y antes se
-      // pagaban en el hilo principal justo mientras el usuario arrastraba, que
-      // es el peor momento posible. La primera llamada decodifica el MP3 entero
-      // (segundos); después las muestras ya viven en el worker.
-      // `+ dt` para que el último espectro caiga exactamente en `time`.
+      // In the worker: that is 90 FFTs per drag of the playhead, and they used
+      // to be paid on the main thread precisely while the user was dragging,
+      // which is the worst possible moment. The first call decodes the whole MP3
+      // (seconds); afterwards the samples already live in the worker.
+      // `+ dt` so the last spectrum lands exactly on `time`.
       const spectra = await spectrogramClient.rows(from, time + dt, 60)
-      // La frecuencia con la que el worker calculó estos espectros. Coincide
-      // con la del contexto porque `decodeAudioData` remuestrea, pero se pasa
-      // explícita para no depender de ello (ver `setFrozenSpectrum`).
+      // The rate the worker computed these spectra at. It matches the context's
+      // because `decodeAudioData` resamples, but it is passed explicitly so as
+      // not to depend on that (see `setFrozenSpectrum`).
       const rate = (await audioEngine.decode()).sampleRate
       const { layers, isPlaying } = useStore.getState()
-      // Si mientras decodificaba le han dado al play, manda el análisis vivo.
+      // If play was pressed while it was decoding, the live analysis rules.
       if (!isPlaying && !this.offline) {
-        // Historia limpia: la envolvente en `time` debe salir del audio previo
-        // a ese instante, no de donde estuviera la cabeza antes del salto. Sin
-        // esto, saltar de un pasaje fuerte a un silencio dejaba un residuo.
+        // A clean history: the envelope at `time` has to come from the audio
+        // before that instant, not from wherever the playhead was before the
+        // jump. Without this, jumping from a loud passage into silence left a
+        // residue.
         this.envelopes.clear()
         this.slowAverages.clear()
         this.lastOnsets.clear()
@@ -2070,7 +2089,7 @@ export class VisualEngine {
         }
       }
     } catch {
-      // Sin audio cargado no hay nada que previsualizar.
+      // With no audio loaded there is nothing to preview.
     } finally {
       audioEngine.setFrozenSpectrum(null)
       this.previewBusy = false
@@ -2082,14 +2101,14 @@ export class VisualEngine {
     }
   }
 
-  /** Avanza un paso las envolventes de TODOS los mandos (para la vista previa). */
+  /** Advances ALL the controls' envelopes by one step (for the preview). */
   private warmSignals(nodes: LayerNode[], dt: number) {
     for (const node of nodes) {
-      // La colocación también reacciona al audio: si no se precalienta, al
-      // soltar la cabeza en pausa la capa saltaría a su sitio con un tirón.
-      // Solo la señal del SONIDO tiene envolvente que precalentar. La del LFO
-      // no lleva estado —se calcula entera desde el tiempo de canción—, así que
-      // ya cae en su sitio sin haber pasado por aquí.
+      // The placement reacts to the audio too: without warming up, releasing
+      // the playhead while paused would make the layer jump into place with a
+      // jerk. Only the SOUND's signal has an envelope to warm up. The LFO's
+      // carries no state — it is computed in full from song time — so it lands
+      // in place without ever passing through here.
       for (const { key } of TRANSFORM_PARAMS) {
         const state = node.transform[key]
         if (state.mod.kind === 'audio' && state.mod.amount !== 0) {
@@ -2099,8 +2118,8 @@ export class VisualEngine {
       for (const fx of node.effects) {
         if (!fx.enabled) continue
         for (const [key, state] of Object.entries(fx.params)) {
-          // Los mandos que no son números no se modulan, así que no tienen
-          // señal que precalentar.
+          // Controls that are not numbers are not modulated, so they have no
+          // signal to warm up.
           if (!isNumberParam(state)) continue
           if (state.mod.kind === 'audio' && state.mod.amount !== 0) {
             this.shapedSignal(signalKey(fx.id, key), state.mod, dt)
@@ -2112,26 +2131,28 @@ export class VisualEngine {
   }
 
   /**
-   * Señal de UN mando, venga de donde venga. Es el único sitio donde el motor
-   * decide qué mueve un parámetro.
+   * ONE control's signal, wherever it comes from. It is the only place where
+   * the engine decides what moves a param.
    *
-   * Las dos fuentes se comportan de forma muy distinta con la reproducción
-   * parada, y las dos son correctas:
+   * The two sources behave very differently with playback stopped, and both are
+   * correct:
    *
-   *  - La del SONIDO se congela a mano en su último valor. El analizador solo
-   *    oye lo que suena ahora, así que en pausa caería a cero y todo volvería a
-   *    su base: el fotograma que ves dejaría de ser el que exportarías.
-   *  - La del LFO no necesita congelarse: es una función del tiempo de canción,
-   *    que en pausa no avanza. Y como sí cambia al arrastrar la cabeza, hacer
-   *    scrub recoloca el movimiento donde le toca, gratis.
+   *  - The SOUND's is frozen by hand at its last value. The analyser only hears
+   *    what is playing now, so while paused it would fall to zero and everything
+   *    would return to its base: the frame you see would stop being the one you
+   *    would export.
+   *  - The LFO's does not need freezing: it is a function of song time, which
+   *    does not advance while paused. And since it does change when dragging the
+   *    playhead, scrubbing repositions the movement where it belongs, for
+   *    free.
    */
   private signalOf(key: string, mod: Modulation, dt: number, frozen: boolean): number {
     if (mod.amount === 0) return 0
 
     if (mod.kind === 'lfo') {
       const lfo = findLfo(this.lfos, mod.lfoId)
-      // Enganchado a un LFO borrado: quieto, y sin romper nada. El ajuste sigue
-      // en el documento por si el usuario lo reasigna.
+      // Hooked to a deleted LFO: still, and breaking nothing. The setting stays
+      // in the document in case the user reassigns it.
       if (!lfo) return 0
       const signal = lfoSignal(lfo, this.tempo, this.songTime)
       effectLevels.set(key, signal)
@@ -2142,26 +2163,26 @@ export class VisualEngine {
   }
 
   /**
-   * Señal moldeada de UN mando: energía de su banda → ganancia → envolvente con
-   * ataque/caída → umbral → curva. El resultado (0..1) es lo que multiplica a la
-   * sensibilidad, y se publica para el medidor de la tarjeta.
+   * ONE control's shaped signal: its band's energy → gain → envelope with
+   * attack/decay → threshold → curve. The result (0..1) is what multiplies the
+   * sensitivity, and it is published for the card's meter.
    *
-   * `key` identifica al par efecto+parámetro: cada mando lleva su propia
-   * envolvente, porque cada uno puede seguir una banda distinta.
+   * `key` identifies the effect+param pair: each control carries its own
+   * envelope, because each can follow a different band.
    */
   private shapedSignal(key: string, mod: AudioModulation, dtSeconds: number): number {
     const { shape } = mod
-    // La ganancia compensa lo flojo o comprimido que venga el tema; satura en 1
-    // para que el resto de la cadena siga trabajando en 0..1.
+    // The gain makes up for however quiet or compressed the track is; it
+    // saturates at 1 so the rest of the chain keeps working in 0..1.
     const raw = Math.min(1, audioEngine.getEnergy(mod.band.low, mod.band.high) * shape.gain)
     effectRaw.set(key, raw)
     const previous = this.envelopes.get(key) ?? 0
 
     const level =
       shape.mode === 'trigger'
-        ? // El modo golpe NO mira la energía sino el flujo espectral: cuánta
-          // energía APARECE respecto al instante anterior. La energía a secas
-          // confunde un golpe con un pasaje fuerte sostenido.
+        ? // Beat mode does NOT look at the energy but at the spectral flux: how
+          // much energy APPEARS against the previous instant. Plain energy
+          // confuses a beat with a sustained loud passage.
           this.triggerLevel(
             key,
             shape,
@@ -2178,11 +2199,12 @@ export class VisualEngine {
   }
 
   /**
-   * Modo golpe: dispara a 1 cuando la energía SALTA por encima de su propia
-   * media reciente, y cae con el tiempo de "caída".
+   * Beat mode: it fires to 1 when the energy JUMPS above its own recent
+   * average, and falls with the "decay" time.
    *
-   * Aquí solo vive el ESTADO (media lenta e instante del último disparo); los
-   * criterios están en `shaping.ts`, donde se pueden comprobar sin un navegador.
+   * Only the STATE lives here (the slow average and the instant of the last
+   * trigger); the criteria are in `shaping.ts`, where they can be checked with
+   * no browser.
    */
   private triggerLevel(
     key: string,
@@ -2203,11 +2225,11 @@ export class VisualEngine {
   }
 
   /**
-   * Valor ya modulado de CADA mando de un efecto en este fotograma.
+   * The already modulated value of EACH of an effect's controls on this frame.
    *
-   * Cada parámetro tiene su propia banda del ecualizador y su propia respuesta,
-   * así que cada uno recorre la cadena entera por separado: energía de su banda
-   * → ganancia → envolvente → umbral → curva → valor dentro de su rango.
+   * Every param has its own equaliser band and its own response, so each one
+   * walks the whole chain separately: its band's energy → gain → envelope →
+   * threshold → curve → a value within its range.
    */
   private paramValues(
     fx: EffectInstance,
@@ -2218,19 +2240,21 @@ export class VisualEngine {
     const values: Record<string, number> = {}
     for (const p of def.params) {
       const state = fx.params[p.key]
-      // Mando que el proyecto guardado no traía: el store lo completa al
-      // hidratar, pero un `.arproj` ajeno podría colarse sin él.
+      // A control the saved project did not carry: the store completes it when
+      // hydrating, but someone else's `.arproj` could slip through without
+      // it.
       if (!state) {
         values[p.key] = p.default
         continue
       }
-      // Rampas y textos no viajan por aquí: llegan al efecto por `StaticParams`.
-      // Se rellena igualmente con el valor neutro en vez de dejar el hueco: si
-      // la clave faltara, el filtro recibiría `undefined` y lo metería en un
-      // uniform sin quejarse — un fallo que no da error y solo se ve en la
-      // imagen. Y si lo que hay aquí es un mando NUMÉRICO mal formado (un
-      // `.arproj` ajeno, código que construye params a mano sin pasar por la
-      // normalización), esto es lo que evita que el efecto se descoloque.
+      // Ramps and texts do not travel through here: they reach the effect via
+      // `StaticParams`. It is filled with the neutral value all the same rather
+      // than leaving a gap: if the key were missing, the filter would receive
+      // `undefined` and push it into a uniform without complaining — a failure
+      // that raises no error and only shows in the image. And if what is here is
+      // a malformed NUMERIC control (someone else's `.arproj`, code building
+      // params by hand without going through the normalisation), this is what
+      // keeps the effect from going askew.
       if (!isNumberParam(state)) {
         values[p.key] = p.default
         continue
@@ -2238,8 +2262,8 @@ export class VisualEngine {
       const key = signalKey(fx.id, p.key)
       const signal = this.signalOf(key, state.mod, dt, frozen)
       values[p.key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, p.min, p.max)
-      // El randomizer, encima de lo anterior: sale del tiempo de canción, así
-      // que en pausa se queda quieto y al exportar da lo mismo.
+      // The randomizer, on top of the above: it comes from song time, so while
+      // paused it stays still and when exporting it gives the same result.
       const azar = fx.random
       if (azar && azar.amount !== 0 && isRandomizable(p)) {
         const r = randomSignal(fx.id, p.key, azar, this.tempo, this.songTime)
@@ -2250,10 +2274,10 @@ export class VisualEngine {
   }
 
   /**
-   * Colocación del nodo en este fotograma, con cada canal ya modulado.
+   * The node's placement on this frame, with every channel already modulated.
    *
-   * Misma cadena que la de un mando de efecto — cada canal tiene su banda y su
-   * respuesta —, solo que la fuente es la propiedad del nodo y no la lista.
+   * The same chain as an effect control's — each channel has its band and its
+   * response — only the source is the node's property and not the list.
    */
   private transformValues(
     node: LayerNode,
@@ -2270,7 +2294,7 @@ export class VisualEngine {
     return out
   }
 
-  /** Lo que necesita saber un filtro sobre el lienzo y su propia semilla. */
+  /** What a filter needs to know about the canvas and its own seed. */
   private renderContext(
     effectId: string,
     format: { width: number; height: number },
@@ -2288,13 +2312,13 @@ export class VisualEngine {
   }
 
   /**
-   * Prepara (o suelta) el mapa de profundidad de una capa según lo pidan sus
-   * efectos.
+   * Prepares (or releases) a layer's depth map according to what its effects
+   * ask for.
    *
-   * En una FOTO el mapa se calcula una vez y lo guarda el módulo `depth`; en un
-   * VÍDEO hace falta uno por fotograma, y de eso se encarga un `VideoDepth` de
-   * la propia capa. La cámara en directo se queda fuera de momento: el mapa
-   * llegaría siempre tarde y nadie lo ha pedido.
+   * On a PHOTO the map is computed once and the `depth` module stores it; on a
+   * VIDEO one per frame is needed, and a `VideoDepth` belonging to the layer
+   * takes care of that. The live camera is left out for now: the map would
+   * always arrive late and nobody has asked for it.
    */
   private ensureDepth(view: LayerView, node: LayerNode, format: { width: number; height: number }) {
     const medio = !isGroup(node) ? node.mediaType : null
@@ -2321,9 +2345,9 @@ export class VisualEngine {
     this.dropDepth(view)
     const sprite = new Sprite()
     sprite.anchor.set(0.5)
-    // Dentro de un contenedor: la transformación que se pasa a `render` SUSTITUYE
-    // la local del objeto que se pinta, y el sprite perdería la escala que estira
-    // el mapa al tamaño de la foto (salía solo en el centro).
+    // Inside a container: the transform passed to `render` REPLACES the local
+    // one of the object being painted, and the sprite would lose the scale that
+    // stretches the map to the photo's size (it came out only in the centre).
     const holder = new Container()
     holder.addChild(sprite)
     view.depth = {
@@ -2346,23 +2370,25 @@ export class VisualEngine {
   }
 
   /**
-   * Pinta el mapa de profundidad de cada capa que lo usa, alineado con su foto.
+   * Paints the depth map of every layer that uses one, aligned with its photo.
    *
-   * Va al FINAL del paso, con la transformación global recién calculada de la
-   * foto: si se pintara antes, con la de la vuelta anterior, una capa que se
-   * mueve llevaría el mapa un fotograma por detrás. Así vale igual en la vista
-   * previa que en el export, que también dibuja un paso y luego renderiza.
+   * It goes at the END of the step, with the photo's freshly computed global
+   * transform: if it were painted earlier, with the previous pass's, a moving
+   * layer would carry the map one frame behind. That way it works the same in
+   * the preview as in the export, which also draws a step and then renders.
    */
   private updateDepthMaps() {
     for (const view of this.views.values()) {
       const d = view.depth
       if (!d) continue
-      // En un vídeo el mapa se rehace mientras se mira: en la vista previa se
-      // pide el del fotograma de ahora y se sigue (llegará en uno o dos), y al
-      // exportar ya lo ha esperado `depthFramesReady()` antes de dibujar.
+      // On a video the map is rebuilt while you watch: in the preview the
+      // current frame's is requested and it carries on (it will arrive in one or
+      // two), and when exporting `depthFramesReady()` has already waited for it
+      // before drawing.
       if (view.depthVideo && !this.offline) {
-        // En la vuelta del ping-pong lo que se ve es la copia al revés: el mapa
-        // tiene que salir de ESE fotograma, no del original, que está parado.
+        // On the ping-pong's way back what is seen is the reversed copy: the
+        // map has to come from THAT frame, not from the original, which is
+        // stopped.
         const fuente =
           view.reverso?.texture && view.sprite?.texture === view.reverso.texture
             ? view.reverso.video
@@ -2379,8 +2405,8 @@ export class VisualEngine {
         continue
       }
       d.sprite.texture = mapa
-      // El mapa es más pequeño que la foto: se estira a su tamaño y, con la
-      // misma transformación, cae encima píxel a píxel.
+      // The map is smaller than the photo: it is stretched to its size and,
+      // with the same transform, lands on it pixel for pixel.
       d.sprite.scale.set(view.sprite.texture.width / mapa.width, view.sprite.texture.height / mapa.height)
       this.app.renderer.render({
         container: d.holder,
@@ -2393,11 +2419,11 @@ export class VisualEngine {
   }
 
   /**
-   * Aplica los efectos de un nivel del árbol y baja a los hijos.
+   * Applies one tree level's effects and descends into the children.
    *
-   * En una capa, las transformaciones mueven su sprite; en un grupo mueven el
-   * contenedor entero, así que arrastran a todos sus hijos a la vez (y se
-   * multiplican con las de ellos, como debe ser).
+   * On a layer, the transforms move its sprite; on a group they move the whole
+   * container, so they drag all of its children at once (and multiply with
+   * theirs, as they should).
    */
   private animate(
     nodes: LayerNode[],
@@ -2409,18 +2435,18 @@ export class VisualEngine {
       const view = this.views.get(node.id)
       if (!view || !node.visible) continue
 
-      // La colocación es del NODO, no de la cadena: existe siempre y no depende
-      // de que haya efectos.
+      // The placement belongs to the NODE, not to the chain: it always exists
+      // and does not depend on there being any effects.
       const placed = this.transformValues(node, dt, frozen)
-      // Se guarda para quien tenga que convertir píxeles de pantalla en
-      // movimiento de este nodo (el arrastre en el lienzo). Ver `LayerView`.
+      // It is stored for whoever has to convert screen pixels into movement of
+      // this node (dragging on the canvas). See `LayerView`.
       view.placed = placed
 
-      // La opacidad es un canal más de la colocación, así que se aplica aquí y
-      // no al reconciliar: puede venir modulada por el audio y cambiar en cada
-      // fotograma. Va sobre la superficie que eligió `syncLevel` (el
-      // contenedor, el sprite de la estela o el del recorte), que es la misma
-      // que lleva la fusión.
+      // Opacity is one more placement channel, so it is applied here and not
+      // when reconciling: it can come modulated by the audio and change on every
+      // frame. It goes on the surface `syncLevel` chose (the container, the
+      // trail's sprite or the clipping one), which is the same one that carries
+      // the blending.
       if (view.surface) {
         view.surface.alpha = Math.max(0, Math.min(1, placed.opacity / 100))
       }
@@ -2429,19 +2455,20 @@ export class VisualEngine {
       const echo = IDENTITY_ECHO()
       const timeFlow = IDENTITY_TIME()
 
-      // El mapa de profundidad, si algún efecto de la capa lo lee.
+      // The depth map, if any effect on the layer reads it.
       this.ensureDepth(view, node, format)
       for (const fx of node.effects) {
         if (!fx.enabled) continue
         const def = EFFECT_MAP[fx.type]
-        // Tipo que esta build no conoce (proyecto de una versión más nueva):
-        // se ignora en silencio, que es mejor que reventar el fotograma.
+        // A type this build does not know (a project from a newer version): it
+        // is ignored silently, which beats blowing up the frame.
         if (!def) continue
 
         const values = this.paramValues(fx, def, dt, frozen)
 
-        // El motor ya no sabe qué es 'trailZoom' ni ningún otro nombre: cada
-        // efecto declara lo suyo y aquí solo se le pasa el acumulador.
+        // The engine no longer knows what 'trailZoom' is, nor any other name:
+        // each effect declares its own and here it is only handed the
+        // accumulator.
         if (def.kind === 'trail') {
           def.applyTrail(values, trail)
         } else if (def.kind === 'time') {
@@ -2461,33 +2488,35 @@ export class VisualEngine {
         }
       }
 
-      // La forma, si la hay: se redibuja aquí y no al reconciliar porque sus
-      // mandos se modulan como cualquier otro y su valor solo se conoce ahora.
+      // The shape, if there is one: it is redrawn here and not when reconciling
+      // because its controls are modulated like any other and their value is
+      // only known now.
       if (!isGroup(node) && node.mediaType === 'shape') {
         this.drawShape(view, node, dt, frozen)
       }
 
-      // Y el texto, por lo mismo: sus mandos se modulan como cualquier otro.
+      // And the text, for the same reason: its controls are modulated like any other.
       if (!isGroup(node) && node.mediaType === 'text') {
         this.drawText(view, node, dt, frozen)
       }
 
-      // Se publica la velocidad instantánea, acotada a lo que un elemento de
-      // vídeo sabe reproducir. La posición NO sale de aquí sino del mapa de
-      // tiempo; esto solo pone el playbackRate en su sitio (ver LayerView).
+      // The instantaneous speed is published, clamped to what a video element
+      // knows how to play. The position does NOT come from here but from the
+      // time map; this only puts the playbackRate in place (see LayerView).
       view.speedNow = Math.max(1 / 16, Math.min(16, timeFlow.speed))
 
       const dx = (placed.x / 100) * format.width
       const dy = (placed.y / 100) * format.height
       const radians = (placed.rotation * Math.PI) / 180
 
-      // El estirado por eje multiplica a la escala uniforme: 1 = no tocar.
+      // The per-axis stretch multiplies the uniform scale: 1 = leave alone.
       const sx = placed.scale * placed.stretchX
       const sy = placed.scale * placed.stretchY
 
       if (isGroup(node)) {
-        // El pivote ya está en el centro de la mesa: hay que devolverlo ahí
-        // sumando el desplazamiento, o el grupo saldría descolocado.
+        // The pivot is already at the stage's centre: it has to be put back
+        // there by adding the offset, or the group would come out out of
+        // place.
         view.container.scale.set(sx, sy)
         view.container.rotation = radians
         view.container.position.set(format.width / 2 + dx, format.height / 2 + dy)
@@ -2508,16 +2537,15 @@ export class VisualEngine {
         const contenido = view.sprite ?? view.graphics ?? view.text
         if (contenido) {
           const base = view.sprite ? view.baseScale : 1
-          // El espejo de la cámara va AQUÍ: esta línea reescribe la escala en
-          // cada fotograma, así que aplicarlo en cualquier otro sitio se perdería
-          // al siguiente. Solo con la cámara conectada: el marcador que explica
-          // que falta tiene texto y en espejo no se leería.
+          // The camera's mirroring goes HERE: this line rewrites the scale on
+          // every frame, so applying it anywhere else would be lost on the next
+          // one. Only with the camera connected: the placeholder explaining that
+          // it is missing has text, and mirrored it would not read.
           const espejo = view.liveVideo && view.mirror ? -1 : 1
           contenido.scale.set(base * sx * espejo, base * sy)
           contenido.rotation = radians
-          // La posición se recalcula entera cada fotograma (el centro del
-          // formato más el desplazamiento), en vez de acumularse sobre la
-          // anterior.
+          // The position is recomputed in full every frame (the format's centre
+          // plus the offset), instead of accumulating on the previous one.
           contenido.position.set(format.width / 2 + dx, format.height / 2 + dy)
         }
       }
@@ -2562,17 +2590,18 @@ export class VisualEngine {
         this.dropEcho(view)
       }
 
-      // La estela se compone DESPUÉS de mover el contenido: así el rastro
-      // recoge la posición de este fotograma, no la del anterior. Y después de
-      // bajar a los hijos, para que un grupo acumule a sus hijos ya animados.
-      // En pausa NO se compone: el acumulado se queda tal cual (si siguiera
-      // desvaneciéndose, la estela desaparecería mientras eliges el fotograma).
+      // The trail is composed AFTER moving the content: that way it picks up
+      // this frame's position, not the previous one's. And after descending into
+      // the children, so a group accumulates its already animated children.
+      // While paused it is NOT composed: the accumulation stays as it is (if it
+      // kept fading, the trail would disappear while you choose the frame).
       if (trail.seconds !== null && !frozen) {
         this.drawTrail(view, trail.seconds, dt, trail.zoom, trail.spin)
       }
 
-      // Vuelco a la textura estable de quien hace de máscara o va recortado.
-      // Va al final para que recoja el estado ya animado de este fotograma.
+      // Rendering into the stable texture of whoever acts as a mask or is
+      // clipped. It goes last so it picks up this frame's already animated
+      // state.
       if (view.offscreen) {
         const fuente = view.trail ? view.trail.sprite : view.container
         this.app.renderer.render({ container: fuente, target: view.offscreen, clear: true })
@@ -2580,7 +2609,7 @@ export class VisualEngine {
     }
   }
 
-  /** Recoloca/reescala la imagen de una capa para "contener" en el formato. */
+  /** Repositions/rescales a layer's image to "contain" it within the format. */
   private layoutView(view: LayerView) {
     const { format } = useStore.getState()
     if (!view.sprite) return
@@ -2590,31 +2619,31 @@ export class VisualEngine {
     view.sprite.scale.set(view.baseScale)
   }
 
-  /** Resolución con la que se dibuja la previsualización. */
+  /** The resolution the preview is drawn at. */
   private get previewResolution(): number {
     return (window.devicePixelRatio || 1) * this.previewQuality
   }
 
-  /** Cambia la calidad de la previsualización y repinta. */
+  /** Changes the preview's quality and repaints. */
   setPreviewQuality(quality: number) {
     if (quality === this.previewQuality) return
     this.previewQuality = quality
-    // Durante un export manda el exportador: se aplicará al terminar.
+    // During an export the exporter is in charge: it will apply when it ends.
     if (!this.exporting) this.resize()
   }
 
-  /** Ajusta el render a la resolución del formato y escala el canvas en pantalla. */
+  /** Fits the render to the format's resolution and scales the canvas on screen. */
   resize() {
     const { format } = useStore.getState()
-    // Redimensionar durante un export pisaría su resolución y el fichero
-    // saldría con el tamaño equivocado.
+    // Resizing during an export would stomp on its resolution and the file
+    // would come out the wrong size.
     this.app.renderer.resize(
       format.width,
       format.height,
       this.exporting ? this.app.renderer.resolution : this.previewResolution,
     )
-    // El centro de los filtros que giran o zooman ya no hay que refrescarlo
-    // aquí: cada uno lo fija en su `apply`, en cada fotograma.
+    // The centre of the filters that rotate or zoom no longer has to be
+    // refreshed here: each one sets it in its `apply`, on every frame.
     for (const view of this.views.values()) this.layoutView(view)
     this.refreshTrails()
 
@@ -2630,13 +2659,14 @@ export class VisualEngine {
   }
 
   /**
-   * Tamaño y sitio del canvas en pantalla: ajuste-para-caber × zoom, desplazado.
+   * The canvas's size and place on screen: fit-to-viewport × zoom, panned.
    *
-   * El desplazamiento es un `translate` de CSS sobre el sitio centrado que ya da
-   * el hueco. Todo lo que mide el lienzo con `getBoundingClientRect` —el marco de
-   * selección y sus asas— lo recoge solo, sin saber que existe. Se acota aquí,
-   * en cada cambio, porque también cambia el tope cuando cambian el hueco
-   * (ventana), el formato o el zoom.
+   * The pan is a CSS `translate` over the centred position the viewport already
+   * gives. Everything that measures the canvas with `getBoundingClientRect` —
+   * the selection frame and its handles — picks it up on its own, without
+   * knowing it exists. It is clamped here, on every change, because the limit
+   * also changes when the viewport (the window), the format or the zoom
+   * change.
    */
   private applyCanvasSize() {
     const { format } = useStore.getState()
@@ -2659,38 +2689,38 @@ export class VisualEngine {
   }
 
   /**
-   * Pasa el lienzo a resolución 1 para que el export salga EXACTAMENTE a los
-   * píxeles del formato: con `devicePixelRatio` 2 el lienzo mide el doble
-   * (3840×2160 en un 16:9), que MediaRecorder no sostiene en tiempo real.
+   * Switches the canvas to resolution 1 so the export comes out at EXACTLY the
+   * format's pixels: with `devicePixelRatio` 2 the canvas is twice the size
+   * (3840×2160 on a 16:9), which MediaRecorder cannot sustain in real time.
    */
   private useExportResolution(scale = 1) {
     this.exporting = true
     const { format } = useStore.getState()
     this.exportScale = scale
     this.app.renderer.resize(format.width, format.height, scale)
-    // Cambiar la escala invalida las texturas de estela y máscara. No basta con
-    // rehacerlas: hay que volver a montar el árbol, porque los sprites y el
-    // filtro de recorte siguen apuntando a las viejas (ya destruidas) y el
+    // Changing the scale invalidates the trail and mask textures. Rebuilding
+    // them is not enough: the tree has to be assembled again, because the
+    // sprites and the clipping filter still point at the old ones (already
+    // destroyed) and the
     // render se queda colgado.
     this.syncLayers(useStore.getState().layers)
-    // Las estelas pasan a la resolución del export CONSERVANDO su acumulado.
+    // The trails move to the export's resolution KEEPING their accumulation.
     this.refreshTrails()
     for (const view of this.views.values()) this.layoutView(view)
     this.applyCanvasSize()
   }
 
-  /** Prepara el lienzo para grabar y devuelve su flujo de vídeo. */
+  /** Prepares the canvas for recording and returns its video stream. */
   beginExport(fps: number): MediaStream {
     this.useExportResolution()
     return this.app.canvas.captureStream(fps)
   }
 
   /**
-   * Modo offline: manda el exportador, no el reloj.
+   * Offline mode: the exporter is in charge, not the clock.
    *
-   * Se para el ticker para que nadie más dibuje entre fotograma y fotograma, y
-   * se pasa a resolución de export. Devuelve el lienzo, que es lo que se
-   * codifica.
+   * The ticker is stopped so nobody else draws between frames, and the export's
+   * resolution is adopted. It returns the canvas, which is what gets encoded.
    */
   beginOffline(scale = 1, startTime = 0): HTMLCanvasElement {
     this.offline = true
@@ -2702,12 +2732,13 @@ export class VisualEngine {
   }
 
   /**
-   * Dibuja UN fotograma del render offline, avanzando el reloj interno `dt`.
+   * Draws ONE frame of the offline render, advancing the internal clock by
+   * `dt`.
    *
-   * `songTime` es el instante de la canción que corresponde a este fotograma.
-   * Dárselo es lo que hace que el vídeo exportado coincida con la vista previa:
-   * los LFOs leen ese instante, no cuántos fotogramas lleven dibujados. Sin él
-   * se avanza por `dt`, que es lo que quieren los tests visuales.
+   * `songTime` is the song instant this frame corresponds to. Giving it is what
+   * makes the exported video match the preview: the LFOs read that instant, not
+   * how many frames have been drawn. Without it, it advances by `dt`, which is
+   * what the visual tests want.
    */
   renderFrame(dt: number, songTime?: number) {
     this.offlineTime = songTime ?? this.offlineTime + dt
@@ -2715,7 +2746,7 @@ export class VisualEngine {
     this.app.renderer.render(this.app.stage)
   }
 
-  /** Cierra el modo offline y devuelve el control al ticker. */
+  /** Closes offline mode and hands control back to the ticker. */
   endOffline() {
     this.offline = false
     this.endExport()
@@ -2723,26 +2754,25 @@ export class VisualEngine {
   }
 
   /**
-   * Dibuja unos fotogramas en vacío para que los shaders de los filtros se
-   * compilen ANTES de empezar a grabar: esa compilación es justo el tirón que
-   * se cuela al principio del vídeo en la grabación en tiempo real.
+   * Draws a few frames into the void so the filters' shaders compile BEFORE
+   * recording starts: that compilation is precisely the stutter that sneaks into
+   * the beginning of the video in a real-time recording.
    */
   /**
-   * Cuánto cuesta cada efecto de la cadena del nodo seleccionado, en ms por
-   * fotograma.
+   * What each effect in the selected node's chain costs, in ms per frame.
    *
-   * **Se mide apagando, no cronometrando.** Envolver la aplicación de cada
-   * filtro con `performance.now()` daría números bonitos y falsos: la GPU
-   * trabaja de forma asíncrona, así que el reloj de la CPU solo mide lo que
-   * cuesta ENCOLAR el trabajo, no hacerlo. Aquí se dibuja la cadena entera, se
-   * vuelve a dibujar sin UN efecto, y la diferencia es lo que costaba ese
-   * efecto. Cada tanda termina leyendo un píxel del lienzo, que obliga a la GPU
-   * a terminar todo lo pendiente antes de contestar: sin esa lectura se estaría
-   * midiendo la cola, no el trabajo.
+   * **It is measured by switching off, not by timing.** Wrapping each filter's
+   * application in `performance.now()` would give pretty, false numbers: the GPU
+   * works asynchronously, so the CPU's clock only measures what it costs to
+   * QUEUE the work, not to do it. Here the whole chain is drawn, then drawn
+   * again without ONE effect, and the difference is what that effect cost. Each
+   * round ends by reading one pixel from the canvas, which forces the GPU to
+   * finish everything pending before answering: without that read it would be
+   * measuring the queue, not the work.
    *
-   * Los efectos se apagan de uno en uno y no acumulativamente porque el coste no
-   * es aditivo —una estela cambia lo que cuestan los filtros que van encima—, y
-   * lo que el usuario quiere saber es «cuánto me ahorro si quito ESTE».
+   * The effects are switched off one at a time and not cumulatively because the
+   * cost is not additive — a trail changes what the filters above it cost — and
+   * what the user wants to know is «how much do I save if I remove THIS one».
    */
   async benchmarkChain(frames = 24): Promise<{ id: string; type: string; ms: number }[]> {
     const { selectedLayerId, layers } = useStore.getState()
@@ -2754,8 +2784,8 @@ export class VisualEngine {
 
     const medir = async (efectos: EffectInstance[]): Promise<number> => {
       this.aplicarCadenaMedida(nodo.id, efectos)
-      // Un par de fotogramas de calentamiento: el primero de una cadena nueva
-      // paga la compilación de shaders, que no es parte del coste por fotograma.
+      // A couple of warm-up frames: the first of a new chain pays for the
+      // shader compilation, which is not part of the per-frame cost.
       this.warmUp(3)
       const t0 = performance.now()
       for (let i = 0; i < frames; i++) {
@@ -2771,8 +2801,8 @@ export class VisualEngine {
       const salida: { id: string; type: string; ms: number }[] = []
       for (const fx of activos) {
         const sin = await medir(original.map((e) => (e.id === fx.id ? { ...e, enabled: false } : e)))
-        // El suelo en 0 es a propósito: el ruido de medida puede dar diferencias
-        // negativas en efectos baratos, y un «−0,03 ms» no significa nada.
+        // The floor at 0 is deliberate: measurement noise can give negative
+        // differences on cheap effects, and a «−0.03 ms» means nothing.
         salida.push({ id: fx.id, type: fx.type, ms: Math.max(0, conTodo - sin) })
       }
       return salida.sort((a, b) => b.ms - a.ms)
@@ -2782,7 +2812,7 @@ export class VisualEngine {
     }
   }
 
-  /** Pone una cadena en el motor SIN tocar el documento (solo para medir). */
+  /** Puts a chain into the engine WITHOUT touching the document (for measuring only). */
   private aplicarCadenaMedida(nodeId: string, efectos: EffectInstance[]) {
     const { layers } = useStore.getState()
     this.syncLayers(mapNode(layers, nodeId, (n) => ({ ...n, effects: efectos }) as LayerNode))
@@ -2796,18 +2826,19 @@ export class VisualEngine {
   }
 
   /**
-   * Captura el fotograma actual a los píxeles exactos del formato. Repinta
-   * antes de leer: el ticker podría no haber dibujado aún a la resolución nueva.
+   * Captures the current frame at the format's exact pixels. It repaints before
+   * reading: the ticker may not have drawn at the new resolution yet.
    */
   async snapshot(mimeType: string, quality: number, scale = 1): Promise<Blob> {
     const { format } = useStore.getState()
     this.useExportResolution(scale)
     try {
-      // Cambiar la escala rehace las texturas de máscara, que salen VACÍAS:
-      // hay que dar un paso de animación (con dt 0, que no mueve nada) para
-      // que se rellenen antes de leer el lienzo. Las de estela conservan su
-      // acumulado (refreshTrails lo vuelca a la textura nueva) y en pausa ese
-      // paso ni siquiera las toca: el PNG sale con la estela congelada tal cual.
+      // Changing the scale rebuilds the mask textures, which come out EMPTY: an
+      // animation step has to be taken (with dt 0, which moves nothing) so they
+      // fill before reading the canvas. The trail ones keep their accumulation
+      // (refreshTrails renders it into the new texture) and while paused that
+      // step does not even touch them: the PNG comes out with the trail frozen
+      // as it was.
       this.step(0)
       this.app.renderer.render(this.app.stage)
       const salida = scale > 1 ? downscale(this.app.canvas, format) : this.app.canvas
@@ -2823,30 +2854,31 @@ export class VisualEngine {
     }
   }
 
-  /** Devuelve el lienzo a la resolución de pantalla al terminar el export. */
+  /** Returns the canvas to screen resolution when the export ends. */
   endExport() {
     const { format } = useStore.getState()
     this.exportScale = 1
     this.exporting = false
     this.app.renderer.resize(format.width, format.height, this.previewResolution)
     this.syncLayers(useStore.getState().layers)
-    // De vuelta a resolución de pantalla, también sin perder el acumulado.
+    // Back to screen resolution, again without losing the accumulation.
     this.refreshTrails()
     for (const view of this.views.values()) this.layoutView(view)
     this.applyCanvasSize()
   }
 
   /**
-   * Mantiene al día el mapa de tiempo de cada vídeo con efectos de velocidad.
+   * Keeps every video-with-speed-effects' time map up to date.
    *
-   * La clave resume TODO lo que cambia la integral: los efectos de tiempo con
-   * sus mandos, el pulso, los LFOs REFERENCIADOS (solo esos: tocar un LFO que
-   * no se usa aquí no debe rehacer nada), la pista cargada y su duración. Si la
-   * clave no cambia, no se hace nada — esto corre en cada cambio del store.
+   * The key sums up EVERYTHING that changes the integral: the time effects with
+   * their controls, the beat, the REFERENCED LFOs (only those: touching an LFO
+   * that is not used here must rebuild nothing), the loaded track and its
+   * duration. If the key does not change, nothing happens — this runs on every
+   * store change.
    *
-   * Mientras se recalcula se conserva la tabla anterior: saltar a velocidad
-   * natural durante el cálculo haría que el vídeo pegara un bandazo con cada
-   * toque de deslizador.
+   * While it recomputes, the previous table is kept: jumping to natural speed
+   * during the computation would make the video lurch with every touch of a
+   * slider.
    */
   private syncTimeMaps(nodes: LayerNode[]) {
     const { tempo, lfos, duration } = useStore.getState()
@@ -2856,8 +2888,8 @@ export class VisualEngine {
     const walk = (list: LayerNode[]) => {
       for (const node of list) {
         if (isGroup(node)) {
-          // Un efecto de velocidad sobre un grupo no hace nada: el grupo no
-          // tiene vídeo propio. El panel ya lo avisa.
+          // A speed effect on a group does nothing: the group has no video of
+          // its own. The panel already says so.
           walk(node.children)
           continue
         }
@@ -2876,16 +2908,17 @@ export class VisualEngine {
           ),
         )
         const key = JSON.stringify([
-          // Con randomizer, también él y el id del efecto: el id es la semilla
-          // del azar, así que dos efectos iguales no dan el mismo mapa.
+          // With a randomizer, it and the effect's id go in too: the id is the
+          // randomness's seed, so two identical effects do not give the same
+          // map.
           activos.map((e) => ({ t: e.type, p: e.params, r: e.random, i: e.random ? e.id : null })),
           tempo,
           lfos.filter((l) => usados.has(l.id)),
           audioUrl,
           Math.round(duration * 100),
           TIME_MAP_RATE,
-          // Mismo motivo que en `spectrogramFor`: el mapa se construyó sobre
-          // unas filas con una corrección concreta.
+          // Same reason as in `spectrogramFor`: the map was built over rows
+          // carrying a specific correction.
           audioEngine.autoGainDb.toFixed(2),
         ])
 
@@ -2900,8 +2933,9 @@ export class VisualEngine {
         }
         state.promise = this.computeTimeMap(activos)
           .then((table) => {
-            // Si mientras se calculaba llegó una clave más nueva, este
-            // resultado ya no describe nada: se tira sin tocar el estado.
+            // If a newer key arrived while it was computing, this result
+            // describes nothing any more: it is thrown away without touching the
+            // state.
             if (this.timeMaps.get(node.id) !== state) return
             state.table = table
             state.promise = null
@@ -2915,31 +2949,31 @@ export class VisualEngine {
     }
     walk(nodes)
 
-    // Fuera los mapas de nodos que ya no los necesitan.
+    // Out go the maps of nodes that no longer need them.
     for (const id of [...this.timeMaps.keys()]) {
       if (!vivos.has(id)) this.timeMaps.delete(id)
     }
   }
 
   /**
-   * Construye la tabla: la integral de la velocidad sobre la canción entera.
+   * Builds the table: the integral of the speed over the whole song.
    *
-   * Cada mando aporta su señal paso a paso — analítica si viene de un LFO,
-   * medida sobre el espectrograma si viene del sonido — y en cada paso se
-   * evalúa el efecto EXACTAMENTE como lo haría `animate`, con `modulate` y
-   * `applyTime`. Es lo que garantiza que la tabla y el directo cuenten la
-   * misma historia.
+   * Each control contributes its signal step by step — analytically if it comes
+   * from an LFO, measured over the spectrogram if it comes from the sound — and
+   * at each step the effect is evaluated EXACTLY as `animate` would, with
+   * `modulate` and `applyTime`. That is what guarantees the table and the live
+   * run tell the same story.
    */
   private async computeTimeMap(efectos: EffectInstance[]): Promise<Float64Array> {
     const { tempo, lfos, duration } = useStore.getState()
     const rate = TIME_MAP_RATE
-    // Sin audio no hay reloj que avance, pero el render offline puede pedir
+    // With no audio there is no clock advancing, but the offline render can ask
     // cualquier instante: 10 minutos de tabla cubren cualquier uso razonable.
     const seconds = duration > 0 ? duration + 1 : 600
     const steps = Math.max(2, Math.round(seconds * rate))
     const dt = 1 / rate
 
-    // ¿Hace falta el espectrograma? Solo si algún mando cuelga del sonido.
+    // Is the spectrogram needed? Only if some control hangs from the sound.
     const necesitaAudio = efectos.some((e) =>
       Object.values(e.params).some(
         (p) => isNumberParam(p) && p.mod.kind === 'audio' && p.mod.amount !== 0,
@@ -2950,14 +2984,14 @@ export class VisualEngine {
         ? await this.spectrogramFor(audioEngine.sourceUrl, seconds, rate)
         : null
 
-    // La señal de cada mando, precalculada paso a paso.
+    // Each control's signal, precomputed step by step.
     const señales = new Map<string, Float32Array | null>()
     for (const fx of efectos) {
       const def = EFFECT_MAP[fx.type]
       if (def?.kind !== 'time') continue
       for (const p of def.params) {
         const state = fx.params[p.key]
-        // Un mando que no es un número no tiene señal: no se modula.
+        // A control that is not a number has no signal: it is not modulated.
         const mod = state && isNumberParam(state) ? state.mod : null
         if (!mod || mod.amount === 0) {
           señales.set(`${fx.id}:${p.key}`, null)
@@ -2973,19 +3007,19 @@ export class VisualEngine {
           for (let i = 0; i < steps; i++) curva[i] = lfoSignal(lfo, tempo, i * dt)
           señales.set(`${fx.id}:${p.key}`, curva)
         } else if (spec) {
-          // Energía de la banda por paso, con la MISMA cuenta que el
-          // analizador en vivo, y después el mismo moldeado.
+          // The band's energy per step, with the SAME calculation as the live
+          // analyser, and then the same shaping.
           const ultimo = spec.rows.length - 1
           const energia = (i: number) =>
             ultimo < 0
               ? 0
-              : // La corrección de sonoridad ya viene aplicada en las filas: el
-                // worker las calculó con la ventana desplazada.
+              : // The loudness correction is already applied in the rows: the
+                // worker computed them with the window shifted.
                 energyOf(spec.rows[Math.min(i, ultimo)], spec.sampleRate, mod.band.low, mod.band.high)
-          // Y el flujo, que es lo que dispara el modo golpe: la subida respecto
-          // a la fila anterior. Sin esto, un mando en modo golpe moviendo la
-          // velocidad de un vídeo no dispararía nunca en el export, mientras
-          // que en la preview sí — la divergencia que este proyecto no admite.
+          // And the flux, which is what fires beat mode: the rise against the
+          // previous row. Without this, a control in beat mode driving a video's
+          // speed would never fire in the export while it did in the preview —
+          // the divergence this project does not allow.
           const flujo = (i: number) =>
             ultimo < 1 || i < 1
               ? 0
@@ -2998,13 +3032,13 @@ export class VisualEngine {
                 )
           señales.set(`${fx.id}:${p.key}`, shapedCurve(energia, mod.shape, steps, dt, flujo))
         } else {
-          // Cuelga del sonido pero no hay audio cargado: señal 0, mando quieto.
+          // It hangs from the sound but there is no audio loaded: signal 0, control still.
           señales.set(`${fx.id}:${p.key}`, null)
         }
       }
     }
 
-    // La velocidad en cada paso: cada efecto evaluado como lo haría `animate`.
+    // The speed at each step: every effect evaluated as `animate` would.
     const speedAt = (i: number): number => {
       const delta = IDENTITY_TIME()
       for (const fx of efectos) {
@@ -3019,10 +3053,10 @@ export class VisualEngine {
           }
           const curva = señales.get(`${fx.id}:${p.key}`)
           const señal = curva ? curva[Math.min(i, curva.length - 1)] : 0
-          // Con keyframes, la base también se lee en el instante de ESTE paso.
+          // With keyframes, the base is also read at THIS step's instant.
           values[p.key] = modulate(baseAt(state, i * dt), señal, state.mod.amount, p.min, p.max)
-          // El randomizer también mueve la «Velocidad»: el mapa tiene que verlo
-          // o la posición del vídeo exportado no sería la de la vista previa.
+          // The randomizer moves «Velocidad» too: the map has to see it or the
+          // exported video's position would not be the preview's.
           const azar = fx.random
           if (azar && azar.amount !== 0 && isRandomizable(p)) {
             const r = randomSignal(fx.id, p.key, azar, tempo, i * dt)
@@ -3038,36 +3072,36 @@ export class VisualEngine {
   }
 
   /**
-   * Espectrograma offline para los mapas de tiempo, cacheado.
+   * The offline spectrogram for the time maps, cached.
    *
-   * Antes esto venía troceado en tandas de 15 s con medio segundo de PRE-ROLL
-   * descartado por trozo. Aquello no era un capricho: de una tirada eran
-   * segundos de hilo principal congelado justo después de soltar un deslizador,
-   * y como el suavizado temporal no viajaba entre llamadas, sin el calentamiento
-   * la costura entre trozos aparecía como un bache de energía que no estaba en
-   * la música.
+   * This used to come in 15 s chunks with half a second of PRE-ROLL discarded
+   * per chunk. That was not a whim: in one go it was seconds of frozen main
+   * thread right after letting go of a slider, and since the temporal smoothing
+   * did not travel between calls, without the warm-up the seam between chunks
+   * showed up as a bump of energy that was not in the music.
    *
-   * En el worker no hace falta nada de eso: se pide el rango entero de una vez,
-   * el suavizado es continuo de verdad —no una aproximación con pre-roll— y el
-   * hilo principal no se entera. El troceo desaparece, y con él sus costuras.
+   * In the worker none of that is needed: the whole range is asked for at once,
+   * the smoothing is genuinely continuous — not an approximation with pre-roll —
+   * and the main thread never notices. The chunking disappears, and its seams
+   * with it.
    */
   private spectrogramFor(
     url: string,
     seconds: number,
     rate: number,
   ): Promise<{ rows: Uint8Array[]; sampleRate: number }> {
-    // La corrección de sonoridad entra en la clave: las filas se calculan con la
-    // ventana de decibelios ya desplazada, así que al apagar el interruptor las
-    // guardadas dejan de valer. Sin esto, el ajuste no surtía efecto en la
-    // velocidad del vídeo hasta cambiar de pista.
+    // The loudness correction is part of the key: the rows are computed with
+    // the decibel window already shifted, so when the switch is turned off the
+    // stored ones stop being valid. Without this, the setting had no effect on
+    // the video's speed until the track changed.
     const key = `${url}|${Math.round(seconds)}|${rate}|${audioEngine.autoGainDb.toFixed(2)}`
     if (this.specCache?.key === key) return this.specCache.promise
 
     const promise = (async () => {
-      // `decode()` está cacheado; hace falta el buffer solo por su frecuencia de
-      // muestreo, que es la que convierte bins en hercios. Tiene que ser la del
-      // fichero (la misma con la que analizó el worker) y no la del
-      // AudioContext, que puede no coincidir.
+      // `decode()` is cached; the buffer is only needed for its sample rate,
+      // which is what turns bins into hertz. It has to be the file's (the same
+      // one the worker analysed with) and not the AudioContext's, which may not
+      // match.
       const buffer = await audioEngine.decode()
       const rows = await spectrogramClient.rows(0, seconds, rate)
       return { rows, sampleRate: buffer.sampleRate }
@@ -3078,11 +3112,11 @@ export class VisualEngine {
   }
 
   /**
-   * Espera a que todos los mapas de tiempo estén construidos.
+   * Waits for every time map to be built.
    *
-   * Lo llama el exportador ANTES de dibujar el primer fotograma: si no, los
-   * primeros saldrían con la tabla vieja (o sin ella) y el resto con la nueva,
-   * y el corte quedaría grabado en el fichero.
+   * The exporter calls it BEFORE drawing the first frame: otherwise the first
+   * ones would come out with the old table (or with none) and the rest with the
+   * new one, and the cut would be baked into the file.
    */
   async timeMapsReady(): Promise<void> {
     for (let ronda = 0; ronda < 10; ronda++) {
@@ -3095,12 +3129,12 @@ export class VisualEngine {
   }
 
   /**
-   * Tiempo de canción → tiempo "consumido" según el mapa del nodo.
+   * Song time → "consumed" time according to the node's map.
    *
-   * Sin mapa (o aún construyéndose por primera vez) devuelve la identidad, que
-   * es velocidad natural. Se convierten el instante Y el origen del bucle: el
-   * tramo se repite sobre el tiempo consumido, así que ambos extremos tienen
-   * que estar en la misma escala.
+   * With no map (or one still being built for the first time) it returns the
+   * identity, which is natural speed. Both the instant AND the loop's origin are
+   * converted: the stretch repeats over consumed time, so both ends have to be
+   * on the same scale.
    */
   private mappedTimes(nodeId: string, time: number, base: number): { t: number; b: number } {
     const st = this.timeMaps.get(nodeId)
@@ -3112,40 +3146,41 @@ export class VisualEngine {
   }
 
   /**
-   * Duración del vídeo de una capa, o 0 si todavía no se sabe.
+   * A layer's video duration, or 0 if it is not known yet.
    *
-   * La pregunta la hace el panel del tramo. Vive aquí porque el elemento
-   * `<video>` es del motor: el documento no guarda la duración —es una propiedad
-   * del fichero, no del proyecto— y hasta que el navegador no lee los metadatos
-   * no existe.
+   * The stretch panel asks the question. It lives here because the `<video>`
+   * element belongs to the engine: the document does not store the duration — it
+   * is a property of the file, not of the project — and until the browser reads
+   * the metadata it does not exist.
    */
   videoDuration(nodeId: string): number {
     const d = this.views.get(nodeId)?.video?.duration
     return typeof d === 'number' && Number.isFinite(d) ? d : 0
   }
 
-  /** A qué escala se ve el lienzo en pantalla: lo que cabe × el zoom del usuario. */
+  /** The scale the canvas is seen at on screen: the fit × the user's zoom. */
   viewScale() {
     return this.fitScale * this.viewZoom
   }
 
   /**
-   * Traduce un gesto del ratón en el movimiento de UN nodo, en % de mesa.
+   * Translates a mouse gesture into ONE node's movement, as a % of the stage.
    *
-   * Dos conversiones, y ninguna es opcional:
+   * Two conversions, and neither is optional:
    *
-   * 1. **Pantalla → mesa.** El lienzo se enseña escalado por CSS (lo que cabe en
-   *    el hueco, por el zoom del pellizco). Sin dividir por esa escala, un
-   *    arrastre con el zoom al 200% movería la capa el doble de lo que se ve.
-   * 2. **Mesa → espacio del padre.** La posición de un nodo se escribe en las
-   *    coordenadas de SU grupo, no en las de la mesa. Si ese grupo está girado
-   *    45°, arrastrar en horizontal tiene que repartirse entre su X y su Y o la
-   *    capa se va en diagonal. Se deshacen los grupos del más externo al más
-   *    interno, que es la inversa exacta del orden en que `animate` los compuso.
+   * 1. **Screen → stage.** The canvas is shown scaled by CSS (what fits in the
+   *    viewport, times the pinch zoom). Without dividing by that scale, a drag
+   *    at 200% zoom would move the layer twice as far as you see.
+   * 2. **Stage → the parent's space.** A node's position is written in ITS
+   *    group's coordinates, not the stage's. If that group is rotated 45°,
+   *    dragging horizontally has to be split between its X and its Y or the
+   *    layer goes off diagonally. The groups are undone from the outermost to
+   *    the innermost, which is the exact inverse of the order `animate` composed
+   *    them in.
    *
-   * La rotación y la escala que se deshacen son las YA MODULADAS del último
-   * fotograma (`view.placed`), no las del documento: si un grupo está girando
-   * con la música, el ratón tiene que seguir al grupo que se ve.
+   * The rotation and the scale being undone are the ALREADY MODULATED ones from
+   * the last frame (`view.placed`), not the document's: if a group is spinning
+   * with the music, the mouse has to follow the group you see.
    */
   dragDelta(nodeId: string, dxScreen: number, dyScreen: number): { dx: number; dy: number } {
     const escala = this.viewScale() || 1
@@ -3153,11 +3188,11 @@ export class VisualEngine {
   }
 
   /**
-   * Lo mismo para un empujón de teclado, que ya viene en % de mesa.
+   * The same for a keyboard nudge, which already arrives as a % of the stage.
    *
-   * Se pasa por la misma inversión y no se escribe directo en el canal porque
-   * las flechas se leen en PANTALLA: «izquierda» tiene que llevar la capa a la
-   * izquierda de la mesa aunque su grupo esté girado 90°.
+   * It goes through the same inversion and is not written straight into the
+   * channel because the arrows are read ON SCREEN: «left» has to take the layer
+   * to the left of the stage even if its group is rotated 90°.
    */
   nudgeDelta(nodeId: string, dxPct: number, dyPct: number): { dx: number; dy: number } {
     const { format } = useStore.getState()
@@ -3168,15 +3203,15 @@ export class VisualEngine {
     )
   }
 
-  /** De píxeles de mesa a % en el espacio del grupo del que cuelga el nodo. */
+  /** From stage pixels to a % in the space of the group the node hangs from. */
   private toParentSpace(nodeId: string, px: number, py: number): { dx: number; dy: number } {
     const { format, layers } = useStore.getState()
     let x = px
     let y = py
 
     for (const grupo of ancestorsOf(layers, nodeId)) {
-      // Sin fotograma dibujado todavía no hay nada que deshacer: se deja pasar
-      // el gesto tal cual en vez de descartarlo.
+      // With no frame drawn yet there is nothing to undo: the gesture is let
+      // through as it is instead of being discarded.
       const p = this.views.get(grupo.id)?.placed
       if (!p) continue
       const rad = (-p.rotation * Math.PI) / 180
@@ -3184,11 +3219,11 @@ export class VisualEngine {
       const sin = Math.sin(rad)
       const rx = x * cos - y * sin
       const ry = x * sin + y * cos
-      // El estirado por eje multiplica a la escala uniforme, igual que al pintar.
+      // The per-axis stretch multiplies the uniform scale, just as when painting.
       const sx = p.scale * p.stretchX
       const sy = p.scale * p.stretchY
-      // Un grupo aplastado a cero no tiene inversa; se deja el gesto sin escalar
-      // en vez de devolver infinito y mandar la capa a ninguna parte.
+      // A group squashed to zero has no inverse; the gesture is left unscaled
+      // instead of returning infinity and sending the layer nowhere.
       x = Math.abs(sx) > 1e-6 ? rx / sx : rx
       y = Math.abs(sy) > 1e-6 ? ry / sy : ry
     }
@@ -3197,22 +3232,24 @@ export class VisualEngine {
   }
 
   /**
-   * La caja de cada nodo pedido, en píxeles de PANTALLA relativos al hueco del
-   * lienzo, lista para dibujar un marco encima.
+   * Each requested node's box, in SCREEN pixels relative to the canvas's
+   * viewport, ready to draw a frame over it.
    *
-   * Son cuatro esquinas y no un rectángulo porque un nodo girado no tiene lados
-   * horizontales: devolver `{x,y,ancho,alto}` obligaría a quien dibuja a
-   * reconstruir el giro, y el marco de un grupo girado 30° saldría recto.
+   * It is four corners and not a rectangle because a rotated node has no
+   * horizontal sides: returning `{x,y,width,height}` would force whoever draws
+   * to reconstruct the rotation, and the frame of a group rotated 30° would come
+   * out straight.
    *
-   * Se mide sobre lo que de verdad se pintó (`worldTransform`), así que la caja
-   * recoge la colocación YA MODULADA y también la de todos sus padres. Un nodo
-   * cuyo grupo late con el bombo tiene un marco que late con él.
+   * It is measured against what was really painted (`worldTransform`), so the
+   * box picks up the ALREADY MODULATED placement and that of all its parents
+   * too. A node whose group pulses with the kick has a frame that pulses with
+   * it.
    */
   /**
-   * De un punto de la pantalla a las unidades de una FORMA (% del lado corto de
-   * la mesa, con su centro en el origen). Es lo que usa la pluma para poner un
-   * punto donde se hace clic aunque la capa esté movida, girada o escalada, o
-   * dentro de un grupo que lo esté.
+   * From a screen point to a SHAPE's units (% of the stage's short side, with
+   * its centre at the origin). It is what the pen uses to drop a point where you
+   * click even if the layer is moved, rotated or scaled, or inside a group that
+   * is.
    */
   shapePointFromClient(id: string, clientX: number, clientY: number): { x: number; y: number } | null {
     const g = this.views.get(id)?.graphics
@@ -3227,7 +3264,7 @@ export class VisualEngine {
     return { x: local.x / u, y: local.y / u }
   }
 
-  /** Lo contrario: de las unidades de una forma a coordenadas del hueco del lienzo. */
+  /** The opposite: from a shape's units to the canvas viewport's coordinates. */
   shapePointToHost(id: string, p: { x: number; y: number }): { x: number; y: number } | null {
     const g = this.views.get(id)?.graphics
     const lienzo = this.app.canvas as HTMLCanvasElement
@@ -3252,8 +3289,8 @@ export class VisualEngine {
     const lienzo = this.app.canvas as HTMLCanvasElement
     const host = lienzo.parentElement
     if (!host) return []
-    // El lienzo va centrado dentro de su hueco: sin este desplazamiento, el
-    // marco saldría pegado a la esquina superior izquierda del panel.
+    // The canvas is centred within its viewport: without this offset, the frame
+    // would come out stuck to the panel's top-left corner.
     const cajaLienzo = lienzo.getBoundingClientRect()
     const cajaHost = host.getBoundingClientRect()
     const offX = cajaLienzo.left - cajaHost.left
@@ -3264,17 +3301,18 @@ export class VisualEngine {
       const view = this.views.get(id)
       if (!view) continue
       /*
-        Qué objeto mide la caja: en un grupo, su contenedor (que envuelve a los
-        hijos); en una capa, su contenido —imagen, forma o texto—, que es quien
-        lleva la colocación. Medir el contenedor de una capa daría la caja de la
-        mesa entera cuando la capa tiene estela, porque su acumulador ocupa todo.
+        Which object the box is measured on: on a group, its container (which
+        wraps the children); on a layer, its content — image, shape or text —
+        which is what carries the placement. Measuring a layer's container would
+        give the whole stage's box when the layer has a trail, because its
+        accumulator takes up everything.
       */
       const nodo = findNodeIn(useStore.getState().layers, id)
       const obj = nodo && isGroup(nodo) ? view.container : (view.sprite ?? view.graphics ?? view.text)
       if (!obj) continue
       const b = obj.getLocalBounds()
-      // Un nodo sin nada dentro (un grupo recién creado y vacío) no tiene caja
-      // que enseñar; devolver una de tamaño cero pondría cuatro asas juntas.
+      // A node with nothing inside (a freshly created, empty group) has no box
+      // to show; returning a zero-sized one would put four handles together.
       if (!(b.maxX > b.minX) || !(b.maxY > b.minY)) continue
       const m = obj.worldTransform
       const esquinas: [number, number][] = [
@@ -3294,7 +3332,7 @@ export class VisualEngine {
     return out
   }
 
-  /** La vista, en la forma que usan las cuentas de `viewport.ts`. */
+  /** The view, in the shape `viewport.ts`'s arithmetic uses. */
   private get vista(): ViewState {
     return { zoom: this.viewZoom, panX: this.viewPanX, panY: this.viewPanY }
   }
@@ -3307,8 +3345,8 @@ export class VisualEngine {
   }
 
   /**
-   * Zoom alrededor de un punto de la ventana —el cursor—: lo que hay debajo se
-   * queda debajo. Es lo que hacen el pellizco y ⌘ + rueda.
+   * Zoom around a window point — the cursor —: whatever is underneath stays
+   * underneath. It is what the pinch and ⌘ + wheel do.
    */
   zoomAt(factor: number, clientX: number, clientY: number) {
     const host = this.app.canvas.parentElement
@@ -3322,48 +3360,49 @@ export class VisualEngine {
     )
   }
 
-  /** Zoom alrededor del centro del hueco: lo usan los atajos de teclado. */
+  /** Zoom around the viewport's centre: the keyboard shortcuts use it. */
   zoomBy(factor: number) {
     this.aplicarVista(zoomAtPoint(this.vista, factor, { x: 0, y: 0 }))
   }
 
-  /** Desplaza la vista, en píxeles de pantalla. */
+  /** Pans the view, in screen pixels. */
   panBy(dx: number, dy: number) {
     this.aplicarVista({ zoom: this.viewZoom, panX: this.viewPanX + dx, panY: this.viewPanY + dy })
   }
 
-  /** La mesa entera y centrada en el hueco. */
+  /** The whole stage, centred in the viewport. */
   fitView() {
     this.aplicarVista({ zoom: 1, panX: 0, panY: 0 })
   }
 
-  /** Nombre antiguo de `fitView`; lo siguen usando los scripts del playwright-lab. */
+  /** The old name for `fitView`; the playwright-lab scripts still use it. */
   resetZoom() {
     this.fitView()
   }
 
-  /** Un píxel de mesa por píxel de pantalla, alrededor del centro del hueco. */
+  /** One stage pixel per screen pixel, around the viewport's centre. */
   zoomToActualPixels() {
     this.zoomBy(clampZoom(1 / this.fitScale) / this.viewZoom)
   }
 
-  /** El zoom de la vista en %: 100 es un píxel de mesa por píxel de pantalla. */
+  /** The view's zoom as a %: 100 is one stage pixel per screen pixel. */
   zoomPercent() {
     return Math.round(this.viewScale() * 100)
   }
 
   destroy() {
-    // Sin esto la cámara seguiría encendida tras desmontar el lienzo.
+    // Without this the camera would stay on after the canvas is unmounted.
     cameraPool.stopAll()
     this.app.destroy(true)
   }
 }
 
 /**
- * El marcador que ocupa el sitio de una cámara que no está, con el motivo.
+ * The placeholder that takes the place of a camera that is not there, with the
+ * reason.
  *
- * 16:9 como una cámara normal, para que la capa ocupe más o menos lo mismo
- * cuando por fin conecte y no haya que recolocarla.
+ * 16:9 like a normal camera, so the layer takes up roughly the same room when it
+ * finally connects and does not have to be repositioned.
  */
 function cameraPlaceholder(status: CameraStatus): Texture {
   const lienzo = document.createElement('canvas')
@@ -3396,10 +3435,10 @@ function cameraPlaceholder(status: CameraStatus): Texture {
 }
 
 /**
- * Reduce el lienzo supermuestreado al tamaño final.
+ * Scales the supersampled canvas down to its final size.
  *
- * El navegador interpola al dibujar, que es exactamente el promediado que hace
- * que los bordes salgan finos en vez de dentados.
+ * The browser interpolates while drawing, which is exactly the averaging that
+ * makes the edges come out smooth instead of jagged.
  */
 export function downscale(
   source: HTMLCanvasElement,
@@ -3415,18 +3454,18 @@ export function downscale(
   return out
 }
 
-/** La misma diferencia, pero medida por el camino corto del bucle. */
+/** The same difference, but measured by the loop's short way round. */
 function wrapDiff(diff: number, size: number): number {
   const d = positiveMod(diff, size)
   return d > size / 2 ? d - size : d
 }
 
 /**
- * Prepara el elemento de vídeo de una capa.
+ * Prepares a layer's video element.
  *
- * Va SIEMPRE mudo: el sonido de la pieza es el MP3 de la barra de transporte, y
- * el audio del vídeo solo estorbaría (y además impediría reproducirlo sin que
- * el usuario interactúe).
+ * It is ALWAYS muted: the piece's sound is the transport bar's MP3, and the
+ * video's audio would only get in the way (and would also keep it from playing
+ * without the user interacting).
  */
 function loadVideoElement(url: string): Promise<HTMLVideoElement> {
   return new Promise((resolve, reject) => {
@@ -3442,7 +3481,7 @@ function loadVideoElement(url: string): Promise<HTMLVideoElement> {
   })
 }
 
-/** Textura viva del vídeo. `updateFPS: 0` la refresca en cada render. */
+/** The video's live texture. `updateFPS: 0` refreshes it on every render. */
 function videoTexture(video: HTMLVideoElement): Texture {
   return new Texture({
     source: new VideoSource({
@@ -3455,7 +3494,7 @@ function videoTexture(video: HTMLVideoElement): Texture {
   })
 }
 
-/** Carga una imagen local como Texture de PixiJS vía el decodificador del navegador. */
+/** Loads a local image as a PixiJS Texture through the browser's decoder. */
 function loadTextureFromUrl(url: string): Promise<Texture> {
   return new Promise((resolve, reject) => {
     const img = new Image()
