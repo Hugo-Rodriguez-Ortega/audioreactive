@@ -17,6 +17,7 @@
 - [Qué espera a Hugo](project_audioreactive_retomar.md) — tras la sesión autónoma del 2026-09-19: stems, profundidad en vídeo, inglés, Tauri y las decisiones a validar.
 - [Plan de software por bloques](project_audioreactive_plan_bloques.md) — bloques A-G con horas, qué está hecho, qué no cabe (~230-370 h vs ~370 h) y las decisiones del 2026-09-18.
 - [Reparto entre los dos repos](project_audioreactive_reparto_repos.md) — código aquí; plan, memoria y branding en UDIT; los dos planes a la par.
+- [Plan académico: memoria y branding](project_audioreactive_plan_memoria.md) — `plan_memoria.md` en el hub UDIT: bloques H-N, los 18 apartados, y el orden teoría → competencia → branding.
 - [Cómo se resuelven las fuentes](project_audioreactive_fuentes.md) — cinco libres de fábrica + las del sistema, embebidas en el proyecto; invariantes que fallan en silencio (incluido el trozo `latin-ext` sin A–Z).
 - [Colocar capas en el lienzo](project_audioreactive_lienzo_directo.md) — arrastrar la selección, el marco con asas y moverse por la vista (Espacio, zoom al cursor); qué eligió Hugo y qué no se puede romper.
 - [Entradas en directo y ⏺ Grabar](project_audioreactive_directo.md) — pestaña, sistema y micro como fuente; grabar en tiempo real; invariantes del grafo y del reloj; capa de cámara compartida por un pool.
