@@ -1,19 +1,19 @@
 /**
- * Migraciones del documento guardado.
+ * Migrations for the saved document.
  *
- * Un proyecto guardado sobrevive a los cambios del código, así que el documento
- * lleva un número de versión y aquí vive la cadena que lo sube desde CUALQUIER
- * versión anterior hasta la actual.
+ * A saved project outlives changes to the code, so the document carries a
+ * version number and here lives the chain that raises it from ANY earlier
+ * version to the current one.
  *
- * La regla: **una entrada en `MIGRATIONS` por cada salto de versión**, que
- * recibe el documento tal cual estaba y devuelve el de la versión siguiente.
- * Nunca se edita una migración ya publicada — se añade la siguiente.
+ * The rule: **one entry in `MIGRATIONS` per version step**, taking the document
+ * exactly as it was and returning the next version's. A published migration is
+ * never edited — the next one is added.
  *
- * REGLA IMPORTANTE: una migración NO puede leer el registro de efectos ni
- * ninguna constante del código actual. Es un documento HISTÓRICO: describe cómo
- * era el mundo entonces. Si mirase el registro de hoy, cambiar un efecto
- * mañana rompería la migración de ayer. Por eso las tablas de abajo están
- * escritas a mano y se quedan congeladas para siempre.
+ * IMPORTANT RULE: a migration may NOT read the effect registry nor any constant
+ * from today's code. It is a HISTORICAL document: it describes how the world was
+ * back then. If it looked at today's registry, changing an effect tomorrow would
+ * break yesterday's migration. That is why the tables below are written by hand
+ * and stay frozen forever.
  */
 
 import { normalizeSpan } from './nodeSpan'
@@ -42,19 +42,19 @@ import {
   type VideoClip,
 } from './tree'
 
-/** Versión que escribe esta build. Subir SIEMPRE que cambie la forma del doc. */
+/** The version this build writes. ALWAYS raise it when the doc's shape changes. */
 export const DOC_VERSION = 20
 
-/** Documento a medio migrar: aún no cumple el contrato de `SavedDoc`. */
+/** A half-migrated document: it does not meet the `SavedDoc` contract yet. */
 type AnyDoc = Record<string, unknown>
 
 /**
- * Clave del parámetro que tenía cada efecto en la versión 1, cuando un efecto
- * era exactamente UN mando.
+ * The param key each effect had in version 1, when an effect was exactly ONE
+ * control.
  *
- * CONGELADA: describe el mundo tal como era en la v1. Aunque mañana se renombre
- * un parámetro en el registro, este mapa no se toca — se añade una migración
- * v2 → v3 que haga el renombrado.
+ * FROZEN: it describes the world as it was in v1. Even if a param is renamed in
+ * the registry tomorrow, this map is not touched — a v2 → v3 migration is added
+ * to do the renaming.
  */
 const V1_PARAM_KEY: Record<string, string> = {
   brightness: 'brightness',
@@ -82,8 +82,8 @@ const V1_PARAM_KEY: Record<string, string> = {
 }
 
 /**
- * Efecto tal como se guardaba en la v1: un solo mando por efecto, con la
- * modulación colgando directamente del efecto y no del parámetro.
+ * An effect as v1 saved it: a single control per effect, with the modulation
+ * hanging off the effect and not off the param.
  */
 interface V1Effect {
   id: string
@@ -96,14 +96,14 @@ interface V1Effect {
 }
 
 /**
- * Rellena los campos que las versiones antiguas no traían.
+ * Fills in the fields older versions did not carry.
  *
- * Sigue siendo la red del store al hidratar (un `.arproj` de otra máquina puede
- * llegar con cualquier cosa), además de ser el cuerpo de la migración 0 → 1.
+ * It is still the store's net when hydrating (an `.arproj` from another machine
+ * can arrive with anything), as well as being the body of the 0 → 1 migration.
  *
- * OJO: los efectos de tipo desconocido NO se tiran. Si el fichero viene de una
- * versión más nueva, borrarlos destruiría el trabajo del usuario en silencio;
- * el motor ya los ignora y el panel los muestra como "no reconocido".
+ * CAREFUL: effects of an unknown type are NOT thrown away. If the file comes
+ * from a newer version, deleting them would silently destroy the user's work;
+ * the engine already ignores them and the panel shows them as "unrecognised".
  */
 export function normalizeNodes(nodes: LayerNode[]): LayerNode[] {
   return nodes.map((node): LayerNode => {
@@ -136,7 +136,7 @@ export function normalizeNodes(nodes: LayerNode[]): LayerNode[] {
       maskMode,
       maskInvert,
       span,
-      // Las sesiones anteriores al vídeo no traen `mediaType`.
+      // Sessions from before video do not carry `mediaType`.
       mediaType: node.mediaType ?? 'image',
       shape: normalizeShape(node.shape, node.mediaType),
       text: normalizeText(node.text, node.mediaType),
@@ -149,12 +149,12 @@ export function normalizeNodes(nodes: LayerNode[]): LayerNode[] {
 }
 
 /**
- * Completa una modulación venga como venga.
+ * Completes a modulation however it arrives.
  *
- * Respeta la FUENTE: un mando enganchado a un LFO no se puede aplastar a
- * `kind: 'audio'` al cargar, porque entonces abrir un proyecto guardado lo
- * dejaría quieto y el usuario vería su montaje roto sin ningún aviso. Lo que sí
- * se hace es sanear cada fuente con sus propios campos.
+ * It respects the SOURCE: a control hooked to an LFO cannot be flattened to
+ * `kind: 'audio'` on load, because then opening a saved project would leave it
+ * still and the user would see their montage broken with no warning. What it
+ * does do is sanitise each source with its own fields.
  */
 function normalizeMod(raw: unknown): Modulation {
   const mod = (raw ?? {}) as Record<string, unknown>
@@ -164,8 +164,8 @@ function normalizeMod(raw: unknown): Modulation {
     return {
       kind: 'lfo',
       amount,
-      // Un id vacío es un enganche a ningún sitio: el motor lo lee como señal 0
-      // y el panel lo enseña para que se pueda reasignar.
+      // An empty id is a hook to nowhere: the engine reads it as signal 0 and
+      // the panel shows it so it can be reassigned.
       lfoId: typeof mod.lfoId === 'string' ? mod.lfoId : '',
     }
   }
@@ -178,14 +178,15 @@ function normalizeMod(raw: unknown): Modulation {
       low: typeof band.low === 'number' ? band.low : 20,
       high: typeof band.high === 'number' ? band.high : 20000,
     },
-    // Sin un `shape` completo el moldeado de la señal daría NaN.
+    // Without a complete `shape` the signal shaping would give NaN.
     shape: { ...DEFAULT_SHAPE, ...(mod.shape as object) },
   }
 }
 
 /**
- * Completa la colocación del nodo. Un `.arproj` de otra máquina puede llegar
- * sin ella o con canales sueltos; el motor no puede calcular con `undefined`.
+ * Completes the node's placement. An `.arproj` from another machine can arrive
+ * without it or with loose channels; the engine cannot compute with
+ * `undefined`.
  */
 function normalizeTransform(raw: unknown): LayerTransform {
   const t = (raw ?? {}) as Record<string, unknown>
@@ -211,13 +212,13 @@ function normalizeTransform(raw: unknown): LayerTransform {
 }
 
 /**
- * Completa UN mando para que el motor nunca calcule con `undefined`.
+ * Completes ONE control so the engine never computes with `undefined`.
  *
- * El tipo se decide MIRANDO EL DATO, no el registro de efectos: una migración
- * que consultara el registro de hoy se rompería el día que un efecto cambiara
- * el tipo de un mando, y esa es la regla que ya sostiene `V1_PARAM_KEY`. Sin
- * discriminante —todo lo guardado hasta la v9— es un número, que es lo único
- * que existía.
+ * The type is decided BY LOOKING AT THE DATA, not at the effect registry: a
+ * migration consulting today's registry would break the day an effect changed a
+ * control's type, and that is the rule `V1_PARAM_KEY` already rests on. With no
+ * discriminant — everything saved up to v9 — it is a number, which is all that
+ * existed.
  */
 function normalizeParam(raw: unknown): ParamState {
   const p = (raw ?? {}) as Record<string, unknown>
@@ -235,16 +236,16 @@ function normalizeParam(raw: unknown): ParamState {
 }
 
 /**
- * Completa la forma de una capa dibujada.
+ * Completes a drawn layer's shape.
  *
- * Los dos campos tienen que cuadrar entre sí: una capa que dice ser de forma
- * pero llega sin `shape` no se podría dibujar, y una que trae `shape` sin
- * decirlo no se dibujaría nunca. Se resuelve mirando `mediaType`, que es el
- * campo que manda, y se descarta lo que sobre en vez de intentar adivinar.
+ * The two fields have to agree: a layer claiming to be a shape but arriving with
+ * no `shape` could not be drawn, and one carrying `shape` without saying so
+ * would never be drawn. It is settled by looking at `mediaType`, which is the
+ * field in charge, and whatever is surplus is discarded instead of guessing.
  *
- * NO se consulta el registro de formas: una migración no puede leer el código
- * de hoy (la misma regla que `V1_PARAM_KEY`). Los mandos que le falten los
- * completa `withRegistryDefaults` al hidratar, que sí puede.
+ * The shape registry is NOT consulted: a migration cannot read today's code (the
+ * same rule as `V1_PARAM_KEY`). Any missing controls are completed by
+ * `withRegistryDefaults` when hydrating, which can.
  */
 function normalizeShape(raw: unknown, mediaType: unknown): ShapeState | null {
   if (mediaType !== 'shape') return null
@@ -254,7 +255,7 @@ function normalizeShape(raw: unknown, mediaType: unknown): ShapeState | null {
   for (const [key, p] of Object.entries((s.params ?? {}) as Record<string, unknown>)) {
     params[key] = normalizeParam(p)
   }
-  // Los puntos solo los tiene un trazado; limpios, sin nada que no sea un número.
+  // Only a path has points; cleaned up, with nothing that is not a number.
   const points = Array.isArray(s.points)
     ? (s.points as Record<string, unknown>[])
         .filter((p) => p && Number.isFinite(p.x as number) && Number.isFinite(p.y as number))
@@ -268,8 +269,9 @@ function normalizeShape(raw: unknown, mediaType: unknown): ShapeState | null {
 }
 
 /**
- * Completa el texto de una capa escrita. Mismo trato que `normalizeShape`: los
- * dos campos tienen que cuadrar, manda `mediaType` y lo que sobre se descarta.
+ * Completes a written layer's text. Same deal as `normalizeShape`: the two
+ * fields have to agree, `mediaType` is in charge and whatever is surplus is
+ * discarded.
  */
 function normalizeText(raw: unknown, mediaType: unknown): TextState | null {
   if (mediaType !== 'text') return null
@@ -278,19 +280,19 @@ function normalizeText(raw: unknown, mediaType: unknown): TextState | null {
   for (const [key, p] of Object.entries((t.params ?? {}) as Record<string, unknown>)) {
     params[key] = normalizeParam(p)
   }
-  // Un `fontId` vacío es una capa que apunta a ninguna fuente: se dibuja con la
-  // de repuesto y el panel deja elegir. Inventarle una aquí sería escribir en el
-  // documento algo que el usuario no eligió.
+  // An empty `fontId` is a layer pointing at no font: it is drawn with the
+  // fallback and the panel lets you choose. Inventing one here would be writing
+  // something into the document that the user did not choose.
   return { fontId: typeof t.fontId === 'string' ? t.fontId : '', params }
 }
 
 /**
- * Completa la cámara de una capa de cámara. Mismo trato que `normalizeShape`:
- * manda `mediaType` y lo que no cuadre se descarta.
+ * Completes a camera layer's camera. Same deal as `normalizeShape`: `mediaType`
+ * is in charge and whatever does not agree is discarded.
  *
- * Una cámara sin id ni nombre no es un error: el motor enseña el marcador y el
- * panel deja elegir otra. Inventarle una aquí sería escribir en el documento una
- * cámara que nadie eligió.
+ * A camera with no id and no name is not an error: the engine shows the
+ * placeholder and the panel lets you choose another. Inventing one here would be
+ * writing a camera nobody chose into the document.
  */
 function normalizeCamera(raw: unknown, mediaType: unknown): CameraState | null {
   if (mediaType !== 'camera') return null
@@ -298,18 +300,18 @@ function normalizeCamera(raw: unknown, mediaType: unknown): CameraState | null {
   return {
     deviceId: typeof c.deviceId === 'string' ? c.deviceId : '',
     label: typeof c.label === 'string' ? c.label : '',
-    // Sin dato, espejo: es con lo que nace toda cámara nueva.
+    // With no value, mirrored: that is how every new camera is born.
     mirror: typeof c.mirror === 'boolean' ? c.mirror : true,
   }
 }
 
 /**
- * Completa la lista de fuentes del proyecto.
+ * Completes the project's font list.
  *
- * Se filtra en vez de rellenar: una entrada sin id o sin saber si está embebida
- * no es una fuente incompleta, es una entrada que ninguna capa puede usar y que
- * al intentar cargarse daría un error por fotograma. Las capas que apuntaran a
- * ella caen a la de repuesto, que es visible y se arregla eligiendo otra.
+ * It filters rather than fills: an entry with no id, or with no idea whether it
+ * is embedded, is not an incomplete font, it is an entry no layer can use and
+ * that would raise an error per frame when loading. Layers pointing at it fall
+ * back to the fallback font, which is visible and fixed by choosing another.
  */
 export function normalizeFonts(raw: unknown): ProjectFont[] {
   const lista = Array.isArray(raw) ? raw : []
@@ -325,7 +327,7 @@ export function normalizeFonts(raw: unknown): ProjectFont[] {
     }))
 }
 
-/** Completa cada parámetro para que el motor nunca calcule con `undefined`. */
+/** Completes every param so the engine never computes with `undefined`. */
 function normalizeParams(
   params: LayerNode['effects'][number]['params'] | undefined,
 ): LayerNode['effects'][number]['params'] {
@@ -335,13 +337,13 @@ function normalizeParams(
 }
 
 /**
- * Completa el tramo de vídeo guardado.
+ * Completes the saved video stretch.
  *
- * `null` (el clip entero) es la respuesta a cualquier cosa que no cuadre: un
- * tramo con números imposibles dejaría el vídeo en negro, y quedarse con el
- * comportamiento de siempre es mejor que eso. Los recortes contra la duración
- * real del clip NO se hacen aquí — la duración no se conoce hasta que el
- * navegador lee los metadatos, así que eso es cosa de `clipRange`.
+ * `null` (the whole clip) is the answer to anything that does not add up: a
+ * stretch with impossible numbers would leave the video black, and keeping the
+ * usual behaviour is better than that. Clamping against the clip's real duration
+ * is NOT done here — the duration is not known until the browser reads the
+ * metadata, so that is `clipRange`'s business.
  */
 function normalizeClip(raw: unknown): VideoClip | null {
   if (!raw || typeof raw !== 'object') return null
@@ -358,11 +360,11 @@ function normalizeClip(raw: unknown): VideoClip | null {
 }
 
 /**
- * Completa el pulso de la canción guardado.
+ * Completes the saved song beat.
  *
- * Los límites no son decorativos: un BPM en 0 o negativo haría que el periodo
- * del LFO fuera infinito o negativo y toda la modulación saldría NaN, que en
- * PixiJS se traduce en una capa que desaparece sin decir por qué.
+ * The limits are not decorative: a BPM of 0 or below would make the LFO's period
+ * infinite or negative and all the modulation would come out NaN, which in
+ * PixiJS turns into a layer that disappears without saying why.
  */
 export function normalizeTempo(raw: unknown): Tempo {
   const t = (raw ?? {}) as Record<string, unknown>
@@ -378,11 +380,12 @@ export function normalizeTempo(raw: unknown): Tempo {
 }
 
 /**
- * Completa la lista de LFOs del proyecto.
+ * Completes the project's LFO list.
  *
- * Siempre devuelve al menos uno: la lista vacía obligaría a la interfaz a tener
- * un estado más ("no hay ningún LFO todavía") y al usuario a crear uno antes de
- * poder probar nada. Un LFO que no usa nadie no hace nada ni cuesta nada.
+ * It always returns at least one: an empty list would force the interface to
+ * have one more state ("there is no LFO yet") and the user to create one before
+ * being able to try anything. An LFO nobody uses does nothing and costs
+ * nothing.
  */
 export function normalizeLfos(raw: unknown): Lfo[] {
   const lista = Array.isArray(raw) ? raw : []
@@ -408,144 +411,144 @@ export function normalizeLfos(raw: unknown): Lfo[] {
 }
 
 /**
- * Cadena de migraciones. El índice es la versión de PARTIDA: `MIGRATIONS[0]`
- * convierte un documento de la versión 0 en uno de la 1.
+ * The migration chain. The index is the STARTING version: `MIGRATIONS[0]` turns
+ * a version 0 document into a version 1 one.
  */
 const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
-  // 0 → 1: antes de esto el documento no se versionaba y los nodos podían venir
-  // sin `kind`, sin `shape`, sin `maskMode`/`maskInvert` o sin `mediaType`
-  // (todo ello se rellenaba al vuelo en cada carga). Aquí se deja escrito.
+  // 0 → 1: before this the document was not versioned and nodes could arrive
+  // with no `kind`, no `shape`, no `maskMode`/`maskInvert` or no `mediaType`
+  // (all of it filled in on the fly on every load). Here it is written down.
   (doc) => ({ ...doc, layers: fillV0Nodes((doc.layers ?? []) as AnyDoc[]) }),
 
-  // 1 → 2: un efecto pasa de tener UN mando a tener varios, cada uno con su
-  // propia modulación. Lo que era `{ base, amount, band, shape }` colgando del
-  // efecto pasa a `params: { <clave>: { base, mod: { ... } } }`.
+  // 1 → 2: an effect goes from having ONE control to having several, each with
+  // its own modulation. What was `{ base, amount, band, shape }` hanging off the
+  // effect becomes `params: { <key>: { base, mod: { ... } } }`.
   (doc) => ({ ...doc, layers: mapEffectsDeep((doc.layers ?? []) as AnyDoc[], v1EffectToV2) }),
 
-  // 2 → 3: escala, rotación y posición dejan de ser EFECTOS y pasan a ser una
-  // propiedad del nodo. Los efectos de transformación que hubiera se pliegan
-  // dentro de `transform` y desaparecen de la cadena.
+  // 2 → 3: scale, rotation and position stop being EFFECTS and become a
+  // property of the node. Whatever transform effects there were are folded into
+  // `transform` and disappear from the chain.
   (doc) => ({ ...doc, layers: foldTransformEffects((doc.layers ?? []) as AnyDoc[]) }),
 
-  // 3 → 4: se invierte el SIGNIFICADO del orden de la cadena. Hasta la v3, el
-  // primero de la lista era el primero en aplicarse; desde la v4 es el ÚLTIMO,
-  // igual que en el panel de capas (lo de arriba va encima).
+  // 3 → 4: the MEANING of the chain's order is flipped. Up to v3 the first in
+  // the list was the first to apply; from v4 it is the LAST, just as in the
+  // layers panel (what is on top goes over).
   //
-  // Para que un proyecto guardado se siga viendo EXACTAMENTE igual, hay que dar
-  // la vuelta a la cadena: lo que estaba arriba y se aplicaba primero pasa a
-  // estar abajo, donde ahora se aplica primero. Cambia lo que ves en el panel,
-  // no lo que ves en la mesa.
+  // For a saved project to keep looking EXACTLY the same, the chain has to be
+  // reversed: what was at the top and applied first moves to the bottom, where
+  // it now applies first. What changes is what you see in the panel, not what
+  // you see on the stage.
   (doc) => ({ ...doc, layers: reverseChains((doc.layers ?? []) as AnyDoc[]) }),
 
-  // 4 → 5: la colocación gana `stretchX`/`stretchY` (aplastar/estirar por eje).
-  // No hay nada que convertir: `normalizeTransform` los rellena en su valor
-  // neutro (1 = no tocar) y estáticos, así que el proyecto se ve igual. La
-  // entrada existe para dejar constancia del salto de versión.
+  // 4 → 5: the placement gains `stretchX`/`stretchY` (squash/stretch per axis).
+  // There is nothing to convert: `normalizeTransform` fills them at their
+  // neutral value (1 = leave alone) and static, so the project looks the same.
+  // The entry exists to put the version step on record.
   (doc) => doc,
 
-  // 5 → 6: la opacidad deja de ser una propiedad suelta del nodo y pasa a ser
-  // un canal más de la colocación, con su banda y su respuesta. Cambia también
-  // de unidad: se guardaba de 0 a 1 y ahora va en % (ver `tree.ts`).
+  // 5 → 6: opacity stops being a loose property of the node and becomes one
+  // more placement channel, with its own band and response. Its unit changes
+  // too: it was stored from 0 to 1 and now runs as a % (see `tree.ts`).
   (doc) => ({ ...doc, layers: foldOpacity((doc.layers ?? []) as AnyDoc[]) }),
 
-  // 6 → 7: el documento gana el pulso de la canción (`tempo`) y la lista de
-  // osciladores (`lfos`), que es la segunda fuente de modulación.
+  // 6 → 7: the document gains the song's beat (`tempo`) and the oscillator list
+  // (`lfos`), which is the second modulation source.
   //
-  // No hay nada que convertir: ningún mando de un proyecto de la v6 apunta a un
-  // LFO —no existían—, así que todos siguen enganchados al sonido y el proyecto
-  // se ve exactamente igual. `normalizeTempo` y `normalizeLfos` rellenan los dos
-  // campos nuevos. La entrada existe para dejar constancia del salto.
+  // There is nothing to convert: no control in a v6 project points at an LFO —
+  // they did not exist — so they are all still hooked to the sound and the
+  // project looks exactly the same. `normalizeTempo` and `normalizeLfos` fill
+  // the two new fields. The entry exists to put the step on record.
   (doc) => doc,
 
-  // 7 → 8: una capa de vídeo puede repetir un TRAMO en vez del clip entero
-  // (`clip`). Nada que convertir: `clip: null` es el comportamiento de siempre
-  // (el vídeo entero en bucle) y es lo que rellena `normalizeNodes`, así que los
-  // proyectos guardados se ven igual.
+  // 7 → 8: a video layer can repeat a STRETCH instead of the whole clip
+  // (`clip`). Nothing to convert: `clip: null` is the usual behaviour (the whole
+  // video looping) and it is what `normalizeNodes` fills in, so saved projects
+  // look the same.
   (doc) => doc,
 
-  // 8 → 9: el documento gana `autoGain`, que iguala cuánto reaccionan los
-  // efectos entre temas de volumen distinto.
+  // 8 → 9: the document gains `autoGain`, which evens out how much the effects
+  // react between tracks of different volume.
   //
-  // Entra ACTIVADO también en los proyectos viejos, y eso sí cambia cómo se ven:
-  // es una excepción consciente a la regla de que abrir un proyecto guardado no
-  // puede cambiar nada. El motivo es que la corrección ya venía aplicándose a
-  // todo desde que se añadió; dejarla apagada aquí no restauraría el aspecto
-  // original, solo crearía un tercer comportamiento distinto de los dos que ha
-  // habido. Se prefiere que todos los proyectos se comporten igual y que el
-  // ajuste esté a la vista para apagarlo.
+  // It comes in SWITCHED ON in old projects too, and that does change how they
+  // look: it is a deliberate exception to the rule that opening a saved project
+  // cannot change anything. The reason is that the correction had already been
+  // applied to everything since it was added; leaving it off here would not
+  // restore the original look, it would only create a third behaviour different
+  // from the two there have been. Better that every project behaves the same
+  // and the setting is in plain sight to switch it off.
   (doc) => ({ ...doc, autoGain: true }),
 
-  // 9 → 10: el estado de un mando pasa a ser una unión DISCRIMINADA. Hasta la
-  // v9 era `{ base, mod }` a secas, o sea siempre un número, y todo lo que no
-  // lo fuera —una rampa de colores, un carácter— no tenía dónde vivir. Desde la
-  // v10 lleva `kind: 'number' | 'ramp' | 'text'`.
+  // 9 → 10: a control's state becomes a DISCRIMINATED union. Up to v9 it was
+  // plain `{ base, mod }`, that is, always a number, and anything that was not —
+  // a colour ramp, a character — had nowhere to live. From v10 it carries
+  // `kind: 'number' | 'ramp' | 'text'`.
   //
-  // No hay nada que convertir aquí, y no por pereza: el discriminante lo pone
-  // `normalizeParam`, que corre en CADA carga y no solo al migrar. Tiene que
-  // ser así porque un `.arproj` traído de otra máquina puede llegar sin él
-  // aunque diga ser de la v10, y entonces el motor leería `base` de algo que
-  // no sabe si es un número. Ponerlo en los dos sitios sería escribir la misma
-  // regla dos veces, y la copia de aquí es la que se quedaría vieja.
+  // There is nothing to convert here, and not out of laziness: the discriminant
+  // is set by `normalizeParam`, which runs on EVERY load and not only when
+  // migrating. It has to be that way because an `.arproj` brought from another
+  // machine can arrive without it even while claiming to be v10, and then the
+  // engine would read `base` off something it cannot tell is a number. Putting
+  // it in both places would be writing the same rule twice, and the copy here is
+  // the one that would go stale.
   //
-  // Todo lo guardado hasta la v9 es, por construcción, numérico: es lo único
-  // que el modelo permitía. La entrada existe para dejar constancia del salto.
+  // Everything saved up to v9 is, by construction, numeric: it is all the model
+  // allowed. The entry exists to put the step on record.
   (doc) => doc,
 
-  // 10 → 11: una capa puede DIBUJARSE en vez de venir de un fichero
-  // (`mediaType: 'shape'` + `shape`). Nada que convertir: ninguna capa de la
-  // v10 podía ser una forma —no existían—, así que todas siguen siendo imagen
-  // o vídeo y `normalizeShape` les pone `shape: null`. La entrada existe para
-  // dejar constancia del salto.
+  // 10 → 11: a layer can be DRAWN instead of coming from a file
+  // (`mediaType: 'shape'` + `shape`). Nothing to convert: no v10 layer could be
+  // a shape — they did not exist — so they are all still image or video and
+  // `normalizeShape` gives them `shape: null`. The entry exists to put the step
+  // on record.
   (doc) => doc,
 
-  // 11 → 12: una capa puede ser un TEXTO (`mediaType: 'text'` + `text`), y el
-  // documento gana la lista de fuentes que usa (`fonts`).
+  // 11 → 12: a layer can be TEXT (`mediaType: 'text'` + `text`), and the
+  // document gains the list of fonts it uses (`fonts`).
   //
-  // Nada que convertir, por el mismo motivo de siempre: ninguna capa de la v11
-  // podía ser un texto y ningún proyecto de la v11 usaba una fuente, así que
-  // `normalizeText` deja `text: null` y `normalizeFonts` una lista vacía. La
-  // entrada existe para dejar constancia del salto.
+  // Nothing to convert, for the usual reason: no v11 layer could be text and no
+  // v11 project used a font, so `normalizeText` leaves `text: null` and
+  // `normalizeFonts` an empty list. The entry exists to put the step on
+  // record.
   (doc) => doc,
 
-  // 12 → 13: una capa puede ser una CÁMARA en directo (`mediaType: 'camera'` +
-  // `camera`). Nada que convertir: ninguna capa de la v12 podía serlo, así que
-  // `normalizeCamera` les pone `camera: null`. La entrada existe para dejar
-  // constancia del salto.
+  // 12 → 13: a layer can be a live CAMERA (`mediaType: 'camera'` + `camera`).
+  // Nothing to convert: no v12 layer could be one, so `normalizeCamera` gives
+  // them `camera: null`. The entry exists to put the step on record.
   (doc) => doc,
 
-  // 13 → 14: bucle de ida y vuelta en los vídeos (`pingPong`). Nada que
-  // convertir: todo vídeo de la v13 hacía el bucle de siempre, que es lo que
-  // deja la normalización (`pingPong: false`).
+  // 13 → 14: out-and-back looping on videos (`pingPong`). Nothing to convert:
+  // every v13 video did the usual loop, which is what the normalisation leaves
+  // (`pingPong: false`).
   (doc) => doc,
 
-  // 14 → 15: randomizer por efecto (`random`). Nada que convertir: ningún
-  // efecto de la v14 lo tenía, y la normalización les pone `random: null`.
+  // 14 → 15: per-effect randomizer (`random`). Nothing to convert: no v14
+  // effect had one, and the normalisation gives them `random: null`.
   (doc) => doc,
 
-  // 15 → 16: tramo de cada nodo en la canción (`span`). Nada que convertir:
-  // todo nodo de la v15 existía la canción entera, que es `span: null`.
+  // 15 → 16: each node's span within the song (`span`). Nothing to convert:
+  // every v15 node existed for the whole song, which is `span: null`.
   (doc) => doc,
 
-  // 16 → 17: keyframes en los mandos numéricos (`keys`). Nada que convertir:
-  // ningún mando de la v16 estaba animado, y sin `keys` la base manda igual.
+  // 16 → 17: keyframes on the numeric controls (`keys`). Nothing to convert: no
+  // v16 control was animated, and with no `keys` the base rules just the same.
   (doc) => doc,
 
-  // 17 → 18: LFO dibujado a mano (onda `custom` y `points`). Nada que
-  // convertir: ningún LFO de la v17 lo era.
+  // 17 → 18: hand-drawn LFO (`custom` wave and `points`). Nothing to convert:
+  // no v17 LFO was one.
   (doc) => doc,
 
-  // 18 → 19: capas de TRAZADO (forma `path` con `points`). Nada que convertir:
-  // ninguna forma de la v18 lo era.
+  // 18 → 19: PATH layers (`path` shape with `points`). Nothing to convert: no
+  // v18 shape was one.
   (doc) => doc,
 
-  // 19 → 20: ajustes del mapa de profundidad por capa (`depth`). Nada que
-  // convertir: ninguna capa de la v19 los tenía, y `null` es el mapa tal cual.
+  // 19 → 20: per-layer depth-map adjustments (`depth`). Nothing to convert: no
+  // v19 layer had them, and `null` is the map as it comes.
   (doc) => doc,
 ]
 
 /**
- * Completa la curva de un LFO dibujado: puntos dentro de 0..1, ordenados, sin
- * dos en la misma fase. Con menos de dos no hay curva que dibujar.
+ * Completes a drawn LFO's curve: points within 0..1, sorted, with no two at the
+ * same phase. With fewer than two there is no curve to draw.
  */
 export function normalizePoints(raw: unknown): LfoPoint[] | undefined {
   if (!Array.isArray(raw)) return undefined
@@ -566,11 +569,11 @@ export function normalizePoints(raw: unknown): LfoPoint[] | undefined {
 }
 
 /**
- * Completa el randomizer de un efecto, venga como venga.
+ * Completes an effect's randomizer however it arrives.
  *
- * Cualquier cosa que no sea un objeto con sentido se queda en `null` (apagado)
- * en vez de inventarse un azar que el usuario no pidió. Los números se acotan:
- * una división de 0 dejaría el ciclo en `Infinity` y el mando en `NaN`.
+ * Anything that is not a sensible object ends up `null` (off) rather than
+ * inventing a randomness the user did not ask for. The numbers are clamped: a
+ * division of 0 would leave the cycle at `Infinity` and the control at `NaN`.
  */
 export function normalizeEffectRandom(raw: unknown): EffectRandom | null {
   if (typeof raw !== 'object' || raw === null) return null
@@ -585,11 +588,11 @@ export function normalizeEffectRandom(raw: unknown): EffectRandom | null {
 }
 
 /**
- * Migración 5 → 6: `node.opacity` (0..1) → `node.transform.opacity` (0..100).
+ * Migration 5 → 6: `node.opacity` (0..1) → `node.transform.opacity` (0..100).
  *
- * El campo viejo se BORRA. Dejarlo habría sido más suave, pero entonces habría
- * dos sitios donde vive la opacidad y el día que uno de los dos se editara sin
- * el otro, el proyecto se vería distinto según por dónde se mirara.
+ * The old field is DELETED. Leaving it would have been gentler, but then opacity
+ * would live in two places, and the day one of the two was edited without the
+ * other the project would look different depending on where you looked.
  */
 function foldOpacity(nodes: AnyDoc[]): AnyDoc[] {
   return nodes.map((node) => {
@@ -606,7 +609,7 @@ function foldOpacity(nodes: AnyDoc[]): AnyDoc[] {
   })
 }
 
-/** Da la vuelta a la cadena de efectos de cada nodo, a cualquier profundidad. */
+/** Reverses each node's effect chain, at any depth. */
 function reverseChains(nodes: AnyDoc[]): AnyDoc[] {
   return nodes.map((node) => {
     const next: AnyDoc = { ...node, effects: [...((node.effects ?? []) as AnyDoc[])].reverse() }
@@ -617,7 +620,7 @@ function reverseChains(nodes: AnyDoc[]): AnyDoc[] {
   })
 }
 
-/** Canal de `transform` al que va cada efecto de transformación de la v2. */
+/** The `transform` channel each v2 transform effect goes to. */
 const V2_TRANSFORM_CHANNEL: Record<string, { channel: string; param: string }> = {
   scale: { channel: 'scale', param: 'scale' },
   rotate: { channel: 'rotation', param: 'angle' },
@@ -625,7 +628,7 @@ const V2_TRANSFORM_CHANNEL: Record<string, { channel: string; param: string }> =
   posY: { channel: 'y', param: 'offset' },
 }
 
-/** Valor neutro de cada canal, congelado en el momento de esta migración. */
+/** Each channel's neutral value, frozen at the time of this migration. */
 const V3_TRANSFORM_NEUTRAL: Record<string, number> = {
   scale: 1,
   rotation: 0,
@@ -644,21 +647,21 @@ const stillParam = (base: number): AnyDoc => ({
 })
 
 /**
- * Migración 2 → 3: saca los efectos de transformación de la cadena y los deja
- * como la colocación del nodo.
+ * Migration 2 → 3: takes the transform effects out of the chain and leaves them
+ * as the node's placement.
  *
- * Un detalle que importa: en la v2 se podían apilar VARIOS efectos del mismo
- * canal (dos escalas, cada una siguiendo una banda distinta), y se acumulaban
- * multiplicando o sumando. La v3 tiene un solo canal, así que:
+ * One detail that matters: in v2 SEVERAL effects on the same channel could be
+ * stacked (two scales, each following a different band), and they accumulated by
+ * multiplying or adding. v3 has a single channel, so:
  *
- *  - los valores estáticos se componen igual que antes (escala multiplica,
- *    rotación y posición suman), de modo que el encuadre queda IDÉNTICO;
- *  - de las modulaciones solo puede sobrevivir una, y se queda la del efecto
- *    con más sensibilidad, que es el que de verdad se notaba.
+ *  - the static values are composed as before (scale multiplies, rotation and
+ *    position add), so the framing comes out IDENTICAL;
+ *  - only one modulation can survive, and the one kept is that of the effect
+ *    with the highest sensitivity, which is the one that actually showed.
  *
- * Es la única pérdida de información de toda la cadena de migraciones y solo
- * afecta a un montaje raro (dos escalas audio-reactivas en la misma capa); se
- * avisa por consola en vez de hacerlo en silencio.
+ * It is the only loss of information in the whole migration chain and it only
+ * affects an unusual montage (two audio-reactive scales on the same layer); it
+ * is reported to the console rather than done in silence.
  */
 function foldTransformEffects(nodes: AnyDoc[]): AnyDoc[] {
   return nodes.map((node) => {
@@ -671,8 +674,8 @@ function foldTransformEffects(nodes: AnyDoc[]): AnyDoc[] {
     }
 
     const resto: AnyDoc[] = []
-    // Sensibilidad de la modulación que ya se quedó en cada canal, para saber
-    // si la siguiente la supera.
+    // The sensitivity of the modulation already kept on each channel, to know
+    // whether the next one beats it.
     const ganadora: Record<string, number> = {}
 
     for (const effect of effects) {
@@ -687,8 +690,8 @@ function foldTransformEffects(nodes: AnyDoc[]): AnyDoc[] {
 
       const canal = transform[destino.channel] as AnyDoc
       const base = typeof p.base === 'number' ? p.base : V3_TRANSFORM_NEUTRAL[destino.channel]
-      // Escala multiplica; rotación y posición suman. Es exactamente lo que
-      // hacía el motor al acumularlos, así que el resultado no se mueve.
+      // Scale multiplies; rotation and position add. It is exactly what the
+      // engine did when accumulating them, so the result does not move.
       canal.base =
         destino.channel === 'scale'
           ? (canal.base as number) * (base as number)
@@ -716,7 +719,7 @@ function foldTransformEffects(nodes: AnyDoc[]): AnyDoc[] {
   })
 }
 
-/** Migración 0 → 1: rellenar los campos que no existían. */
+/** Migration 0 → 1: filling in the fields that did not exist. */
 function fillV0Nodes(nodes: AnyDoc[]): AnyDoc[] {
   return nodes.map((node) => {
     const effects = ((node.effects ?? []) as AnyDoc[]).map((e) => ({
@@ -740,7 +743,7 @@ function fillV0Nodes(nodes: AnyDoc[]): AnyDoc[] {
   })
 }
 
-/** Aplica `fn` a todos los efectos del árbol, a cualquier profundidad. */
+/** Applies `fn` to every effect in the tree, at any depth. */
 function mapEffectsDeep(nodes: AnyDoc[], fn: (effect: AnyDoc) => AnyDoc): AnyDoc[] {
   return nodes.map((node) => {
     const next: AnyDoc = { ...node, effects: ((node.effects ?? []) as AnyDoc[]).map(fn) }
@@ -752,21 +755,21 @@ function mapEffectsDeep(nodes: AnyDoc[], fn: (effect: AnyDoc) => AnyDoc): AnyDoc
 }
 
 /**
- * Un efecto de la v1 al esquema multi-parámetro de la v2.
+ * A v1 effect into v2's multi-param schema.
  *
- * Los mandos que la v2 añadió (los cortes del glitch, la dirección del RGB, el
- * radio del retorcer…) NO se escriben aquí: el store los completa al cargar con
- * el valor por defecto del registro, que se eligió a propósito para que sea
- * exactamente lo que hacía la v1. Así un proyecto antiguo se ve igual.
+ * The controls v2 added (the glitch's slices, the RGB's direction, the twist's
+ * radius…) are NOT written here: the store completes them on load with the
+ * registry's default value, which was chosen on purpose to be exactly what v1
+ * did. That way an old project looks the same.
  */
 function v1EffectToV2(effect: AnyDoc): AnyDoc {
-  // Ya migrado (o escrito por una build nueva): no tocar.
+  // Already migrated (or written by a newer build): do not touch.
   if (effect.params && typeof effect.params === 'object') return effect
 
   const v1 = effect as unknown as V1Effect
-  // Un tipo desconocido no tiene clave conocida. Se guarda bajo 'value' para no
-  // perder el ajuste: el efecto es inerte igualmente, pero si algún día vuelve
-  // a existir, el dato sigue ahí.
+  // An unknown type has no known key. It is stored under 'value' so the setting
+  // is not lost: the effect is inert either way, but if it ever exists again the
+  // data is still there.
   const key = V1_PARAM_KEY[v1.type] ?? 'value'
 
   return {
@@ -787,7 +790,7 @@ function v1EffectToV2(effect: AnyDoc): AnyDoc {
   }
 }
 
-/** ¿Tiene esto pinta de documento de proyecto? */
+/** Does this look like a project document? */
 function looksLikeDoc(raw: unknown): raw is AnyDoc {
   return (
     typeof raw === 'object' &&
@@ -797,14 +800,16 @@ function looksLikeDoc(raw: unknown): raw is AnyDoc {
 }
 
 /**
- * Sube un documento guardado a la versión actual.
+ * Raises a saved document to the current version.
  *
- * Devuelve `null` si no es un documento reconocible (fichero corrupto, JSON de
- * otra aplicación) — mejor abrir un proyecto vacío que reventar al arrancar.
+ * It returns `null` if it is not a recognisable document (a corrupt file, JSON
+ * from another application) — better to open an empty project than to blow up
+ * at startup.
  *
- * Un documento de una versión MÁS NUEVA que esta build se devuelve tal cual: no
- * se sabe migrar hacia atrás, pero tirarlo sería peor. Los campos que sobren se
- * ignoran solos y los que falten los rellena `normalizeNodes`.
+ * A document from a version NEWER than this build is returned as it is:
+ * migrating backwards is not something we know how to do, but throwing it away
+ * would be worse. Surplus fields are ignored on their own and missing ones are
+ * filled in by `normalizeNodes`.
  */
 export function migrateDoc<T>(raw: unknown): T | null {
   if (!looksLikeDoc(raw)) return null
@@ -814,8 +819,8 @@ export function migrateDoc<T>(raw: unknown): T | null {
 
   for (let v = version; v < DOC_VERSION; v++) {
     const step = MIGRATIONS[v]
-    // Hueco en la cadena: no debería pasar nunca, pero abortar a medias dejaría
-    // un documento en un estado que nadie sabe leer.
+    // A gap in the chain: it should never happen, but aborting half way would
+    // leave a document in a state nobody knows how to read.
     if (!step) return null
     doc = step(doc)
   }
@@ -826,16 +831,16 @@ export function migrateDoc<T>(raw: unknown): T | null {
     tempo: normalizeTempo(doc.tempo),
     lfos: normalizeLfos(doc.lfos),
     fonts: normalizeFonts(doc.fonts),
-    // Un proyecto anterior a la v9 no lo trae: activado, como los nuevos.
+    // A project older than v9 does not carry it: switched on, like the new ones.
     autoGain: doc.autoGain !== false,
     version: Math.max(version, DOC_VERSION),
   } as T
 }
 
 /**
- * Sube una CADENA de efectos suelta (un preset guardado, la salida del dado)
- * desde la v1. Los presets viven en localStorage aparte del documento, así que
- * necesitan el mismo tratamiento o dejarían de aplicarse al actualizar.
+ * Raises a loose effect CHAIN (a saved preset, the dice's output) from v1.
+ * Presets live in localStorage apart from the document, so they need the same
+ * treatment or they would stop applying after an update.
  */
 export function migrateEffectChain(effects: unknown): LayerNode['effects'] {
   if (!Array.isArray(effects)) return []

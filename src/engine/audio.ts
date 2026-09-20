@@ -3,16 +3,17 @@ import { energyOf, fluxOf } from './bands'
 import { detectarFormato, rescatarComoWav, type Formato } from './rescateAudio'
 
 /**
- * El navegador no sabe leer el audio que se ha cargado.
+ * The browser cannot read the audio that was loaded.
  *
- * Existe porque el silencio era el peor de los avisos posibles: un AIFF (lo que
- * exporta rekordbox y Logic) hacía que la duración se quedara en cero, y con
- * ella el botón de reproducir deshabilitado PARA SIEMPRE, sin un solo mensaje.
- * Desde fuera es indistinguible de una aplicación rota — y así se le quedó a la
- * primera persona ajena que la usó.
+ * It exists because silence was the worst possible warning: an AIFF (what
+ * rekordbox and Logic export) left the duration at zero, and with it the play
+ * button disabled FOREVER, without a single message. From outside it is
+ * indistinguishable from a broken application — and that is how it stayed for
+ * the first outsider who used it.
  *
- * El mensaje se guarda ya redactado para quien lo va a leer: qué formato es y
- * qué hacer con él. Quien lo muestra sólo tiene que pintar `message`.
+ * The message is stored already written for whoever is going to read it: what
+ * format it is and what to do with it. Whoever shows it only has to paint
+ * `message`.
  */
 export class AudioIlegible extends Error {
   readonly formato: Formato
@@ -43,28 +44,28 @@ function explicar(formato: Formato): string {
   }
 }
 
-/** Límites del espectro audible que dibujamos y sobre los que se selecciona. */
+/** The bounds of the audible spectrum we draw and select over. */
 export const FREQ_MIN = 20
 export const FREQ_MAX = 20000
 
 /**
- * Motor de audio (Web Audio API).
+ * The audio engine (Web Audio API).
  *
- * Carga un MP3, lo reproduce/pausa y expone en tiempo real tanto el volumen
- * global como el análisis por bandas de frecuencia (graves/medios/agudos),
- * normalizado 0..1, para que el motor visual lo lea cada fotograma.
+ * It loads an MP3, plays/pauses it and exposes in real time both the overall
+ * volume and the analysis by frequency band (low/mid/high), normalised 0..1, for
+ * the visual engine to read every frame.
  *
- * Estas bandas son la base del futuro ecualizador de modulación.
+ * These bands are the basis of the modulation equaliser to come.
  */
-/** Región de reproducción en bucle (segundos). */
+/** The looping playback region (seconds). */
 export interface LoopRange {
   start: number
   end: number
 }
 
-/** Qué entrada en directo está conectada, para enseñarlo y para recordarlo. */
+/** Which live input is connected, to show it and to remember it. */
 export interface LiveInfo {
-  /** Pestaña, ventana o pantalla (`getDisplayMedia`), o un dispositivo de entrada. */
+  /** A tab, window or screen (`getDisplayMedia`), or an input device. */
   kind: 'display' | 'device'
   label: string
   deviceId: string | null
@@ -74,50 +75,51 @@ class AudioEngine {
   private ctx: AudioContext
   private analyser: AnalyserNode
   /**
-   * Retardo de SALIDA que iguala lo que se oye con lo que se ve.
+   * The OUTPUT delay that lines up what is heard with what is seen.
    *
-   * Va entre el analizador y los altavoces, no antes: el analizador tiene que
-   * seguir midiendo el audio sin retrasar, o se estaría compensando dos veces.
-   * La pista de grabación del export tampoco pasa por aquí — allí el sonido lo
-   * pone el fichero y tiene que quedar pegado a la línea de tiempo.
+   * It sits between the analyser and the speakers, not before: the analyser has
+   * to keep measuring the audio undelayed, or the compensation would be applied
+   * twice. The export's recording track does not pass through here either —
+   * there the sound comes from the file and has to stay glued to the timeline.
    */
   private outputDelay: DelayNode
   /**
-   * Las dos entradas al analizador: el fichero y el directo.
+   * The analyser's two inputs: the file and the live input.
    *
-   * Nunca suenan las dos: cambiar de fuente es poner una a 1 y la otra a 0. Con
-   * ganancias y no conectando y desconectando nodos porque es idempotente —
-   * `disconnect` lanza si el nodo no estaba conectado— y porque así el grafo
-   * tiene siempre la misma forma, pase lo que pase con los ficheros.
+   * They never both sound: switching source means setting one to 1 and the other
+   * to 0. With gains rather than connecting and disconnecting nodes because it is
+   * idempotent — `disconnect` throws if the node was not connected — and because
+   * that way the graph always has the same shape, whatever happens with the
+   * files.
    */
   private fileInput: GainNode
   private liveInput: GainNode
   /**
-   * Lo que llega a los altavoces. A 0 en directo, siempre.
+   * What reaches the speakers. At 0 while live, always.
    *
-   * El directo ya suena por su cuenta: la pestaña de YouTube la oye quien la
-   * reproduce, y un micrófono sacado por los altavoces se realimenta. Pero el
-   * analizador tiene que seguir colgando del destino, o el navegador deja de
-   * procesarlo: por eso se silencia al final y no se corta antes.
+   * Live input already sounds on its own: the YouTube tab is heard by whoever is
+   * playing it, and a microphone sent out through the speakers feeds back. But
+   * the analyser has to stay hanging off the destination, or the browser stops
+   * processing it: that is why it is muted at the end and not cut earlier.
    */
   private monitor: GainNode
-  /** Donde se juntan fichero y directo antes de repartirse (análisis, salida, grabación). */
+  /** Where file and live input meet before splitting (analysis, output, recording). */
   private mezcla: GainNode
   /**
-   * Retardo de la rama del ANÁLISIS: la latencia del equipo de salida
-   * (auriculares Bluetooth y demás), para que lo que se ve espere a lo que se
-   * oye. No toca lo que va a los altavoces.
+   * The ANALYSIS branch's delay: the output equipment's latency (Bluetooth
+   * headphones and the like), so what is seen waits for what is heard. It does
+   * not touch what goes to the speakers.
    */
   private analysisDelay: DelayNode
-  /** La latencia del equipo, en segundos (0 = ninguna). */
+  /** The device latency, in seconds (0 = none). */
   private deviceLatency = 0
   /**
-   * Corrección de sonoridad de la pista, en dB (ver `loudness.ts`).
+   * The track's loudness correction, in dB (see `loudness.ts`).
    *
-   * Se aplica a la SEÑAL DE MODULACIÓN, nunca a lo que se oye: corregir el
-   * volumen de reproducción sería decidir por el usuario cómo escucha su música.
-   * Lo que se iguala es cuánto reaccionan los efectos, para que un preset
-   * ajustado con un tema funcione con el siguiente.
+   * It is applied to the MODULATION SIGNAL, never to what is heard: correcting
+   * the playback volume would be deciding for the user how they listen to their
+   * music. What is evened out is how much the effects react, so a preset tuned
+   * with one track works with the next.
    */
   private autoGain = 0
   private trackCbs: (() => void)[] = []
@@ -129,78 +131,79 @@ class AudioEngine {
   private loopRaf = 0
   private recDest: MediaStreamAudioDestinationNode | null = null
   /**
-   * Retardo de la pista de GRABACIÓN.
+   * The RECORDING track's delay.
    *
-   * Con fichero es 0: el sonido lo pone el propio fichero y va pegado a la línea
-   * de tiempo. En directo, la imagen va por detrás del sonido lo que tarda el
-   * análisis (no hay forma de retrasar la sala), así que se retrasa el sonido
-   * GRABADO lo mismo para que en el vídeo el golpe y el destello coincidan.
+   * With a file it is 0: the sound comes from the file itself and stays glued to
+   * the timeline. Live, the image trails the sound by however long the analysis
+   * takes (there is no way to delay the room), so the RECORDED sound is delayed
+   * by the same amount for the beat and the flash to coincide in the video.
    */
   private recDelay: DelayNode | null = null
   /**
-   * Un generador de ceros enchufado a la grabación.
+   * A generator of zeros plugged into the recording.
    *
-   * `MediaRecorder` deja de escribir vídeo cuando a su pista de audio no le
-   * llegan muestras: con un silencio largo (o una entrada que aún no suena),
-   * 2,5 s de grabación salían como 0,23 s. Una fuente constante a 0 no añade
-   * nada que se oiga y mantiene la pista viva.
+   * `MediaRecorder` stops writing video when no samples reach its audio track:
+   * with a long silence (or an input that is not sounding yet), 2.5 s of
+   * recording came out as 0.23 s. A constant source at 0 adds nothing audible
+   * and keeps the track alive.
    */
   private keepAlive: ConstantSourceNode | null = null
-  /** Entrada en directo activa, si la hay. */
+  /** The live input that is running, if any. */
   private liveStream: MediaStream | null = null
   private liveNode: MediaStreamAudioSourceNode | null = null
   private liveStartedAt = 0
   private info: LiveInfo | null = null
   private liveCbs = new Set<() => void>()
   private liveEndedCbs = new Set<() => void>()
-  /** «Sensibilidad» del directo, en dB: su equivalente al auto-gain del fichero. */
+  /** The live input's «sensitivity», in dB: its equivalent of the file's auto-gain. */
   private liveTrim = 0
   private timeBuf: Float32Array<ArrayBuffer>
-  // Espectro impuesto desde fuera (render offline): mientras esté puesto, la
-  // energía sale de aquí y no de lo que suene por los altavoces.
+  // A spectrum imposed from outside (offline render): while it is set, the
+  // energy comes from here and not from whatever the speakers are playing.
   private frozenSpectrum: Uint8Array | null = null
   /**
-   * Frecuencia de muestreo CON LA QUE SE CALCULÓ el espectro impuesto.
+   * The sample rate the imposed spectrum WAS COMPUTED AT.
    *
-   * En la aplicación real siempre coincide con la del contexto, y no por
-   * casualidad: `decodeAudioData` REMUESTREA lo que se le dé a la frecuencia del
-   * `AudioContext`, así que un MP3 a 44,1 kHz vuelve como un buffer a 48 kHz si
-   * ahí es donde corre la salida. El worker calcula el espectrograma sobre ese
-   * buffer ya remuestreado.
+   * In the real application it always matches the context's, and not by chance:
+   * `decodeAudioData` RESAMPLES whatever it is given to the `AudioContext`'s
+   * rate, so a 44.1 kHz MP3 comes back as a 48 kHz buffer if that is where the
+   * output runs. The worker computes the spectrogram over that already-resampled
+   * buffer.
    *
-   * Existe por los espectros SINTÉTICOS: los tests visuales fabrican una rampa
-   * de bins a mano, y sin poder fijar la frecuencia, el mapeo de bins a hercios
-   * lo decidía el dispositivo de sonido de la máquina. Cambiar de auriculares
-   * movía el contexto de 44.100 a 48.000 y el fotograma de referencia salía
-   * distinto sin que cambiara una línea de código — pasó de verdad, y costó una
-   * bisección entera descubrir que el culpable no estaba en el repositorio.
+   * It exists because of the SYNTHETIC spectra: the visual tests build a ramp of
+   * bins by hand, and without being able to pin the rate, the mapping from bins
+   * to hertz was decided by the machine's sound device. Changing headphones
+   * moved the context from 44,100 to 48,000 and the reference frame came out
+   * different without a single line of code changing — it really happened, and
+   * it took a whole bisection to discover the culprit was not in the
+   * repository.
    */
   private frozenRate = 0
   private decoded: AudioBuffer | null = null
   private decodedFor: string | null = null
-  // ¿El espectro de `this.freq` es ya el de ESTE fotograma? Ver `beginFrame`.
+  // Is `this.freq`'s spectrum already THIS frame's? See `beginFrame`.
   private freqFresh = false
   /**
-   * El espectro del fotograma ANTERIOR, para el flujo espectral.
+   * The PREVIOUS frame's spectrum, for the spectral flux.
    *
-   * Un golpe no es "mucha energía", es energía que APARECE: hace falta el
-   * instante anterior para verlo. Se guarda aquí y no en el motor visual porque
-   * es una propiedad del análisis, no de ningún efecto — y así los dos caminos,
-   * el vivo y el espectro impuesto del render offline, comparten la misma
-   * historia y disparan en los mismos sitios.
+   * A beat is not "a lot of energy", it is energy that APPEARS: the previous
+   * instant is needed to see it. It is kept here and not in the visual engine
+   * because it is a property of the analysis and not of any effect — and that
+   * way both paths, the live one and the offline render's imposed spectrum,
+   * share the same history and fire in the same places.
    */
   private prevFreq: Uint8Array<ArrayBuffer>
   private prevFrozen: Uint8Array | null = null
-  // Url `blob:` de la pista cargada, para poder soltarla al cambiar de audio.
+  // The loaded track's `blob:` url, so it can be released when the audio changes.
   private currentUrl: string | null = null
 
   constructor() {
     this.ctx = new AudioContext()
     this.analyser = this.ctx.createAnalyser()
-    // El MISMO tamaño que la FFT offline (`fft.ts`), y por eso se importa de
-    // allí en vez de escribir el número dos veces: si los dos caminos se
-    // separan, la preview y el vídeo exportado reaccionan distinto sin que
-    // salte ningún error.
+    // The SAME size as the offline FFT (`fft.ts`), which is why it is imported
+    // from there instead of writing the number twice: if the two paths drift
+    // apart, the preview and the exported video react differently with no error
+    // raised.
     this.analyser.fftSize = FFT_SIZE
     this.analyser.smoothingTimeConstant = 0.8
     this.analyser.minDecibels = MIN_DB
@@ -210,24 +213,24 @@ class AudioEngine {
     this.timeBuf = new Float32Array(new ArrayBuffer(this.analyser.fftSize * 4))
 
     /*
-      El grafo, salvo el elemento del fichero (ver `ensureGraph`):
+      The graph, apart from the file element (see `ensureGraph`):
 
-        fichero → fileInput ┐           ┌→ analysisDelay → analyser → (silencio)
-                            ├→ mezcla ──┼→ outputDelay → monitor → altavoces
-        directo → liveInput ┘           └→ recDelay → grabación (al pedirla)
+        file → fileInput ┐         ┌→ analysisDelay → analyser → (silence)
+                         ├→ mix ──┼→ outputDelay → monitor → speakers
+        live → liveInput ┘         └→ recDelay → recording (when asked for)
 
-      El análisis va por su propia rama (2026-09-19) para poder retrasarlo con
-      la latencia del EQUIPO sin retrasar lo que se oye: con unos auriculares
-      Bluetooth el sonido llega ~200 ms tarde, y lo que hay que hacer es que la
-      imagen espere, no que el sonido espere más. Con la latencia a 0 la señal
-      de cada rama es exactamente la de antes, cuando todo colgaba del
-      analizador.
+      The analysis runs on its own branch (2026-09-19) so it can be delayed by
+      the EQUIPMENT's latency without delaying what is heard: with Bluetooth
+      headphones the sound arrives ~200 ms late, and what has to happen is that
+      the image waits, not that the sound waits longer. With the latency at 0
+      each branch's signal is exactly what it was before, when everything hung
+      off the analyser.
 
-      El analizador acaba en un nodo MUDO conectado a la salida: sin nada aguas
-      abajo, un navegador puede dejar de procesarlo.
+      The analyser ends in a MUTE node connected to the output: with nothing
+      downstream, a browser may stop processing it.
 
-      El retardo se calcula con la frecuencia REAL del contexto, que no tiene por
-      qué ser 44,1 kHz: a 48 kHz media ventana son 42,7 ms, no 46.
+      The delay is computed with the context's REAL rate, which need not be
+      44.1 kHz: at 48 kHz half a window is 42.7 ms, not 46.
     */
     this.fileInput = this.ctx.createGain()
     this.liveInput = this.ctx.createGain()
@@ -251,15 +254,15 @@ class AudioEngine {
     this.monitor.connect(this.ctx.destination)
 
     this.el = new Audio()
-    // Sin `crossOrigin`: todo lo que suena aquí sale de un `blob:` creado en
-    // esta misma página, así que no hay ningún origen que negociar. Pedirlo
-    // igualmente no aporta nada y en algunos navegadores marca el elemento como
-    // de otro origen, que es una forma muy silenciosa de quedarse sin sonido.
+    // No `crossOrigin`: everything that sounds here comes from a `blob:`
+    // created in this very page, so there is no origin to negotiate. Asking for
+    // it anyway adds nothing and in some browsers marks the element as
+    // cross-origin, which is a very quiet way to end up with no sound.
   }
 
   /**
-   * Muestras decodificadas del audio cargado, para analizarlo sin reproducirlo.
-   * Se cachea por fuente: decodificar un MP3 largo cuesta segundos.
+   * The loaded audio's decoded samples, for analysing it without playing it.
+   * Cached per source: decoding a long MP3 takes seconds.
    */
   async decode(): Promise<AudioBuffer> {
     const src = this.el.src
@@ -272,68 +275,68 @@ class AudioEngine {
   }
 
   /**
-   * Fija (o quita, con `null`) el espectro que devolverá `getEnergy`.
+   * Sets (or clears, with `null`) the spectrum `getEnergy` will return.
    *
-   * `sampleRate` es la frecuencia con la que se calculó ese espectro. Sin ella
-   * se usa la del contexto, que solo es correcta si el espectro salió del
-   * analizador en vivo.
+   * `sampleRate` is the rate that spectrum was computed at. Without it the
+   * context's is used, which is only correct if the spectrum came from the live
+   * analyser.
    */
   setFrozenSpectrum(spectrum: Uint8Array | null, sampleRate?: number) {
-    // El impuesto que había pasa a ser el anterior: en el render offline los
-    // fotogramas se imponen en orden, así que esto reconstruye la misma historia
-    // que el analizador tiene en vivo.
+    // The imposed one that was there becomes the previous one: in the offline
+    // render the frames are imposed in order, so this rebuilds the same history
+    // the analyser has live.
     this.prevFrozen = this.frozenSpectrum
     this.frozenSpectrum = spectrum
     this.frozenRate = sampleRate && sampleRate > 0 ? sampleRate : this.ctx.sampleRate
   }
 
   /**
-   * Abre un fotograma nuevo: invalida el espectro cacheado.
+   * Opens a new frame: it invalidates the cached spectrum.
    *
-   * El analizador devuelve UN espectro por instante, así que pedírselo una vez
-   * por mando era pedir N veces lo mismo. Con 20 efectos de dos mandos eran 40
-   * llamadas a `getByteFrequencyData` por fotograma, y cada una copia los bins
-   * enteros: el coste crecía justo con lo que se quiere escalar.
+   * The analyser returns ONE spectrum per instant, so asking it once per control
+   * was asking N times for the same thing. With 20 effects of two controls that
+   * was 40 `getByteFrequencyData` calls per frame, each copying the whole bin
+   * array: the cost grew with exactly what we want to scale.
    *
-   * Lo llama `VisualEngine.step`, que es por donde pasan TANTO la vista previa
-   * como el render offline. Si algún día se llamara a `getEnergy` fuera de un
-   * fotograma, devolvería el espectro del último — que es lo correcto: fuera de
-   * un fotograma no hay ningún instante nuevo que medir.
+   * `VisualEngine.step` calls it, which is where BOTH the preview and the
+   * offline render pass through. If `getEnergy` were ever called outside a
+   * frame, it would return the last one's spectrum — which is right: outside a
+   * frame there is no new instant to measure.
    */
   beginFrame() {
-    // El espectro que se leyó en el fotograma que acaba pasa a ser el anterior.
-    // Solo si LLEGÓ a leerse: en un fotograma sin ningún mando enganchado al
-    // sonido, `this.freq` sigue teniendo el de hace dos y copiarlo daría un
-    // flujo inventado.
+    // The spectrum read in the frame just ending becomes the previous one. Only
+    // if it WAS read: in a frame with no control hooked to the sound,
+    // `this.freq` still holds the one from two frames back and copying it would
+    // give an invented flux.
     if (this.freqFresh) this.prevFreq.set(this.freq)
     this.freqFresh = false
   }
 
   /**
-   * Carga un audio (MP3, WAV, M4A…): el File del usuario o el Blob restaurado.
+   * Loads an audio file (MP3, WAV, M4A…): the user's File or the restored Blob.
    *
-   * ESPERA a que el navegador confirme que sabe leerlo, y sólo entonces da la
-   * pista por cargada. Antes se daba por buena en cuanto se asignaba el `src`,
-   * y un formato que Chrome no decodifica —AIFF, CAF, ALAC: lo que sale de
-   * rekordbox, de Logic y de Apple Music— dejaba la aplicación con el nombre
-   * del archivo puesto, la duración a cero y el botón de reproducir apagado sin
-   * decir una palabra.
+   * It WAITS for the browser to confirm it can read it, and only then counts the
+   * track as loaded. It used to be taken as good the moment the `src` was
+   * assigned, and a format Chrome does not decode — AIFF, CAF, ALAC: what comes
+   * out of rekordbox, Logic and Apple Music — left the application with the file
+   * name in place, the duration at zero and the play button dark without a
+   * word.
    *
-   * Si el navegador lo rechaza, se intenta rehacerlo como WAV (ver
-   * `rescateAudio.ts`): AIFF y CAF suelen ser PCM sin comprimir, o sea el mismo
-   * sonido con otra cabecera. Si tampoco así, lanza `AudioIlegible` con un
-   * mensaje ya redactado para enseñar en pantalla.
+   * If the browser rejects it, it is rebuilt as a WAV (see `rescateAudio.ts`):
+   * AIFF and CAF are usually uncompressed PCM, that is, the same sound with a
+   * different header. If that fails too, it throws `AudioIlegible` with a
+   * message already written to be shown on screen.
    */
   async loadFile(file: File | Blob): Promise<void> {
-    // La url anterior se suelta SIEMPRE: mientras exista, el navegador retiene
-    // el MP3 entero aunque ya no suene. Cambiar de pista diez veces sin esto
-    // deja diez ficheros vivos en memoria hasta recargar la página.
+    // The previous url is ALWAYS released: while it exists, the browser holds
+    // the whole MP3 even though it no longer sounds. Changing track ten times
+    // without this leaves ten files alive in memory until the page reloads.
     this.releaseUrl()
-    // La corrección de la pista ANTERIOR deja de valer aquí mismo, no cuando la
-    // nueva acabe de cargar: entre las dos cosas hay ahora una espera de verdad
-    // (el navegador tiene que confirmar que sabe leer el archivo), y durante ese
-    // rato los efectos estarían reaccionando con el ajuste de la canción de
-    // antes. Medir la nueva es lo que toca esperar; desajustarla, no.
+    // The PREVIOUS track's correction stops being valid right here, not when
+    // the new one finishes loading: between the two there is now a real wait
+    // (the browser has to confirm it can read the file), and during that time
+    // the effects would be reacting with the previous song's setting. Measuring
+    // the new one is worth waiting for; running it mistuned is not.
     this.setAutoGainDb(0)
     this.el.onended = () => this.endedCb?.()
     this.ensureGraph()
@@ -349,8 +352,8 @@ class AudioEngine {
       return
     }
 
-    // No hay forma: se deja la aplicación SIN pista (mejor eso que con una que
-    // no suena) y se cuenta por qué.
+    // There is no way: the application is left with NO track (better that than
+    // one that does not sound) and the reason is reported.
     const formato = detectarFormato(await file.slice(0, 65536).arrayBuffer())
     this.releaseUrl()
     this.el.removeAttribute('src')
@@ -362,8 +365,8 @@ class AudioEngine {
   }
 
   /**
-   * Apunta el elemento a un blob y espera el veredicto del navegador:
-   * `true` si ha leído los metadatos, `false` si lo ha rechazado.
+   * Points the element at a blob and waits for the browser's verdict: `true` if
+   * it read the metadata, `false` if it rejected it.
    */
   private intentarFuente(fuente: Blob): Promise<boolean> {
     this.releaseUrl()
@@ -388,10 +391,11 @@ class AudioEngine {
         limpiar()
         resolve(false)
       }
-      // Un archivo local no tarda en dar sus metadatos ni siendo largo: si a los
-      // veinte segundos no ha dicho nada, es que no va a decir nada. Sin este
-      // tope, un fichero que el navegador no rechaza pero tampoco abre dejaría
-      // la carga colgada para siempre y volveríamos al silencio de antes.
+      // A local file does not take long to give up its metadata, however long
+      // it is: if it has said nothing after twenty seconds, it is not going to.
+      // Without this cap, a file the browser neither rejects nor opens would
+      // leave the load hanging forever and we would be back to the old
+      // silence.
       const temporizador = setTimeout(mal, 20000)
       el.addEventListener('loadedmetadata', ok)
       el.addEventListener('error', mal)
@@ -399,27 +403,27 @@ class AudioEngine {
   }
 
   /**
-   * Avisa de que la pista ha cambiado (o se ha quitado).
+   * Announces that the track has changed (or been removed).
    *
-   * Existe para que `spectrogramClient` pueda medir la sonoridad sin que
-   * `audio.ts` tenga que conocerlo: el cliente ya importa de aquí, y al revés
-   * sería una dependencia circular.
+   * It exists so `spectrogramClient` can measure the loudness without `audio.ts`
+   * having to know about it: the client already imports from here, and the other
+   * way round would be a circular dependency.
    */
   onTrackChanged(cb: () => void) {
     this.trackCbs.push(cb)
   }
 
   private avisarCambioDePista() {
-    // La corrección vieja no vale para la pista nueva, y hasta que se mida la
-    // nueva es preferible no corregir a corregir con el número de otra canción.
-    // Por el setter, para que la ventana del analizador vuelva también a su
-    // sitio: dejarla desplazada mediría la pista nueva con la escala de la
-    // anterior.
+    // The old correction is no good for the new track, and until the new one is
+    // measured, not correcting beats correcting with another song's number.
+    // Through the setter, so the analyser's window also goes back into place:
+    // leaving it shifted would measure the new track on the previous one's
+    // scale.
     this.setAutoGainDb(0)
     for (const cb of this.trackCbs) cb()
   }
 
-  /** Corrección de sonoridad a aplicar a la señal, en dB. */
+  /** The loudness correction to apply to the signal, in dB. */
   get autoGainDb(): number {
     return this.autoGain
   }
@@ -429,7 +433,7 @@ class AudioEngine {
     this.applyDbWindow()
   }
 
-  /** «Sensibilidad» de la entrada en directo, en dB (positivo = reacciona más). */
+  /** The live input's «sensitivity», in dB (positive = reacts more). */
   get liveTrimDb(): number {
     return this.liveTrim
   }
@@ -440,18 +444,18 @@ class AudioEngine {
   }
 
   /**
-   * Coloca la ventana de decibelios del analizador según la fuente activa.
+   * Places the analyser's decibel window according to the active source.
    *
-   * La corrección se aplica MOVIENDO la ventana, no retocando lo que devuelve.
-   * Los valores 0..255 están recortados por los dos extremos: en un tema fuerte
-   * los graves ya saturan, así que sumarles la corrección después no sube nada
-   * mientras que en el tema flojo sí — y las dos pistas acababan MÁS separadas
-   * que sin corregir. Bajando la ventana, una señal floja se mide en el tramo
-   * donde de verdad vive.
+   * The correction is applied by MOVING the window, not by retouching what it
+   * returns. The 0..255 values are clipped at both ends: on a loud track the
+   * lows already saturate, so adding the correction afterwards raises nothing
+   * while on the quiet track it does — and the two tracks ended up FURTHER apart
+   * than uncorrected. By lowering the window, a quiet signal is measured in the
+   * range where it actually lives.
    *
-   * Fichero y directo guardan su número POR SEPARADO: cargar la pista de otro
-   * proyecto pone el auto-gain a 0 mientras la mide, y con un solo número eso
-   * borraba la sensibilidad que se había ajustado para el directo.
+   * File and live input keep their number SEPARATELY: loading another project's
+   * track sets auto-gain to 0 while it is measured, and with a single number
+   * that wiped the sensitivity tuned for the live input.
    */
   private applyDbWindow() {
     const db = this.liveActive ? this.liveTrim : this.autoGain
@@ -459,7 +463,7 @@ class AudioEngine {
     this.analyser.maxDecibels = MAX_DB - db
   }
 
-  /** Quita el audio cargado (al abrir un proyecto sin pista). */
+  /** Removes the loaded audio (when opening a project with no track). */
   clear() {
     this.el.pause()
     this.el.removeAttribute('src')
@@ -471,28 +475,28 @@ class AudioEngine {
     this.avisarCambioDePista()
   }
 
-  /** Suelta la url `blob:` de la pista cargada, si la hay. */
+  /** Releases the loaded track's `blob:` url, if there is one. */
   private releaseUrl() {
     if (!this.currentUrl) return
     URL.revokeObjectURL(this.currentUrl)
     this.currentUrl = null
   }
 
-  /** Mover la reproducción a un instante (segundos). */
+  /** Moves playback to an instant (seconds). */
   seek(time: number) {
     this.el.currentTime = time
     this.vaciarAnalisis()
   }
 
   /**
-   * Vacía la línea de retardo del análisis (la latencia del equipo).
+   * Empties the analysis delay line (the device latency).
    *
-   * Al pausar se queda con los últimos cientos de milisegundos de audio, y al
-   * saltar o volver a reproducir los soltaría: la imagen reaccionaría un rato a
-   * un sonido que ya no suena. Un nodo de retardo no se puede vaciar, así que se
-   * cambia por uno nuevo, que es barato. Los saltos del BUCLE no pasan por aquí
-   * a propósito: allí el sonido que llega tarde es el final del bucle y la
-   * imagen tiene que seguir enseñándolo.
+   * On pause it keeps the last few hundred milliseconds of audio, and on a seek
+   * or on resuming it would let them out: the image would react for a while to a
+   * sound that is no longer playing. A delay node cannot be emptied, so it is
+   * swapped for a new one, which is cheap. The LOOP's jumps deliberately do not
+   * come through here: there the late-arriving sound is the end of the loop and
+   * the image has to keep showing it.
    */
   private vaciarAnalisis() {
     if (!(this.deviceLatency > 0) || this.liveActive) return
@@ -505,12 +509,13 @@ class AudioEngine {
   }
 
   /**
-   * Fija (o quita, con `null`) la región que se reproduce en bucle.
+   * Sets (or clears, with `null`) the region that plays on a loop.
    *
-   * El salto se vigila con rAF y no con el evento `timeupdate`, que solo dispara
-   * ~4 veces por segundo: con él el bucle se pasaría de largo hasta 250 ms, que
-   * se oyen. Fuera del bucle NO forzamos la posición, para poder arrastrar la
-   * cabeza libremente; el confinamiento se aplica al pulsar play.
+   * The jump is watched with rAF and not with the `timeupdate` event, which only
+   * fires ~4 times a second: with that, the loop would overshoot by up to 250 ms,
+   * which is audible. Outside the loop we do NOT force the position, so the
+   * playhead can be dragged freely; the confinement applies when play is
+   * pressed.
    */
   setLoop(loop: LoopRange | null) {
     this.loop = loop && loop.end > loop.start ? loop : null
@@ -522,15 +527,15 @@ class AudioEngine {
     }
   }
 
-  /** Región de bucle vigente (la lee el exportador para restaurarla). */
+  /** The loop region in force (the exporter reads it to restore it). */
   get loopRange(): LoopRange | null {
     return this.loop
   }
 
   /**
-   * Pista de audio para grabar el export. Se cablea a la salida del analizador
-   * la primera vez que se pide y se queda: el nodo es permanente, así que sus
-   * pistas NO deben detenerse al acabar una grabación.
+   * The audio track for recording the export. It is wired to the analyser's
+   * output the first time it is asked for and stays: the node is permanent, so
+   * its tracks must NOT be stopped when a recording ends.
    */
   recordingStream(): MediaStream {
     if (!this.recDest) {
@@ -548,10 +553,10 @@ class AudioEngine {
   }
 
   /**
-   * Cablea el elemento del fichero. Una sola vez: `createMediaElementSource` no
-   * se puede llamar dos veces sobre el mismo elemento. Se deja para la primera
-   * carga (y no para el constructor) porque desde ese momento el sonido del
-   * elemento ya solo sale a través del contexto de audio.
+   * Wires up the file element. Once only: `createMediaElementSource` cannot be
+   * called twice on the same element. It is left for the first load (and not for
+   * the constructor) because from that moment on the element's sound only comes
+   * out through the audio context.
    */
   private ensureGraph() {
     if (this.source) return
@@ -559,14 +564,14 @@ class AudioEngine {
     this.source.connect(this.fileInput)
   }
 
-  // --- Entrada en directo -----------------------------------------------------
+  // --- Live input -------------------------------------------------------------
 
   /**
-   * Conecta una entrada en directo (pestaña, sistema o dispositivo) al análisis.
+   * Connects a live input (tab, system or device) to the analysis.
    *
-   * La abre quien llama (`mediaDevices.ts`): aquí solo se engancha. El fichero
-   * se pausa y se silencia su entrada, los altavoces dejan de recibir nada, la
-   * latencia visual deja de restarse y el reloj del directo empieza a contar.
+   * The caller opens it (`mediaDevices.ts`): here it is only hooked up. The file
+   * is paused and its input muted, the speakers stop receiving anything, the
+   * visual latency stops being subtracted and the live clock starts counting.
    */
   startLive(stream: MediaStream, info: LiveInfo) {
     this.stopLive(false)
@@ -578,21 +583,21 @@ class AudioEngine {
     this.liveInput.gain.value = 1
     this.monitor.gain.value = 0
     if (this.recDelay) this.recDelay.delayTime.value = this.recordingDelay()
-    // En directo no hay equipo de salida que compensar: suena en la sala.
+    // Live there is no output equipment to compensate for: it sounds in the room.
     this.analysisDelay.delayTime.value = 0
     this.info = info
     this.liveStartedAt = this.ctx.currentTime
     for (const pista of stream.getAudioTracks()) pista.addEventListener('ended', this.pistaTerminada)
-    // Se activa desde un clic, que es justo lo que el navegador pide para
-    // despertar el contexto.
+    // It is switched on from a click, which is exactly what the browser wants
+    // in order to wake the context.
     void this.ctx.resume()
     this.applyDbWindow()
     for (const cb of this.liveCbs) cb()
   }
 
   /**
-   * Desconecta el directo y deja el fichero como estaba. `avisar` en falso
-   * cuando se llama solo para limpiar antes de conectar otra entrada.
+   * Disconnects the live input and leaves the file as it was. `avisar` false
+   * when it is called only to clean up before connecting another input.
    */
   stopLive(avisar = true) {
     const stream = this.liveStream
@@ -613,9 +618,10 @@ class AudioEngine {
   }
 
   /**
-   * La pista se ha cortado sola: se desenchufó el dispositivo o se pulsó
-   * «Dejar de compartir». Se desconecta todo y se avisa aparte, para que la
-   * interfaz pueda contar qué ha pasado en vez de volver a «parado» sin más.
+   * The track cut out on its own: the device was unplugged or «Stop sharing»
+   * was pressed. Everything is disconnected and announced separately, so the
+   * interface can say what happened instead of simply going back to
+   * «stopped».
    */
   private pistaTerminada = () => {
     this.stopLive()
@@ -631,33 +637,33 @@ class AudioEngine {
   }
 
   /**
-   * Segundos desde que se activó el directo.
+   * Seconds since the live input was switched on.
    *
-   * Por el reloj del contexto de audio y no por `performance.now()`: es el que
-   * marca las muestras que se analizan, y no se detiene ni se acelera con los
-   * saltos de `requestAnimationFrame`.
+   * By the audio context's clock and not by `performance.now()`: it is the one
+   * that stamps the samples being analysed, and it neither stops nor speeds up
+   * with `requestAnimationFrame`'s jumps.
    */
   get liveElapsed(): number {
     return this.liveStream ? Math.max(0, this.ctx.currentTime - this.liveStartedAt) : 0
   }
 
-  /** Avisa al activar o desactivar el directo. Devuelve cómo dejar de escuchar. */
+  /** Announces the live input being switched on or off. It returns how to stop listening. */
   onLiveChanged(cb: () => void): () => void {
     this.liveCbs.add(cb)
     return () => this.liveCbs.delete(cb)
   }
 
-  /** Avisa cuando la entrada en directo se corta sola. */
+  /** Announces when the live input cuts out on its own. */
   onLiveEnded(cb: () => void): () => void {
     this.liveEndedCbs.add(cb)
     return () => this.liveEndedCbs.delete(cb)
   }
 
   /**
-   * Nivel de lo que entra ahora mismo (RMS, 0..1), para el medidor.
+   * The level of what is coming in right now (RMS, 0..1), for the meter.
    *
-   * De la forma de onda y no del espectro: es lo que un medidor de nivel
-   * enseña, y no depende de la ventana de decibelios que mueve la sensibilidad.
+   * From the waveform and not from the spectrum: it is what a level meter shows,
+   * and it does not depend on the decibel window the sensitivity moves.
    */
   readLevel(): number {
     const buf = this.timeBuf.subarray(0, this.analyser.fftSize)
@@ -679,23 +685,23 @@ class AudioEngine {
     this.loopRaf = requestAnimationFrame(this.watchLoop)
   }
 
-  /** Registrar un callback para cuando el audio termina. */
+  /** Registers a callback for when the audio ends. */
   onEnded(cb: () => void) {
     this.endedCb = cb
   }
 
   /**
-   * Arranca la reproducción.
+   * Starts playback.
    *
-   * Lanza un error con un mensaje presentable si no se puede: el navegador
-   * rechaza `play()` en unos cuantos casos (la política de reproducción
-   * automática, un formato que no lee, el contexto de audio que no despierta) y
-   * la promesa rechazada se perdía sin que nadie la recogiera — el botón se
-   * quedaba en ▶ y no pasaba absolutamente nada.
+   * It throws an error with a presentable message if it cannot: the browser
+   * refuses `play()` in a fair few cases (the autoplay policy, a format it does
+   * not read, an audio context that will not wake) and the rejected promise was
+   * lost with nobody catching it — the button stayed on ▶ and absolutely
+   * nothing happened.
    */
   async play() {
-    // En directo el fichero no suena: su entrada está a 0 y los altavoces
-    // también. Reproducirlo sería mover una posición que nadie oye.
+    // Live the file does not sound: its input is at 0 and so are the speakers.
+    // Playing it would be moving a position nobody hears.
     if (this.liveActive) {
       throw new Error('Con la entrada en directo activa no se reproduce el fichero.')
     }
@@ -703,8 +709,8 @@ class AudioEngine {
     try {
       await this.ctx.resume()
     } catch {
-      // Un `resume` que falla no siempre impide reproducir; lo que decide es el
-      // estado en el que se queda el contexto, que se mira justo debajo.
+      // A failed `resume` does not always prevent playback; what decides is the
+      // state the context ends up in, which is checked just below.
     }
     if (this.ctx.state !== 'running') {
       throw new Error(
@@ -713,7 +719,7 @@ class AudioEngine {
           'esta pestaña no esté silenciada (clic derecho en la pestaña → Activar sonido).',
       )
     }
-    // Con bucle activo, arrancar siempre DENTRO de la región seleccionada.
+    // With the loop active, always start INSIDE the selected region.
     const loop = this.loop
     if (loop && (this.el.currentTime < loop.start || this.el.currentTime >= loop.end - 0.01)) {
       this.el.currentTime = loop.start
@@ -736,8 +742,8 @@ class AudioEngine {
   }
 
   /**
-   * Estado de la salida de sonido, para el aviso y para la página de
-   * diagnóstico: lo que hay que mirar cuando alguien dice "no se oye nada".
+   * The state of the sound output, for the warning and for the diagnostics
+   * page: what to look at when somebody says "there is no sound".
    */
   get estadoSalida(): {
     contexto: AudioContextState
@@ -767,7 +773,7 @@ class AudioEngine {
     return this.el.currentTime
   }
 
-  /** Número de bins del espectro (mitad de fftSize). */
+  /** The spectrum's bin count (half of fftSize). */
   get binCount(): number {
     return this.analyser.frequencyBinCount
   }
@@ -777,33 +783,34 @@ class AudioEngine {
   }
 
   /**
-   * Cuánto va por detrás el análisis en vivo, en segundos.
+   * How far behind the live analysis runs, in seconds.
    *
-   * El `AnalyserNode` mide las últimas `FFT_SIZE` muestras: su ventana termina
-   * AHORA, así que su centro de masa cae media ventana antes. Son 46 ms a
-   * 44,1 kHz — cuatro veces más que con la ventana de 1024 de antes, y ya
-   * audibles como un desfase entre el bombo y el golpe visual.
+   * The `AnalyserNode` measures the last `FFT_SIZE` samples: its window ends
+   * NOW, so its centre of mass falls half a window earlier. That is 46 ms at
+   * 44.1 kHz — four times more than with the old 1024 window, and already
+   * audible as a lag between the kick and the visual hit.
    *
-   * No se arregla mirando hacia delante: las muestras que faltan todavía no han
-   * sonado. Lo que sí se puede es RETRASAR el sonido otro tanto, que es lo que
-   * hace `outputDelay`. El render offline hace la otra mitad centrando su
-   * ventana (ver `fft.ts`); las dos tienen que moverse juntas o la preview y el
-   * export dejan de coincidir.
+   * It cannot be fixed by looking ahead: the missing samples have not sounded
+   * yet. What can be done is DELAYING the sound by the same amount, which is
+   * what `outputDelay` does. The offline render does the other half by centring
+   * its window (see `fft.ts`); the two have to move together or the preview and
+   * the export stop matching.
    *
-   * Sale de la frecuencia REAL del contexto y no de un 44100 escrito a mano: a
-   * 48 kHz media ventana son 42,7 ms, no 46.
+   * It comes from the context's REAL rate and not from a hand-written 44100: at
+   * 48 kHz half a window is 42.7 ms, not 46.
    */
   get visualLatency(): number {
-    // En directo no hay retardo de salida que compensar: el sonido no pasa por
-    // aquí, suena en la sala (ver `songClock`).
+    // Live there is no output delay to compensate for: the sound does not pass
+    // through here, it sounds in the room (see `songClock`).
     return this.liveActive ? 0 : FFT_SIZE / 2 / this.ctx.sampleRate + this.deviceLatency
   }
 
   /**
-   * La latencia del EQUIPO de salida, en milisegundos (auriculares Bluetooth,
-   * interfaces con búfer grande…). Retrasa el análisis y el reloj visual, no
-   * el sonido. Es de la MÁQUINA, no del proyecto: la guarda la aplicación, no
-   * el documento, y no afecta al export (que empareja imagen y sonido en el
+   * The output EQUIPMENT's latency, in milliseconds (Bluetooth headphones,
+   * interfaces with a large buffer…). It delays the analysis and the visual
+   * clock, not the sound. It belongs to the MACHINE, not the project: the
+   * application stores it, not the document, and it does not affect the export
+   * (which pairs image and sound in the
    * fichero).
    */
   setDeviceLatency(ms: number) {
@@ -813,42 +820,44 @@ class AudioEngine {
   }
 
   /**
-   * Cuánto retrasar el audio que se GRABA con ⏺ para que cuadre con la imagen.
+   * How much to delay the audio RECORDED with ⏺ so it lines up with the image.
    *
-   * En directo, media ventana (la imagen sale del análisis, que va centrado).
-   * Con fichero, la latencia del equipo: la imagen la espera, así que el audio
-   * grabado tiene que esperar lo mismo o el vídeo saldría descuadrado.
+   * Live, half a window (the image comes from the analysis, which is centred).
+   * With a file, the device latency: the image waits for it, so the recorded
+   * audio has to wait the same or the video would come out out of step.
    */
   private recordingDelay(): number {
     return this.liveActive ? FFT_SIZE / 2 / this.ctx.sampleRate : this.deviceLatency
   }
 
   /**
-   * Identidad de la pista cargada (su url `blob:`), o `null` sin audio.
+   * The loaded track's identity (its `blob:` url), or `null` with no audio.
    *
-   * Sirve como clave de caché: dos análisis del mismo blob son el mismo
-   * análisis, y cambiar de pista tiene que invalidar todo lo derivado de ella.
+   * It serves as a cache key: two analyses of the same blob are the same
+   * analysis, and changing track has to invalidate everything derived from
+   * it.
    */
   get sourceUrl(): string | null {
     return this.currentUrl
   }
 
-  /** Copia el espectro actual (magnitudes 0..255 por bin) en `out`, para dibujarlo. */
+  /** Copies the current spectrum (magnitudes 0..255 per bin) into `out`, to draw it. */
   readSpectrum(out: Uint8Array<ArrayBuffer>) {
     this.analyser.getByteFrequencyData(out)
   }
 
   /**
    * Energía media (0..1) de un rango de frecuencias arbitrario [loHz, hiHz].
-   * Es la señal de modulación: el usuario elige el rango arrastrando el espectro.
+   * It is the modulation signal: the user picks the range by dragging on the
+   * spectrum.
    *
-   * El espectro se lee del analizador UNA vez por fotograma (ver `beginFrame`)
-   * y se reparte entre todos los mandos.
+   * The spectrum is read from the analyser ONCE per frame (see `beginFrame`)
+   * and shared out among every control.
    *
-   * Los dos caminos —el vivo y el espectro impuesto del render offline— pasan
-   * por `energyOf`, la misma función. Tenerla duplicada aquí era la forma de que
-   * la preview y el vídeo exportado se separasen el día que alguien tocara una
-   * de las dos cuentas y no la otra.
+   * Both paths — the live one and the offline render's imposed spectrum — go
+   * through `energyOf`, the same function. Having it duplicated here was the way
+   * for the preview and the exported video to drift apart the day someone
+   * touched one of the two calculations and not the other.
    */
   getEnergy(loHz: number, hiHz: number): number {
     const frozen = this.frozenSpectrum
@@ -861,8 +870,8 @@ class AudioEngine {
   }
 
   /**
-   * Flujo espectral de una banda: cuánta energía SUBE respecto al fotograma
-   * anterior. Es la señal con la que se detectan los golpes.
+   * A band's spectral flux: how much energy RISES against the previous frame. It
+   * is the signal beats are detected with.
    */
   getFlux(loHz: number, hiHz: number): number {
     const frozen = this.frozenSpectrum
@@ -879,13 +888,13 @@ class AudioEngine {
 }
 
 /**
- * La cuenta vive en `bands.ts`, que no depende de Web Audio y por eso se puede
- * comprobar sin navegador. Se reexporta desde aquí porque el mapa de tiempo del
- * motor la usa sobre el espectrograma offline: es la MISMA cuenta que hace el
- * analizador en vivo, y si las dos difirieran la velocidad del vídeo en la
- * preview y en el export tampoco coincidirían.
+ * The calculation lives in `bands.ts`, which does not depend on Web Audio and
+ * can therefore be checked with no browser. It is re-exported from here because
+ * the engine's time map uses it over the offline spectrogram: it is the SAME
+ * calculation the live analyser does, and if the two differed the video's speed
+ * in the preview and in the export would not match either.
  */
 export { energyOf }
 
-/** Instancia única compartida por toda la app. */
+/** The single instance shared by the whole app. */
 export const audioEngine = new AudioEngine()
