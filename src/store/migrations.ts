@@ -43,7 +43,7 @@ import {
 } from './tree'
 
 /** The version this build writes. ALWAYS raise it when the doc's shape changes. */
-export const DOC_VERSION = 20
+export const DOC_VERSION = 21
 
 /** A half-migrated document: it does not meet the `SavedDoc` contract yet. */
 type AnyDoc = Record<string, unknown>
@@ -255,11 +255,30 @@ function normalizeShape(raw: unknown, mediaType: unknown): ShapeState | null {
   for (const [key, p] of Object.entries((s.params ?? {}) as Record<string, unknown>)) {
     params[key] = normalizeParam(p)
   }
-  // Only a path has points; cleaned up, with nothing that is not a number.
+  // Only a path has points; cleaned up, with nothing that is not a number. The
+  // Bézier handles are kept when they are there and dropped when they are not,
+  // which is the difference between an automatic point and one shaped by hand:
+  // copying the point as `{x, y}` and nothing else — which is what this did
+  // until 2026-09-20 — wiped every handle on the next load.
+  const tirador = (h: unknown) => {
+    const v = h as { x?: unknown; y?: unknown } | null | undefined
+    return v && Number.isFinite(v.x) && Number.isFinite(v.y)
+      ? { x: v.x as number, y: v.y as number }
+      : undefined
+  }
   const points = Array.isArray(s.points)
     ? (s.points as Record<string, unknown>[])
         .filter((p) => p && Number.isFinite(p.x as number) && Number.isFinite(p.y as number))
-        .map((p) => ({ x: p.x as number, y: p.y as number }))
+        .map((p) => {
+          const hIn = tirador(p.hIn)
+          const hOut = tirador(p.hOut)
+          return {
+            x: p.x as number,
+            y: p.y as number,
+            ...(hIn ? { hIn } : {}),
+            ...(hOut ? { hOut } : {}),
+          }
+        })
     : undefined
   return {
     kind: kind as ShapeState['kind'],
@@ -543,6 +562,13 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
 
   // 19 → 20: per-layer depth-map adjustments (`depth`). Nothing to convert: no
   // v19 layer had them, and `null` is the map as it comes.
+  (doc) => doc,
+
+  // 20 → 21: Bézier handles on a path's points (`hIn`/`hOut`). Nothing to
+  // convert: a point with no handles is AUTOMATIC, which is exactly how every
+  // v20 point behaved, so an old path is drawn identically. What DID have to
+  // change is `normalizeShape`, which copied each point as `{x, y}` and would
+  // therefore have wiped every handle on the next load.
   (doc) => doc,
 ]
 

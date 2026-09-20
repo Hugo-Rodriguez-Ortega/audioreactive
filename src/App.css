@@ -2020,6 +2020,30 @@ input[type='range'] {
   opacity: 0.85;
   pointer-events: none;
 }
+/* El punto cuyos tiradores se ven. */
+.path-point.elegido {
+  fill: var(--accent);
+  stroke: var(--panel);
+}
+/* Un punto con la curva hecha a mano: cuadrado, para distinguirlo de un vistazo
+   de los que siguen a «Suavizado». No hay `shape-rendering` que convierta un
+   círculo en cuadrado, así que se marca con el grosor del trazo. */
+.path-point.manual {
+  stroke-width: 3.5;
+}
+.path-handle-line {
+  stroke: var(--accent);
+  stroke-width: 1;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.path-handle {
+  fill: var(--accent);
+  stroke: var(--panel);
+  stroke-width: 1.5;
+  cursor: grab;
+  pointer-events: all;
+}
 .path-help {
   position: absolute;
   top: 10px;

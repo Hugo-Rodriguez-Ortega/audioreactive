@@ -1038,3 +1038,68 @@ describe('v12 → v13 · capas de cámara', () => {
     expect(out.version).toBe(DOC_VERSION)
   })
 })
+
+describe('los tiradores de un trazado sobreviven a la carga (2026-09-20)', () => {
+  it('se conservan al normalizar, y un punto sin ellos sigue sin ellos', () => {
+    const doc = {
+      ...legacyDoc(),
+      version: DOC_VERSION,
+      layers: [
+        {
+          kind: 'layer',
+          id: 'ly1',
+          name: 'trazado',
+          visible: true,
+          mediaType: 'shape',
+          shape: {
+            kind: 'path',
+            params: {},
+            points: [
+              { x: 0, y: 0 },
+              { x: 10, y: 0, hIn: { x: -3, y: -4 }, hOut: { x: 3, y: 4 } },
+            ],
+          },
+          effects: [],
+        },
+      ],
+    }
+    const out = migrateDoc<{ layers: { shape: { points: unknown[] } }[] }>(doc)!
+    const puntos = out.layers[0].shape.points as {
+      x: number
+      hIn?: { x: number }
+      hOut?: { y: number }
+    }[]
+    // Hasta el 2026-09-20 esto copiaba el punto como {x, y} y borraba los
+    // tiradores en cada carga: el trazado volvía recto sin que nadie lo tocara.
+    expect(puntos[1].hIn).toEqual({ x: -3, y: -4 })
+    expect(puntos[1].hOut).toEqual({ x: 3, y: 4 })
+    expect(puntos[0].hIn).toBeUndefined()
+    expect(puntos[0].hOut).toBeUndefined()
+  })
+
+  it('un tirador con basura dentro se descarta en vez de romper la curva', () => {
+    const doc = {
+      ...legacyDoc(),
+      version: DOC_VERSION,
+      layers: [
+        {
+          kind: 'layer',
+          id: 'ly1',
+          name: 'trazado',
+          visible: true,
+          mediaType: 'shape',
+          shape: {
+            kind: 'path',
+            params: {},
+            points: [{ x: 0, y: 0, hIn: { x: 'no', y: 2 }, hOut: null }],
+          },
+          effects: [],
+        },
+      ],
+    }
+    const out = migrateDoc<{ layers: { shape: { points: unknown[] } }[] }>(doc)!
+    const punto = out.layers[0].shape.points[0] as { hIn?: unknown; hOut?: unknown }
+    expect(punto.hIn).toBeUndefined()
+    expect(punto.hOut).toBeUndefined()
+  })
+})

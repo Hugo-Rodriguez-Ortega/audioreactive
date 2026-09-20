@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore, type Layer, type PathPoint } from '../store/useStore'
 import { findNode } from '../store/tree'
 import { engineRef } from '../engine/VisualEngine'
-import { insertPoint, nearestOnPath, samplePath } from '../shapes/path'
+import {
+  esManual,
+  handlesAuto,
+  insertPoint,
+  nearestOnPath,
+  samplePath,
+  setHandle,
+  togglePointCorner,
+} from '../shapes/path'
 
 /**
  * The pen: drawing and editing a PATH on the canvas (2026-09-19).
@@ -26,15 +34,25 @@ import { insertPoint, nearestOnPath, samplePath } from '../shapes/path'
  * works because the transform from the layer to the screen is affine and a
  * Catmull-Rom curve survives that untouched.
  *
- * No Bézier handles on purpose: «Suavizado» makes the curve pass through the
- * points, which is what you expect when marking them, and one more layer of
- * controls to learn added nothing to a line that is going to move with the
- * music.
+ * Bézier handles (2026-09-20, Hugo's call: complete ones, Illustrator style).
+ * The point selected while editing shows its two handles; dragging one bends
+ * the curve and the opposite handle follows, in line, keeping its own length —
+ * ⌥ while dragging breaks that and makes a corner with two different curves. A
+ * double click on a point switches it between CORNER (handles at zero, a
+ * vertex) and AUTOMATIC (no handles: it follows «Suavizado», which is how every
+ * point behaved before this existed and why an old project opens identical).
+ *
+ * The handles travel to the screen as VECTORS —`toHost(point + handle)` minus
+ * `toHost(point)`— because they are stored relative to their point. That is
+ * also what makes them survive the layer being moved, scaled or rotated
+ * without touching them.
  */
 
 const AGARRE = 9
 /** How close to the line the cursor has to be for the ghost point to appear. */
 const AGARRE_LINEA = 14
+/** Two clicks on the same point within this are a double click, in ms. */
+const DOBLE_CLIC = 400
 let gestos = 0
 
 export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) {
@@ -60,10 +78,23 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
   const cerrado = useStore((s) => Math.round(base(s, 'closed')) === 1)
   const setPathPoints = useStore((s) => s.setPathPoints)
   const setPathEditing = useStore((s) => s.setPathEditing)
-  const [pantalla, setPantalla] = useState<{ x: number; y: number }[]>([])
+  const [pantalla, setPantalla] = useState<PathPoint[]>([])
   /** Where a point would be inserted if you clicked now (editing, over the line). */
-  const [fantasma, setFantasma] = useState<{ x: number; y: number; segmento: number } | null>(null)
+  const [fantasma, setFantasma] = useState<
+    { x: number; y: number; segmento: number; u: number } | null
+  >(null)
+  /** The point whose handles are shown. Only one at a time, as in any vector editor. */
+  const [elegido, setElegido] = useState<number | null>(null)
   const gesto = useRef<{ i: number; clave: string } | null>(null)
+  /** The last click on a point, to spot the double one. */
+  const ultimoEnPunto = useRef<{ i: number; t: number } | null>(null)
+  /** A handle being dragged: which point, which side, and where it started. */
+  const gestoTirador = useRef<{
+    i: number
+    lado: 'in' | 'out'
+    clave: string
+    base: { hIn: { x: number; y: number }; hOut: { x: number; y: number } }
+  } | null>(null)
 
   // The points on screen, re-measured every frame: the layer can move
   // (modulated placement, view zoom) while it is being edited.
@@ -78,8 +109,21 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
       const n = findNode(lista.layers, id)
       const pts = n && n.kind === 'layer' ? (n.shape?.points ?? []) : []
       if (!engine) return
-      const nuevos = pts.map((p) => engine.shapePointToHost(id, p) ?? { x: 0, y: 0 })
-      const firma = nuevos.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
+      const nuevos: PathPoint[] = pts.map((p) => {
+        const base = engine.shapePointToHost(id, p) ?? { x: 0, y: 0 }
+        // A handle is a VECTOR, so it is converted as the difference between
+        // its tip and its point: that way it inherits the layer's rotation and
+        // scale without inheriting its position twice.
+        const vector = (h?: { x: number; y: number }) => {
+          if (!h) return undefined
+          const punta = engine.shapePointToHost(id, { x: p.x + h.x, y: p.y + h.y })
+          return punta ? { x: punta.x - base.x, y: punta.y - base.y } : undefined
+        }
+        return { x: base.x, y: base.y, hIn: vector(p.hIn), hOut: vector(p.hOut) }
+      })
+      const firma = nuevos
+        .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)},${p.hIn?.x.toFixed(1) ?? '-'},${p.hIn?.y.toFixed(1) ?? '-'},${p.hOut?.x.toFixed(1) ?? '-'},${p.hOut?.y.toFixed(1) ?? '-'}`)
+        .join(' ')
       if (firma === anterior) return
       anterior = firma
       setPantalla(nuevos)
@@ -153,6 +197,26 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
         setPathPoints(id, puntos.filter((_, j) => j !== i))
         return
       }
+      /*
+        Two clicks on the same point: corner ⇄ automatic.
+
+        It is counted by hand instead of using `onDoubleClick` because this very
+        handler calls `preventDefault()` —it has to, or the drag selects text
+        and the canvas gets the gesture too— and that stops the browser from
+        ever producing the double click.
+      */
+      if (mode === 'edit') {
+        const ahora = Date.now()
+        const previo = ultimoEnPunto.current
+        ultimoEnPunto.current = { i, t: ahora }
+        if (previo && previo.i === i && ahora - previo.t < DOBLE_CLIC) {
+          ultimoEnPunto.current = null
+          setPathPoints(id, togglePointCorner(puntos, i))
+          setElegido(i)
+          return
+        }
+      }
+      if (mode === 'edit') setElegido(i)
       gesto.current = { i, clave: `path:${id}:${++gestos}` }
       e.currentTarget.setPointerCapture(e.pointerId)
       return
@@ -168,9 +232,14 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
           caja.top + fantasma.y,
         )
         if (local) {
-          const nuevos = insertPoint(puntos, fantasma.segmento, local)
+          const nuevos = insertPoint(puntos, fantasma.segmento, local, {
+            cerrado,
+            suavizado,
+            u: fantasma.u,
+          })
           setPathPoints(id, nuevos)
           setFantasma(null)
+          setElegido(fantasma.segmento + 1)
           gesto.current = { i: fantasma.segmento + 1, clave: `path:${id}:${++gestos}` }
           e.currentTarget.setPointerCapture(e.pointerId)
           return
@@ -206,7 +275,12 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
         fantasma.segmento !== cerca.segmento ||
         Math.hypot(fantasma.x - cerca.punto.x, fantasma.y - cerca.punto.y) > 0.5
       ) {
-        setFantasma({ x: cerca.punto.x, y: cerca.punto.y, segmento: cerca.segmento })
+        setFantasma({
+          x: cerca.punto.x,
+          y: cerca.punto.y,
+          segmento: cerca.segmento,
+          u: cerca.u,
+        })
       }
       return
     }
@@ -214,15 +288,88 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
     if (!local) return
     setPathPoints(
       id,
-      puntos.map((q, j): PathPoint => (j === g.i ? local : q)),
+      // Only the position: the handles are relative, so they travel with the
+      // point. Writing `local` whole would wipe them out on the first drag.
+      puntos.map((q, j): PathPoint => (j === g.i ? { ...q, x: local.x, y: local.y } : q)),
       g.clave,
     )
+  }
+
+  /**
+   * Grabbing a handle. If the point was automatic, what it HAD is written down
+   * first (both handles), so the curve carries on from where it was instead of
+   * jumping.
+   */
+  const onDownTirador = (e: React.PointerEvent<SVGElement>, i: number, lado: 'in' | 'out') => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    e.preventDefault()
+    gestoTirador.current = {
+      i,
+      lado,
+      clave: `path:${id}:tirador:${++gestos}`,
+      base: handlesAuto(puntos, cerrado, suavizado, i),
+    }
+    ;(e.currentTarget as SVGElement).setPointerCapture(e.pointerId)
+  }
+
+  const onMoveTirador = (e: React.PointerEvent<SVGElement>) => {
+    const g = gestoTirador.current
+    if (!g) return
+    e.stopPropagation()
+    const punta = engineRef.current?.shapePointFromClient(id, e.clientX, e.clientY)
+    const punto = puntos[g.i]
+    if (!punta || !punto) return
+    setPathPoints(
+      id,
+      setHandle(
+        puntos,
+        g.i,
+        g.lado,
+        { x: punta.x - punto.x, y: punta.y - punto.y },
+        e.altKey,
+        g.base,
+      ),
+      g.clave,
+    )
+  }
+
+  const onUpTirador = (e: React.PointerEvent<SVGElement>) => {
+    if (!gestoTirador.current) return
+    e.stopPropagation()
+    gestoTirador.current = null
+    const el = e.currentTarget as SVGElement
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId)
   }
 
   const onUp = (e: React.PointerEvent<SVGSVGElement>) => {
     gesto.current = null
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
   }
+
+  /*
+    The handles that are shown: those of the selected point, and only while
+    editing. A point that has never been touched has none written down, so the
+    ones the curve is ALREADY using are shown — that is what you grab to shape
+    it for the first time.
+
+    They are worked out over the on-screen points, which is legitimate because
+    the transform from the layer to the screen is affine: a cubic survives it
+    and so do its controls.
+  */
+  const tiradores =
+    mode === 'edit' && elegido !== null && pantalla[elegido] && pantalla.length > 1
+      ? (() => {
+          const p = pantalla[elegido]
+          const auto = handlesAuto(pantalla, cerrado, suavizado, elegido)
+          return {
+            i: elegido,
+            p,
+            hIn: p.hIn ?? auto.hIn,
+            hOut: p.hOut ?? auto.hOut,
+          }
+        })()
+      : null
 
   return (
     <div className="path-editor">
@@ -246,20 +393,51 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
         {fantasma && !gesto.current && (
           <circle cx={fantasma.x} cy={fantasma.y} r={5} className="path-point fantasma" />
         )}
+        {tiradores && (
+          <g className="path-handles">
+            {(['in', 'out'] as const).map((lado) => {
+              const h = lado === 'in' ? tiradores.hIn : tiradores.hOut
+              const punta = { x: tiradores.p.x + h.x, y: tiradores.p.y + h.y }
+              return (
+                <g key={lado}>
+                  <line
+                    className="path-handle-line"
+                    x1={tiradores.p.x}
+                    y1={tiradores.p.y}
+                    x2={punta.x}
+                    y2={punta.y}
+                  />
+                  <circle
+                    className="path-handle"
+                    cx={punta.x}
+                    cy={punta.y}
+                    r={5}
+                    onPointerDown={(e) => onDownTirador(e, tiradores.i, lado)}
+                    onPointerMove={onMoveTirador}
+                    onPointerUp={onUpTirador}
+                    onPointerCancel={onUpTirador}
+                  />
+                </g>
+              )
+            })}
+          </g>
+        )}
         {pantalla.map((p, i) => (
           <circle
             key={i}
             cx={p.x}
             cy={p.y}
             r={i === 0 && mode === 'draw' && pantalla.length >= 3 ? 7 : 5}
-            className={`path-point${i === 0 ? ' primero' : ''}`}
+            className={`path-point${i === 0 ? ' primero' : ''}${
+              mode === 'edit' && i === elegido ? ' elegido' : ''
+            }${esManual(puntos[i]) ? ' manual' : ''}`}
           />
         ))}
       </svg>
       <p className="path-help">
         {mode === 'draw'
           ? 'Clic: añadir punto · clic en el primero: cerrar · ⌫ quita el último · Intro o doble clic: terminar'
-          : 'Arrastra los puntos · clic en la línea: añade uno · ⌥ clic quita uno · clic fuera, Intro o Esc: terminar'}
+          : 'Arrastra los puntos y sus tiradores · ⌥ arrastrando rompe la curva · doble clic: esquina ⇄ curva · clic en la línea añade un punto · ⌥ clic quita uno · clic fuera, Intro o Esc: terminar'}
       </p>
     </div>
   )

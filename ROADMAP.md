@@ -1893,12 +1893,37 @@ Zustand devolvía un objeto nuevo en cada llamada, Zustand 5 compara por identid
 re-renderizaba sin parar — la pluma creaba la capa y no ponía ni un punto. Arreglado (un selector
 por valor, cada uno devolviendo un número) y el e2e ampliado a 17 casos.
 
-**Tiradores de Bézier — decidido por Hugo el 2026-09-20: se hacen, completos, al estilo
-Illustrator.** Cada punto con dos tiradores, simétricos o rotos, y conversión entre esquina y
-curva. Cambia el modelo de datos (`PathPoint` gana tiradores → `DOC_VERSION` nueva y migración,
-que debe dejar los trazados ya guardados exactamente como se ven hoy) y obliga a decidir qué pasa
-con el mando «Suavizado» cuando un punto tiene tiradores propios. **4-6 h** más la migración. No
-empezado.
+**Tiradores de Bézier ✅ (2026-09-20).** Completos, al estilo Illustrator, como pidió Hugo.
+`PathPoint` gana `hIn`/`hOut` —guardados **relativos** al punto, así viajan con él sin tocarlos— y
+el documento sube a la **v21**.
+
+La pregunta que había que responder era qué pasa con «Suavizado» cuando un punto tiene tiradores
+propios, y la respuesta es un punto con **tres estados**: un punto sin tiradores es AUTOMÁTICO y
+sigue al mando, que es como se comportaban todos hasta ahora; en cuanto se arrastra un tirador
+pasa a MANUAL y deja de escucharlo; un doble clic lo hace ESQUINA (tiradores a cero, un vértice) y
+otro lo devuelve a automático. Así un proyecto viejo se abre idéntico y el mando global sigue
+sirviendo para lo que servía.
+
+Al elegir un punto se ven sus dos tiradores aunque nunca se hayan tocado: los de un punto
+automático son **los que la curva ya está usando**, que es lo que hay que poder agarrar la primera
+vez. Arrastrar uno alinea el opuesto conservándole su longitud; ⌥ rompe esa alineación y hace una
+esquina con dos curvas distintas.
+
+Por dentro, `samplePath` pasa de mezclar puntos Catmull-Rom a construir **una cúbica por tramo**:
+un punto con tirador lo usa y uno sin él saca su control de los vecinos y del suavizado. La curva
+resultante es exactamente la misma que antes —una cúbica es lineal en sus controles, así que
+mezclar dos que comparten extremos es mezclar sus controles—, y los 35 tests de geometría que ya
+existían lo confirmaron sin tocar ni uno. Insertar un punto en un tramo hecho a mano parte la
+cúbica con De Casteljau, así que la curva no cambia; en un tramo automático el punto entra sin
+tiradores, para no volver manual un trazado entero sin que nadie lo pida.
+
+**Dos fallos que solo salieron probándolo de verdad:** el dibujo del trazado tiraba los tiradores
+al pasar a píxeles (el editor enseñaba la curva y el lienzo la pintaba recta), y `normalizeShape`
+copiaba cada punto como `{x, y}`, con lo que los tiradores se habrían borrado en **cada carga del
+proyecto**. Los dos con test propio.
+
+10 tests de geometría y 2 de migración nuevos, y e2e `trazados-tiradores.mjs` (18 casos, incluido
+reabrir el proyecto).
 
 De **editar texto en el lienzo** hay una **primera versión
 (2026-09-19)**: doble clic en una capa de texto abre un cuadro pegado a ella, lo escrito se ve en

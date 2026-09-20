@@ -203,7 +203,14 @@ export const SHAPES: ShapeDef[] = [
     ],
     draw: (g, v, ctx) => {
       const u = unidad(ctx)
-      const puntos = (ctx.points ?? []).map((p) => ({ x: p.x * u, y: p.y * u }))
+      // The handles scale with the point: they are stored relative, so leaving
+      // them out here drew the path straight while the editor showed it curved.
+      const puntos = (ctx.points ?? []).map((p) => ({
+        x: p.x * u,
+        y: p.y * u,
+        hIn: p.hIn && { x: p.hIn.x * u, y: p.hIn.y * u },
+        hOut: p.hOut && { x: p.hOut.x * u, y: p.hOut.y * u },
+      }))
       if (puntos.length < 2) return
       const cerrado = Math.round(v.closed) === 1
       const linea = samplePath(puntos, cerrado, v.smooth)

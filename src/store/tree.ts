@@ -566,6 +566,21 @@ export interface ShapeState {
 export interface PathPoint {
   x: number
   y: number
+  /**
+   * The Bézier handles, RELATIVE to the point (2026-09-20).
+   *
+   * A point with neither is AUTOMATIC: its curve is worked out from its
+   * neighbours and the shape's «Suavizado», which is how every path behaved
+   * before handles existed and why an old project opens looking exactly the
+   * same. As soon as one handle is dragged the point becomes MANUAL and stops
+   * listening to that control — which is the only sane answer to «what does
+   * Suavizado do to a point you have shaped by hand».
+   *
+   * They are stored relative and not absolute so that moving the point carries
+   * its handles along without touching them.
+   */
+  hIn?: { x: number; y: number }
+  hOut?: { x: number; y: number }
 }
 
 /**

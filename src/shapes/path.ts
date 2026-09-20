@@ -11,46 +11,105 @@ import type { PathPoint } from '../store/tree'
 /** Steps per segment when smoothing: plenty for the straight bits not to show. */
 const PASOS = 16
 
-/** A Catmull-Rom point between `b` and `c`, with `a` and `d` as neighbours. */
-function catmull(a: PathPoint, b: PathPoint, c: PathPoint, d: PathPoint, u: number): PathPoint {
-  const u2 = u * u
-  const u3 = u2 * u
+/** A cubic Bézier segment: its two ends and the two controls in between. */
+export interface Tramo {
+  b: PathPoint
+  c1: PathPoint
+  c2: PathPoint
+  c: PathPoint
+}
+
+/** Does this path have any hand-shaped point? */
+export const conTiradores = (puntos: readonly PathPoint[]) =>
+  puntos.some((p) => p.hIn !== undefined || p.hOut !== undefined)
+
+/**
+ * Samples per control segment.
+ *
+ * It is the SAME for every segment even if only one of them curves: the number
+ * of samples is what lets a sample be traced back to the two points it was born
+ * between (`nearestOnPath`), and with a different count per segment that sum
+ * stops working.
+ */
+export const pasosPorSegmento = (puntos: readonly PathPoint[], suavizado: number) =>
+  suavizado > 0 || conTiradores(puntos) ? PASOS : 1
+
+/**
+ * The cubic that joins `b` with `c`, which is the ONE description of the curve.
+ *
+ * Everything the path can be is expressed here:
+ *
+ * - A point with a handle uses it, and nothing else touches that side.
+ * - A point with no handles is AUTOMATIC: its control is worked out from its
+ *   neighbours and «Suavizado», blending the straight segment (`s` = 0) with
+ *   Catmull-Rom (`s` = 1).
+ *
+ * The blend is done on the CONTROLS and not on the sampled points, and it comes
+ * out identical: a cubic is linear in its control points, so mixing two cubics
+ * that share their ends is the same as mixing their controls. That is what
+ * guarantees a path saved before handles existed is drawn exactly as it was —
+ * the old code blended points, this one blends controls, and the curve is the
+ * same one.
+ *
+ * (A straight line as a cubic has its controls at a third and two thirds;
+ * Catmull-Rom puts them at a sixth of the neighbours' span. Hence the numbers.)
+ */
+export function tramoDe(
+  puntos: readonly PathPoint[],
+  cerrado: boolean,
+  suavizado: number,
+  i: number,
+): Tramo {
+  const n = puntos.length
+  const s = Math.max(0, Math.min(1, suavizado))
+  const at = (k: number) =>
+    cerrado ? puntos[((k % n) + n) % n] : puntos[Math.max(0, Math.min(n - 1, k))]
+  const a = at(i - 1)
+  const b = at(i)
+  const c = at(i + 1)
+  const d = at(i + 2)
+
+  const c1 = b.hOut
+    ? { x: b.x + b.hOut.x, y: b.y + b.hOut.y }
+    : {
+        x: b.x + ((1 - s) * (c.x - b.x)) / 3 + (s * (c.x - a.x)) / 6,
+        y: b.y + ((1 - s) * (c.y - b.y)) / 3 + (s * (c.y - a.y)) / 6,
+      }
+  const c2 = c.hIn
+    ? { x: c.x + c.hIn.x, y: c.y + c.hIn.y }
+    : {
+        x: c.x - ((1 - s) * (c.x - b.x)) / 3 - (s * (d.x - b.x)) / 6,
+        y: c.y - ((1 - s) * (c.y - b.y)) / 3 - (s * (d.y - b.y)) / 6,
+      }
+  return { b: { x: b.x, y: b.y }, c1, c2, c: { x: c.x, y: c.y } }
+}
+
+/** A cubic evaluated at `u`. */
+export function enTramo(t: Tramo, u: number): PathPoint {
+  const v = 1 - u
   const f = (p0: number, p1: number, p2: number, p3: number) =>
-    0.5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (-p0 + 3 * p1 - 3 * p2 + p3) * u3)
-  return { x: f(a.x, b.x, c.x, d.x), y: f(a.y, b.y, c.y, d.y) }
+    v * v * v * p0 + 3 * v * v * u * p1 + 3 * v * u * u * p2 + u * u * u * p3
+  return { x: f(t.b.x, t.c1.x, t.c2.x, t.c.x), y: f(t.b.y, t.c1.y, t.c2.y, t.c.y) }
 }
 
 /**
- * The sampled line. With `suavizado` 0 it is the straight segments between the
- * points; with 1, a Catmull-Rom curve that passes THROUGH the points (what you
- * mark is where the line goes, which is what you expect without having to
- * handle Bézier handles). In between, a blend of the two.
+ * The sampled line. With `suavizado` 0 and no handles it is the straight
+ * segments between the points; with 1, a curve that passes THROUGH them. A
+ * point with handles follows its handles and ignores that control.
  */
 export function samplePath(puntos: readonly PathPoint[], cerrado: boolean, suavizado: number): PathPoint[] {
   const n = puntos.length
   if (n < 2) return puntos.map((p) => ({ ...p }))
-  const s = Math.max(0, Math.min(1, suavizado))
-  const at = (i: number) =>
-    cerrado ? puntos[((i % n) + n) % n] : puntos[Math.max(0, Math.min(n - 1, i))]
   const segmentos = cerrado ? n : n - 1
+  const pasos = pasosPorSegmento(puntos, suavizado)
   const out: PathPoint[] = []
   for (let i = 0; i < segmentos; i++) {
-    const b = at(i)
-    const c = at(i + 1)
-    const pasos = s > 0 ? PASOS : 1
-    for (let k = 0; k < pasos; k++) {
-      const u = k / pasos
-      const recto = { x: b.x + (c.x - b.x) * u, y: b.y + (c.y - b.y) * u }
-      if (s === 0) {
-        out.push(recto)
-        continue
-      }
-      const curvo = catmull(at(i - 1), b, c, at(i + 2), u)
-      out.push({ x: recto.x + (curvo.x - recto.x) * s, y: recto.y + (curvo.y - recto.y) * s })
-    }
+    const t = tramoDe(puntos, cerrado, suavizado, i)
+    for (let k = 0; k < pasos; k++) out.push(enTramo(t, k / pasos))
   }
   // The end: the last point, or the first one again if it is closed.
-  out.push({ ...at(cerrado ? n : n - 1) })
+  const ultimo = cerrado ? puntos[0] : puntos[n - 1]
+  out.push({ x: ultimo.x, y: ultimo.y })
   return out
 }
 
@@ -120,13 +179,17 @@ export function trimPath(
 }
 
 /** Where on a segment the point `p` falls, clamped to its ends, and how far it is. */
-function proyectar(a: PathPoint, b: PathPoint, p: PathPoint): { punto: PathPoint; dist: number } {
+function proyectar(
+  a: PathPoint,
+  b: PathPoint,
+  p: PathPoint,
+): { punto: PathPoint; dist: number; u: number } {
   const dx = b.x - a.x
   const dy = b.y - a.y
   const largo2 = dx * dx + dy * dy
   const u = largo2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / largo2)) : 0
   const punto = { x: a.x + dx * u, y: a.y + dy * u }
-  return { punto, dist: Math.hypot(p.x - punto.x, p.y - punto.y) }
+  return { punto, dist: Math.hypot(p.x - punto.x, p.y - punto.y), u }
 }
 
 /**
@@ -148,34 +211,194 @@ export function nearestOnPath(
   cerrado: boolean,
   suavizado: number,
   objetivo: PathPoint,
-): { segmento: number; punto: PathPoint; dist: number } | null {
+): { segmento: number; u: number; punto: PathPoint; dist: number } | null {
   const n = puntos.length
   if (n < 2) return null
   const linea = samplePath(puntos, cerrado, suavizado)
   if (linea.length < 2) return null
   // Samples per control segment: the same split `samplePath` makes, so a sample
   // can be traced back to the two points it was born between.
-  const porSegmento = suavizado > 0 ? PASOS : 1
-  let mejor: { segmento: number; punto: PathPoint; dist: number } | null = null
+  const porSegmento = pasosPorSegmento(puntos, suavizado)
+  let mejor: { segmento: number; u: number; punto: PathPoint; dist: number } | null = null
   const segmentos = cerrado ? n : n - 1
   for (let i = 0; i < linea.length - 1; i++) {
-    const { punto, dist } = proyectar(linea[i], linea[i + 1], objetivo)
+    const { punto, dist, u } = proyectar(linea[i], linea[i + 1], objetivo)
     if (mejor && dist >= mejor.dist) continue
     // The last sample closes the line and belongs to the last segment.
     const segmento = Math.min(segmentos - 1, Math.floor(i / porSegmento))
-    mejor = { segmento, punto, dist }
+    // How far along ITS segment the spot is, which is what lets the curve be
+    // split there without changing its shape.
+    const k = i - segmento * porSegmento
+    mejor = { segmento, u: Math.max(0, Math.min(1, (k + u) / porSegmento)), punto, dist }
   }
   return mejor
 }
 
-/** The points with a new one inserted after `segmento` (see `nearestOnPath`). */
+/**
+ * The points with a new one inserted after `segmento` (see `nearestOnPath`).
+ *
+ * If the stretch was shaped BY HAND, the cubic is split at `u` with De
+ * Casteljau and the three points involved get the handles that come out of it:
+ * the curve is then the very same one, only described with one more point.
+ * Without that, inserting into a hand-made curve would visibly deform it right
+ * where you clicked.
+ *
+ * If the stretch is AUTOMATIC the point goes in bare, which is what it did
+ * before handles existed: the curve is worked out from the neighbours and
+ * «Suavizado», so giving it handles would quietly turn the whole path manual
+ * and that control would stop doing anything.
+ */
 export function insertPoint(
   puntos: readonly PathPoint[],
   segmento: number,
   punto: PathPoint,
+  opciones?: { cerrado: boolean; suavizado: number; u: number },
 ): PathPoint[] {
-  const i = Math.max(0, Math.min(puntos.length - 1, Math.round(segmento))) + 1
+  const seg = Math.max(0, Math.min(puntos.length - 1, Math.round(segmento)))
+  const i = seg + 1
   const out = puntos.map((p) => ({ ...p }))
-  out.splice(i, 0, { ...punto })
+  const antes = out[seg]
+  const despues = out[i % out.length]
+  const manual = antes?.hOut !== undefined || despues?.hIn !== undefined
+
+  if (!opciones || !manual || puntos.length < 2) {
+    out.splice(i, 0, { x: punto.x, y: punto.y })
+    return out
+  }
+
+  const t = tramoDe(puntos, opciones.cerrado, opciones.suavizado, seg)
+  const u = Math.max(0, Math.min(1, opciones.u))
+  const mezcla = (a: PathPoint, b: PathPoint) => ({
+    x: a.x + (b.x - a.x) * u,
+    y: a.y + (b.y - a.y) * u,
+  })
+  // De Casteljau: the three levels of interpolation that split a cubic in two.
+  const p01 = mezcla(t.b, t.c1)
+  const p12 = mezcla(t.c1, t.c2)
+  const p23 = mezcla(t.c2, t.c)
+  const p012 = mezcla(p01, p12)
+  const p123 = mezcla(p12, p23)
+  const medio = mezcla(p012, p123)
+
+  const rel = (a: PathPoint, b: PathPoint) => ({ x: b.x - a.x, y: b.y - a.y })
+  antes.hOut = rel(antes, p01)
+  despues.hIn = rel(despues, p23)
+  out.splice(i, 0, { x: medio.x, y: medio.y, hIn: rel(medio, p012), hOut: rel(medio, p123) })
+  return out
+}
+
+/**
+ * The handles a point has RIGHT NOW, whether they are written down or not.
+ *
+ * For an automatic point they are the controls the curve is being drawn with,
+ * which is what has to be written the first time one is dragged: without this,
+ * grabbing a handle would make the curve jump to whatever the handle happened
+ * to be, instead of continuing from where it was.
+ *
+ * At an open path's ends there is no segment on that side and the handle is
+ * zero: there is no curve there to describe.
+ */
+export function handlesAuto(
+  puntos: readonly PathPoint[],
+  cerrado: boolean,
+  suavizado: number,
+  i: number,
+): { hIn: { x: number; y: number }; hOut: { x: number; y: number } } {
+  const n = puntos.length
+  const p = puntos[i]
+  const cero = { x: 0, y: 0 }
+  if (!p || n < 2) return { hIn: cero, hOut: cero }
+  const haySiguiente = cerrado || i < n - 1
+  const hayAnterior = cerrado || i > 0
+  const hOut = haySiguiente
+    ? (() => {
+        const t = tramoDe(puntos, cerrado, suavizado, i)
+        return { x: t.c1.x - p.x, y: t.c1.y - p.y }
+      })()
+    : cero
+  const hIn = hayAnterior
+    ? (() => {
+        const t = tramoDe(puntos, cerrado, suavizado, (i - 1 + n) % n)
+        return { x: t.c2.x - p.x, y: t.c2.y - p.y }
+      })()
+    : cero
+  return { hIn, hOut }
+}
+
+/** Is the point shaped by hand? */
+export const esManual = (p: PathPoint | undefined) =>
+  p !== undefined && (p.hIn !== undefined || p.hOut !== undefined)
+
+/**
+ * Moves one handle and returns the new list.
+ *
+ * The opposite one follows, kept in line and keeping ITS OWN length — that is
+ * what makes the curve pass through the point smoothly instead of breaking
+ * there, and it is what every vector editor does. `romper` (⌥ while dragging)
+ * leaves it alone, which is how a corner with two different curves is made.
+ *
+ * A point that was automatic is written down whole on the first drag, both
+ * handles, so the curve carries on from where it was.
+ */
+export function setHandle(
+  puntos: readonly PathPoint[],
+  i: number,
+  lado: 'in' | 'out',
+  vector: { x: number; y: number },
+  romper: boolean,
+  base?: { hIn: { x: number; y: number }; hOut: { x: number; y: number } },
+): PathPoint[] {
+  const out = puntos.map((p) => ({ ...p }))
+  const p = out[i]
+  if (!p) return out
+  const actual = {
+    hIn: p.hIn ?? base?.hIn ?? { x: 0, y: 0 },
+    hOut: p.hOut ?? base?.hOut ?? { x: 0, y: 0 },
+  }
+  const otroLado = lado === 'in' ? 'hOut' : 'hIn'
+  const otro = lado === 'in' ? actual.hOut : actual.hIn
+
+  let opuesto = otro
+  if (!romper) {
+    const largo = Math.hypot(vector.x, vector.y)
+    const largoOtro = Math.hypot(otro.x, otro.y)
+    // With the dragged handle collapsed onto the point there is no direction to
+    // mirror: the other one is left where it was.
+    if (largo > 1e-9) {
+      const l = largoOtro > 1e-9 ? largoOtro : largo
+      opuesto = { x: (-vector.x / largo) * l, y: (-vector.y / largo) * l }
+    }
+  }
+
+  p[lado === 'in' ? 'hIn' : 'hOut'] = { x: vector.x, y: vector.y }
+  p[otroLado] = { x: opuesto.x, y: opuesto.y }
+  return out
+}
+
+/**
+ * Switches a point between AUTOMATIC and CORNER (a double click on it).
+ *
+ * Automatic means «follow Suavizado»; corner means handles at zero, so the line
+ * arrives and leaves straight and the point is a vertex. Going back to
+ * automatic rounds it off again. A point shaped by hand becomes a corner first,
+ * which is the way back from any state without having to remember which one it
+ * was in.
+ */
+export function togglePointCorner(puntos: readonly PathPoint[], i: number): PathPoint[] {
+  const out = puntos.map((p) => ({ ...p }))
+  const p = out[i]
+  if (!p) return out
+  const enCero =
+    p.hIn !== undefined &&
+    p.hOut !== undefined &&
+    Math.hypot(p.hIn.x, p.hIn.y) < 1e-9 &&
+    Math.hypot(p.hOut.x, p.hOut.y) < 1e-9
+  if (enCero) {
+    delete p.hIn
+    delete p.hOut
+  } else {
+    p.hIn = { x: 0, y: 0 }
+    p.hOut = { x: 0, y: 0 }
+  }
   return out
 }

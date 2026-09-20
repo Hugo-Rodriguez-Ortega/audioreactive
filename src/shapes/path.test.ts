@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { insertPoint, nearestOnPath, samplePath, trimPath } from './path'
+import {
+  handlesAuto,
+  insertPoint,
+  nearestOnPath,
+  samplePath,
+  setHandle,
+  togglePointCorner,
+  trimPath,
+} from './path'
 
 /**
  * Path geometry. What is watched here: that the smoothed curve passes THROUGH
@@ -122,5 +130,136 @@ describe('insertar un punto en mitad de un tramo', () => {
 
   it('con menos de dos puntos no hay línea sobre la que insertar', () => {
     expect(nearestOnPath([{ x: 0, y: 0 }], false, 0, { x: 1, y: 1 })).toBeNull()
+  })
+})
+
+describe('tiradores de Bézier (2026-09-20)', () => {
+  const tres = [
+    { x: -10, y: 0 },
+    { x: 0, y: 0 },
+    { x: 10, y: 0 },
+  ]
+
+  it('un punto con tiradores manda sobre «Suavizado»', () => {
+    // El mismo trazado recto, pero el del medio tira hacia arriba: con
+    // suavizado 0 la línea ya no puede salir recta.
+    const conMano = [
+      tres[0],
+      { ...tres[1], hIn: { x: -6, y: -8 }, hOut: { x: 6, y: -8 } },
+      tres[2],
+    ]
+    const recta = samplePath(tres, false, 0)
+    const curva = samplePath(conMano, false, 0)
+    expect(recta.every((p) => Math.abs(p.y) < 1e-9)).toBe(true)
+    expect(curva.some((p) => p.y < -1)).toBe(true)
+  })
+
+  it('sin tiradores, la línea es exactamente la de siempre', () => {
+    // La red de seguridad de la migración: la curva se calcula ahora con
+    // cúbicas y antes con Catmull-Rom mezclado, y tiene que dar lo mismo.
+    const pico = [
+      { x: -10, y: 0 },
+      { x: 0, y: -10 },
+      { x: 10, y: 0 },
+    ]
+    const linea = samplePath(pico, false, 1)
+    // Pasa POR los puntos marcados, que es la propiedad que define la curva.
+    expect(linea[0]).toEqual({ x: -10, y: 0 })
+    expect(linea.at(-1)).toEqual({ x: 10, y: 0 })
+    expect(linea.some((p) => Math.abs(p.x) < 1e-9 && Math.abs(p.y + 10) < 1e-9)).toBe(true)
+  })
+
+  it('los tiradores de un punto automático son los que la curva ya usa', () => {
+    const { hIn, hOut } = handlesAuto(tres, false, 1, 1)
+    // Un punto en medio de dos vecinos simétricos: sus tiradores también lo son.
+    expect(hOut.x).toBeCloseTo(-hIn.x, 9)
+    expect(hOut.y).toBeCloseTo(-hIn.y, 9)
+    expect(hOut.x).toBeGreaterThan(0)
+  })
+
+  it('en el extremo de un trazado abierto no hay tirador hacia fuera', () => {
+    expect(handlesAuto(tres, false, 1, 0).hIn).toEqual({ x: 0, y: 0 })
+    expect(handlesAuto(tres, false, 1, 2).hOut).toEqual({ x: 0, y: 0 })
+  })
+
+  it('mover un tirador alinea el opuesto y le conserva su longitud', () => {
+    const conMano = [
+      tres[0],
+      { ...tres[1], hIn: { x: -4, y: 0 }, hOut: { x: 8, y: 0 } },
+      tres[2],
+    ]
+    const out = setHandle(conMano, 1, 'out', { x: 0, y: 6 }, false)
+    expect(out[1].hOut).toEqual({ x: 0, y: 6 })
+    // Opuesto: en línea recta y con su longitud de antes (4).
+    expect(out[1].hIn!.x).toBeCloseTo(0, 9)
+    expect(out[1].hIn!.y).toBeCloseTo(-4, 9)
+  })
+
+  it('con ⌥ el opuesto se queda donde estaba', () => {
+    const conMano = [
+      tres[0],
+      { ...tres[1], hIn: { x: -4, y: 0 }, hOut: { x: 8, y: 0 } },
+      tres[2],
+    ]
+    const out = setHandle(conMano, 1, 'out', { x: 0, y: 6 }, true)
+    expect(out[1].hIn).toEqual({ x: -4, y: 0 })
+  })
+
+  it('el primer arrastre de un punto automático parte de lo que ya se veía', () => {
+    const base = handlesAuto(tres, false, 1, 1)
+    const out = setHandle(tres, 1, 'out', { x: 0, y: 6 }, true, base)
+    // El lado que no se toca queda escrito con lo que la curva tenía, no a cero.
+    expect(Math.hypot(out[1].hIn!.x, out[1].hIn!.y)).toBeGreaterThan(0)
+  })
+
+  it('doble clic hace esquina, y otro lo devuelve a automático', () => {
+    const esquina = togglePointCorner(tres, 1)
+    expect(esquina[1].hIn).toEqual({ x: 0, y: 0 })
+    expect(esquina[1].hOut).toEqual({ x: 0, y: 0 })
+    // En esquina, con suavizado al máximo la línea sale recta por ese punto.
+    expect(samplePath(esquina, false, 1).every((p) => Math.abs(p.y) < 1e-9)).toBe(true)
+    const vuelta = togglePointCorner(esquina, 1)
+    expect(vuelta[1].hIn).toBeUndefined()
+    expect(vuelta[1].hOut).toBeUndefined()
+  })
+
+  it('insertar en un tramo hecho a mano no cambia la curva', () => {
+    const conMano = [
+      { x: -10, y: 0, hOut: { x: 4, y: -12 } },
+      { x: 10, y: 0, hIn: { x: -4, y: -12 } },
+    ]
+    const antes = samplePath(conMano, false, 0)
+    const cerca = nearestOnPath(conMano, false, 0, { x: 0, y: -8 })!
+    const despues = samplePath(
+      insertPoint(conMano, cerca.segmento, cerca.punto, { cerrado: false, suavizado: 0, u: cerca.u }),
+      false,
+      0,
+    )
+    // Misma curva descrita con un punto más: se comparan por longitud recorrida.
+    const largo = (l: { x: number; y: number }[]) =>
+      l.reduce((a, p, i) => (i ? a + Math.hypot(p.x - l[i - 1].x, p.y - l[i - 1].y) : 0), 0)
+    expect(largo(despues)).toBeCloseTo(largo(antes), 1)
+    // Y el punto nuevo está DENTRO, entre los dos de antes.
+    const puntos = insertPoint(conMano, cerca.segmento, cerca.punto, {
+      cerrado: false,
+      suavizado: 0,
+      u: cerca.u,
+    })
+    expect(puntos).toHaveLength(3)
+    expect(puntos[1].x).toBeGreaterThan(-10)
+    expect(puntos[1].x).toBeLessThan(10)
+  })
+
+  it('insertar en un tramo automático deja el punto sin tiradores', () => {
+    // Si se los pusiera, el trazado entero pasaría a manual y «Suavizado»
+    // dejaría de hacer nada sin que nadie lo haya pedido.
+    const cerca = nearestOnPath(tres, false, 1, { x: -5, y: 1 })!
+    const out = insertPoint(tres, cerca.segmento, cerca.punto, {
+      cerrado: false,
+      suavizado: 1,
+      u: cerca.u,
+    })
+    expect(out[1].hIn).toBeUndefined()
+    expect(out[1].hOut).toBeUndefined()
   })
 })
