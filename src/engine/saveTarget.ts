@@ -1,44 +1,44 @@
 /**
- * Dónde acaba el archivo que se exporta.
+ * Where the exported file ends up.
  *
- * EL DETALLE QUE MANDA SOBRE TODO LO DEMÁS: `showSaveFilePicker` exige un gesto
- * del usuario RECIENTE. Si se abriera el selector al terminar un render de
- * varios minutos, la activación del clic ya habría caducado y la llamada
- * fallaría con `SecurityError` — justo en los exports largos, que son los que
- * más duele perder.
+ * THE DETAIL THAT RULES EVERYTHING ELSE: `showSaveFilePicker` demands a RECENT
+ * user gesture. If the picker were opened when a render of several minutes
+ * finished, the click's activation would already have expired and the call would
+ * fail with `SecurityError` — precisely on the long exports, which are the ones
+ * that hurt most to lose.
  *
- * Por eso el destino se elige ANTES de empezar, dentro del propio manejador del
- * clic, y se escribe al final. De paso sale gratis algo mejor: si cancelas el
- * diálogo, no se desperdicia el render.
+ * That is why the destination is chosen BEFORE starting, inside the click
+ * handler itself, and written at the end. Something better comes for free along
+ * the way: if you cancel the dialog, the render is not wasted.
  *
- * Los navegadores sin la API (Firefox, Safari) caen al método de siempre: un
- * enlace con `download`, que deja el archivo en la carpeta de descargas.
+ * Browsers without the API (Firefox, Safari) fall back to the old method: a link
+ * with `download`, which leaves the file in the downloads folder.
  */
 
-/** Destino ya elegido. Se resuelve antes del trabajo largo y se escribe al final. */
+/** An already chosen destination. It is resolved before the long work and written at the end. */
 export interface SaveTarget {
-  /** Nombre final del fichero (con extensión), para mensajes de la interfaz. */
+  /** The file's final name (with extension), for interface messages. */
   fileName: string
-  /** `true` si el usuario eligió la carpeta; `false` si va a Descargas. */
+  /** `true` if the user chose the folder; `false` if it goes to Downloads. */
   chosen: boolean
   write(blob: Blob): Promise<void>
   /**
-   * Abre el fichero para escribirlo POR TROZOS, según se van produciendo.
+   * Opens the file to write it IN CHUNKS, as they are produced.
    *
-   * Solo existe con el selector de carpeta (en Descargas no se puede escribir a
-   * medias). Lo usa la grabación en directo: una hora de vídeo en memoria
-   * tumbaría la pestaña justo al pulsar parar.
+   * It only exists with the folder picker (in Downloads there is no writing half
+   * way). The live recording uses it: an hour of video in memory would bring the
+   * tab down right as stop is pressed.
    */
   openStream?: () => Promise<WritableSink>
 }
 
-/** Destino que se escribe por partes y se cierra (o se aborta) al final. */
+/** A destination written in parts and closed (or aborted) at the end. */
 export interface WritableSink {
   write(blob: Blob): Promise<void>
   /**
-   * Escribe en una POSICIÓN del fichero. La necesita el export offline: el
-   * contenedor MP4 vuelve atrás a apuntar tamaños que no sabe hasta el final,
-   * así que no se puede escribir solo de corrido.
+   * Writes at a POSITION in the file. The offline export needs it: the MP4
+   * container goes back to note sizes it does not know until the end, so it
+   * cannot be written straight through.
    */
   writeAt?(position: number, data: Uint8Array): Promise<void>
   close(): Promise<void>
@@ -46,22 +46,22 @@ export interface WritableSink {
 }
 
 interface PickOptions {
-  /** Nombre propuesto, sin extensión. */
+  /** The proposed name, with no extension. */
   baseName: string
-  /** Extensión sin punto: 'mp4', 'png', 'arproj'… */
+  /** The extension with no dot: 'mp4', 'png', 'arproj'… */
   extension: string
-  /** Tipo MIME, para el filtro del diálogo. */
+  /** The MIME type, for the dialog's filter. */
   mimeType: string
-  /** Etiqueta del tipo de fichero en el diálogo. */
+  /** The file type's label in the dialog. */
   description: string
   /**
-   * Agrupa los diálogos que deben recordar la MISMA carpeta. Los vídeos y los
-   * fotogramas comparten uno; los proyectos van por su cuenta.
+   * Groups the dialogs that should remember the SAME folder. Videos and frames
+   * share one; projects go on their own.
    */
   rememberAs: string
 }
 
-/** Firma mínima de la API, que TypeScript todavía no trae en su librería DOM. */
+/** A minimal signature of the API, which TypeScript does not yet ship in its DOM library. */
 interface FilePickerWindow {
   showSaveFilePicker?: (options: {
     suggestedName?: string
@@ -82,12 +82,12 @@ interface FileSystemFileHandleLike {
   }>
 }
 
-/** ¿Puede este navegador dejar elegir la carpeta? */
+/** Can this browser let the folder be chosen? */
 export function supportsFilePicker(): boolean {
   return typeof (window as FilePickerWindow).showSaveFilePicker === 'function'
 }
 
-/** El usuario canceló el diálogo. No es un error: no hay nada que contar. */
+/** The user cancelled the dialog. It is not an error: there is nothing to report. */
 export class SaveCancelled extends Error {
   constructor() {
     super('Guardado cancelado')
@@ -96,10 +96,10 @@ export class SaveCancelled extends Error {
 }
 
 /**
- * Pide el destino. **Hay que llamarla dentro del manejador del clic**, antes de
- * cualquier `await` largo, o el navegador rechazará el diálogo.
+ * Asks for the destination. **It has to be called inside the click handler**,
+ * before any long `await`, or the browser will refuse the dialog.
  *
- * Lanza `SaveCancelled` si el usuario cierra el diálogo sin elegir.
+ * It throws `SaveCancelled` if the user closes the dialog without choosing.
  */
 export async function pickSaveTarget(options: PickOptions): Promise<SaveTarget> {
   const fileName = `${options.baseName}.${options.extension}`
@@ -110,8 +110,8 @@ export async function pickSaveTarget(options: PickOptions): Promise<SaveTarget> 
   try {
     const handle = await picker({
       suggestedName: fileName,
-      // Con un `id` estable, Chrome vuelve a abrir el diálogo en la última
-      // carpeta que se usó para este mismo tipo de fichero.
+      // With a stable `id`, Chrome reopens the dialog in the last folder used
+      // for this same kind of file.
       id: `audioreactive-${options.rememberAs}`,
       startIn: 'downloads',
       types: [
@@ -129,7 +129,7 @@ export async function pickSaveTarget(options: PickOptions): Promise<SaveTarget> 
         try {
           await writable.write(blob)
         } catch (error) {
-          // Sin `abort` quedaría un fichero a medias en el disco.
+          // Without `abort` a half-written file would be left on disk.
           await writable.abort?.()
           throw error
         }
@@ -142,7 +142,7 @@ export async function pickSaveTarget(options: PickOptions): Promise<SaveTarget> 
           writeAt: (position, data) =>
             writable.write({ type: 'write', position, data: data as Uint8Array<ArrayBuffer> }),
           close: () => writable.close(),
-          // Sin `abort` quedaría un fichero a medias en el disco.
+          // Without `abort` a half-written file would be left on disk.
           abort: async () => {
             await writable.abort?.()
           },
@@ -153,14 +153,14 @@ export async function pickSaveTarget(options: PickOptions): Promise<SaveTarget> 
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw new SaveCancelled()
     }
-    // Cualquier otro fallo del diálogo (política del navegador, contexto no
-    // seguro…) no debe impedir exportar: se cae al método de siempre.
+    // Any other failure of the dialog (browser policy, insecure context…) must
+    // not prevent exporting: it falls back to the old method.
     console.warn('No se pudo abrir el selector de carpeta; se usará Descargas:', error)
     return downloadTarget(fileName)
   }
 }
 
-/** Método de siempre: un enlace con `download`, a la carpeta de descargas. */
+/** The old method: a link with `download`, to the downloads folder. */
 function downloadTarget(fileName: string): SaveTarget {
   return {
     fileName,
@@ -171,27 +171,27 @@ function downloadTarget(fileName: string): SaveTarget {
       a.href = url
       a.download = fileName
       a.click()
-      // Dar tiempo al navegador a arrancar la descarga antes de soltar el blob.
+      // Giving the browser time to start the download before releasing the blob.
       setTimeout(() => URL.revokeObjectURL(url), 10_000)
     },
   }
 }
 
 /**
- * Carpeta de destino para una SECUENCIA de fotogramas.
+ * The destination folder for a SEQUENCE of frames.
  *
- * Un vídeo es un fichero; una secuencia son miles, y no caben en el mismo
- * modelo: `showSaveFilePicker` pide un nombre, no un sitio donde ir dejando
- * cosas. Aquí se pide la carpeta UNA vez —con la misma disciplina de hacerlo
- * dentro del clic, antes del render— y luego se van escribiendo los fotogramas
- * según salen, sin acumularlos en memoria.
+ * A video is one file; a sequence is thousands, and they do not fit the same
+ * model: `showSaveFilePicker` asks for a name, not for a place to keep leaving
+ * things. Here the folder is asked for ONCE — with the same discipline of doing
+ * it inside the click, before the render — and then the frames are written as
+ * they come out, without piling them up in memory.
  *
- * Escribir según salen no es un detalle de estilo: 3.600 fotogramas de 4K en
- * PNG son varios gigas, y guardarlos para el final tumbaría la pestaña justo al
- * terminar un render largo.
+ * Writing as they come out is not a stylistic detail: 3,600 frames of 4K PNG are
+ * several gigabytes, and keeping them until the end would bring the tab down
+ * right as a long render finished.
  */
 export interface SequenceTarget {
-  /** Nombre de la carpeta elegida, para los mensajes de la interfaz. */
+  /** The chosen folder's name, for the interface's messages. */
   folderName: string
   writeFrame(fileName: string, blob: Blob): Promise<void>
 }
@@ -213,19 +213,19 @@ interface FileSystemDirectoryHandleLike {
 }
 
 /**
- * ¿Puede este navegador dejar elegir una carpeta?
+ * Can this browser let a folder be chosen?
  *
- * Sin esta API no hay secuencia posible: la alternativa sería lanzar miles de
- * descargas sueltas, que ningún navegador permite y ningún usuario querría. La
- * interfaz lo dice en vez de ofrecer un botón que no puede cumplir.
+ * Without this API no sequence is possible: the alternative would be firing off
+ * thousands of separate downloads, which no browser allows and no user would
+ * want. The interface says so instead of offering a button it cannot honour.
  */
 export function supportsDirectoryPicker(): boolean {
   return typeof (window as DirectoryPickerWindow).showDirectoryPicker === 'function'
 }
 
 /**
- * Pide la carpeta de destino. **Dentro del manejador del clic**, igual que
- * `pickSaveTarget` y por el mismo motivo.
+ * Asks for the destination folder. **Inside the click handler**, just like
+ * `pickSaveTarget` and for the same reason.
  */
 export async function pickSequenceTarget(rememberAs: string): Promise<SequenceTarget> {
   const picker = (window as DirectoryPickerWindow).showDirectoryPicker
