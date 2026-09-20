@@ -1,30 +1,31 @@
 import { Filter, GlProgram, type TextureSource } from 'pixi.js'
 
 /**
- * Fábrica de filtros GLSL propios.
+ * A factory for our own GLSL filters.
  *
- * Antes, cada shader nuevo eran ~60 líneas de las cuales ~45 eran ceremonia:
- * repetir el vertex shader entero, montar el `GlProgram`, declarar el bloque de
- * `resources` con el tipo de cada uniforme y escribir un setter por mando. Con
- * cinco o seis efectos nuevos eso son cientos de líneas que no dicen nada.
+ * Each new shader used to be ~60 lines, of which ~45 were ceremony: repeating
+ * the whole vertex shader, assembling the `GlProgram`, declaring the `resources`
+ * block with each uniform's type and writing one setter per control. With five
+ * or six new effects that is hundreds of lines saying nothing.
  *
- * Aquí eso queda en una llamada: se pasa el cuerpo del fragment shader y los
- * uniformes con su valor inicial. El vertex shader y el preámbulo (coordenada,
- * textura, tamaño, y unas cuantas funciones de andar por casa) los pone la
- * fábrica.
+ * Here that comes down to one call: the fragment shader's body and the uniforms
+ * with their initial value are passed in. The vertex shader and the preamble
+ * (coordinate, texture, size, and a handful of everyday functions) are supplied
+ * by the factory.
  *
- * Cubre además UNA clase de uniforme que no es un número: las texturas que el
- * propio efecto genera (una tabla de consulta). No cubre las COMPARTIDAS — el
- * filtro de máscara (`MatteFilter`) muestrea la textura de otra capa, que no es
- * suya y no puede destruir, y por eso sigue escrito a mano.
+ * It also covers ONE kind of non-numeric uniform: the textures the effect itself
+ * generates (a lookup table). It does not cover SHARED ones — the mask filter
+ * (`MatteFilter`) samples another layer's texture, which is not its own and
+ * which it cannot destroy, and that is why it is still written by hand.
  *
- * **Qué GLSL es de verdad.** Aunque el código se escriba con `in`, `out` y
- * `texture()`, PixiJS solo compila en GLSL ES 3.00 si el fragment trae
- * `#version 300 es`. Sin esa línea lo compila en ES 1.00 y traduce esas tres
- * palabras con `#define`. Por eso aquí nunca ha habido `fwidth()`, ni indexar
- * un array con un contador, ni `textureGrad`: son de ES 3.00. Un shader que los
- * necesite lo pide con `es300` (ver `makeShader`); los demás siguen en ES 1.00,
- * que es con lo que se fijaron sus fotogramas de referencia.
+ * **Which GLSL this really is.** Even though the code is written with `in`,
+ * `out` and `texture()`, PixiJS only compiles in GLSL ES 3.00 if the fragment
+ * carries `#version 300 es`. Without that line it compiles in ES 1.00 and
+ * translates those three words with `#define`. That is why there has never been
+ * `fwidth()` here, nor indexing an array with a counter, nor `textureGrad`: they
+ * are ES 3.00. A shader that needs them asks with `es300` (see `makeShader`);
+ * the rest stay on ES 1.00, which is what their reference frames were fixed
+ * with.
  */
 
 const VERTEX = `
@@ -56,19 +57,19 @@ void main(void)
 `
 
 /**
- * Cabecera que recibe todo shader propio. Lo que declara aquí NO debe volver a
- * declararse en el cuerpo, o el programa no compila por duplicado.
+ * The header every one of our shaders receives. What it declares here must NOT
+ * be declared again in the body, or the program fails to compile on duplicates.
  *
- * `precision` es obligatoria en GLSL ES 3.00 para los fragment shaders; sin
- * ella PixiJS solo dice "Could not initialize shader".
+ * `precision` is mandatory in GLSL ES 3.00 for fragment shaders; without it
+ * PixiJS only says "Could not initialize shader".
  *
- * Dos detalles que se pagan caros si se olvidan:
- *  - PixiJS trabaja con color PREMULTIPLICADO por alfa: para leer el brillo
- *    real de un píxel hay que dividir entre alfa antes, y volver a multiplicar
- *    al escribir.
- *  - El filtro NO recibe el lienzo entero, sino un trozo de una textura del
- *    pool que suele ser MÁS GRANDE. `vTextureCoord` no va de 0 a 1 sobre la
- *    mesa: para eso está `uvToCanvas` / `canvasToUv`.
+ * Two details that cost dearly if forgotten:
+ *  - PixiJS works with colour PREMULTIPLIED by alpha: to read a pixel's real
+ *    brightness you have to divide by alpha first, and multiply again when
+ *    writing.
+ *  - The filter does NOT receive the whole canvas, but a slice of a pooled
+ *    texture that is usually LARGER. `vTextureCoord` does not run from 0 to 1
+ *    over the stage: that is what `uvToCanvas` / `canvasToUv` are for.
  */
 const PRELUDE = `
 precision highp float;
@@ -82,29 +83,29 @@ uniform vec4 uInputClamp;
 uniform vec4 uOutputFrame;
 uniform vec4 uOutputTexture;
 
-/** Brillo percibido de un píxel ya des-premultiplicado. */
+/** The perceived brightness of an already un-premultiplied pixel. */
 float lumaOf(vec4 c) {
     vec3 rgb = c.a > 0.0 ? c.rgb / c.a : c.rgb;
     return dot(rgb, vec3(0.2126, 0.7152, 0.0722));
 }
 
-/** Tamaño de un píxel en coordenadas de textura. */
+/** One pixel's size in texture coordinates. */
 vec2 pixelSize() { return uInputSize.zw; }
 
-/** De coordenada de filtro a coordenada 0..1 sobre la MESA. */
+/** From a filter coordinate to a 0..1 coordinate over the STAGE. */
 vec2 uvToCanvas(vec2 uv) {
     return (uv * uInputSize.xy + uOutputFrame.xy) / uOutputTexture.xy;
 }
 
-/** De coordenada 0..1 de la mesa de vuelta a coordenada de filtro. */
+/** From a 0..1 stage coordinate back to a filter coordinate. */
 vec2 canvasToUv(vec2 p) {
     return (p * uOutputTexture.xy - uOutputFrame.xy) / uInputSize.xy;
 }
 
 /**
- * Muestreo seguro: fuera del trozo que nos han dado, transparente.
- * Sin esto, cualquier efecto que desplace la coordenada (ondas, ojo de pez,
- * dispersión) arrastra basura de las texturas vecinas del pool.
+ * Safe sampling: outside the slice we were given, transparent.
+ * Without this, any effect that shifts the coordinate (waves, fish eye,
+ * dispersion) drags rubbish in from the pool's neighbouring textures.
  */
 vec4 sampleAt(vec2 uv) {
     if (uv.x < uInputClamp.x || uv.y < uInputClamp.y ||
@@ -114,14 +115,14 @@ vec4 sampleAt(vec2 uv) {
     return texture(uTexture, uv);
 }
 
-/** Ruido determinista 0..1. Determinista a propósito: nada de Math.random. */
+/** Deterministic noise 0..1. Deterministic on purpose: no Math.random. */
 float hash21(vec2 p) {
     vec3 v = fract(vec3(p.xyx) * 0.1031);
     v += dot(v, v.yzx + 33.33);
     return fract((v.x + v.y) * v.z);
 }
 
-/** Gira un punto alrededor del origen. */
+/** Rotates a point around the origin. */
 vec2 rotate2d(vec2 p, float radians) {
     float c = cos(radians);
     float s = sin(radians);
@@ -129,16 +130,17 @@ vec2 rotate2d(vec2 p, float radians) {
 }
 `
 
-/** Filtro con uniformes numéricos y un setter genérico. */
+/** A filter with numeric uniforms and a generic setter. */
 export class ShaderFilter<K extends string = string> extends Filter {
   /**
-   * Las texturas que este filtro se trajo consigo, para poder destruirlas.
+   * The textures this filter brought with it, so they can be destroyed.
    *
-   * `Filter.destroy()` NO destruye las texturas que se le pasan como recurso
-   * —igual que `Sprite.destroy()`, que es el gotcha que ya costó una fuga de
-   * memoria de GPU en la Fase 0—. Aquí sí son suyas: son tablas que el propio
-   * efecto genera, nadie más las comparte, y si no se sueltan, cada vez que se
-   * quita y se vuelve a poner el efecto queda una viva para siempre.
+   * `Filter.destroy()` does NOT destroy the textures passed to it as resources —
+   * just like `Sprite.destroy()`, which is the gotcha that already cost a GPU
+   * memory leak in Phase 0. Here they really are its own: they are tables the
+   * effect itself generates, nobody else shares them, and if they are not
+   * released, every time the effect is removed and added again one stays alive
+   * forever.
    */
   private readonly propias: TextureSource[]
 
@@ -149,9 +151,9 @@ export class ShaderFilter<K extends string = string> extends Filter {
     textures: Record<string, TextureSource> = {},
     es300 = false,
     /**
-     * Texturas que el filtro USA pero no son suyas (un marcador de posición
-     * compartido, como `Texture.EMPTY`): se declaran como recurso pero no se
-     * destruyen al morir el filtro.
+     * Textures the filter USES but does not own (a shared placeholder, such as
+     * `Texture.EMPTY`): they are declared as a resource but are not destroyed
+     * when the filter dies.
      */
     prestadas: Record<string, TextureSource> = {},
   ) {
@@ -163,8 +165,8 @@ export class ShaderFilter<K extends string = string> extends Filter {
         ]),
       ),
     }
-    // PixiJS quiere la textura Y su `style` como recursos separados: sin el
-    // sampler, el shader compila y muestrea negro.
+    // PixiJS wants the texture AND its `style` as separate resources: without
+    // the sampler, the shader compiles and samples black.
     for (const [key, source] of Object.entries({ ...textures, ...prestadas })) {
       recursos[key] = source
       recursos[`${key}Sampler`] = source.style
@@ -172,8 +174,9 @@ export class ShaderFilter<K extends string = string> extends Filter {
     super({
       glProgram: GlProgram.from({
         vertex: VERTEX,
-        // PixiJS busca esta cadena para decidir la versión: la quita y la vuelve
-        // a poner en la primera línea, y deja de meter los `#define` de ES 1.00.
+        // PixiJS looks for this string to decide the version: it removes it and
+        // puts it back on the first line, and stops inserting ES 1.00's
+        // `#define`s.
         fragment: `${es300 ? '#version 300 es\n' : ''}${PRELUDE}\n${fragment}`,
         name,
       }),
@@ -182,7 +185,7 @@ export class ShaderFilter<K extends string = string> extends Filter {
     this.propias = Object.values(textures)
   }
 
-  /** Fija un uniforme. Lo llaman los efectos en cada fotograma. */
+  /** Sets a uniform. The effects call it on every frame. */
   set(name: K, value: number) {
     this.resources.fx.uniforms[name] = value
   }
@@ -194,19 +197,19 @@ export class ShaderFilter<K extends string = string> extends Filter {
 }
 
 /**
- * Crea un filtro a partir de su fragment shader.
+ * Creates a filter from its fragment shader.
  *
- * El cuerpo declara SUS uniformes (`uniform float uAlgo;`) y define
- * `void main()`. Todo lo de la cabecera ya está disponible.
+ * The body declares ITS uniforms (`uniform float uSomething;`) and defines
+ * `void main()`. Everything from the header is already available.
  *
- * `textures` son las que el efecto GENERA (una tabla de consulta, un glifo
- * rasterizado). El filtro se queda con ellas y las destruye al morir; no vale
- * para texturas compartidas con otro sitio.
+ * `textures` are the ones the effect GENERATES (a lookup table, a rasterised
+ * glyph). The filter keeps them and destroys them when it dies; it is no good
+ * for textures shared with somewhere else.
  *
- * `es300` compila en GLSL ES 3.00 en vez de ES 1.00 (ver la cabecera). Solo
- * para lo que no existe en ES 1.00: no conviene activarlo "por si acaso" en un
- * shader que ya tiene fotograma de referencia, porque cambia el compilador que
- * lo traduce.
+ * `es300` compiles in GLSL ES 3.00 instead of ES 1.00 (see the header). Only for
+ * what does not exist in ES 1.00: it should not be switched on "just in case" on
+ * a shader that already has a reference frame, because it changes the compiler
+ * translating it.
  */
 export function makeShader<K extends string>(spec: {
   name: string

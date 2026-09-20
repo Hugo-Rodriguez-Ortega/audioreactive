@@ -4,27 +4,27 @@ import { bundledProjectFont, DEFAULT_BUNDLED_ID, fontGeneration } from '../../fo
 import { fontParam, optionParam, param, textParam, type EffectDef } from '../types'
 
 /**
- * Bolas — equivalente al «CC Ball Action» de After Effects.
+ * Balls — the equivalent of After Effects' «CC Ball Action».
  *
- * Parte el lienzo en una rejilla y sustituye cada celda por una ESFERA que toma
- * el color de la imagen que tiene debajo. Lo que lo separa de «Semitono» (que
- * ya existe y también hace puntos) son tres cosas: el relieve esférico, la
- * dispersión de la rejilla y que el tamaño puede depender del brillo.
+ * It splits the canvas into a grid and replaces each cell with a SPHERE that
+ * takes the colour of the image underneath. What sets it apart from «Semitono»
+ * (which already exists and also makes dots) are three things: the spherical
+ * relief, the grid's scatter and that the size can depend on the brightness.
  *
- * Con la forma en «Carácter», cada celda sella un carácter de una cadena en vez
- * de la esfera, con la fuente del proyecto que se elija. Las letras se dibujan
- * una vez en una tira (`GlyphAtlas`) y el shader las lee; todo lo demás —color
- * de la imagen, tamaño por brillo, dispersión, giro— funciona igual que con la
- * esfera. El relieve no: el sombreado de una esfera no significa nada sobre una
- * letra, y para darle volumen ya está el efecto «Relieve», que trabaja sobre
- * cualquier silueta.
+ * With the shape set to «Carácter», each cell stamps a character from a string
+ * instead of the sphere, in whichever project font is chosen. The letters are
+ * drawn once into a strip (`GlyphAtlas`) and the shader reads them; everything
+ * else — image colour, size by brightness, scatter, rotation — works just as it
+ * does with the sphere. The relief does not: a sphere's shading means nothing
+ * over a letter, and for volume there is already the «Relieve» effect, which
+ * works on any silhouette.
  *
- * QUÉ NO HACE, para no venderlo de más: el CC Ball original puede voltear la
- * rejilla en 3D (sus mandos *Rotation Axis* y *Rotation*), con unas bolas
- * tapando a otras. Eso es geometría de verdad — cada bola es una esfera en el
- * espacio — y no cabe en un shader de una pasada, que solo puede decidir el
- * color de cada píxel mirando la textura de entrada. Aquí la rejilla gira en el
- * plano y el relieve es un sombreado fingido a partir de una normal esférica.
+ * WHAT IT DOES NOT DO, so as not to oversell it: the original CC Ball can flip
+ * the grid in 3D (its *Rotation Axis* and *Rotation* controls), with some balls
+ * covering others. That is real geometry — each ball is a sphere in space — and
+ * it does not fit in a single-pass shader, which can only decide each pixel's
+ * colour by looking at the input texture. Here the grid turns in the plane and
+ * the relief is a faked shading from a spherical normal.
  */
 export const BALL_EFFECTS: EffectDef[] = [
   {
@@ -33,34 +33,36 @@ export const BALL_EFFECTS: EffectDef[] = [
     category: 'Copias y simetría',
     kind: 'filter',
     params: [
-      // Primero, porque cambia qué significan los mandos de abajo. Esfera por
-      // defecto: un proyecto guardado antes de que existiera el carácter sigue
-      // viéndose exactamente igual.
+      // First, because it changes what the controls below mean. Sphere by
+      // default: a project saved before the character existed still looks
+      // exactly the same.
       optionParam('shape', 'Forma', ['Esfera', 'Carácter'], 0),
-      // Separación de la rejilla en píxeles de mesa: manda cuántas bolas hay.
+      // The grid's spacing in stage pixels: it rules how many balls there are.
       param('spacing', 'Separación', { min: 4, max: 160, step: 1, default: 28, amount: 40 }),
-      // Cuánto de su celda ocupa cada bola. Por encima de 1 se tocan.
+      // How much of its cell each ball takes. Above 1 they touch.
       param('size', 'Tamaño', { min: 0.05, max: 1.4, step: 0.01, default: 0.85, amount: 50 }),
-      // 0 = todas iguales; 1 = el brillo del píxel manda el tamaño (lo oscuro
-      // casi desaparece). Es el "cambian de tamaño según la imagen".
+      // 0 = all alike; 1 = the pixel's brightness rules the size (dark parts
+      // almost disappear). It is the "they change size according to the
+      // image".
       param('byLuma', 'Tamaño por brillo', { min: 0, max: 1, step: 0.01, default: 0, amount: 60 }),
-      // Sombreado esférico: 0 = discos planos, 1 = bolas con volumen. Solo con
-      // la forma en «Esfera».
+      // Spherical shading: 0 = flat discs, 1 = balls with volume. Only with the
+      // shape set to «Esfera».
       param('relief', 'Relieve', { min: 0, max: 1, step: 0.01, default: 0.7, amount: 25 }),
-      // Desorden de la rejilla. Cada celda se desplaza siempre lo mismo (la
-      // aleatoriedad sale de su posición, no del reloj), así que no tiembla.
+      // The grid's scatter. Each cell is always displaced by the same amount
+      // (the randomness comes from its position, not from the clock), so it does
+      // not jitter.
       param('scatter', 'Dispersión', { min: 0, max: 1, step: 0.01, default: 0, amount: 40 }),
       param('spin', 'Giro de rejilla', { min: -180, max: 180, step: 1, default: 0, amount: 30 }),
-      // Lo que sigue solo cuenta con la forma en «Carácter».
+      // What follows only counts with the shape set to «Carácter».
       textParam('chars', 'Caracteres', 'AUDIO'),
       fontParam('font', 'Fuente', bundledProjectFont(DEFAULT_BUNDLED_ID).id),
-      // «En orden» lee la cadena de izquierda a derecha y de arriba abajo por la
-      // rejilla; «Al azar» da a cada celda un carácter fijo, que no tiembla por
-      // el mismo motivo que la dispersión.
+      // «En orden» reads the string left to right and top to bottom across the
+      // grid; «Al azar» gives each cell a fixed character, which does not
+      // jitter for the same reason as the scatter.
       optionParam('order', 'Reparto', ['En orden', 'Al azar'], 0),
-      // Mismo recorrido que el grosor de una capa de texto. Se puede modular:
-      // con una fuente variable las letras engordan con el bombo. La tira se
-      // redibuja de 10 en 10 (ver `quantizeWeight`), no en cada fotograma.
+      // The same range as a text layer's weight. It can be modulated: with a
+      // variable font the letters fatten with the kick. The strip is redrawn in
+      // steps of 10 (see `quantizeWeight`), not on every frame.
       param('weight', 'Grosor', { min: 1, max: 1000, step: 1, default: 400, amount: 30 }),
     ],
     create: () => {
@@ -81,7 +83,7 @@ export const BALL_EFFECTS: EffectDef[] = [
           uOrder: 0,
         },
         textures: { uGlyphs: glyphs.source },
-        // `textureLod` y `textureSize` (ver `sello`) solo existen en GLSL ES 3.00.
+        // `textureLod` and `textureSize` (see `sello`) only exist in GLSL ES 3.00.
         es300: true,
         fragment: `
 uniform sampler2D uGlyphs;
@@ -98,20 +100,21 @@ uniform float uGrid;
 uniform float uOrder;
 
 /*
-  Un carácter sellado en la celda. Recibe lo mismo que ya ha calculado la
-  esfera (posición dentro de la celda, radio y color) para que las dos formas
-  respondan igual a la dispersión, al giro y al tamaño por brillo.
+  A character stamped into the cell. It receives the same the sphere has already
+  worked out (position within the cell, radius and colour) so both shapes respond
+  alike to the scatter, the rotation and the size by brightness.
 */
 vec4 sello(vec2 dentro, vec2 celda, float radio, float paso, vec4 color) {
     if (uCount < 0.5 || radio <= 0.0) return vec4(0.0);
 
-    // La caja del carácter es el cuadrado que envuelve a la bola.
+    // The character's box is the square that encloses the ball.
     vec2 g = dentro / (2.0 * radio) + 0.5;
     if (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0) return vec4(0.0);
 
-    // Qué carácter le toca. En orden: la posición de lectura de la celda (fila
-    // por columnas de la rejilla, más la columna). Se redondea antes del módulo:
-    // un flotante que debería ser 3 y vale 2.9999 elegiría otra letra.
+    // Which character it is due. In order: the cell's reading position (row
+    // times the grid's columns, plus the column). It is rounded before the
+    // modulo: a float that should be 3 and is worth 2.9999 would pick another
+    // letter.
     float indice;
     if (uOrder > 0.5) {
         indice = floor(hash21(celda + 71.3) * uCount);
@@ -125,18 +128,19 @@ vec4 sello(vec2 dentro, vec2 celda, float radio, float paso, vec4 color) {
     vec2 hueco = vec2(floor(mod(indice, uGrid) + 0.5), floor(indice / uGrid));
     vec2 uv = (hueco + g) / uGrid;
 
-    // El nivel de mipmap se calcula a mano en vez de dejar que lo deduzca la
-    // GPU: entre dos celdas vecinas la coordenada salta de hueco, la derivada
-    // automática se dispara y el borde de la letra se leería con el nivel
-    // equivocado. Un píxel de mesa vale 1/alto, y la caja del carácter mide
-    // 2·radio celdas; multiplicado por el lado de la tira, texels por píxel.
+    // The mipmap level is computed by hand instead of letting the GPU deduce
+    // it: between two neighbouring cells the coordinate jumps from cell to cell,
+    // the automatic derivative shoots up and the letter's edge would be read at
+    // the wrong level. One stage pixel is worth 1/height, and the character's
+    // box measures 2·radius cells; multiplied by the strip's side, texels per
+    // pixel.
     float d = (1.0 / uOutputTexture.y) / paso / (2.0 * radio) / uGrid;
     float lado = float(textureSize(uGlyphs, 0).x);
     float nivel = max(0.0, log2(max(d * lado, 0.000001)));
     float piso = floor(nivel);
-    // Dos niveles y la mezcla entre ellos: el sampler solo filtra DENTRO de un
-    // nivel (ver GlyphAtlas), y sin esto una letra que crece con el bombo
-    // saltaría de nitidez en cada cambio de nivel.
+    // Two levels and the blend between them: the sampler only filters WITHIN a
+    // level (see GlyphAtlas), and without this a letter growing with the kick
+    // would jump in sharpness at every level change.
     float tinta = mix(
         textureLod(uGlyphs, uv, piso).a,
         textureLod(uGlyphs, uv, piso + 1.0).a,
@@ -148,13 +152,13 @@ vec4 sello(vec2 dentro, vec2 celda, float radio, float paso, vec4 color) {
 }
 
 void main(void) {
-    // Se trabaja en coordenadas de MESA y en unidades cuadradas: si se usara
-    // la coordenada de textura tal cual, las bolas saldrían ovaladas en
-    // cualquier formato que no fuese cuadrado.
+    // Work happens in STAGE coordinates and in square units: using the texture
+    // coordinate as it comes, the balls would come out oval in any format that
+    // was not square.
     vec2 mesa = uvToCanvas(vTextureCoord);
     vec2 cuadrado = vec2(mesa.x * uAspect, mesa.y);
 
-    // Rejilla girada alrededor del centro.
+    // The grid turned around the centre.
     vec2 centro = vec2(0.5 * uAspect, 0.5);
     vec2 girado = rotate2d(cuadrado - centro, radians(uSpin)) + centro;
 
@@ -162,18 +166,18 @@ void main(void) {
     vec2 celda = floor(girado / paso);
     vec2 dentro = fract(girado / paso) - 0.5;
 
-    // Desorden estable: depende SOLO de qué celda es, así que no hierve.
+    // A stable scatter: it depends ONLY on which cell it is, so it does not boil.
     vec2 empuje = vec2(hash21(celda), hash21(celda + 37.7)) - 0.5;
     dentro -= empuje * uScatter;
 
-    // El color de la bola es el de su celda, no el del píxel: por eso se lee
-    // en el CENTRO de la celda y no donde estemos pintando.
+    // The ball's colour is its cell's, not the pixel's: that is why it is read
+    // at the cell's CENTRE and not where we happen to be painting.
     vec2 centroCelda = (celda + 0.5 + empuje * uScatter) * paso;
     vec2 desgirado = rotate2d(centroCelda - centro, radians(-uSpin)) + centro;
     vec2 lectura = vec2(desgirado.x / uAspect, desgirado.y);
     vec4 color = sampleAt(canvasToUv(lectura));
 
-    // Radio: fijo, o mandado por el brillo de la celda.
+    // Radius: fixed, or ruled by the cell's brightness.
     float brillo = lumaOf(color);
     float radio = 0.5 * uSize * mix(1.0, brillo, uByLuma);
 
@@ -188,15 +192,16 @@ void main(void) {
         return;
     }
 
-    // Borde suavizado de un pixel. Se calcula a mano y no con fwidth(), que no
-    // esta disponible en este perfil de GLSL. Un pixel de mesa vale 1/alto, y
-    // la coordenada local va en unidades de celda, asi que hay que dividir.
+    // A one-pixel soft edge. It is computed by hand and not with fwidth(),
+    // which is not available in this GLSL profile. One stage pixel is worth
+    // 1/height, and the local coordinate goes in cell units, so it has to be
+    // divided.
     float px = max(0.0015, (1.0 / uOutputTexture.y) / paso);
     float dentroBola = 1.0 - smoothstep(radio - px, radio, d);
 
-    // Relieve: se reconstruye la normal de una esfera a partir de la distancia
-    // al centro y se ilumina desde arriba-izquierda. Es lo que hace que parezca
-    // una bola y no un disco.
+    // Relief: a sphere's normal is reconstructed from the distance to the
+    // centre and it is lit from the top left. That is what makes it look like a
+    // ball and not a disc.
     float z = sqrt(max(0.0, 1.0 - pow(d / max(radio, 0.0001), 2.0)));
     vec3 normal = normalize(vec3(dentro / max(radio, 0.0001), z));
     vec3 luz = normalize(vec3(-0.4, -0.5, 0.75));
@@ -211,8 +216,8 @@ void main(void) {
     finalColor = vec4(clamp(rgb, 0.0, 1.0) * a, a);
 }`,
       })
-      // La tira cuelga del filtro: `apply` la recibe por ahí para poder
-      // redibujarla cuando cambian los caracteres, la fuente o el grosor.
+      // The strip hangs off the filter: `apply` receives it there so it can be
+      // redrawn when the characters, the font or the weight change.
       ;(filtro as ShaderFilter & { glyphs?: GlyphAtlas }).glyphs = glyphs
       return filtro
     },
@@ -228,7 +233,7 @@ void main(void) {
 
       const caracter = Math.round(v.shape) === 1
       s.set('uShape', caracter ? 1 : 0)
-      // Con la esfera no se toca la tira: ni se mide ni se dibuja texto.
+      // With the sphere the strip is not touched: no text is measured or drawn.
       if (!caracter || !s.glyphs) return
       s.glyphs.sync(statics.text('chars'), statics.text('font'), v.weight, fontGeneration())
       s.set('uCount', s.glyphs.count)
