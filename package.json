@@ -18,6 +18,7 @@
     "@huggingface/transformers": "3.7.1",
     "ag-psd": "31.0.2",
     "mediabunny": "^1.51.0",
+    "onnxruntime-web": "1.22.0",
     "pdfjs-dist": "^6.3.289",
     "pixi-filters": "^6.1.5",
     "pixi.js": "^8.19.0",

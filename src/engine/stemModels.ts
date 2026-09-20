@@ -1,0 +1,164 @@
+import { stft, istft, tramasDe } from './stft'
+
+/**
+ * Separating the track into stems: the model's shape, and the arithmetic around
+ * it (2026-09-20).
+ *
+ * The model is MDX-Net Track A (KUIELab, MDX Challenge of ISMIR 2021), four
+ * ONNX files whose weights are CC BY 4.0 — see `docs/SPIKE-STEMS.md` for why
+ * this one and not Demucs. Everything in here is pure: taking the audio apart
+ * into what the model eats and putting the answer back together. The ONNX
+ * itself is run by the worker.
+ *
+ * The numbers are NOT invented and none of them can be rounded off: they come
+ * from `configs.py` in `kuielab/mdx-net-submission`, and they are what the
+ * weights were trained with. Feeding a window of another size gives a plausible
+ * and completely wrong result.
+ */
+
+export const STEMS = ['drums', 'bass', 'vocals', 'other'] as const
+export type Stem = (typeof STEMS)[number]
+
+/** What each one is called in the interface. */
+export const STEM_LABEL: Record<Stem, string> = {
+  drums: 'Batería',
+  bass: 'Bajo',
+  vocals: 'Voz',
+  other: 'Resto',
+}
+
+/** Frequency bins the model works with, and frames per chunk. */
+const DIM_F = 2048
+const DIM_T = 256
+const HOP = 1024
+
+/**
+ * How many times DIM_F the window is, per instrument.
+ *
+ * This is the interesting part of the design: each stem is analysed at the
+ * resolution its instrument needs. The bass gets a window eight times as long —
+ * very fine in frequency, very coarse in time, which is what tells two low
+ * notes apart — and the drums get the shortest one, because what matters in a
+ * hit is exactly WHEN it happens. As `DIM_F` bins are kept in every case, each
+ * model also ends up covering a different range: the bass up to 5.5 kHz, the
+ * drums up to the whole audible band.
+ */
+const ESCALA_FFT: Record<Stem, number> = { bass: 8, drums: 2, other: 4, vocals: 3 }
+
+export interface ModeloStem {
+  stem: Stem
+  nFft: number
+  hop: number
+  dimF: number
+  /** Frames the model takes: `dimT * 2`. */
+  tramas: number
+  /** Samples per chunk fed to the model. */
+  chunk: number
+  /** Half a window at each end, thrown away: it is where the edge lives. */
+  trim: number
+  /** Useful samples each chunk contributes. */
+  util: number
+  /** Bins of the full spectrum, of which only `dimF` are kept. */
+  bins: number
+}
+
+const modeloDe = (stem: Stem): ModeloStem => {
+  const nFft = DIM_F * ESCALA_FFT[stem]
+  const chunk = HOP * (DIM_T * 2 - 1)
+  const trim = nFft >> 1
+  return {
+    stem,
+    nFft,
+    hop: HOP,
+    dimF: DIM_F,
+    tramas: DIM_T * 2,
+    chunk,
+    trim,
+    util: chunk - 2 * trim,
+    bins: nFft / 2 + 1,
+  }
+}
+
+export const MODELOS: Record<Stem, ModeloStem> = {
+  drums: modeloDe('drums'),
+  bass: modeloDe('bass'),
+  vocals: modeloDe('vocals'),
+  other: modeloDe('other'),
+}
+
+/** How many chunks a track of `largo` samples needs, and how much silence is added at the end. */
+export function troceado(largo: number, m: ModeloStem): { trozos: number; relleno: number } {
+  const relleno = m.util - (largo % m.util)
+  return { trozos: Math.ceil((largo + relleno) / m.util), relleno }
+}
+
+/**
+ * One chunk of stereo audio, as the tensor the model expects:
+ * `[1, 4, dimF, tramas]`, with the four planes being the real and imaginary
+ * parts of each channel, in that order.
+ *
+ * `indice` counts chunks: each one starts `util` samples after the previous,
+ * and reaches back `trim` samples so the two overlap by exactly what is going
+ * to be thrown away.
+ */
+export function entradaDelTrozo(
+  izq: Float32Array,
+  der: Float32Array,
+  m: ModeloStem,
+  indice: number,
+): Float32Array {
+  const out = new Float32Array(4 * m.dimF * m.tramas)
+  const inicio = indice * m.util - m.trim
+  const trozo = new Float32Array(m.chunk)
+
+  for (let canal = 0; canal < 2; canal++) {
+    const fuente = canal === 0 ? izq : der
+    for (let i = 0; i < m.chunk; i++) {
+      const j = inicio + i
+      trozo[i] = j >= 0 && j < fuente.length ? fuente[j] : 0
+    }
+    const { re, im } = stft(trozo, m.nFft, m.hop, m.tramas)
+    // Only the lower `dimF` bins: above them the model was never trained and
+    // its own code drops them too.
+    for (let f = 0; f < m.dimF; f++) {
+      for (let t = 0; t < m.tramas; t++) {
+        out[(canal * 2 + 0) * m.dimF * m.tramas + f * m.tramas + t] = re[f * m.tramas + t]
+        out[(canal * 2 + 1) * m.dimF * m.tramas + f * m.tramas + t] = im[f * m.tramas + t]
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * The model's answer back to audio: the useful samples of this chunk, already
+ * in mono.
+ *
+ * Mono because that is all the engine ever asks for — every analysis starts by
+ * mixing down — and keeping two channels would double what travels between the
+ * worker and the main thread for nothing.
+ */
+export function salidaDelTrozo(salida: Float32Array, m: ModeloStem): Float32Array {
+  const re = new Float32Array(m.bins * m.tramas)
+  const im = new Float32Array(m.bins * m.tramas)
+  const canales: Float32Array[] = []
+
+  for (let canal = 0; canal < 2; canal++) {
+    re.fill(0)
+    im.fill(0)
+    for (let f = 0; f < m.dimF; f++) {
+      for (let t = 0; t < m.tramas; t++) {
+        re[f * m.tramas + t] = salida[(canal * 2 + 0) * m.dimF * m.tramas + f * m.tramas + t]
+        im[f * m.tramas + t] = salida[(canal * 2 + 1) * m.dimF * m.tramas + f * m.tramas + t]
+      }
+    }
+    canales.push(istft(re, im, m.nFft, m.hop, m.tramas, m.chunk))
+  }
+
+  const util = new Float32Array(m.util)
+  for (let i = 0; i < m.util; i++) util[i] = (canales[0][m.trim + i] + canales[1][m.trim + i]) / 2
+  return util
+}
+
+/** The frames a chunk has, for anyone who needs to size buffers. */
+export const tramasDelTrozo = (m: ModeloStem) => tramasDe(m.chunk, m.hop)

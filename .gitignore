@@ -40,3 +40,9 @@ audioreactive-*.webm
 # Fotogramas que producen los tests e2e en cada pasada
 tests/e2e/*.png
 tests/visual/*-actual.png
+
+# Los modelos de separación en stems (MDX-Net Track A, CC BY 4.0 de KUIELab).
+# 113 MB en cuatro ficheros: no van a Git. Se bajan de Zenodo
+# (10.5281/zenodo.6513062, `onnx_A.zip`) y se descomprimen aquí — ver
+# `docs/SPIKE-STEMS.md`.
+public/modelos/stems/*.onnx

@@ -167,3 +167,63 @@ créditos y en el `NOTICE` del repo el día que se integre.
 - **Pendiente de Hugo:** probar la separación con temas suyos antes de comprometer el paso 3.
   (Preguntar al hermano de Álvaro se movió a última opción el 2026-09-20: primero se agota la vía
   open source.)
+
+---
+
+## Lo construido el 2026-09-20 (noche)
+
+El paso 2 del plan, a medias y con lo difícil resuelto. Todo lo que hay está probado.
+
+**Los parámetros del modelo, sacados de la fuente.** `configs.py` de `kuielab/mdx-net-submission`
+dice exactamente con qué se entrenó cada uno, y ninguno se puede redondear: una ventana de otro
+tamaño da un resultado convincente y completamente equivocado.
+
+| Stem | Ventana (`n_fft`) | Alcance con 2048 bins |
+|---|---:|---:|
+| Batería | 4096 | hasta 22 kHz |
+| Voz | 6144 | hasta 14,7 kHz |
+| Resto | 8192 | hasta 11 kHz |
+| Bajo | 16384 | hasta 5,5 kHz |
+
+Salto de 1024 y trozos de 523.264 muestras (11,9 s), de los que se tira media ventana por cada
+lado. Lo interesante del diseño: **cada instrumento se analiza con la resolución que necesita** —
+el bajo con una ventana ocho veces más larga, finísima en frecuencia, y la batería con la más
+corta, porque de un golpe lo que importa es cuándo.
+
+**Lo que ya existe en el repo:**
+
+- `src/engine/stft.ts` — STFT y su inversa, con la ventana Hann *periódica* de PyTorch y trama
+  centrada. 5 tests: lo que se vigila es que desmontar y volver a montar el audio lo devuelva
+  igual, porque de eso cuelga todo lo demás.
+- `src/engine/stemModels.ts` — la forma del modelo y la aritmética alrededor: troceado, el tensor
+  `[1, 4, 2048, 512]` (real e imaginario de cada canal) y la vuelta a audio en mono. 7 tests,
+  incluido **el caso identidad**: si el modelo devolviera lo que le entra, tiene que salir la
+  mezcla. Es lo que demuestra que entrada y salida encajan de verdad.
+- `src/engine/stems.worker.ts` — el worker que ejecuta los cuatro ONNX y devuelve el audio de cada
+  instrumento en mono, con avisos de progreso.
+- `vite.config.ts` — las cabeceras COOP/COEP `credentialless`. **Comprobado en el navegador:**
+  `crossOriginIsolated === true`, `SharedArrayBuffer` disponible, la descarga del CDN de Hugging
+  Face sigue funcionando y el e2e de profundidad sigue en verde.
+- Los cuatro modelos en `public/modelos/stems/`, fuera de Git (`.gitignore`).
+
+**La decisión de diseño que ahorra más trabajo:** el worker devuelve **audio**, no espectrogramas.
+Con el audio del stem en la mano, el worker de espectrograma que ya existe hace su trabajo de
+siempre y **nada del motor tiene que aprender qué es un stem** — ni las bandas, ni la respuesta,
+ni el auto-gain, ni el export. Solo cambia de qué pista se pide el análisis.
+
+## Lo que queda
+
+1. **El cliente del worker** (`stemsClient.ts`), al estilo de `spectrogramClient.ts`: pedir la
+   separación una vez por tema, enseñar el progreso y entregar cada pista al worker de
+   espectrograma con su propia clave (`<url>#drums`).
+2. **El paso 3**: campo `stem` en `AudioModulation` (migración a la v22), selector en el panel al
+   lado de la banda, y que el motor lea del espectrograma de ese stem.
+3. **Dónde viven los modelos.** Hoy están en `public/` porque los bajé a mano, y así el servidor de
+   desarrollo los sirve desde el propio origen. Para distribuirlo hay que resolverlo: **Zenodo no
+   manda `Access-Control-Allow-Origin`** (comprobado), así que el navegador no puede bajarlos de
+   ahí, y tampoco hay espejo de Track A en Hugging Face. Las salidas son subirlos a un repo de
+   Hugging Face de Hugo o meterlos en el paquete que se distribuye.
+4. **La caché.** Separar un tema de tres minutos son unos 80 s de inferencia más la STFT en
+   JavaScript. Guardar las cuatro pistas en crudo son 127 MB por canción, demasiado para
+   IndexedDB: lo razonable es cachear el ESPECTROGRAMA ya calculado de cada stem (unos 22 MB) y no
+   el audio.

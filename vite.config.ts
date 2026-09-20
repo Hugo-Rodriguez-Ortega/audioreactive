@@ -2,8 +2,31 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
+/*
+  El aislamiento entre orígenes, que es lo que permite a WebAssembly usar HILOS
+  (`SharedArrayBuffer`). Sin él, la separación en stems cae a un solo hilo y
+  tarda ocho veces más.
+
+  El embedder va en `credentialless` y NO en `require-corp` a propósito: el mapa
+  de profundidad baja los pesos de su modelo del CDN de Hugging Face, que manda
+  `Access-Control-Allow-Origin` pero no `Cross-Origin-Resource-Policy`, así que
+  con `require-corp` esa descarga se bloquearía y la profundidad dejaría de
+  funcionar. `credentialless` deja pasar lo que se pide sin credenciales y
+  mantiene el aislamiento. El día que esos pesos se sirvan desde el propio
+  origen —que hace falta igual para el paquete distribuible y para Tauri—,
+  `require-corp` vuelve a ser posible.
+
+  Las mismas dos cabeceras tienen que ir en el despliegue, no solo aquí.
+*/
+const AISLAMIENTO = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'credentialless',
+}
+
 export default defineConfig({
   plugins: [react()],
+  server: { headers: AISLAMIENTO },
+  preview: { headers: AISLAMIENTO },
   optimizeDeps: {
     /*
       Las tres librerías pesadas que se cargan A DEMANDA: el mapa de
