@@ -1,25 +1,25 @@
 /**
- * Rescate de audios que el navegador no sabe leer.
+ * Rescuing audio the browser cannot read.
  *
- * Chrome no decodifica AIFF, CAF ni ALAC — ni por el elemento `<audio>` ni por
- * `decodeAudioData`, que comparten el mismo backend. Y son justo los formatos
- * que salen de rekordbox, de Logic y de una biblioteca de Apple Music: el
- * primer archivo que arrastra alguien que viene del mundo DJ tiene muchas
- * papeletas de ser un AIFF.
+ * Chrome decodes neither AIFF, CAF nor ALAC — not through the `<audio>` element
+ * nor through `decodeAudioData`, which share the same backend. And they are
+ * precisely the formats that come out of rekordbox, Logic and an Apple Music
+ * library: the first file dragged in by someone from the DJ world stands a very
+ * good chance of being an AIFF.
  *
- * La parte buena es que AIFF y CAF son, casi siempre, PCM SIN COMPRIMIR: los
- * mismos números que un WAV, con otra cabecera y —en el AIFF— con los bytes al
- * revés. Rehacerlos como WAV es cuestión de leer la cabecera y darle la vuelta
- * a las muestras, y eso Chrome sí lo reproduce. No hace falta ninguna librería
- * ni descomprimir nada.
+ * The good part is that AIFF and CAF are, almost always, UNCOMPRESSED PCM: the
+ * same numbers as a WAV, with a different header and — in AIFF — with the bytes
+ * the other way round. Rebuilding them as a WAV is a matter of reading the
+ * header and flipping the samples, and that Chrome does play. No library and no
+ * decompression are needed.
  *
- * Lo que NO se puede rescatar así es lo que viene comprimido con un códec que
- * el navegador no trae (ALAC, WMA): ahí no hay nada que reordenar, hay que
- * decodificar. Para eso `detectarFormato` da el nombre del formato y la app
- * dice qué hacer, que es infinitamente mejor que el silencio de antes.
+ * What CANNOT be rescued this way is anything compressed with a codec the
+ * browser does not carry (ALAC, WMA): there is nothing to reorder there, it has
+ * to be decoded. For that `detectarFormato` gives the format's name and the app
+ * says what to do, which is infinitely better than the old silence.
  */
 
-/** Etiqueta legible del formato, deducida de los primeros bytes del fichero. */
+/** A readable label for the format, deduced from the file's first bytes. */
 export type Formato =
   | 'MP3'
   | 'WAV'
@@ -39,11 +39,11 @@ const texto = (v: DataView, pos: number, largo = 4) => {
 }
 
 /**
- * Qué formato es, mirando los bytes y no la extensión.
+ * Which format it is, by looking at the bytes and not at the extension.
  *
- * La extensión miente a menudo (un `.m4a` puede ser AAC o ALAC, y sólo uno de
- * los dos se reproduce), y el mensaje de error tiene que nombrar lo que el
- * fichero ES para que el consejo que lo acompaña sirva de algo.
+ * The extension lies often (an `.m4a` can be AAC or ALAC, and only one of the
+ * two plays), and the error message has to name what the file IS for the advice
+ * accompanying it to be of any use.
  */
 export function detectarFormato(cabecera: ArrayBuffer): Formato {
   if (cabecera.byteLength < 12) return 'desconocido'
@@ -59,13 +59,13 @@ export function detectarFormato(cabecera: ArrayBuffer): Formato {
   if (m4 === 'fLaC') return 'FLAC'
   if (m4 === 'OggS') return 'OGG'
   if (m4 === 'ID3') return 'MP3'
-  // Trama MP3 suelta, sin etiqueta ID3 delante.
+  // A loose MP3 frame, with no ID3 tag in front.
   if (v.getUint8(0) === 0xff && (v.getUint8(1) & 0xe0) === 0xe0) return 'MP3'
-  // Cabecera ASF de Windows Media: GUID fijo.
+  // Windows Media's ASF header: a fixed GUID.
   if (v.getUint32(0, false) === 0x3026b275) return 'WMA'
   if (texto(v, 4) === 'ftyp') {
-    // Dentro de un MP4 el códec real no está aquí, pero `alac` aparece siempre
-    // como identificador de la pista; con buscarlo en el primer trozo basta.
+    // Inside an MP4 the real codec is not here, but `alac` always appears as
+    // the track's identifier; looking for it in the first chunk is enough.
     const bytes = new Uint8Array(cabecera)
     for (let i = 0; i < bytes.length - 4; i++) {
       if (bytes[i] === 0x61 && bytes[i + 1] === 0x6c && bytes[i + 2] === 0x61 && bytes[i + 3] === 0x63) {
@@ -77,21 +77,21 @@ export function detectarFormato(cabecera: ArrayBuffer): Formato {
   return 'desconocido'
 }
 
-/** Muestras PCM sueltas, ya listas para empaquetar como WAV. */
+/** Loose PCM samples, ready to be packed as a WAV. */
 interface Pcm {
   datos: Uint8Array<ArrayBuffer>
   canales: number
   frecuencia: number
   bits: number
-  /** PCM entero (WAV formato 1) o coma flotante (WAV formato 3). */
+  /** Integer PCM (WAV format 1) or floating point (WAV format 3). */
   flotante: boolean
 }
 
 /**
- * Empaqueta PCM como WAV.
+ * Packs PCM as a WAV.
  *
- * WAV siempre es little-endian, así que quien llame tiene que haber dado ya la
- * vuelta a los bytes si venían al revés.
+ * WAV is always little-endian, so the caller has to have flipped the bytes
+ * already if they arrived the other way round.
  */
 function aWav(pcm: Pcm): Blob {
   const bytesPorFrame = (pcm.bits / 8) * pcm.canales
@@ -113,13 +113,13 @@ function aWav(pcm: Pcm): Blob {
   v.setUint16(34, pcm.bits, true)
   marca(36, 'data')
   v.setUint32(40, pcm.datos.length, true)
-  // La VISTA, no `datos.buffer`: las muestras son un trozo del fichero original
-  // (el `SSND` de un AIFF empieza pasada la cabecera), y pasar el buffer entero
-  // metía en el WAV el fichero completo desde el byte cero — sonaba a ruido.
+  // The VIEW, not `datos.buffer`: the samples are a slice of the original file
+  // (an AIFF's `SSND` starts past the header), and passing the whole buffer put
+  // the complete file from byte zero into the WAV — it sounded like noise.
   return new Blob([cab, pcm.datos], { type: 'audio/wav' })
 }
 
-/** Le da la vuelta a los bytes de cada muestra (big-endian → little-endian). */
+/** Flips each sample's bytes (big-endian → little-endian). */
 function voltear(datos: Uint8Array<ArrayBuffer>, bits: number): Uint8Array<ArrayBuffer> {
   const paso = bits / 8
   if (paso < 2) return datos
@@ -131,9 +131,9 @@ function voltear(datos: Uint8Array<ArrayBuffer>, bits: number): Uint8Array<Array
 }
 
 /**
- * La frecuencia de muestreo del AIFF viene como un `extended` de 80 bits del
- * 68000 — un formato de coma flotante que ya no usa nadie más y que JavaScript
- * no sabe leer. Son 44.100 escritos de una forma muy rebuscada.
+ * An AIFF's sample rate comes as a 68000 80-bit `extended` — a floating point
+ * format nobody else uses any more and that JavaScript cannot read. It is 44,100
+ * written in a very convoluted way.
  */
 function leerExtended80(v: DataView, pos: number): number {
   const exponente = ((v.getUint8(pos) & 0x7f) << 8) | v.getUint8(pos + 1)
@@ -144,7 +144,7 @@ function leerExtended80(v: DataView, pos: number): number {
   return signo * mantisa * Math.pow(2, exponente - 16383 - 63)
 }
 
-/** AIFF/AIFC sin comprimir → PCM. `null` si viene comprimido con algo. */
+/** Uncompressed AIFF/AIFC → PCM. `null` if it comes compressed with something. */
 function pcmDeAiff(buffer: ArrayBuffer): Pcm | null {
   const v = new DataView(buffer)
   if (texto(v, 0) !== 'FORM') return null
@@ -168,21 +168,21 @@ function pcmDeAiff(buffer: ArrayBuffer): Pcm | null {
       frecuencia = Math.round(leerExtended80(v, cuerpo + 8))
       if (tipo === 'AIFC' && largo >= 22) compresion = texto(v, cuerpo + 18)
     } else if (id === 'SSND') {
-      // Los dos primeros campos son desplazamiento y tamaño de bloque; en la
-      // práctica valen 0, pero saltárselos a ciegas rompería el audio si no.
+      // The first two fields are offset and block size; in practice they are 0,
+      // but skipping them blindly would break the audio if they were not.
       const desplazamiento = v.getUint32(cuerpo, false)
       const inicio = cuerpo + 8 + desplazamiento
       datos = new Uint8Array(buffer, inicio, Math.max(0, largo - 8 - desplazamiento))
     }
-    // Los trozos de un IFF van alineados a par: sin redondear, el siguiente
-    // encabezado se lee desplazado un byte y todo lo que venga detrás es basura.
+    // An IFF's chunks are aligned to even boundaries: without rounding, the next
+    // header is read one byte off and everything behind it is rubbish.
     pos = cuerpo + largo + (largo % 2)
   }
 
   if (!datos || !canales || !frecuencia || !bits) return null
 
-  // `sowt` es PCM con los bytes ya al revés (lo que escribe macOS a menudo);
-  // `fl32`/`FL32` es coma flotante de 32 bits, también sin comprimir.
+  // `sowt` is PCM with the bytes already flipped (what macOS often writes);
+  // `fl32`/`FL32` is 32-bit floating point, also uncompressed.
   const flotante = compresion === 'fl32' || compresion === 'FL32'
   if (compresion !== 'NONE' && compresion !== 'sowt' && !flotante) return null
   const yaEsLittleEndian = compresion === 'sowt'
@@ -196,7 +196,7 @@ function pcmDeAiff(buffer: ArrayBuffer): Pcm | null {
   }
 }
 
-/** CAF con muestras `lpcm` → PCM. `null` si trae otro códec dentro. */
+/** A CAF with `lpcm` samples → PCM. `null` if it carries another codec inside. */
 function pcmDeCaf(buffer: ArrayBuffer): Pcm | null {
   const v = new DataView(buffer)
   if (texto(v, 0) !== 'caff') return null
@@ -211,8 +211,8 @@ function pcmDeCaf(buffer: ArrayBuffer): Pcm | null {
   let pos = 8
   while (pos + 12 <= buffer.byteLength) {
     const id = texto(v, pos)
-    // El tamaño es un entero de 64 bits; la parte alta sólo importaría con
-    // ficheros de más de 4 GB, que aquí no se van a dar.
+    // The size is a 64-bit integer; the high part would only matter with files
+    // over 4 GB, which are not going to turn up here.
     const largo = Number(v.getBigInt64(pos + 4, false))
     const cuerpo = pos + 12
     if (id === 'desc') {
@@ -224,7 +224,7 @@ function pcmDeCaf(buffer: ArrayBuffer): Pcm | null {
       canales = v.getUint32(cuerpo + 24, false)
       bits = v.getUint32(cuerpo + 28, false)
     } else if (id === 'data') {
-      // Los primeros 4 bytes del trozo `data` son un contador de ediciones.
+      // The `data` chunk's first 4 bytes are an edit counter.
       const largoReal = largo < 0 ? buffer.byteLength - cuerpo - 4 : largo - 4
       datos = new Uint8Array(buffer, cuerpo + 4, Math.max(0, largoReal))
     }
@@ -237,25 +237,25 @@ function pcmDeCaf(buffer: ArrayBuffer): Pcm | null {
 }
 
 /**
- * Intenta rehacer como WAV un audio que el navegador ha rechazado.
+ * Tries to rebuild as a WAV an audio file the browser has rejected.
  *
- * Devuelve `null` cuando no hay nada que hacer sin un decodificador de verdad
- * (ALAC, WMA, un AIFF comprimido): en ese caso el que llama avisa al usuario.
+ * It returns `null` when there is nothing to be done without a real decoder
+ * (ALAC, WMA, a compressed AIFF): in that case the caller warns the user.
  */
 export async function rescatarComoWav(file: Blob): Promise<Blob | null> {
   const buffer = await file.arrayBuffer()
   try {
     const pcm = pcmDeAiff(buffer) ?? pcmDeCaf(buffer)
     if (!pcm) return null
-    // WAV entero sólo admite 8, 16, 24 y 32 bits; en coma flotante, 32 y 64.
+    // Integer WAV only takes 8, 16, 24 and 32 bits; floating point, 32 and 64.
     const admitido = pcm.flotante
       ? pcm.bits === 32 || pcm.bits === 64
       : pcm.bits === 8 || pcm.bits === 16 || pcm.bits === 24 || pcm.bits === 32
     if (!admitido) return null
     return aWav(pcm)
   } catch {
-    // Un fichero truncado o con una cabecera rara no debe tumbar la carga: es
-    // exactamente el mismo caso que "no se puede rescatar".
+    // A truncated file or one with an odd header must not bring the load down:
+    // it is exactly the same case as "it cannot be rescued".
     return null
   }
 }

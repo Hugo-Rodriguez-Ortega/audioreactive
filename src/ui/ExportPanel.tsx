@@ -36,16 +36,16 @@ const FORMAT_LABELS: { id: ExportFormat; label: string; hint: string }[] = [
   { id: 'jpeg', label: 'JPEG', hint: 'Fotograma actual, más ligero' },
 ]
 
-// Se calculan una vez: no cambian durante la sesión.
+// Computed once: they do not change during the session.
 const MP4_OK = supportsMp4()
 const OFFLINE_OK = supportsOffline()
 const PICKER_OK = supportsFilePicker()
 /**
- * La secuencia EXIGE poder elegir una carpeta. Sin esa API la alternativa sería
- * lanzar miles de descargas sueltas, que ningún navegador permite y ningún
- * usuario querría: se dice que no se puede en vez de ofrecer un botón que no
- * puede cumplir. También exige el render offline, que es de donde salen los
- * fotogramas con tiempos exactos.
+ * The sequence REQUIRES being able to choose a folder. Without that API the
+ * alternative would be firing off thousands of separate downloads, which no
+ * browser allows and no user would want: it says it cannot be done instead of
+ * offering a button it cannot honour. It also requires the offline render, which
+ * is where the frames with exact timings come from.
  */
 const SEQ_OK = supportsDirectoryPicker() && supportsOffline()
 
@@ -57,9 +57,9 @@ function fmtSecs(s: number) {
 }
 
 /**
- * Export del lienzo: vídeo MP4 del fragmento marcado con los corchetes (o del
- * audio entero si el bucle está apagado) o el fotograma actual como PNG/JPEG.
- * Siempre a la resolución real del formato de mesa.
+ * Exporting the canvas: an MP4 video of the stretch marked by the brackets (or
+ * of the whole audio if the loop is off) or the current frame as PNG/JPEG.
+ * Always at the stage format's real resolution.
  */
 export function ExportPanel() {
   const audioName = useStore((s) => s.audioName)
@@ -80,16 +80,16 @@ export function ExportPanel() {
   const [target, setTarget] = useState<ExportFormat>(MP4_OK ? 'mp4' : 'png')
   const [withAudio, setWithAudio] = useState(true)
   const [offline, setOffline] = useState(OFFLINE_OK)
-  // Supermuestreo: dibujar al doble y reducir es lo que iguala el vídeo con lo
-  // que ves en pantalla, porque tu monitor ya hace eso mismo.
+  // Supersampling: drawing at double and scaling down is what makes the video
+  // match what you see on screen, because your monitor already does the same.
   const [scale, setScale] = useState(2)
   const glLost = useStore((s) => s.glLost)
   /**
-   * Los códecs que ESTA máquina puede codificar, preguntados al navegador.
+   * The codecs THIS machine can encode, asked of the browser.
    *
-   * Vacío mientras se pregunta; si al final no hay ninguno, el selector no se
-   * enseña y se exporta con lo de siempre. Nunca se enseña una lista fija: lo
-   * que un contenedor sabe empaquetar no es lo que el navegador sabe codificar.
+   * Empty while asking; if in the end there is none, the picker is not shown and
+   * it exports with the usual. A fixed list is never shown: what a container
+   * knows how to package is not what the browser knows how to encode.
    */
   const [codecs, setCodecs] = useState<CodecOption[]>([])
   const [codecId, setCodecId] = useState('avc')
@@ -104,17 +104,17 @@ export function ExportPanel() {
   const [error, setError] = useState<string | null>(null)
   const cancelled = useRef(false)
 
-  // Tope de la tarjeta gráfica. Al supermuestrear se dibuja a `lado x escala`,
-  // así que el limite se comprueba sobre ESE tamaño y no sobre el del formato.
+  // The graphics card's cap. When supersampling it draws at `side × scale`, so
+  // the limit is checked against THAT size and not the format's.
   const maxLado = useMaxTextureSize()
   const ladoMayor = Math.max(format.width, format.height) * scale
   const sePasaDeGpu = ladoMayor > maxLado
 
   /**
-   * Si la tarjeta gráfica pierde el contexto a mitad de un render, el bucle
-   * seguiría pidiendo fotogramas a un motor muerto y la barra de progreso se
-   * quedaría subiendo sobre imágenes vacías. Se corta como si el usuario
-   * hubiera cancelado: no se escribe nada y el aviso lo da la propia pantalla.
+   * If the graphics card loses its context mid-render, the loop would go on
+   * asking a dead engine for frames and the progress bar would keep rising over
+   * empty images. It is cut short as if the user had cancelled: nothing is
+   * written and the warning comes from the screen itself.
    */
   useEffect(() => {
     if (glLost) cancelled.current = true
@@ -126,12 +126,12 @@ export function ExportPanel() {
     : { start: 0, end: duration }
   const secs = Math.max(0, range.end - range.start)
   const baseName = `audioreactive-${format.width}x${format.height}`
-  // La imagen no necesita audio: se puede exportar el fotograma sin cargar nada.
+  // The image needs no audio: the frame can be exported with nothing loaded.
   const esSecuencia = IS_SEQUENCE[target]
-  // En directo no hay pista que recorrer: el vídeo y la secuencia se hacen con
-  // ⏺ Grabar. El fotograma suelto sí vale.
-  // Con una cámara a la vista, nada fotograma a fotograma: la cámara no se
-  // puede rebobinar (decisión de Hugo). El vídeo en tiempo real sí.
+  // Live there is no track to walk: video and sequence are done with ⏺ Record.
+  // A single frame does work.
+  // With a camera in view, nothing frame by frame: a camera cannot be rewound
+  // (Hugo's decision). Real-time video does work.
   const camaraBloquea = hayCamara && (esSecuencia || (isVideo && offline))
   const canExport = isVideo
     ? !enDirecto && !!audioName && secs > 0 && MP4_OK && !camaraBloquea
@@ -144,11 +144,12 @@ export function ExportPanel() {
     cancelled.current = false
 
     /**
-     * Pasarse del tope de textura NO da un error claro: salen fotogramas negros
-     * o se cae el contexto de WebGL, y en un render largo eso se descubre al
-     * abrir el fichero. Un formato de 2000x2000 a x3 son 6000 px, que ya no
-     * entran en una tarjeta de 4096 — y esa combinación es de las que se eligen
-     * sin pensar, porque cada ajuste por separado parece razonable.
+     * Going past the texture cap does NOT give a clear error: the frames come
+     * out black or the WebGL context falls over, and on a long render that is
+     * discovered when opening the file. A 2000×2000 format at ×3 is 6000 px,
+     * which no longer fits a 4096 card — and that combination is one of the ones
+     * chosen without thinking, because each setting on its own looks
+     * reasonable.
      */
     if (sePasaDeGpu) {
       setError(
@@ -160,9 +161,9 @@ export function ExportPanel() {
     }
 
     /**
-     * La secuencia pide una CARPETA, no un fichero, así que va por su camino —
-     * pero con la misma regla: el destino se elige dentro del clic, antes de
-     * renderizar nada.
+     * The sequence asks for a FOLDER, not a file, so it goes its own way — but
+     * under the same rule: the destination is chosen inside the click, before
+     * rendering anything.
      */
     if (IS_SEQUENCE[target]) {
       let carpeta
@@ -186,9 +187,9 @@ export function ExportPanel() {
           onProgress: setExportProgress,
           isCancelled: () => cancelled.current,
         })
-        // `null` = cancelado a mitad. Los fotogramas ya escritos se quedan: son
-        // válidos, y borrarlos por nuestra cuenta sería decidir por el usuario
-        // que no le sirven.
+        // `null` = cancelled half way. The frames already written stay: they
+        // are valid, and deleting them on our own would be deciding for the user
+        // that they are of no use.
         if (escritos !== null) {
           setStage(`${escritos} fotogramas en «${carpeta.folderName}»`)
         }
@@ -201,17 +202,18 @@ export function ExportPanel() {
       return
     }
 
-    // El destino se pide AQUÍ, lo primero, aprovechando el gesto del clic: si se
-    // pidiera al acabar el render, la activación habría caducado y el navegador
-    // rechazaría el diálogo. Y si cancelas, no se renderiza para nada.
+    // The destination is asked for HERE, first of all, making use of the click
+    // gesture: asked for when the render finished, the activation would have
+    // expired and the browser would refuse the dialog. And if you cancel,
+    // nothing is rendered for nothing.
     let destino: SaveTarget
     try {
       destino = await pickSaveTarget(
         target === 'mp4'
           ? {
               baseName: `${baseName}-${fps}fps`,
-              // La extensión sigue al contenedor del códec elegido: un WebM con
-              // extensión .mp4 lo rechazan los reproductores y el sistema.
+              // The extension follows the chosen codec's container: a WebM with
+              // an .mp4 extension is rejected by players and by the system.
               extension: codec?.container === 'webm' ? 'webm' : 'mp4',
               mimeType: codec?.container === 'webm' ? 'video/webm' : 'video/mp4',
               description: codec?.container === 'webm' ? 'Vídeo WebM' : 'Vídeo MP4',
@@ -226,14 +228,14 @@ export function ExportPanel() {
             },
       )
     } catch (e) {
-      // Cancelar no es fallar: no se cuenta nada y no se exporta.
+      // Cancelling is not failing: nothing is reported and nothing is exported.
       if (!(e instanceof SaveCancelled)) {
         setError(e instanceof Error ? e.message : String(e))
       }
       return
     }
 
-    // Comprobación explícita (y no `!isVideo`) para que TypeScript acote el tipo.
+    // An explicit check (and not `!isVideo`) so TypeScript narrows the type.
     if (target === 'png' || target === 'jpeg') {
       try {
         await destino.write(await exportFrame(target, scale))
@@ -255,8 +257,8 @@ export function ExportPanel() {
         onProgress: setExportProgress,
         isCancelled: () => cancelled.current,
       }
-      // Offline y con carpeta elegida, el vídeo se escribe en el fichero según
-      // se codifica en vez de juntarse entero en memoria (ver exporter).
+      // Offline and with a folder chosen, the video is written into the file as
+      // it encodes instead of being joined whole in memory (see exporter).
       sink = offline && destino.openStream ? await destino.openStream() : null
       const blob = offline
         ? await exportVideoOffline({
@@ -274,13 +276,13 @@ export function ExportPanel() {
       } else if (blob) {
         await destino.write(blob)
       }
-      // Sin blob = export cancelado a mitad: no se escribe nada, para no dejar
-      // un fichero vacío donde el usuario esperaba su vídeo. Con el fichero ya
-      // abierto, se aborta (abajo) y el navegador lo descarta.
+      // No blob = an export cancelled half way: nothing is written, so as not
+      // to leave an empty file where the user expected their video. With the
+      // file already open, it is aborted (below) and the browser discards it.
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
-      // Cancelado o fallido con el fichero abierto: fuera, sin dejarlo a medias.
+      // Cancelled or failed with the file open: out it goes, not left half done.
       if (sink) await sink.abort().catch(() => {})
       setExporting(false)
       setExportProgress(0)
@@ -345,8 +347,8 @@ export function ExportPanel() {
           value={scale}
           onChange={(e) => setScale(Number(e.target.value))}
           disabled={isExporting || (isVideo && !offline)}
-          /* La secuencia siempre va por el render offline, así que el
-             supermuestreo se puede elegir igual que en el vídeo offline. */
+          /* The sequence always goes through the offline render, so the
+             supersampling can be chosen just as in the offline video. */
           title="Dibuja a más resolución y reduce al guardar: bordes más finos"
         >
           <option value={1}>Normal</option>
