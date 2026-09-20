@@ -1,27 +1,28 @@
 /**
- * Sonoridad integrada de una pista, en LUFS (ITU-R BS.1770 / EBU R128).
+ * A track's integrated loudness, in LUFS (ITU-R BS.1770 / EBU R128).
  *
- * Es la medida que usa la industria para decir "cómo de alto suena esto" de una
- * forma que se parezca a lo que oye una persona, en vez de a lo que marca un
- * pico. Sirve para que un preset ajustado con un tema funcione con otro: hoy el
- * mando de ganancia de cada control compensa a mano lo flojo o lo comprimido que
- * venga el máster, y al cambiar de canción hay que retocarlos todos.
+ * It is the measure the industry uses to say "how loud this sounds" in a way
+ * that resembles what a person hears, rather than what a peak reads. It is what
+ * makes a preset tuned with one track work with another: today each control's
+ * gain knob compensates by hand for however quiet or compressed the master is,
+ * and when changing song they all have to be retouched.
  *
- * Va aquí, sin nada de Web Audio, para poder comprobarlo con Vitest. Lo ejecuta
- * el worker, que ya tiene las muestras.
+ * It lives here, with nothing from Web Audio, so it can be checked with Vitest.
+ * The worker runs it, since it already has the samples.
  *
- * **Aproximación declarada:** se mide sobre la mezcla a mono, no canal a canal
- * como manda la norma. La norma suma la potencia ponderada de cada canal con su
- * peso; con la mezcla, dos canales muy distintos entre sí se cancelan un poco y
- * la medida sale algo por debajo. Para lo que se usa aquí —comparar una pista
- * con otra y con una referencia— el sesgo es el mismo en todas y se va al
- * restar. No sirve para certificar una entrega contra R128.
+ * **A declared approximation:** it is measured over the mono mixdown, not
+ * channel by channel as the standard demands. The standard sums each channel's
+ * weighted power with its weight; with the mixdown, two very different channels
+ * cancel each other a little and the measurement comes out somewhat lower. For
+ * what it is used for here — comparing one track with another and with a
+ * reference — the bias is the same in all of them and cancels out in the
+ * subtraction. It is no good for certifying a delivery against R128.
  */
 
-/** Sonoridad a la que se lleva cualquier pista. Es la referencia de streaming. */
+/** The loudness any track is brought to. It is the streaming reference. */
 export const LUFS_REFERENCIA = -14
 
-/** Por debajo de esto se considera que no hay nada que medir. */
+/** Below this it is taken that there is nothing to measure. */
 const SILENCIO = -70
 
 interface Biquad {
@@ -33,20 +34,20 @@ interface Biquad {
 }
 
 /**
- * Los dos filtros de la ponderación K, derivados para la frecuencia real.
+ * The K-weighting's two filters, derived for the real sample rate.
  *
- * La norma publica sus coeficientes para 48 kHz, y copiarlos tal cual a 44,1 kHz
- * desplaza los dos filtros — justo el error que hace que las medidas de dos
- * ficheros con distinta frecuencia no se puedan comparar. Se calculan desde el
- * prototipo analógico, que es lo que hacen las implementaciones de referencia.
+ * The standard publishes its coefficients for 48 kHz, and copying them as they
+ * are to 44.1 kHz shifts both filters — precisely the error that makes
+ * measurements of two files at different rates incomparable. They are computed
+ * from the analogue prototype, which is what the reference implementations do.
  *
- * El primero es un realce de agudos que imita el efecto de la cabeza sobre el
- * sonido que llega al oído; el segundo, un paso alto que quita el retumbe que se
- * siente pero no se oye como volumen. Juntos son la razón de que un tema con
- * mucho grave no mida tan alto como parece.
+ * The first is a high-frequency shelf that imitates the head's effect on the
+ * sound reaching the ear; the second, a high-pass that removes the rumble you
+ * feel but do not hear as volume. Together they are the reason a track with a
+ * lot of bass does not measure as loud as it seems.
  */
 function ponderacionK(rate: number): [Biquad, Biquad] {
-  // Realce de agudos ("head effect").
+  // High-frequency shelf ("head effect").
   const f0 = 1681.974450955533
   const G = 3.999843853973347
   const Q = 0.7071752369554196
@@ -62,7 +63,7 @@ function ponderacionK(rate: number): [Biquad, Biquad] {
     a2: (1 - K / Q + K * K) / den,
   }
 
-  // Paso alto (RLB).
+  // High-pass (RLB).
   const f0b = 38.13547087602444
   const Qb = 0.5003270373238773
   const Kb = Math.tan((Math.PI * f0b) / rate)
@@ -78,7 +79,7 @@ function ponderacionK(rate: number): [Biquad, Biquad] {
   return [realce, pasoAlto]
 }
 
-/** Aplica un biquad en sitio (forma directa I). */
+/** Applies a biquad in place (direct form I). */
 function filtrar(x: Float32Array, f: Biquad) {
   let x1 = 0
   let x2 = 0
@@ -98,35 +99,36 @@ function filtrar(x: Float32Array, f: Biquad) {
 const aLufs = (potencia: number) => -0.691 + 10 * Math.log10(potencia)
 
 /**
- * Sonoridad integrada en LUFS, o `-Infinity` si no hay nada audible.
+ * Integrated loudness in LUFS, or `-Infinity` if there is nothing audible.
  *
- * Sigue el procedimiento de la norma: ponderación K, bloques de 400 ms
- * solapados al 75 %, y DOS puertas. La absoluta (−70 LUFS) descarta el silencio;
- * la relativa (10 LU por debajo de la media de lo que quedó) descarta los
- * pasajes flojos.
+ * It follows the standard's procedure: K-weighting, 400 ms blocks overlapped by
+ * 75 %, and TWO gates. The absolute one (−70 LUFS) discards silence; the
+ * relative one (10 LU below the mean of what is left) discards the quiet
+ * passages.
  *
- * La puerta relativa es lo que evita que un tema con una intro de treinta
- * segundos en silencio mida mucho más bajo que el mismo tema sin ella. Sin las
- * puertas, la "sonoridad" dependería de cuánto callado lleve la pista, que es
- * justo lo contrario de lo que se quiere medir.
+ * The relative gate is what keeps a track with a thirty-second silent intro from
+ * measuring much lower than the same track without it. Without the gates,
+ * "loudness" would depend on how much silence the track carries, which is the
+ * exact opposite of what is meant to be measured.
  */
 export function integratedLufs(mono: Float32Array, rate: number): number {
   if (!mono.length || !(rate > 0)) return -Infinity
 
-  // Se filtra sobre una copia: las muestras las comparte el resto del análisis
-  // (el worker las guarda entre llamadas) y la ponderación K las destruiría.
+  // Filtering happens on a copy: the samples are shared with the rest of the
+  // analysis (the worker keeps them between calls) and the K-weighting would
+  // destroy them.
   const x = new Float32Array(mono)
   const [realce, pasoAlto] = ponderacionK(rate)
   filtrar(x, realce)
   filtrar(x, pasoAlto)
 
   const bloque = Math.round(0.4 * rate)
-  const salto = Math.round(0.1 * rate) // 75 % de solape
+  const salto = Math.round(0.1 * rate) // 75 % overlap
   if (x.length < bloque) return -Infinity
 
-  // Suma acumulada de cuadrados: con ella la potencia de cada bloque es una
-  // resta, en vez de recorrer 400 ms por bloque. En un tema de cuatro minutos
-  // son ~2400 bloques y el solape haría diez pasadas sobre cada muestra.
+  // A running sum of squares: with it each block's power is one subtraction,
+  // instead of walking 400 ms per block. On a four-minute track that is ~2400
+  // blocks and the overlap would make ten passes over each sample.
   const acum = new Float64Array(x.length + 1)
   for (let i = 0; i < x.length; i++) acum[i + 1] = acum[i] + x[i] * x[i]
 
@@ -136,11 +138,11 @@ export function integratedLufs(mono: Float32Array, rate: number): number {
   }
   if (!potencias.length) return -Infinity
 
-  // Puerta absoluta.
+  // The absolute gate.
   const audibles = potencias.filter((p) => p > 0 && aLufs(p) > SILENCIO)
   if (!audibles.length) return -Infinity
 
-  // Puerta relativa, a 10 LU por debajo de la media de lo que pasó la absoluta.
+  // The relative gate, 10 LU below the mean of what passed the absolute one.
   const media = audibles.reduce((s, p) => s + p, 0) / audibles.length
   const umbral = aLufs(media) - 10
   const finales = audibles.filter((p) => aLufs(p) > umbral)
@@ -150,11 +152,12 @@ export function integratedLufs(mono: Float32Array, rate: number): number {
 }
 
 /**
- * Cuántos dB hay que subir (o bajar) una pista para dejarla en la referencia.
+ * How many dB a track has to be raised (or lowered) by to bring it to the
+ * reference.
  *
- * Se limita a ±12 dB. Sin tope, una pista casi muda pediría una corrección
- * enorme y lo que subiría sería su ruido de fondo: la señal de modulación se
- * volvería un temblor constante en vez de seguir a la música.
+ * It is limited to ±12 dB. With no cap, a nearly silent track would ask for an
+ * enormous correction and what would rise is its noise floor: the modulation
+ * signal would become a constant tremble instead of following the music.
  */
 export function autoGainDb(lufs: number, referencia = LUFS_REFERENCIA): number {
   if (!Number.isFinite(lufs)) return 0

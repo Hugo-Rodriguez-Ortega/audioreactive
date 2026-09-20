@@ -1,46 +1,46 @@
 /**
- * Mapa de tiempo: cuánto vídeo ha pasado en cada instante de la canción.
+ * The time map: how much video has gone by at each instant of the song.
  *
- * Es la pieza que permite acelerar o frenar un vídeo SIN romper la invariante de
- * la que depende todo lo demás. La posición de un vídeo siempre ha sido una
- * función del tiempo de canción, y por eso un scrub cae donde debe y el export
- * coincide con la preview. Pero en cuanto la velocidad deja de ser constante,
- * la posición pasa a ser su INTEGRAL:
+ * It is the piece that allows speeding a video up or slowing it down WITHOUT
+ * breaking the invariant everything else depends on. A video's position has
+ * always been a function of song time, and that is why a scrub lands where it
+ * should and the export matches the preview. But the moment the speed stops
+ * being constant, the position becomes its INTEGRAL:
  *
- *     tiempoDeVídeo(T) = ∫₀ᵀ velocidad(u) du
+ *     videoTime(T) = ∫₀ᵀ speed(u) du
  *
- * Y una integral es historia acumulada: si se calculara fotograma a fotograma,
- * el instante T dependería del camino recorrido para llegar hasta él. Entonces
- * arrastrar la cabeza al minuto 2 no tendría una respuesta definida, exportar
- * desde el segundo 30 exigiría rebobinar, y la preview y el fichero se
- * separarían — sin dar ningún error.
+ * And an integral is accumulated history: computed frame by frame, instant T
+ * would depend on the path taken to get there. Dragging the playhead to minute 2
+ * would then have no defined answer, exporting from second 30 would require
+ * rewinding, and the preview and the file would drift apart — with no error
+ * raised.
  *
- * La salida: se integra UNA VEZ toda la canción y se guarda la acumulada en una
- * tabla. Consultarla es O(1), vuelve a ser una función del tiempo, y el motor no
- * necesita recordar nada entre fotogramas.
+ * The way out: the whole song is integrated ONCE and the accumulation stored in
+ * a table. Querying it is O(1), it is a function of time again, and the engine
+ * needs to remember nothing between frames.
  *
- * Aquí solo vive la aritmética, sin saber de dónde sale la velocidad — así sirve
- * igual para un LFO (analítico) que para la envolvente del audio (medida), y se
- * puede probar sin motor ni navegador.
+ * Only the arithmetic lives here, with no idea where the speed comes from — so
+ * it serves an LFO (analytical) just as well as the audio's envelope (measured),
+ * and it can be tested with no engine and no browser.
  */
 
 import type { Shape } from '../store/tree'
 import { decayStep, envelopeStep, isOnset, shapeOutput, slowAverageStep } from './shaping'
 
-/** Resolución de la tabla, en pasos por segundo. */
+/** The table's resolution, in steps per second. */
 export const MAP_RATE = 100
 
 /**
- * Integra la velocidad a lo largo de la canción.
+ * Integrates the speed along the song.
  *
- * `speedAt(i)` da la velocidad en el paso `i` (o sea en el segundo `i / rate`).
- * La tabla que sale es la acumulada: `tabla[i]` son los segundos de vídeo
- * consumidos desde el principio hasta ese paso.
+ * `speedAt(i)` gives the speed at step `i` (that is, at second `i / rate`). The
+ * resulting table is the accumulation: `tabla[i]` is the seconds of video
+ * consumed from the start up to that step.
  *
- * Se integra por TRAPECIO y no por rectángulo: con rectángulo, una velocidad que
- * sube en rampa acumula un error que crece con la duración del tema — y en un
- * vídeo eso se ve como un desfase que empeora hacia el final, que es justo el
- * fallo más difícil de atribuir.
+ * It integrates by TRAPEZOID and not by rectangle: with rectangles, a speed
+ * rising in a ramp accumulates an error that grows with the track's length —
+ * and on a video that shows as a lag getting worse towards the end, which is
+ * precisely the hardest kind of failure to attribute.
  */
 export function buildTimeMap(
   speedAt: (step: number) => number,
@@ -60,12 +60,12 @@ export function buildTimeMap(
 }
 
 /**
- * Cuánto vídeo se ha consumido en un instante de canción, interpolando.
+ * How much video has been consumed at a song instant, interpolating.
  *
- * Fuera de la tabla se extrapola con la velocidad del extremo en vez de
- * recortar: si se recortara, más allá del final del análisis el vídeo se
- * quedaría congelado, y eso pasa de verdad — la canción puede seguir sonando
- * después de lo analizado, o el usuario puede arrastrar la cabeza más allá.
+ * Outside the table it extrapolates with the end's speed instead of clamping:
+ * clamped, past the end of the analysis the video would freeze, and that really
+ * happens — the song can carry on playing past what was analysed, or the user
+ * can drag the playhead beyond it.
  */
 export function mapLookup(
   table: Float64Array,
@@ -77,7 +77,7 @@ export function mapLookup(
   const x = songTime * rate
 
   if (x <= 0) {
-    // Antes del origen: velocidad del primer tramo, hacia atrás.
+    // Before the origin: the first span's speed, backwards.
     const v = (table[1] - table[0]) * rate
     return table[0] + (songTime - 0) * v
   }
@@ -92,8 +92,9 @@ export function mapLookup(
 }
 
 /**
- * Velocidad media de la tabla. Es lo que se enseña en la interfaz: el mando dice
- * la velocidad instantánea, pero lo que se percibe es cuánto vídeo pasa de media.
+ * The table's mean speed. It is what the interface shows: the control states the
+ * instantaneous speed, but what is perceived is how much video goes by on
+ * average.
  */
 export function averageSpeed(table: Float64Array, rate: number = MAP_RATE): number {
   const ultimo = table.length - 1
@@ -102,14 +103,14 @@ export function averageSpeed(table: Float64Array, rate: number = MAP_RATE): numb
 }
 
 /**
- * Señal moldeada (0..1) de un mando de audio, paso a paso sobre energías ya
- * medidas.
+ * An audio control's shaped signal (0..1), step by step over already measured
+ * energies.
  *
- * Es la RÉPLICA offline de `shapedSignal` del motor: energía → ganancia →
- * envolvente (seguir o golpe) → umbral → curva. Tiene que dar lo mismo que el
- * camino en vivo o el vídeo iría a una velocidad en la preview y a otra en el
- * fichero. Por eso no inventa nada: usa las mismas funciones puras de
- * `shaping.ts` que usa el motor, con el mismo estado inicial.
+ * It is the offline REPLICA of the engine's `shapedSignal`: energy → gain →
+ * envelope (follow or beat) → threshold → curve. It has to give the same as the
+ * live path or the video would run at one speed in the preview and another in
+ * the file. That is why it invents nothing: it uses the same pure functions from
+ * `shaping.ts` the engine uses, with the same initial state.
  */
 export function shapedCurve(
   energyAt: (step: number) => number,

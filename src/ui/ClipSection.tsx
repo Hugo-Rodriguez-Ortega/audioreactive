@@ -4,18 +4,17 @@ import { engineRef } from '../engine/VisualEngine'
 import { stepDivision } from '../engine/lfo'
 import { barSeconds } from '../engine/videoTime'
 
-/** Margen de agarre de los corchetes, en píxeles. */
+/** The brackets' grab margin, in pixels. */
 const HANDLE_HIT = 10
-/** Tramo mínimo, para que no se pueda dejar en nada arrastrando. */
+/** The minimum stretch, so it cannot be dragged down to nothing. */
 const MIN_LEN = 0.05
 
 /**
- * Divisiones de compás para el tramo, de lento a rápido.
+ * Bar divisions for the stretch, from slow to fast.
  *
- * Lista DISCRETA y binaria a propósito: un número libre de compases deja poner
- * 1,37 compases, que no cuadra con nada y en un bucle de vídeo se nota
- * enseguida. Cada escalón es la mitad del anterior, así que «el doble de corto»
- * es bajar una posición.
+ * A DISCRETE, binary list on purpose: a free number of bars lets you set 1.37
+ * bars, which fits nothing and shows up immediately in a video loop. Each step
+ * is half the previous one, so «twice as short» is one position down.
  */
 const DIVISIONES: { value: number; label: string }[] = [
   { value: 8, label: '8 compases' },
@@ -31,20 +30,20 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const fmt = (t: number) => `${t.toFixed(2)} s`
 
 /**
- * Tramo del vídeo de una capa: un bucle DENTRO del bucle del audio.
+ * A layer's video stretch: a loop INSIDE the audio's loop.
  *
- * Solo sale en capas de vídeo. Va aquí, con las propiedades de la capa, y no en
- * la cadena de efectos: no transforma nada, dice QUÉ trozo del material se está
- * usando — es de la misma familia que la imagen que tiene cargada.
+ * It only appears on video layers. It goes here, with the layer's properties,
+ * and not in the effect chain: it transforms nothing, it says WHICH slice of the
+ * material is being used — it is of the same family as the image it has loaded.
  *
- * Dos maneras de decir cuánto dura el tramo, porque son dos intenciones
- * distintas:
+ * Two ways of saying how long the stretch lasts, because they are two different
+ * intents:
  *
- *  - **En compases**, atado al BPM: la longitud se recalcula si se corrige el
- *    tempo, así que el bucle sigue cuadrando con la música. Es lo que se quiere
- *    casi siempre, y por eso es lo que viene puesto.
- *  - **En segundos**, eligiendo el trozo a ojo sobre la barra. Para material que
- *    no va a tempo, o cuando lo que importa es un gesto concreto del vídeo.
+ *  - **In bars**, tied to the BPM: the length is recomputed if the tempo is
+ *    corrected, so the loop keeps fitting the music. It is what you want almost
+ *    always, and that is why it is what comes set.
+ *  - **In seconds**, choosing the slice by eye on the bar. For material that is
+ *    not on a tempo, or when what matters is a specific gesture in the video.
  */
 export function ClipSection({ node }: { node: Layer }) {
   const setClip = useStore((s) => s.setClip)
@@ -52,13 +51,13 @@ export function ClipSection({ node }: { node: Layer }) {
   const tempo = useStore((s) => s.tempo)
   const clip = node.clip
 
-  // La duración del vídeo no está en el documento: la sabe el elemento cuando
-  // el navegador lee sus metadatos. Se sondea hasta que aparece.
+  // The video's duration is not in the document: the element knows it once the
+  // browser reads its metadata. It is polled until it shows up.
   const [duracion, setDuracion] = useState(0)
   useEffect(() => {
-    // Solo un vídeo tiene duración que sondear. Sin esta salida, con cualquier
-    // otra capa seleccionada esto preguntaba cada 300 ms para siempre: el
-    // `return null` de abajo no puede ir antes que los hooks.
+    // Only a video has a duration to poll. Without this exit, with any other
+    // layer selected this asked every 300 ms forever: the `return null` below
+    // cannot come before the hooks.
     if (node.mediaType !== 'video') return
     let vivo = true
     const mirar = () => {
@@ -125,9 +124,9 @@ export function ClipSection({ node }: { node: Layer }) {
                 title={help}
                 onClick={() => {
                   if (unit === clip.unit) return
-                  // Se CONVIERTE la longitud en vez de dejar el número tal cual:
-                  // pasar de «2» compases a «2» segundos cambiaría el tramo sin
-                  // que nadie lo haya pedido.
+                  // The length is CONVERTED instead of leaving the number as
+                  // it is: going from «2» bars to «2» seconds would change the
+                  // stretch with nobody having asked.
                   const length =
                     unit === 'seconds'
                       ? Math.max(MIN_LEN, Math.round(clip.length * compas * 100) / 100)
@@ -198,7 +197,7 @@ export function ClipSection({ node }: { node: Layer }) {
   )
 }
 
-/** La división de la lista más cercana a un número de compases cualquiera. */
+/** The list's division closest to any given number of bars. */
 function cercana(compases: number): number {
   let mejor = DIVISIONES[3].value
   for (const d of DIVISIONES) {
@@ -211,13 +210,13 @@ function cercana(compases: number): number {
 }
 
 /**
- * La barra del vídeo: el rectángulo entero es el clip al 100 %, y el bloque
- * marcado con corchetes es lo que se repite.
+ * The video's bar: the whole rectangle is the clip at 100 %, and the block
+ * marked by brackets is what repeats.
  *
- * En COMPASES los corchetes no cambian la longitud —la manda la división—, así
- * que arrastrar cualquiera de los dos mueve el tramo entero. Dejar que el
- * corchete derecho estirara el bloque contradiría al selector de división, y
- * entonces uno de los dos controles estaría mintiendo.
+ * In BARS the brackets do not change the length — the division rules it — so
+ * dragging either one moves the whole stretch. Letting the right bracket stretch
+ * the block would contradict the division picker, and then one of the two
+ * controls would be lying.
  */
 function ClipTrack({
   clip,
@@ -226,25 +225,25 @@ function ClipTrack({
   onChange,
 }: {
   clip: VideoClip
-  /** Duración de un compás en segundos, ya resuelta con el BPM. */
+  /** One bar's duration in seconds, already resolved with the BPM. */
   compas: number
   duracion: number
   onChange: (clip: VideoClip) => void
 }) {
   const pista = useRef<HTMLDivElement>(null)
   const arrastre = useRef<'in' | 'out' | 'move' | null>(null)
-  // Distancia del punto agarrado al inicio del tramo, para que mover el bloque
-  // no lo centre de golpe bajo el cursor.
+  // The distance from the grabbed point to the stretch's start, so moving the
+  // block does not snap it centred under the cursor.
   const agarre = useRef(0)
 
   if (duracion <= 0) {
     return <p className="hint no-margin">Leyendo la duración del vídeo…</p>
   }
 
-  // La longitud PEDIDA en segundos, y el tramo ya recortado contra el final del
-  // vídeo. Se recorta igual que en el motor (`clipRange`), porque lo que se
-  // dibuja tiene que ser lo que se va a ver: un bloque que se saliera de la
-  // barra estaría prometiendo un tramo que el motor no va a reproducir.
+  // The REQUESTED length in seconds, and the stretch already clamped against
+  // the video's end. It is clamped exactly as in the engine (`clipRange`),
+  // because what is drawn has to be what will be seen: a block running off the
+  // bar would be promising a stretch the engine is not going to play.
   const largo = clip.unit === 'bars' ? clip.length * compas : clip.length
   const inicio = clamp(clip.start, 0, Math.max(0, duracion - MIN_LEN))
   const fin = Math.min(duracion, inicio + Math.max(MIN_LEN, largo))

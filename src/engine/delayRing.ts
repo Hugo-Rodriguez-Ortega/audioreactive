@@ -2,59 +2,61 @@ import { AlphaFilter, RenderTexture, Texture, type FilterSystem, type RenderSurf
 import { ShaderFilter } from './shader'
 
 /**
- * Un filtro que recuerda su propia ENTRADA de hace un rato.
+ * A filter that remembers its own INPUT from a while back.
  *
- * Lo necesita el retardo escalonado de «Duplicar» (pedido por Hugo, punto 4 del
- * plan): cada columna de copias enseña la capa como estaba unos pasos antes.
- * El eco del motor (`EchoState`) no vale aquí: archiva la capa YA compuesta,
- * con toda su cadena, y lo que hace falta es lo que le llega a este filtro —lo
- * de debajo en la cadena, el fotograma de vídeo que tocaba—, no su salida.
+ * «Duplicar»'s staggered delay needs it (asked for by Hugo, item 4 of the
+ * plan): each column of copies shows the layer as it was a few steps earlier.
+ * The engine's echo (`EchoState`) is no good here: it archives the layer ALREADY
+ * composed, with its whole chain, and what is needed is what reaches this filter
+ * — what is below it in the chain, the video frame that was due — not its
+ * output.
  *
- * Mismo principio que el eco, eso sí: el pasado no se recalcula, se GUARDA.
- * Cada `espaciado` segundos de canción la entrada se copia a un anillo de
- * texturas; el shader lee de ahí. Un salto del reloj (scrub, arranque de un
- * export en mitad del tema) vacía el anillo, porque lo guardado ya no encadena
- * con lo de ahora; mientras se rellena, el shader enseña el presente.
+ * The same principle as the echo, mind: the past is not recomputed, it is
+ * STORED. Every `espaciado` seconds of song the input is copied into a ring of
+ * textures; the shader reads from there. A jump of the clock (a scrub, the start
+ * of an export mid-track) empties the ring, because what is stored no longer
+ * joins up with the present; while it fills, the shader shows the present.
  *
- * El número de ranuras es FIJO (`RANURAS`) y cada una va atada a su propio
- * sampler: cambiar texturas de sitio cada vez que avanza el anillo obligaría a
- * reconstruir el grupo de recursos en cada captura. En su lugar el shader
- * recibe cuál es la ranura más nueva y cuáles están llenas.
+ * The number of slots is FIXED (`RANURAS`) and each is bound to its own sampler:
+ * moving textures around every time the ring advances would mean rebuilding the
+ * resource group on every capture. Instead the shader is told which slot is the
+ * newest and which are full.
  */
 
 /**
- * Pasos de retardo como mucho, más el presente.
+ * Delay steps at most, plus the present.
  *
- * Eran 5 hasta el 2026-09-19; con el retardo COPIA A COPIA una rejilla 3×3 pide
- * 8, así que suben a 9 (diez samplers, más el de la entrada: WebGL2 garantiza
- * 16 por shader, así que cabe con margen). Las texturas se crean solo hasta el
- * paso que se use de verdad, que en 4K son 33 MB cada una.
+ * It was 5 until 2026-09-19; with the COPY-TO-COPY delay a 3×3 grid asks for 8,
+ * so they go up to 9 (ten samplers, plus the input's: WebGL2 guarantees 16 per
+ * shader, so it fits with room to spare). The textures are only created up to
+ * the step actually used, which at 4K is 33 MB each.
  */
 export const MAX_PASOS = 9
 /**
- * Una ranura MÁS de las que se leen, y no justas: la captura de este fotograma
- * ya ha escrito encima de la más antigua cuando el shader lee, así que con las
- * justas el último paso enseña lo mismo que el anterior (medido con
- * `duplicar-retardo.mjs`, que pasa de tres columnas distintas a dos iguales).
+ * ONE slot more than are read, and not exactly as many: this frame's capture has
+ * already written over the oldest by the time the shader reads, so with exactly
+ * as many the last step shows the same as the previous one (measured with
+ * `duplicar-retardo.mjs`, which goes from three distinct columns to two
+ * identical ones).
  */
 export const RANURAS = MAX_PASOS + 2
 
-/** Declaraciones GLSL que necesita el shader que use el anillo. */
+/** The GLSL declarations a shader using the ring needs. */
 export const DELAY_GLSL = `
 ${Array.from({ length: RANURAS }, (_, i) => `uniform sampler2D uR${i};`).join('\n')}
 uniform float uNuevo;
-/** Cuántas ranuras hay en uso ahora mismo (las demás ni se han creado). */
+/** How many slots are in use right now (the rest have not even been created). */
 uniform float uRanuras;
 ${Array.from({ length: RANURAS }, (_, i) => `uniform float uV${i};`).join('\n')}
 
 /**
- * La entrada de hace \`paso\` capturas, en coordenada de filtro. Devuelve alfa
- * -1 si esa ranura todavía no tiene nada (quien llama decide qué enseñar).
+ * The input from \`paso\` captures ago, in filter coordinates. It returns alpha
+ * -1 if that slot holds nothing yet (the caller decides what to show).
  */
 vec4 leerPasado(vec2 uv, float paso) {
-    // El desplazamiento tiene que ser MÚLTIPLO de las ranuras en uso, que ahora
-    // son variables: con una constante fija (12, de cuando eran 6) el índice se
-    // iría de sitio en cuanto el anillo no midiera eso.
+    // The offset has to be a MULTIPLE of the slots in use, which are now
+    // variable: with a fixed constant (12, from when there were 6) the index
+    // would go off as soon as the ring was not that size.
     float ranuras = max(1.0, uRanuras);
     float idx = mod(uNuevo - paso + ranuras * 4.0, ranuras);
 ${Array.from({ length: RANURAS - 1 }, (_, i) => `    if (idx < ${i}.5) return uV${i} > 0.5 ? texture(uR${i}, uv) : vec4(-1.0);`).join('\n')}
@@ -70,11 +72,11 @@ const UNIFORMES_ANILLO = {
 type ClaveAnillo = keyof typeof UNIFORMES_ANILLO
 
 export class DelayRingFilter<K extends string = string> extends ShaderFilter<K | ClaveAnillo> {
-  /** Instante de canción de ESTE fotograma (lo pone el efecto en `apply`). */
+  /** THIS frame's song instant (the effect sets it in `apply`). */
   ahora = 0
-  /** Segundos entre capturas. 0 = sin retardo: no se guarda nada. */
+  /** Seconds between captures. 0 = no delay: nothing is stored. */
   espaciado = 0
-  /** Cuántos pasos hacia atrás se van a leer (el anillo guarda uno más). */
+  /** How many steps back are going to be read (the ring stores one more). */
   pasos = 0
 
   private anillo: RenderTexture[] = []
@@ -111,12 +113,13 @@ export class DelayRingFilter<K extends string = string> extends ShaderFilter<K |
 
   private capturar(filterManager: FilterSystem, input: Texture) {
     const fuente = input.source
-    // Mismo tamaño y resolución que la textura del pool que llega: así la copia
-    // cae con la misma disposición y el shader la lee con la MISMA coordenada.
-    // Si cambia (otra calidad de previsualización, otro formato), lo guardado
-    // ya no encaja y se rehace.
-    // Solo las ranuras que se van a leer (más la de margen): cada textura en 4K
-    // son 33 MB, y con un retardo de dos pasos no hay por qué reservar once.
+    // The same size and resolution as the incoming pooled texture: that way the
+    // copy lands with the same layout and the shader reads it with the SAME
+    // coordinate. If it changes (another preview quality, another format), what
+    // is stored no longer fits and is rebuilt.
+    // Only the slots that are going to be read (plus the spare one): each
+    // texture at 4K is 33 MB, and with a two-step delay there is no reason to
+    // reserve eleven.
     const quiere = Math.min(RANURAS, Math.max(2, Math.floor(this.pasos) + 2))
     const primera = this.anillo[0]
     if (
@@ -155,16 +158,16 @@ export class DelayRingFilter<K extends string = string> extends ShaderFilter<K |
       this.ultima = this.ahora
     }
 
-    // El paso k lee la ranura (más nueva − k): el paso 1 es la captura ANTERIOR
-    // a la más reciente, como en el eco, así que su edad está entre 1 y 2
-    // espaciados. El paso 0 no pasa por aquí: es la entrada de ahora.
+    // Step k reads slot (newest − k): step 1 is the capture BEFORE the most
+    // recent one, as in the echo, so its age is between 1 and 2 spacings. Step 0
+    // does not come through here: it is the present input.
     this.set('uNuevo', (this.siguiente - 1 + this.anillo.length) % this.anillo.length)
     for (let i = 0; i < RANURAS; i++) {
       this.set(`uV${i}` as ClaveAnillo, Number.isFinite(this.tiempos[i]) ? 1 : 0)
     }
   }
 
-  /** Sin retardo: nada que leer. El anillo se queda por si vuelve a hacer falta. */
+  /** No delay: nothing to read. The ring stays in case it is needed again. */
   private olvidar() {
     for (let i = 0; i < RANURAS; i++) this.set(`uV${i}` as ClaveAnillo, 0)
     this.ultima = Number.NaN
