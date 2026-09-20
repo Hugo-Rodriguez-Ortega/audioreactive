@@ -118,3 +118,64 @@ export function trimPath(
   if (b <= 1) return [tramo(linea, largos, a, b)]
   return [tramo(linea, largos, a, 1), tramo(linea, largos, 0, b - 1)]
 }
+
+/** Where on a segment the point `p` falls, clamped to its ends, and how far it is. */
+function proyectar(a: PathPoint, b: PathPoint, p: PathPoint): { punto: PathPoint; dist: number } {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const largo2 = dx * dx + dy * dy
+  const u = largo2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / largo2)) : 0
+  const punto = { x: a.x + dx * u, y: a.y + dy * u }
+  return { punto, dist: Math.hypot(p.x - punto.x, p.y - punto.y) }
+}
+
+/**
+ * The point of the drawn line closest to `objetivo`, and which control points it
+ * falls between.
+ *
+ * It is what lets a point be inserted in the middle of a stretch: the pen has to
+ * offer the spot on the line that is under the cursor, not the one on the
+ * straight segment joining two control points — with smoothing the two are not
+ * the same place, and inserting on the straight one would make the line jump.
+ *
+ * `segmento` is the index of the control point the new one goes AFTER, so
+ * inserting is splicing at `segmento + 1`. On a closed path the last segment
+ * joins the last point with the first, and then `segmento` is the last index:
+ * splicing at `segmento + 1` is appending at the end, which is the right place.
+ */
+export function nearestOnPath(
+  puntos: readonly PathPoint[],
+  cerrado: boolean,
+  suavizado: number,
+  objetivo: PathPoint,
+): { segmento: number; punto: PathPoint; dist: number } | null {
+  const n = puntos.length
+  if (n < 2) return null
+  const linea = samplePath(puntos, cerrado, suavizado)
+  if (linea.length < 2) return null
+  // Samples per control segment: the same split `samplePath` makes, so a sample
+  // can be traced back to the two points it was born between.
+  const porSegmento = suavizado > 0 ? PASOS : 1
+  let mejor: { segmento: number; punto: PathPoint; dist: number } | null = null
+  const segmentos = cerrado ? n : n - 1
+  for (let i = 0; i < linea.length - 1; i++) {
+    const { punto, dist } = proyectar(linea[i], linea[i + 1], objetivo)
+    if (mejor && dist >= mejor.dist) continue
+    // The last sample closes the line and belongs to the last segment.
+    const segmento = Math.min(segmentos - 1, Math.floor(i / porSegmento))
+    mejor = { segmento, punto, dist }
+  }
+  return mejor
+}
+
+/** The points with a new one inserted after `segmento` (see `nearestOnPath`). */
+export function insertPoint(
+  puntos: readonly PathPoint[],
+  segmento: number,
+  punto: PathPoint,
+): PathPoint[] {
+  const i = Math.max(0, Math.min(puntos.length - 1, Math.round(segmento))) + 1
+  const out = puntos.map((p) => ({ ...p }))
+  out.splice(i, 0, { ...punto })
+  return out
+}

@@ -10,6 +10,7 @@
  *  - que ⌫ quite el último punto y no borre la capa entera;
  *  - que el recorte (Fin al 50 %) enseñe menos línea;
  *  - que editar mueva el punto arrastrado y deshacer lo devuelva de una vez;
+ *  - que un clic SOBRE la línea inserte un punto ahí, en su sitio de la lista;
  *  - que un trazado de menos de dos puntos no deje una capa vacía.
  *
  *   pnpm dev --port 5199 --strictPort
@@ -118,10 +119,43 @@ try {
   await pagina.mouse.up()
   const despues = (await trazado()).points[1]
   check('arrastrar mueve el punto', despues.x > antes.x + 5 && despues.y < antes.y, JSON.stringify({ antes, despues }))
-  await pagina.keyboard.press('Escape')
   await pagina.evaluate(() => window.__store.getState().undo())
   const deshecho = (await trazado()).points[1]
   check('deshacer devuelve el arrastre de una vez', Math.abs(deshecho.x - antes.x) < 1e-6, JSON.stringify(deshecho))
+
+  // --- Insertar un punto en mitad de un tramo (2026-09-20) ---------------------------
+  // Sigue en modo edición. El lado de arriba del triángulo va de (0.3,0.3) a
+  // (0.7,0.3): se apunta a su mitad, un poco por encima de la línea.
+  const enLaLinea = en(0.5, 0.3)
+  await pagina.mouse.move(enLaLinea.x, enLaLinea.y)
+  await pagina.waitForTimeout(120)
+  check('al pasar por la línea aparece el punto que se añadiría', (await pagina.locator('.path-point.fantasma').count()) === 1)
+
+  const puntosAntes = (await trazado()).points
+  await pagina.mouse.down()
+  await pagina.mouse.up()
+  await pagina.waitForTimeout(120)
+  const puntosDespues = (await trazado()).points
+  check('clic en la línea añade un punto', puntosDespues.length === puntosAntes.length + 1, `${puntosAntes.length} → ${puntosDespues.length}`)
+  // Y va DENTRO del tramo, entre los dos que ya estaban, no al final de la lista.
+  check(
+    'el punto nuevo entra entre los dos de su tramo',
+    Math.abs(puntosDespues[1].x) < Math.abs(puntosAntes[1].x) && puntosDespues[2].x === puntosAntes[1].x,
+    JSON.stringify({ antes: puntosAntes, despues: puntosDespues }),
+  )
+  // El gesto sigue: el punto recién puesto se arrastra sin soltar y volver a coger.
+  await pagina.mouse.move(enLaLinea.x, enLaLinea.y)
+  await pagina.mouse.down()
+  const arriba = en(0.5, 0.15)
+  await pagina.mouse.move(arriba.x, arriba.y, { steps: 5 })
+  await pagina.mouse.up()
+  check('y se puede arrastrar', (await trazado()).points[1].y < puntosDespues[1].y - 5, JSON.stringify((await trazado()).points[1]))
+
+  await pagina.evaluate(() => window.__store.getState().undo())
+  await pagina.evaluate(() => window.__store.getState().undo())
+  check('deshacer devuelve el punto insertado', (await trazado()).points.length === puntosAntes.length, JSON.stringify((await trazado()).points))
+
+  await pagina.keyboard.press('Escape')
 
   // --- Un trazado vacío no deja capa ---------------------------------------------------
   const capasAntes = await pagina.evaluate(() => window.__store.getState().layers.length)

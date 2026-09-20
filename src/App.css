@@ -2005,6 +2005,14 @@ input[type='range'] {
 .path-point.primero {
   fill: var(--accent);
 }
+/* El punto que aparecería al hacer clic sobre la línea: hueco, para que se lea
+   como una propuesta y no se confunda con los puntos que ya existen. */
+.path-point.fantasma {
+  fill: none;
+  stroke-dasharray: 3 2;
+  opacity: 0.85;
+  pointer-events: none;
+}
 .path-help {
   position: absolute;
   top: 10px;

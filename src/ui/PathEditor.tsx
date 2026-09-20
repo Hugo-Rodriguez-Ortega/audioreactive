@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore, type Layer, type PathPoint } from '../store/useStore'
 import { findNode } from '../store/tree'
 import { engineRef } from '../engine/VisualEngine'
+import { insertPoint, nearestOnPath, samplePath } from '../shapes/path'
 
 /**
  * The pen: drawing and editing a PATH on the canvas (2026-09-19).
@@ -13,9 +14,17 @@ import { engineRef } from '../engine/VisualEngine'
  * Drawing: each click drops a point where it lands — even if the layer is
  * moved, rotated or inside a group, the engine does the conversion; clicking
  * the first one closes it; Enter, Esc or a double click finish; ⌫ removes the
- * last one. Editing: points are dragged, ⌥ click removes one, and a click
- * outside, Enter or Esc finish. Every new point and every drag is one history
- * entry.
+ * last one. Editing: points are dragged, ⌥ click removes one, clicking ON the
+ * line inserts one there, and a click outside, Enter or Esc finish. Every new
+ * point and every drag is one history entry.
+ *
+ * Inserting in the middle goes over the DRAWN line and not over the straight
+ * segment joining two points: with smoothing they are not the same place, and
+ * inserting on the straight one made the line jump away from where the cursor
+ * was. The maths lives in `shapes/path.ts` (`nearestOnPath`), where it is
+ * tested with no browser; here it is only run over the on-screen points, which
+ * works because the transform from the layer to the screen is affine and a
+ * Catmull-Rom curve survives that untouched.
  *
  * No Bézier handles on purpose: «Suavizado» makes the curve pass through the
  * points, which is what you expect when marking them, and one more layer of
@@ -24,6 +33,8 @@ import { engineRef } from '../engine/VisualEngine'
  */
 
 const AGARRE = 9
+/** How close to the line the cursor has to be for the ghost point to appear. */
+const AGARRE_LINEA = 14
 let gestos = 0
 
 export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) {
@@ -31,9 +42,23 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
     const n = findNode(s.layers, id)
     return n && n.kind === 'layer' ? ((n as Layer).shape?.points ?? null) : null
   })
+  // The shape's own settings, read from the document (not modulated): the line
+  // is edited as it was set up, and the ghost has to fall where the guide is
+  // drawn.
+  const forma = useStore((s) => {
+    const n = findNode(s.layers, id)
+    if (!n || n.kind !== 'layer' || !n.shape) return { suavizado: 0, cerrado: false }
+    const base = (k: string) => {
+      const p = n.shape!.params[k]
+      return p && p.kind === 'number' ? p.base : 0
+    }
+    return { suavizado: base('smooth'), cerrado: Math.round(base('closed')) === 1 }
+  })
   const setPathPoints = useStore((s) => s.setPathPoints)
   const setPathEditing = useStore((s) => s.setPathEditing)
   const [pantalla, setPantalla] = useState<{ x: number; y: number }[]>([])
+  /** Where a point would be inserted if you clicked now (editing, over the line). */
+  const [fantasma, setFantasma] = useState<{ x: number; y: number; segmento: number } | null>(null)
   const gesto = useRef<{ i: number; clave: string } | null>(null)
 
   // The points on screen, re-measured every frame: the layer can move
@@ -129,6 +154,24 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
       return
     }
     if (mode === 'edit') {
+      // On the line: a point is inserted there and the gesture goes on dragging
+      // it, so placing it and adjusting it is one move and one history entry.
+      if (fantasma) {
+        const caja = (e.currentTarget as SVGElement).getBoundingClientRect()
+        const local = engineRef.current?.shapePointFromClient(
+          id,
+          caja.left + fantasma.x,
+          caja.top + fantasma.y,
+        )
+        if (local) {
+          const nuevos = insertPoint(puntos, fantasma.segmento, local)
+          setPathPoints(id, nuevos)
+          setFantasma(null)
+          gesto.current = { i: fantasma.segmento + 1, clave: `path:${id}:${++gestos}` }
+          e.currentTarget.setPointerCapture(e.pointerId)
+          return
+        }
+      }
       terminar()
       return
     }
@@ -138,7 +181,31 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
 
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const g = gesto.current
-    if (!g) return
+    if (!g) {
+      // Not dragging: offer the spot on the line where a point would be
+      // inserted. Not over an existing point, where the click already means
+      // «drag this one» (or «remove it», with ⌥).
+      if (mode !== 'edit' || pantalla.length < 2) return
+      const p = enSvg(e)
+      if (tocado(p.x, p.y) >= 0) {
+        if (fantasma) setFantasma(null)
+        return
+      }
+      const cerca = nearestOnPath(pantalla, forma.cerrado, forma.suavizado, p)
+      const vale = cerca && cerca.dist <= AGARRE_LINEA
+      if (!vale) {
+        if (fantasma) setFantasma(null)
+        return
+      }
+      if (
+        !fantasma ||
+        fantasma.segmento !== cerca.segmento ||
+        Math.hypot(fantasma.x - cerca.punto.x, fantasma.y - cerca.punto.y) > 0.5
+      ) {
+        setFantasma({ x: cerca.punto.x, y: cerca.punto.y, segmento: cerca.segmento })
+      }
+      return
+    }
     const local = engineRef.current?.shapePointFromClient(id, e.clientX, e.clientY)
     if (!local) return
     setPathPoints(
@@ -161,10 +228,19 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerCancel={onUp}
+        onPointerLeave={() => setFantasma(null)}
         onDoubleClick={() => mode === 'draw' && terminar()}
       >
         {pantalla.length > 1 && (
-          <polyline className="path-guide" points={pantalla.map((p) => `${p.x},${p.y}`).join(' ')} />
+          <polyline
+            className="path-guide"
+            points={samplePath(pantalla, forma.cerrado, forma.suavizado)
+              .map((p) => `${p.x},${p.y}`)
+              .join(' ')}
+          />
+        )}
+        {fantasma && !gesto.current && (
+          <circle cx={fantasma.x} cy={fantasma.y} r={5} className="path-point fantasma" />
         )}
         {pantalla.map((p, i) => (
           <circle
@@ -179,7 +255,7 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
       <p className="path-help">
         {mode === 'draw'
           ? 'Clic: añadir punto · clic en el primero: cerrar · ⌫ quita el último · Intro o doble clic: terminar'
-          : 'Arrastra los puntos · ⌥ clic quita uno · clic fuera, Intro o Esc: terminar'}
+          : 'Arrastra los puntos · clic en la línea: añade uno · ⌥ clic quita uno · clic fuera, Intro o Esc: terminar'}
       </p>
     </div>
   )
