@@ -19,6 +19,7 @@ function keyTimes(node: LayerNode): number[] {
   if (!isGroup(node)) {
     if (node.shape) Object.values(node.shape.params).forEach(mirar)
     if (node.text) Object.values(node.text.params).forEach(mirar)
+    if (node.gradient) Object.values(node.gradient.params).forEach(mirar)
   }
   return [...tiempos].sort((a, b) => a - b)
 }

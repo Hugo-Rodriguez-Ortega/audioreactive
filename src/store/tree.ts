@@ -635,6 +635,20 @@ export interface TextState {
 }
 
 /**
+ * A GRADIENT layer: its controls, and nothing else.
+ *
+ * Unlike a shape it has no «kind» outside `params`: the five styles (linear,
+ * radial…) are a control (`type`), because switching between them with the beat
+ * is something a gradient can do and a shape cannot. The colours are a
+ * `RampParam` among the controls; everything else is numbers, and therefore
+ * modulatable (see `src/gradient/`).
+ */
+export interface GradientState {
+  /** By `ParamDef` key from the gradient registry (`src/gradient/`). */
+  params: Record<string, ParamState>
+}
+
+/**
  * A CAMERA layer: which camera and whether it is mirrored.
  *
  * It has a field of its own, and not `imageUrl`/`imageName`, because there is no
@@ -655,11 +669,11 @@ export interface Layer extends NodeBase {
   imageUrl: string | null
   imageName: string | null
   /**
-   * A layer can be a photo, a video, a drawn shape, text or a live camera; the
-   * rest works the same — placement, effects, mask and blending never find
-   * out.
+   * A layer can be a photo, a video, a drawn shape, text, a gradient or a live
+   * camera; the rest works the same — placement, effects, mask and blending
+   * never find out.
    */
-  mediaType: 'image' | 'video' | 'shape' | 'text' | 'camera'
+  mediaType: 'image' | 'video' | 'shape' | 'text' | 'gradient' | 'camera'
   /** The layer's camera, or `null` if it is not a camera layer. */
   camera: CameraState | null
   /**
@@ -672,6 +686,8 @@ export interface Layer extends NodeBase {
   shape: ShapeState | null
   /** The text's controls, or `null` if the layer is not a text layer. */
   text: TextState | null
+  /** The gradient's controls, or `null` if the layer is not a gradient layer. */
+  gradient: GradientState | null
   /**
    * The video's sub-loop. `null` = the whole clip repeats, as always.
    *

@@ -1103,3 +1103,56 @@ describe('los tiradores de un trazado sobreviven a la carga (2026-09-20)', () =>
     expect(punto.hOut).toBeUndefined()
   })
 })
+
+describe('capas de degradado (v22, 2026-09-22)', () => {
+  const conCapa = (capa: Record<string, unknown>) => ({
+    ...legacyDoc(),
+    version: DOC_VERSION,
+    layers: [{ kind: 'layer', id: 'ly1', name: 'd', visible: true, effects: [], ...capa }],
+  })
+
+  it('una capa de degradado conserva sus mandos, rampa incluida', () => {
+    const out = migrateDoc<{ layers: LayerNode[] }>(
+      conCapa({
+        mediaType: 'gradient',
+        gradient: {
+          params: {
+            colors: { kind: 'ramp', stops: [{ at: 0, color: 0xff0000 }, { at: 1, color: 0x0000ff }] },
+            angle: { kind: 'number', base: 45, mod: { kind: 'audio', amount: 30 } },
+          },
+        },
+      }),
+    )!
+    const capa = out.layers[0]
+    expect(capa.kind === 'layer' && capa.gradient?.params.colors).toEqual({
+      kind: 'ramp',
+      stops: [
+        { at: 0, color: 0xff0000 },
+        { at: 1, color: 0x0000ff },
+      ],
+    })
+    const angulo = capa.kind === 'layer' ? capa.gradient?.params.angle : undefined
+    expect(angulo?.kind === 'number' && angulo.base).toBe(45)
+  })
+
+  it('un degradado sin campo se completa vacío, y otra capa no lo arrastra', () => {
+    const vacio = migrateDoc<{ layers: LayerNode[] }>(conCapa({ mediaType: 'gradient' }))!
+    const a = vacio.layers[0]
+    expect(a.kind === 'layer' && a.gradient).toEqual({ params: {} })
+    const imagen = migrateDoc<{ layers: LayerNode[] }>(
+      conCapa({ mediaType: 'image', gradient: { params: {} } }),
+    )!
+    const b = imagen.layers[0]
+    expect(b.kind === 'layer' && b.gradient).toBeNull()
+  })
+
+  it('un documento v21 sube a v22 sin tocar sus capas', () => {
+    const out = migrateDoc<{ version: number; layers: LayerNode[] }>({
+      ...conCapa({ mediaType: 'image' }),
+      version: 21,
+    })!
+    expect(out.version).toBe(DOC_VERSION)
+    const capa = out.layers[0]
+    expect(capa.kind === 'layer' && capa.gradient).toBeNull()
+  })
+})

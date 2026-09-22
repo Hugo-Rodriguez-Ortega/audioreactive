@@ -9,6 +9,7 @@ import {
   Text,
   RenderTexture,
   Texture,
+  ImageSource,
   VideoSource,
   type Filter,
   type Ticker,
@@ -87,7 +88,9 @@ import {
 import { TRANSFORM_PARAMS } from '../store/transform'
 import { spectrogramClient } from './spectrogramClient'
 import { MatteFilter } from './customFilters'
-import { effectLevels, effectRaw, shapeOwner, signalKey, textOwner } from './levels'
+import { effectLevels, effectRaw, gradientOwner, shapeOwner, signalKey, textOwner } from './levels'
+import { GRADIENT_FRAGMENT, GRADIENT_PARAMS, LUT_STEPS, buildGradientLut } from '../gradient'
+import { makeShader, type ShaderFilter } from './shader'
 import {
   decayStep,
   envelopeStep,
@@ -249,6 +252,33 @@ interface TrailState {
   height: number
 }
 
+/**
+ * What a GRADIENT layer needs in order to be drawn.
+ *
+ * The shader paints into a stage-sized texture (`rt`) and what the layer shows
+ * is a sprite of that texture. It is done in two steps, and not by putting the
+ * filter straight on the displayed sprite, because a filter works in SCREEN
+ * space: the placement's rotation and scale would turn the rectangle but not the
+ * gradient inside it. Painted into its own texture first, the gradient is placed
+ * exactly like a photo.
+ */
+interface GradientView {
+  /** What the layer shows: the texture, centred like an image's sprite. */
+  sprite: Sprite
+  rt: RenderTexture
+  /** A blank stage-sized sprite that only carries the filter. Never in the tree. */
+  source: Sprite
+  filter: ShaderFilter
+  /** The colour table (`buildGradientLut`) the shader samples. */
+  lut: ImageSource
+  lutCtx: CanvasRenderingContext2D
+  lutKey: string
+  /** Format and export scale the texture was made for. */
+  size: string
+  /** Signature of the last thing painted: with static controls, nothing is redone. */
+  key: string
+}
+
 /** The PixiJS objects that bring a document node to life (layer or group). */
 interface LayerView {
   container: Container
@@ -285,6 +315,8 @@ interface LayerView {
    * re-rasterisation per frame.
    */
   textKey: string
+  /** A gradient layer's drawing. Mutually exclusive with the other kinds. */
+  gradient: GradientView | null
   loadedUrl: string | null // which image it currently has loaded
   baseScale: number // the scale that "contains" the image within the format
   filters: Map<string, { type: string; filter: Filter }>
@@ -631,6 +663,7 @@ export class VisualEngine {
         view.present?.destroy()
         view.matte?.destroy()
         view.graphics?.destroy()
+        this.dropGradient(view)
         // The image's or video's texture goes with the children too: unless it
         // is asked for explicitly, PixiJS leaves the texture alive on the GPU
         // and the deleted layer keeps taking up memory until the page
@@ -760,21 +793,31 @@ export class VisualEngine {
           if (view.loadedUrl !== null) this.loadMedia(view, null)
           this.dropCamera(view)
           this.dropText(view)
+          this.dropGradient(view)
           this.syncShape(view)
         } else if (node.mediaType === 'text') {
           if (view.loadedUrl !== null) this.loadMedia(view, null)
           this.dropCamera(view)
           this.dropShape(view)
+          this.dropGradient(view)
           this.syncText(view)
+        } else if (node.mediaType === 'gradient') {
+          if (view.loadedUrl !== null) this.loadMedia(view, null)
+          this.dropCamera(view)
+          this.dropShape(view)
+          this.dropText(view)
+          this.syncGradient(view)
         } else if (node.mediaType === 'camera') {
           if (view.loadedUrl !== null) this.loadMedia(view, null)
           this.dropShape(view)
           this.dropText(view)
+          this.dropGradient(view)
           this.syncCamera(view, node.id, node.camera)
         } else {
           this.dropCamera(view)
           this.dropShape(view)
           this.dropText(view)
+          this.dropGradient(view)
           if (node.imageUrl !== view.loadedUrl) {
             this.loadMedia(view, node.imageUrl, node.mediaType)
           }
@@ -864,6 +907,7 @@ export class VisualEngine {
       shapeKey: '',
       text: null,
       textKey: '',
+      gradient: null,
       loadedUrl: null,
       baseScale: 1,
       filters: new Map(),
@@ -1512,6 +1556,158 @@ export class VisualEngine {
 
     t.text = content
     t.style = buildTextStyle(values, family, ctx)
+  }
+
+  /**
+   * Gets a gradient layer's surface ready: the texture, its sprite and the
+   * filter that paints it. What is painted is decided by `drawGradient` on every
+   * frame, because it depends on the ALREADY modulated values.
+   */
+  private syncGradient(view: LayerView) {
+    const { format } = useStore.getState()
+    const size = `${format.width}x${format.height}@${this.exportScale}`
+    const g = view.gradient
+    if (g && g.size === size) return
+    const rt = RenderTexture.create({
+      width: format.width,
+      height: format.height,
+      resolution: this.exportScale,
+    })
+    if (g) {
+      // The format or the export scale changed: only the texture is rebuilt.
+      const antigua = g.rt
+      g.rt = rt
+      g.sprite.texture = rt
+      g.source.width = format.width
+      g.source.height = format.height
+      g.size = size
+      g.key = ''
+      antigua.destroy(true)
+      return
+    }
+
+    const lienzo = document.createElement('canvas')
+    lienzo.width = LUT_STEPS
+    lienzo.height = 1
+    const lutCtx = lienzo.getContext('2d')
+    if (!lutCtx) return
+    const lut = new ImageSource({ resource: lienzo, addressMode: 'clamp-to-edge', scaleMode: 'linear' })
+    const filter = makeShader({
+      name: 'gradient-layer',
+      fragment: GRADIENT_FRAGMENT,
+      uniforms: {
+        uType: 0,
+        uAngle: 0,
+        uCx: 0,
+        uCy: 0,
+        uScale: 1,
+        uOffset: 0,
+        uRepeat: 0,
+        uReverse: 0,
+        uHue: 0,
+        uSat: 1,
+        uBright: 1,
+        uGrain: 0,
+        uSeed: 0,
+        uW: format.width,
+        uH: format.height,
+      },
+      textures: { uRamp: lut },
+    })
+    // At the target's resolution: at the default (1) exporting at 4K would
+    // paint the gradient at 1080p and stretch it, grain included.
+    filter.resolution = 'inherit'
+    const source = new Sprite(Texture.WHITE)
+    source.width = format.width
+    source.height = format.height
+    source.filters = [filter]
+
+    const sprite = new Sprite(rt)
+    // Centred, like an image's sprite: the placement turns and scales it around
+    // its middle.
+    sprite.anchor.set(0.5)
+    sprite.position.set(format.width / 2, format.height / 2)
+    view.container.addChild(sprite)
+    view.gradient = { sprite, rt, source, filter, lut, lutCtx, lutKey: '', size, key: '' }
+  }
+
+  /**
+   * Repaints a layer's gradient if anything changed. Sibling of `drawShape` and
+   * `drawText`: the numeric controls are modulated, the signature is composed
+   * and work only happens if it changed.
+   */
+  private drawGradient(view: LayerView, node: Layer, dt: number, frozen: boolean) {
+    const estado = node.gradient
+    if (!estado) return
+    // The format or the export scale may have changed since the last reconcile.
+    this.syncGradient(view)
+    const g = view.gradient
+    if (!g) return
+
+    const { format } = useStore.getState()
+    const values: Record<string, number> = {}
+    let stops = GRADIENT_PARAMS[0].defaultStops ?? []
+    for (const p of GRADIENT_PARAMS) {
+      const state = estado.params[p.key]
+      if (p.control === 'ramp') {
+        if (state?.kind === 'ramp') stops = state.stops
+        continue
+      }
+      if (!state || !isNumberParam(state)) {
+        values[p.key] = p.default
+        continue
+      }
+      const signal = this.signalOf(signalKey(gradientOwner(node.id), p.key), state.mod, dt, frozen)
+      values[p.key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, p.min, p.max)
+    }
+
+    // The table, only if the colours or the softness changed.
+    const lutKey = `${stops.map((s) => `${s.at.toFixed(4)}:${s.color}`).join('|')}#${values.softness.toFixed(2)}`
+    if (lutKey !== g.lutKey) {
+      g.lutKey = lutKey
+      const datos = buildGradientLut(stops, values.softness)
+      g.lutCtx.putImageData(new ImageData(datos, LUT_STEPS, 1), 0, 0)
+      g.lut.update()
+    }
+
+    // The grain changes with every frame of the song; with no grain the seed
+    // stays still, so a static gradient is painted once and never again.
+    const seed = values.grain > 0 ? Math.floor(this.songTime * 60) % 997 : 0
+    const key = `${lutKey}|${g.size}|${seed}|${GRADIENT_PARAMS.filter((p) => p.control !== 'ramp')
+      .map((p) => values[p.key].toFixed(3))
+      .join(',')}`
+    if (key === g.key) return
+    g.key = key
+
+    const f = g.filter
+    f.set('uType', values.type)
+    f.set('uAngle', (values.angle * Math.PI) / 180)
+    f.set('uCx', values.x / 100)
+    f.set('uCy', values.y / 100)
+    f.set('uScale', values.scale / 100)
+    f.set('uOffset', values.offset / 100)
+    f.set('uRepeat', values.repeat)
+    f.set('uReverse', values.reverse)
+    f.set('uHue', (values.hue * Math.PI) / 180)
+    f.set('uSat', values.saturation / 100)
+    f.set('uBright', values.brightness / 100)
+    f.set('uGrain', values.grain / 100)
+    f.set('uSeed', seed)
+    f.set('uW', format.width)
+    f.set('uH', format.height)
+    this.app.renderer.render({ container: g.source, target: g.rt, clear: true })
+  }
+
+  /** Releases a gradient's drawing (the layer has stopped being one, or died). */
+  private dropGradient(view: LayerView) {
+    const g = view.gradient
+    if (!g) return
+    view.gradient = null
+    g.sprite.destroy()
+    g.rt.destroy(true)
+    g.source.destroy()
+    // The filter takes its colour table with it (see `ShaderFilter`).
+    g.filter.destroy()
   }
 
   /** Loads (or removes) a layer's media. Asynchronous: the texture takes time. */
@@ -2500,6 +2696,11 @@ export class VisualEngine {
         this.drawText(view, node, dt, frozen)
       }
 
+      // And the gradient.
+      if (!isGroup(node) && node.mediaType === 'gradient') {
+        this.drawGradient(view, node, dt, frozen)
+      }
+
       // The instantaneous speed is published, clamped to what a video element
       // knows how to play. The position does NOT come from here but from the
       // time map; this only puts the playbackRate in place (see LayerView).
@@ -2534,7 +2735,7 @@ export class VisualEngine {
           ni escala, ni giro, y sin ningún error por ninguna parte. Por eso lo
           que se coloca es «el contenido», no un tipo concreto.
         */
-        const contenido = view.sprite ?? view.graphics ?? view.text
+        const contenido = view.sprite ?? view.graphics ?? view.text ?? view.gradient?.sprite
         if (contenido) {
           const base = view.sprite ? view.baseScale : 1
           // The camera's mirroring goes HERE: this line rewrites the scale on
@@ -3307,7 +3508,7 @@ export class VisualEngine {
         accumulator takes up everything.
       */
       const nodo = findNodeIn(useStore.getState().layers, id)
-      const obj = nodo && isGroup(nodo) ? view.container : (view.sprite ?? view.graphics ?? view.text)
+      const obj = nodo && isGroup(nodo) ? view.container : (view.sprite ?? view.graphics ?? view.text ?? view.gradient?.sprite ?? null)
       if (!obj) continue
       const b = obj.getLocalBounds()
       // A node with nothing inside (a freshly created, empty group) has no box

@@ -39,11 +39,12 @@ import {
   type RampStop,
   type Tempo,
   type TextState,
+  type GradientState,
   type VideoClip,
 } from './tree'
 
 /** The version this build writes. ALWAYS raise it when the doc's shape changes. */
-export const DOC_VERSION = 21
+export const DOC_VERSION = 22
 
 /** A half-migrated document: it does not meet the `SavedDoc` contract yet. */
 type AnyDoc = Record<string, unknown>
@@ -140,6 +141,7 @@ export function normalizeNodes(nodes: LayerNode[]): LayerNode[] {
       mediaType: node.mediaType ?? 'image',
       shape: normalizeShape(node.shape, node.mediaType),
       text: normalizeText(node.text, node.mediaType),
+      gradient: normalizeGradient(node.gradient, node.mediaType),
       camera: normalizeCamera(node.camera, node.mediaType),
       clip: normalizeClip(node.clip),
       pingPong: node.pingPong === true,
@@ -303,6 +305,21 @@ function normalizeText(raw: unknown, mediaType: unknown): TextState | null {
   // fallback and the panel lets you choose. Inventing one here would be writing
   // something into the document that the user did not choose.
   return { fontId: typeof t.fontId === 'string' ? t.fontId : '', params }
+}
+
+/**
+ * Completes a gradient layer's controls. Same deal as `normalizeShape`:
+ * `mediaType` is in charge and whatever does not agree is discarded. Missing
+ * controls are completed by `withRegistryDefaults` when hydrating.
+ */
+function normalizeGradient(raw: unknown, mediaType: unknown): GradientState | null {
+  if (mediaType !== 'gradient') return null
+  const g = (raw ?? {}) as Record<string, unknown>
+  const params: Record<string, ParamState> = {}
+  for (const [key, p] of Object.entries((g.params ?? {}) as Record<string, unknown>)) {
+    params[key] = normalizeParam(p)
+  }
+  return { params }
 }
 
 /**
@@ -569,6 +586,11 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
   // v20 point behaved, so an old path is drawn identically. What DID have to
   // change is `normalizeShape`, which copied each point as `{x, y}` and would
   // therefore have wiped every handle on the next load.
+  (doc) => doc,
+
+  // 21 → 22: GRADIENT layers (`mediaType: 'gradient'` + `gradient`). Nothing to
+  // convert: no v21 layer could be one, and `normalizeGradient` leaves the field
+  // at `null` on every other kind.
   (doc) => doc,
 ]
 

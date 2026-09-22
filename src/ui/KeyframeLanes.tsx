@@ -6,6 +6,7 @@ import { EFFECT_MAP } from '../effects/registry'
 import { TRANSFORM_PARAM_MAP, TRANSFORM_PARAMS } from '../store/transform'
 import { SHAPE_MAP } from '../shapes'
 import { TEXT_PARAMS } from '../text'
+import { GRADIENT_PARAMS } from '../gradient'
 import { audioEngine } from '../engine/audio'
 import { engineRef } from '../engine/VisualEngine'
 import { useTick } from './clock'
@@ -67,6 +68,12 @@ function carriles(node: LayerNode): Carril[] {
       for (const [key, p] of Object.entries(node.text.params)) {
         const nombre = TEXT_PARAMS.find((d) => d.key === key)?.label ?? key
         mirar(`Texto · ${nombre}`, { kind: 'tx', key }, p)
+      }
+    }
+    if (node.gradient) {
+      for (const [key, p] of Object.entries(node.gradient.params)) {
+        const nombre = GRADIENT_PARAMS.find((d) => d.key === key)?.label ?? key
+        mirar(`Degradado · ${nombre}`, { kind: 'gr', key }, p)
       }
     }
   }

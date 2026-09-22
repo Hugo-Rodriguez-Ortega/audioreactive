@@ -227,6 +227,25 @@ body {
   flex: 1;
   min-width: 0;
 }
+/* Los degradados de fábrica de una capa de degradado: una muestra por
+   degradado, que al pulsarla cambia solo los colores. */
+.gradient-presets {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.gradient-preset {
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  padding: 0;
+  cursor: pointer;
+}
+.gradient-preset:hover,
+.gradient-preset:focus-visible {
+  border-color: var(--accent);
+}
 .ramp-add {
   border: 1px solid var(--line);
   border-radius: 6px;

@@ -2089,39 +2089,52 @@ ya dice qué hacer y cuánto cuesta.
 
 **Sigue pendiente de Hugo:** probarlo a fondo con más material suyo y decir qué falla.
 
-### Capa de DEGRADADO 🟡 *(propuesta por Hugo el 2026-09-22 · apuntada, sin construir)*
+### Capa de DEGRADADO ✅ *(2026-09-22 · tag previo `v0.23`)*
 
-Un tipo de capa nuevo que **pinta un degradado**, con los estilos de Photoshop e Illustrator y
-todos sus mandos audio-reactivos. Hugo validó las seis decisiones de abajo el mismo día; falta
-que la coloque en el orden del plan de Notion.
+Un tipo de capa nuevo que **pinta un degradado**, con los estilos de Photoshop y todos sus mandos
+numéricos audio-reactivos. Propuesta y construida el mismo día a petición de Hugo, fuera del orden
+del plan («sé que nos saltamos el plan, pero hazlo ahora»).
 
-**Cómo encaja.** Igual que la forma y el texto: `mediaType: 'gradient'` en `Layer`
-(`store/tree.ts`), con su propio estado, y así hereda sin nada nuevo la colocación, la máscara,
-la fusión, los efectos y la modulación de cada mando numérico. La rampa de colores **ya existe**
-(`RampParam`, `engine/rampLut.ts` y su editor en el panel, del Mapa de degradado); se reutiliza tal
-cual. Al ser un tipo de capa nuevo, pide migración del documento y **tag previo**.
+**Cómo encaja.** Igual que la forma y el texto: `mediaType: 'gradient'` en `Layer` con su
+`GradientState` (`store/tree.ts`), su registro en `src/gradient/` y sus acciones en el store
+(`addGradient`, `setGradient*`, `applyGradientPreset`, destino de keyframes `gr`). Hereda sin nada
+nuevo la colocación, la máscara, la fusión, los efectos, los keyframes y la modulación. Documento
+**v22** (migración sin conversión: ninguna capa v21 podía serlo).
 
-**Lo decidido (2026-09-22):**
+**Cómo se pinta.** El shader (`GRADIENT_FRAGMENT`) pinta en una textura del tamaño del lienzo y la
+capa enseña un sprite de esa textura (`syncGradient` / `drawGradient` en `VisualEngine`). Son dos
+pasos, y no el filtro puesto sobre el sprite, porque un filtro trabaja en espacio de PANTALLA: al
+girar o escalar la capa se giraba el rectángulo pero no el degradado de dentro. Así se coloca
+exactamente como una foto. Solo se repinta cuando cambia la firma de los valores ya modulados; un
+degradado quieto se pinta una vez. El filtro va a la resolución del destino (`'inherit'`), así que
+al exportar a 4K no se estira el de 1080p.
 
-1. **Se apunta, no se construye todavía.** Entra cuando Hugo la coloque en el plan.
-2. **Tipos: los cinco de Photoshop.** Lineal, radial, angular, reflejado y rombo, con un solo shader
-   que cambia de fórmula. El de **forma libre** de Illustrator (puntos sueltos con color en el lienzo)
+**Lo decidido (2026-09-22) y cómo quedó:**
+
+1. **Tipos: los cinco de Photoshop.** Lineal, radial, angular, reflejado y rombo; el tipo es un
+   mando más (se puede hacer saltar de estilo con el golpe). El de **forma libre** de Illustrator
    queda para una v2: necesita manipular puntos en el lienzo, como la pluma.
-3. **La rampa no se modula; se modulan los números que la mueven.** Se respeta la decisión del
-   2026-08-08 (qué significa que un color siga al kick no tiene buena respuesta). El «los colores
-   laten» sale del **desplazamiento** (los colores corren por la rampa), el **giro de tono**, la
-   saturación y el brillo. Queda como ampliación posible un mando «Mezcla A→B» entre dos rampas.
-4. **Mandos, todos modulables:** ángulo, centro X/Y, escala/extensión, desplazamiento, repetición
-   (ninguna / repetir / espejo), suavidad entre paradas, giro de tono, saturación, opacidad y
-   ruido/dither (contra el banding en el vídeo exportado). La rotación continua sale sola con un
-   LFO sobre el ángulo; no hace falta un mando aparte.
-5. **Ocupa todo el lienzo**, como una capa de relleno de Photoshop. Para limitarlo están la máscara y
-   la colocación.
-6. **Seis degradados de fábrica** al crear la capa (negro→blanco, puesta de sol, neón…, al estilo de
-   la biblioteca de Photoshop).
+2. **La rampa no se modula; se modulan los números que la mueven** (decisión del 2026-08-08). El
+   «los colores laten» sale del **desplazamiento**, el **tono**, la saturación y el brillo. Queda
+   como ampliación posible un mando «Mezcla A→B» entre dos rampas.
+3. **Mandos:** Colores (rampa), Tipo, Ángulo, Centro X/Y, Escala, Desplazamiento, Repetición
+   (ninguna / repetir / espejo), **Invertir** (añadido: es un botón básico de Photoshop), Suavidad,
+   Tono, Saturación, Brillo y Grano. La **opacidad no va aparte**: ya está en «Colocación» y es
+   modulable; dos mandos para lo mismo confunden. La rotación continua sale con un LFO en el ángulo.
+4. **La Escala 100 % cubre el lienzo en cualquier formato**: el lineal va de borde a borde según su
+   ángulo, el radial y el rombo llegan a las esquinas. No se mide contra el lado corto, como las
+   formas, porque un horizontal en 16:9 acabaría antes del borde derecho.
+5. **Suavidad** se aplica al construir la tabla de colores (`buildGradientLut`, 256 pasos): a 100
+   es la mezcla lineal y a 0 son bandas sólidas. Siempre lleva **un nivel de dither**, y el Grano va
+   encima, determinista por fotograma de la canción.
+6. **Ocupa todo el lienzo**; para limitarlo están la máscara y la colocación.
+7. **Seis degradados de fábrica** (Negro a blanco, Puesta de sol, Neón, Océano, Espectro, Cromo),
+   en muestras arriba de la sección. Un preset cambia **solo los colores**.
 
-**Coste estimado:** 8-12 h (shader con los cinco modos, estado y migración, panel, presets, e2e y
-un caso en el golden de shaders).
+**Tests.** Unitarios de la tabla y del registro (`src/gradient/index.test.ts`) y de la migración;
+e2e `tests/e2e/degradado.mjs` (39 comprobaciones: llena el lienzo, sentido del ángulo, los cinco
+tipos, la colocación gira el degradado, cada mando, presets, LFO determinista, export al doble,
+deshacer, botón del panel y guardar/recargar). **Sin caso en el golden de shaders** todavía.
 
 ### Aparcado a propósito
 

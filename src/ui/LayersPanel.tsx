@@ -77,6 +77,7 @@ export function LayersPanel() {
   const addShape = useStore((s) => s.addShape)
   const setPathEditing = useStore((s) => s.setPathEditing)
   const addText = useStore((s) => s.addText)
+  const addGradient = useStore((s) => s.addGradient)
   const addCamera = useStore((s) => s.addCamera)
   const groupSelected = useStore((s) => s.groupSelected)
   const [errorCamara, setErrorCamara] = useState<string | null>(null)
@@ -469,6 +470,15 @@ export function LayersPanel() {
         <button className="add-effect-btn" onClick={() => addText()} title="Crear una capa de texto">
           T Texto
         </button>
+        {/* Un degradado también se dibuja: ocupa todo el lienzo, como una capa
+            de relleno de Photoshop, y se recorta con máscara o colocación. */}
+        <button
+          className="add-effect-btn"
+          onClick={() => addGradient()}
+          title="Crear una capa de degradado"
+        >
+          ▤ Degradado
+        </button>
         {/* La cámara, otra capa que no viene de un fichero: se ve en directo y
             admite efectos, máscaras y estelas como cualquier otra. */}
         <button
@@ -807,9 +817,11 @@ function LayerRow({
                   ? '🎬 '
                   : node.mediaType === 'shape'
                     ? '◇ '
-                    : node.mediaType === 'camera'
-                      ? '📷 '
-                      : ''}
+                    : node.mediaType === 'gradient'
+                      ? '▤ '
+                      : node.mediaType === 'camera'
+                        ? '📷 '
+                        : ''}
               {node.name}
             </span>
           )}

@@ -65,6 +65,7 @@ import {
   normalizeTempo,
 } from './migrations'
 import { TEXT_PARAMS } from '../text'
+import { GRADIENT_PARAMS, GRADIENT_PRESETS } from '../gradient'
 import { BUNDLED_MAP, bundledProjectFont, DEFAULT_BUNDLED_ID } from '../fonts'
 import { DEFAULT_DEPTH_ADJUST, normalizeDepthAdjust, type DepthAdjust } from './depthAdjust'
 import {
@@ -273,6 +274,17 @@ const withRegistryDefaults = (nodes: LayerNode[]): LayerNode[] =>
         TEXT_PARAMS.map((p) => [p.key, defaultParamState(p, true)]),
       )
       return { ...node, effects, text: { ...node.text, params: { ...base, ...node.text.params } } }
+    }
+    // And with the gradient.
+    if (node.gradient) {
+      const base = Object.fromEntries(
+        GRADIENT_PARAMS.map((p) => [p.key, defaultParamState(p, true)]),
+      )
+      return {
+        ...node,
+        effects,
+        gradient: { ...node.gradient, params: { ...base, ...node.gradient.params } },
+      }
     }
     // The same with the shape: if a new version adds a control, the saved
     // project does not carry it and it comes in STATIC at its neutral value.
@@ -572,6 +584,22 @@ interface AppState extends Doc {
   /** Changes which of the project's fonts the selected layer points at. */
   setTextFont: (fontId: string) => void
   /**
+   * Creates a GRADIENT layer, with the colours of the factory gradient `preset`
+   * (the first one if not given). It returns its id.
+   */
+  addGradient: (preset?: number) => string
+  // The selected node's GRADIENT controls. The same ones as a shape's or a
+  // text's: value, sensitivity, band, response and source.
+  setGradientBase: (key: string, value: number) => void
+  setGradientAmount: (key: string, value: number) => void
+  setGradientBand: (key: string, band: Band, coalesce?: boolean) => void
+  setGradientShape: (key: string, patch: Partial<Shape>, coalesce?: boolean) => void
+  setGradientSource: (key: string, source: ModSource) => void
+  /** The gradient's colours (a ramp: it is not modulated). */
+  setGradientRamp: (stops: RampStop[]) => void
+  /** Replaces the selected gradient's colours with a factory gradient's. */
+  applyGradientPreset: (preset: number) => void
+  /**
    * Creates a CAMERA layer with the camera already open (its id and its name,
    * which the browser's track provides). It returns its id.
    */
@@ -636,6 +664,7 @@ interface AppState extends Doc {
   toggleTransformKey: (channel: keyof LayerTransform) => void
   toggleShapeKey: (key: string) => void
   toggleTextKey: (key: string) => void
+  toggleGradientKey: (key: string) => void
   /**
    * Moves ALL of a node's keyframes landing on `from` to `to` (dragging a
    * diamond on the timeline). Grouped per gesture with `coalesceKey`.
@@ -840,6 +869,7 @@ export type ParamTarget =
   | { kind: 'tr'; channel: keyof LayerTransform }
   | { kind: 'sh'; key: string }
   | { kind: 'tx'; key: string }
+  | { kind: 'gr'; key: string }
 
 const soloNumero =
   (fn: (p: NumberParam) => ParamState) =>
@@ -1040,6 +1070,36 @@ export const useStore = create<AppState>((set, get) => {
     coalesceKey: string | null,
   ) => patchText(key, (p) => (isNumberParam(p) ? fn(p) : p), coalesceKey)
 
+  /**
+   * Touches ONE control of the selected node's gradient. Of any type, like
+   * `patchText`: the colours are a `RampParam` and everything else is numbers.
+   */
+  const patchGradient = (
+    key: string,
+    fn: (param: ParamState) => ParamState,
+    coalesceKey: string | null,
+  ) => {
+    const id = get().selectedLayerId
+    if (!id) return
+    const node = findNodeIn(get().layers, id)
+    if (!node || isGroup(node) || !node.gradient) return
+    const actual = node.gradient.params[key]
+    if (!actual) return
+    commit(
+      {
+        layers: patchNode(id, {
+          gradient: { ...node.gradient, params: { ...node.gradient.params, [key]: fn(actual) } },
+        }),
+      },
+      coalesceKey,
+    )
+  }
+  const patchGradientNum = (
+    key: string,
+    fn: (param: NumberParam) => NumberParam,
+    coalesceKey: string | null,
+  ) => patchGradient(key, (p) => (isNumberParam(p) ? fn(p) : p), coalesceKey)
+
   const patchTransform = (
     channel: keyof LayerTransform,
     // A placement channel is always numeric (see `LayerTransform`), so there is
@@ -1095,6 +1155,7 @@ export const useStore = create<AppState>((set, get) => {
     if (target.kind === 'fx') patchParam(target.id, target.key, soloNumero(fn), coalesceKey)
     else if (target.kind === 'tr') patchTransform(target.channel, fn, coalesceKey)
     else if (target.kind === 'sh') patchShape(target.key, fn, coalesceKey)
+    else if (target.kind === 'gr') patchGradientNum(target.key, fn, coalesceKey)
     else patchTextNum(target.key, fn, coalesceKey)
   }
 
@@ -1176,6 +1237,7 @@ export const useStore = create<AppState>((set, get) => {
         imageUrl: null,
         imageName: null,
         text: null,
+        gradient: null,
         camera: null,
         shape: {
           kind,
@@ -1233,6 +1295,7 @@ export const useStore = create<AppState>((set, get) => {
         imageName: null,
         shape: null,
         camera: null,
+        gradient: null,
         text: {
           fontId: font.id,
           // Static, for the same reason as a shape's: text is added in order to
@@ -1278,6 +1341,7 @@ export const useStore = create<AppState>((set, get) => {
         imageName,
         shape: null,
         text: null,
+        gradient: null,
         camera: null,
         visible: true,
         blend: 'normal',
@@ -1488,6 +1552,8 @@ export const useStore = create<AppState>((set, get) => {
       patchTransform(channel, (p) => toggleKey(p, playhead()) as NumberParam, null),
     toggleShapeKey: (key) => patchShape(key, (p) => toggleKey(p, playhead()) as NumberParam, null),
     toggleTextKey: (key) => patchTextNum(key, (p) => toggleKey(p, playhead()) as NumberParam, null),
+    toggleGradientKey: (key) =>
+      patchGradientNum(key, (p) => toggleKey(p, playhead()) as NumberParam, null),
     moveNodeKeys: (id, from, to, coalesceKey = null) => {
       const mover = (p: ParamState): ParamState =>
         isNumberParam(p) && p.keys?.length ? { ...p, keys: moveKeyTime(p.keys, from, to) } : p
@@ -1506,6 +1572,9 @@ export const useStore = create<AppState>((set, get) => {
               ...movido,
               shape: movido.shape ? { ...movido.shape, params: params(movido.shape.params) } : null,
               text: movido.text ? { ...movido.text, params: params(movido.text.params) } : null,
+              gradient: movido.gradient
+                ? { ...movido.gradient, params: params(movido.gradient.params) }
+                : null,
             }
           }),
         },
@@ -1561,6 +1630,9 @@ export const useStore = create<AppState>((set, get) => {
               ...copiado,
               shape: copiado.shape ? { ...copiado.shape, params: params(copiado.shape.params) } : null,
               text: copiado.text ? { ...copiado.text, params: params(copiado.text.params) } : null,
+              gradient: copiado.gradient
+                ? { ...copiado.gradient, params: params(copiado.gradient.params) }
+                : null,
             }
           }),
         },
@@ -1678,6 +1750,82 @@ export const useStore = create<AppState>((set, get) => {
       if (!node || isGroup(node) || !node.text) return
       commit({ layers: patchNode(id, { text: { ...node.text, fontId } }) })
     },
+    addGradient: (preset = 0) => {
+      const elegido = GRADIENT_PRESETS[preset] ?? GRADIENT_PRESETS[0]
+      const params = Object.fromEntries(
+        GRADIENT_PARAMS.map((p) => [p.key, defaultParamState(p, true)]),
+      )
+      params.colors = { kind: 'ramp', stops: normalizeStops(elegido.stops) }
+      const layer: Layer = {
+        kind: 'layer',
+        mediaType: 'gradient',
+        clip: null,
+        pingPong: false,
+        depth: null,
+        id: nextLayerId(),
+        // A series of its own, like the shapes' and the texts'.
+        name: siguienteNombre(get().layers, 'Degradado'),
+        imageUrl: null,
+        imageName: null,
+        shape: null,
+        text: null,
+        camera: null,
+        // Static, like a shape or a text: it is added in order to be set up,
+        // and it reacts once you give it sensitivity.
+        gradient: { params },
+        visible: true,
+        blend: 'normal',
+        transform: DEFAULT_TRANSFORM(),
+        effects: [],
+        maskMode: null,
+        maskInvert: false,
+        span: null,
+      }
+      commit({
+        layers: [layer, ...get().layers],
+        selectedLayerId: layer.id,
+        selectedLayerIds: [layer.id],
+        selectedEffectIds: [],
+      })
+      return layer.id
+    },
+    setGradientBase: (key, base) =>
+      patchGradientNum(key, (p) => writeValue(p, playhead(), base) as NumberParam, `gr:${key}:base`),
+    setGradientAmount: (key, amount) =>
+      patchGradientNum(key, (p) => ({ ...p, mod: { ...p.mod, amount } }), `gr:${key}:amount`),
+    setGradientBand: (key, band, coalesce = false) =>
+      patchGradientNum(
+        key,
+        (p) => (p.mod.kind === 'audio' ? { ...p, mod: { ...p.mod, band } } : p),
+        coalesce ? `gr:${key}:band` : null,
+      ),
+    setGradientShape: (key, patch, coalesce = false) =>
+      patchGradientNum(
+        key,
+        (p) =>
+          p.mod.kind === 'audio'
+            ? { ...p, mod: { ...p.mod, shape: { ...p.mod.shape, ...patch } } }
+            : p,
+        coalesce ? `gr:${key}:shape` : null,
+      ),
+    setGradientSource: (key, source) =>
+      patchGradientNum(key, (p) => withSourceNum(p, source), null),
+    // Dragging a stop is sixty changes a second: one history entry.
+    setGradientRamp: (stops) =>
+      patchGradient(
+        'colors',
+        (p) => (p.kind === 'ramp' ? { kind: 'ramp', stops: normalizeStops(stops) } : p),
+        'gr:colors',
+      ),
+    applyGradientPreset: (preset) => {
+      const elegido = GRADIENT_PRESETS[preset]
+      if (!elegido) return
+      patchGradient(
+        'colors',
+        (p) => (p.kind === 'ramp' ? { kind: 'ramp', stops: normalizeStops(elegido.stops) } : p),
+        null,
+      )
+    },
     addCamera: (device) => {
       const layer: Layer = {
         kind: 'layer',
@@ -1692,6 +1840,7 @@ export const useStore = create<AppState>((set, get) => {
         imageName: null,
         shape: null,
         text: null,
+        gradient: null,
         // Mirrored by default (Hugo's decision): whoever stands in front sees
         // themselves as in a mirror, which is the natural way to get in
         // place.

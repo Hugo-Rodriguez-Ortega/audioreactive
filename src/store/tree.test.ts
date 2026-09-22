@@ -54,6 +54,7 @@ const layer = (id: string, extra: Partial<Layer> = {}): Layer => ({
   mediaType: 'image',
   shape: null,
   camera: null,
+  gradient: null,
   ...extra,
 })
 

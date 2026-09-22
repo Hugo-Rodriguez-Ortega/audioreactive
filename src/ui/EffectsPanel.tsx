@@ -26,7 +26,7 @@ import {
   type EffectDef,
   type ParamDef,
 } from '../effects/registry'
-import { effectLevels, shapeOwner, signalKey, textOwner } from '../engine/levels'
+import { effectLevels, gradientOwner, shapeOwner, signalKey, textOwner } from '../engine/levels'
 import { Spectrum } from './Spectrum'
 import { ResponseScope } from './ResponseScope'
 import { PresetsBar } from './PresetsBar'
@@ -37,6 +37,7 @@ import { SpanSection } from './SpanSection'
 import { DepthSection } from './DepthSection'
 import { SHAPE_MAP } from '../shapes'
 import { TEXT_PARAMS } from '../text'
+import { GRADIENT_PARAMS, GRADIENT_PRESETS } from '../gradient'
 import { FontPicker } from './FontPicker'
 import { SvgStampControl } from './SvgStampControl'
 import { activateCamera, getCameraStatus, subscribeCameras } from '../engine/cameras'
@@ -226,6 +227,9 @@ export function EffectsPanel() {
 
       {layer.kind === 'layer' && layer.mediaType === 'shape' && <ShapeSection node={layer} />}
       {layer.kind === 'layer' && layer.mediaType === 'text' && <TextSection node={layer} />}
+      {layer.kind === 'layer' && layer.mediaType === 'gradient' && (
+        <GradientSection node={layer} />
+      )}
       {layer.kind === 'layer' && layer.mediaType === 'camera' && <CameraSection node={layer} />}
 
       <TransformSection node={layer} />
@@ -454,6 +458,86 @@ function TextSection({ node }: { node: Layer }) {
                 onShape={(p, c) => setTextShape(d.key, p, c)}
                 onSource={(src) => setTextSource(d.key, src)}
                 onText={setTextContent}
+              />
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** A ramp as a CSS gradient, for the preset swatches. */
+const cssRamp = (stops: RampStop[]) =>
+  `linear-gradient(to right, ${stops
+    .map((s) => `#${s.color.toString(16).padStart(6, '0')} ${(s.at * 100).toFixed(1)}%`)
+    .join(', ')})`
+
+/**
+ * A GRADIENT layer's controls: the factory gradients on top, then the colours
+ * and everything else.
+ *
+ * Sister to `ShapeSection` and `TextSection`, without `.effect-card` for the
+ * same reason. The presets only replace the COLOURS: the type, the angle and the
+ * modulation someone has already tuned stay as they are.
+ */
+function GradientSection({ node }: { node: Layer }) {
+  const setGradientBase = useStore((s) => s.setGradientBase)
+  const toggleGradientKey = useStore((s) => s.toggleGradientKey)
+  const setGradientAmount = useStore((s) => s.setGradientAmount)
+  const setGradientBand = useStore((s) => s.setGradientBand)
+  const setGradientShape = useStore((s) => s.setGradientShape)
+  const setGradientSource = useStore((s) => s.setGradientSource)
+  const setGradientRamp = useStore((s) => s.setGradientRamp)
+  const applyGradientPreset = useStore((s) => s.applyGradientPreset)
+  const [open, setOpen] = useState(true)
+
+  if (!node.gradient) return null
+  const estado = node.gradient
+
+  return (
+    <div className="node-transform">
+      <div className="effect-head">
+        <button className="effect-name-btn" onClick={() => setOpen((v) => !v)}>
+          <span className="chev">{open ? '▾' : '▸'}</span>
+          Degradado
+        </button>
+      </div>
+
+      {open && (
+        <div className="effect-body">
+          <div className="gradient-presets" role="group" aria-label="Degradados de fábrica">
+            {GRADIENT_PRESETS.map((p, i) => (
+              <button
+                key={p.name}
+                className="gradient-preset"
+                style={{ background: cssRamp(p.stops) }}
+                title={p.name}
+                aria-label={p.name}
+                onClick={() => applyGradientPreset(i)}
+              />
+            ))}
+          </div>
+          {GRADIENT_PARAMS.map((d) => {
+            const state = estado.params[d.key]
+            if (!state) return null
+            return (
+              <ParamControls
+                key={d.key}
+                // The gradient's signals are published under `gr:<node>`, apart
+                // from the placement's (`tr:`) and the effects'.
+                effectId={gradientOwner(node.id)}
+                def={d}
+                state={state}
+                showName
+                onBase={(v) => setGradientBase(d.key, v)}
+                onToggleKey={() => toggleGradientKey(d.key)}
+                keyTarget={{ kind: 'gr', key: d.key }}
+                onAmount={(v) => setGradientAmount(d.key, v)}
+                onBand={(b, c) => setGradientBand(d.key, b, c)}
+                onShape={(p, c) => setGradientShape(d.key, p, c)}
+                onSource={(src) => setGradientSource(d.key, src)}
+                onRamp={setGradientRamp}
               />
             )
           })}

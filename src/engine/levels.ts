@@ -30,3 +30,4 @@ export const signalKey = (effectId: string, paramKey: string) => `${effectId}:${
 export const transformOwner = (nodeId: string) => `tr:${nodeId}`
 export const shapeOwner = (nodeId: string) => `sh:${nodeId}`
 export const textOwner = (nodeId: string) => `tx:${nodeId}`
+export const gradientOwner = (nodeId: string) => `gr:${nodeId}`
