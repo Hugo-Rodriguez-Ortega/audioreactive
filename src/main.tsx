@@ -8,6 +8,7 @@ import { useProjects } from './store/useProjects'
 import { audioEngine } from './engine/audio'
 import { engineRef, notifyEngineChanged } from './engine/VisualEngine'
 import { BINS, FFT_SIZE, spectrogramOfMono, toMono } from './engine/fft'
+import { stemsClient } from './engine/stemsClient'
 import { spectrogramClient } from './engine/spectrogramClient'
 import { tickCount } from './ui/clock'
 import { effectLevels } from './engine/levels'
@@ -45,6 +46,9 @@ if (import.meta.env.DEV) {
   // not like the value) and so none of them has to hardcode the bin count.
   w.__fft = { FFT_SIZE, BINS, spectrogramOfMono, toMono }
   w.__spectrogram = spectrogramClient
+  // The separated tracks, so the stems test can check them without going
+  // through the speakers.
+  w.__stems = stemsClient
   // So it can be checked that the interface REACTS to the engine changing, and
   // not just that it happens to show the right number today.
   w.__engineChanged = notifyEngineChanged

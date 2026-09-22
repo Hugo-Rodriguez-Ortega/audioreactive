@@ -42,8 +42,22 @@ usar `Cross-Origin-Embedder-Policy: credentialless` junto a
 La solución de fondo, que hace falta igual para el paquete offline y para Tauri, es servir esos
 pesos desde el propio origen.
 
-**Lo que queda:** el worker de separación con caché (5-7 h) y el campo `stem` en la modulación por
-sonido, con selector en el panel y lectura en el motor (4-6 h). Clave del diseño: para modular
-basta el ESPECTROGRAMA de cada stem, sin reconstruir audio, y el motor ya trabaja con
-espectrogramas precalculados. Antes del paso 3, Hugo tiene que probar la separación con temas
-suyos ([[project_audioreactive_debe_hugo]]).
+**Estado a 2026-09-22:** worker (`795a491`), cliente `stemsClient.ts` (`df3927d`) y banco de
+pruebas en el panel de audio (escuchar cada stem solo) **escritos y con tests unitarios, pero
+NUNCA ejecutados en un navegador**. El e2e `tests/e2e/stems-separar.mjs` está escrito y sin correr
+porque el servidor lo arranca Hugo. Antes de dar nada por hecho o empezar el paso 3: correr ese
+e2e y que Hugo escuche la separación con sus temas. Lista de riesgos y siguientes pasos en
+`docs/SPIKE-STEMS.md` → «Lo que queda», punto 0.
+
+**Invariante que no hay que perder:** el modelo se alimenta SIEMPRE a 44.100 Hz. `decodeAudioData`
+entrega a la tasa del `AudioContext` (48 kHz en el Mac de Hugo); separar sin remuestrear da un
+resultado que suena bien y está mal. `RATE_MODELO` en `stemModels.ts`, remuestreo en
+`stemsClient.ts`.
+
+**Decisiones de Hugo (2026-09-22) para el banco de pruebas:** solo escuchar en la app (sin WAV),
+los cuatro stems de golpe, botón en el panel de audio.
+
+**Lo que queda después:** paso 3 (campo `stem` en la modulación, migración v22, selector junto a
+la banda; el motor lee con `stemsClient.filas`), dónde servir los modelos para distribuir, y la
+caché del espectrograma por stem. Hugo tiene que validar la separación antes del paso 3
+([[project_audioreactive_debe_hugo]]).

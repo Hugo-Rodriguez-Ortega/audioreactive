@@ -1139,6 +1139,16 @@ input[type='range'] {
   overflow: hidden;
   margin-bottom: 8px;
 }
+.stem-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.stem-grid [aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 .export-bar-fill {
   height: 100%;
   background: var(--accent);

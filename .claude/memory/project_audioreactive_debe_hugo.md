@@ -1,6 +1,6 @@
 ---
 name: project_audioreactive_debe_hugo
-description: Lo que Hugo tiene pendiente de comprobar desde el 2026-09-20; la pasada e2e y los apuntes del crossmix ya están hechos.
+description: Lo que Hugo tiene pendiente de comprobar desde el 2026-09-20 (y la verificación de stems del 2026-09-22); la pasada e2e y los apuntes del crossmix ya están hechos.
 metadata:
   type: project
 ---
@@ -28,6 +28,11 @@ Lista que Hugo pidió que se le recordara al volver (2026-09-20, después de com
    hub (`01_Asignaturas/*/material_local/`). El grande ya estaba ahí;
    **falta copiar `DA_mapa_Crossmix.pdf`**, que desde la sesión no se puede leer `~/Downloads`.
    Contexto reescrito con la fuente real en `trabajos/Memoria_y_Branding/crossmix.md`.
+
+7. **Verificar los stems** *(añadido el 2026-09-22)*: arrancar `pnpm dev --port 5199
+   --strictPort` para que se corra `tests/e2e/stems-separar.mjs`; después, con ⌘⇧R, cargar temas
+   suyos, separar desde el panel de audio y escuchar cada pista. Decide si se hace el paso 3 de
+   [[project_audioreactive_stems]].
 
 **Why:** son las cuatro cosas que ningún test puede contestar —calidad percibida, material real
 suyo, criterio de producto— más la pasada e2e, que necesita su dev server porque él es quien lo

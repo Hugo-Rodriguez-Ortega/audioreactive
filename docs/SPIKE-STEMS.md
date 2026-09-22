@@ -211,19 +211,56 @@ Con el audio del stem en la mano, el worker de espectrograma que ya existe hace 
 siempre y **nada del motor tiene que aprender qué es un stem** — ni las bandas, ni la respuesta,
 ni el auto-gain, ni el export. Solo cambia de qué pista se pide el análisis.
 
+## Lo construido el 2026-09-22
+
+**El cliente y el banco de pruebas.** Paso 1 de la lista anterior hecho, más una interfaz mínima
+para que Hugo pueda juzgar la separación antes del paso 3.
+
+- `src/engine/stemsClient.ts` (commit `df3927d`) — separa UNA vez por tema (dos clics se enganchan
+  a la separación en curso), agrega el progreso de los cuatro modelos a un solo número y entrega
+  cada pista al worker de espectrograma con su clave `<url>#drums`. `stemsClient.filas(stem, …)`
+  da las filas de un stem igual que `spectrogramClient.rows` las de la mezcla.
+- **El remuestreo a 44,1 kHz, que no estaba en ningún sitio.** `decodeAudioData` remuestrea a la
+  tasa del `AudioContext` (48 kHz en el Mac de Hugo) y los pesos están entrenados a 44.100:
+  separar ese buffer estira cada ventana un 8,8 % y devuelve algo que SUENA a instrumentos
+  separados y está mal. El cliente devuelve el audio a 44.100 con un `OfflineAudioContext` antes
+  de meterlo al modelo, y declara las pistas a esa tasa. `RATE_MODELO` en `stemModels.ts`.
+- `spectrogram.worker.ts` guardaba una sola pista; ahora seis por clave (la más vieja fuera), para
+  que la mezcla y un stem pedidos en el mismo fotograma no se echen el uno al otro.
+- `src/ui/StemsSection.tsx` + `src/engine/stemAudition.ts` — en el panel de audio, bajo
+  «Latencia del equipo»: «Separar batería, bajo, voz y resto», barra de progreso y cuatro botones
+  para escuchar cada instrumento **solo**, desde el cabezal y con el tema en pausa. Decisiones de
+  Hugo del 2026-09-22: solo escuchar en la app (sin descargar WAV), los cuatro de golpe, en el
+  panel de audio. La escucha va por su propio `AudioContext` a 44,1 kHz, fuera del grafo que
+  alimenta a los visuales.
+- `tests/e2e/stems-separar.mjs` — de punta a punta con los modelos de verdad: aislamiento,
+  remuestreo (WAV a 48 kHz a propósito), duración y ausencia de NaN en las cuatro pistas, filas de
+  un stem y de la mezcla a la vez, marcar y desmarcar al escuchar, y que la segunda vez no se
+  vuelve a separar. **Escrito pero SIN CORRER**: necesita el servidor de desarrollo, que arranca
+  Hugo.
+
 ## Lo que queda
 
-1. **El cliente del worker** (`stemsClient.ts`), al estilo de `spectrogramClient.ts`: pedir la
-   separación una vez por tema, enseñar el progreso y entregar cada pista al worker de
-   espectrograma con su propia clave (`<url>#drums`).
+0. **Comprobar que funciona en el navegador** (pendiente desde el 2026-09-22). Todo lo de arriba
+   pasa type-check, lint y los tests unitarios, pero **ni el worker de separación ni la interfaz
+   se han visto funcionar todavía en un navegador**. Hace falta, en este orden:
+   1. Hugo arranca `pnpm dev --port 5199 --strictPort` y se corre
+      `node tests/e2e/stems-separar.mjs 5199`. Si pasa, se añade a `test:e2e` en `package.json`.
+   2. Lo que más puede fallar, por no haberse ejecutado nunca: que `onnxruntime-web` encuentre sus
+      `.wasm` desde el worker con Vite, que la sesión de ONNX acepte el nombre de entrada del
+      modelo, la memoria con un tema largo (cuatro pistas de 3 min son ~127 MB) y que el mensaje
+      de error cuando faltan los modelos se reconozca bien.
+   3. Hugo recarga a fondo (⌘⇧R), carga temas suyos y escucha cada stem. **Esto es lo que decide
+      si se hace el paso 3**: si la separación no sirve con su música, se valora Spleeter o se
+      aparca.
 2. **El paso 3**: campo `stem` en `AudioModulation` (migración a la v22), selector en el panel al
-   lado de la banda, y que el motor lea del espectrograma de ese stem.
+   lado de la banda, y que el motor lea las filas con `stemsClient.filas`.
 3. **Dónde viven los modelos.** Hoy están en `public/` porque los bajé a mano, y así el servidor de
    desarrollo los sirve desde el propio origen. Para distribuirlo hay que resolverlo: **Zenodo no
    manda `Access-Control-Allow-Origin`** (comprobado), así que el navegador no puede bajarlos de
    ahí, y tampoco hay espejo de Track A en Hugging Face. Las salidas son subirlos a un repo de
    Hugging Face de Hugo o meterlos en el paquete que se distribuye.
 4. **La caché.** Separar un tema de tres minutos son unos 80 s de inferencia más la STFT en
-   JavaScript. Guardar las cuatro pistas en crudo son 127 MB por canción, demasiado para
-   IndexedDB: lo razonable es cachear el ESPECTROGRAMA ya calculado de cada stem (unos 22 MB) y no
-   el audio.
+   JavaScript. Hoy las pistas viven en memoria mientras dura la sesión. Guardar las cuatro en crudo
+   son 127 MB por canción, demasiado para IndexedDB: lo razonable es cachear el ESPECTROGRAMA ya
+   calculado de cada stem (unos 22 MB) y no el audio.

@@ -15,6 +15,7 @@ import {
 } from './liveAudio'
 import type { LiveKind } from './liveAudioState'
 import { NumberValue } from './NumberValue'
+import { StemsSection } from './StemsSection'
 import './live.css'
 
 /**
@@ -130,6 +131,8 @@ function FileSource({ onLoadFile }: { onLoadFile: () => void }) {
             : 'Si con auriculares Bluetooth la imagen se adelanta al golpe, súbelo hasta que cuadren (suele ser 150-250 ms).'}
         </p>
       </div>
+
+      {audioName && <StemsSection key={audioName} />}
     </>
   )
 }
