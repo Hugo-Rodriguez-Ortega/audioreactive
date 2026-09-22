@@ -283,6 +283,45 @@ body {
   max-width: 60%;
 }
 
+/* --- Los SVG con los que sellan las Bolas --- */
+.svg-stamp .slider-row {
+  gap: 6px;
+}
+.svg-stamp-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+/* Fondo a cuadros: un SVG negro sobre el panel oscuro no se vería. */
+.svg-stamp-item {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  background: repeating-conic-gradient(#3a3a3a 0% 25%, #2a2a2a 0% 50%) 50% / 10px 10px;
+}
+.svg-stamp-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.svg-stamp-item button {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  font-size: 9px;
+  line-height: 16px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  cursor: pointer;
+}
+
 /*
   La banda de una fila, de ancho completo. El sangrado va en la caja de dentro,
   no aquí: al arrastrar, el trozo de la izquierda tiene que pertenecer a la fila

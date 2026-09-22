@@ -74,7 +74,7 @@ export interface ParamDef {
    * numbers in disguise, and they are why `ParamState` became a discriminated
    * union in v10.
    */
-  control?: 'color' | 'ramp' | 'text' | 'options' | 'font'
+  control?: 'color' | 'ramp' | 'text' | 'options' | 'font' | 'svgs'
   /**
    * Labels for an `'options'` knob. The stored value is the INDEX.
    *
@@ -436,6 +436,29 @@ export function fontParam(key: string, label: string, initialFontId: string): Pa
 }
 
 /**
+ * A list of imported SVGs that an effect stamps with (the Balls).
+ *
+ * Stored as a TEXT state holding a JSON list of cleaned SVG markups (see
+ * `shapes/svgStamp.ts`), for the same reason as `fontParam`: no schema change,
+ * no migration, and it is copied with the effect and travels inside presets.
+ * The panel draws an import button and thumbnails instead of a text field.
+ */
+export function svgListParam(key: string, label: string): ParamDef {
+  return {
+    key,
+    label,
+    min: 0,
+    max: 1,
+    step: 1,
+    default: 0,
+    amount: 0,
+    amountMax: 100,
+    control: 'svgs',
+    defaultText: '',
+  }
+}
+
+/**
  * The starting state of ONE knob, according to the kind of value it declares.
  *
  * The single place that translates from the effect contract (`ParamDef`) to the
@@ -449,7 +472,7 @@ export function fontParam(key: string, label: string, initialFontId: string): Pa
  */
 export function defaultParamState(p: ParamDef, inert = false): ParamState {
   if (p.control === 'ramp') return { kind: 'ramp', stops: normalizeStops(p.defaultStops) }
-  if (p.control === 'text' || p.control === 'font') {
+  if (p.control === 'text' || p.control === 'font' || p.control === 'svgs') {
     return { kind: 'text', value: p.defaultText ?? '' }
   }
   return {

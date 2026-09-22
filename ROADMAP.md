@@ -1512,6 +1512,40 @@ desfasados desde el nombrado «Capa N» del 2026-08-07, no rotos hoy.
 (ese atajo no pasa por el guardado de ficheros). Para comparar píxeles antes y después de recargar,
 una capa de FORMA.
 
+### Bolas con SVG ✅ *(2026-09-22 · tag previo `v0.22`)*
+
+Idea de Hugo del 2026-09-22, fuera del plan. La **Forma** de «Bolas» gana una tercera opción,
+**SVG**: cada celda sella un SVG importado en vez de la esfera o de un carácter.
+
+Decisiones de Hugo:
+
+- **Uno o varios SVG.** Con varios, se reparten con el mismo mando «Reparto» de los caracteres
+  (En orden / Al azar). Importar AÑADE a los que ya hay; se quitan uno a uno con ✕.
+- **Mando «Color»: Imagen / A elegir**, con un mando de color al lado. Vale para las tres formas,
+  no solo para el SVG (es una línea en el shader). El alfa sigue siendo el de la imagen: donde la
+  imagen es transparente no hay bolas.
+
+Cómo está hecho:
+
+- **Se guarda como texto**, igual que la fuente: el mando `svgs` es un `TextParam` con una lista
+  JSON de SVG saneados (`shapes/svgStamp.ts`). Sin migración; viaja con el proyecto, el `.arproj`,
+  los presets y las copias del efecto. Topes: 16 SVG y 512 KB por SVG.
+- **Saneado** (`sanitizeSvg`): fuera `<script>`, `<foreignObject>`, atributos `on*` y enlaces
+  externos; pone `viewBox` desde width/height si falta y fija el tamaño a 256 × 256. Sin tamaño
+  intrínseco, un `<img>` de SVG se carga a 0 × 0 y no pinta nada.
+- **La misma tira que los caracteres** (`GlyphAtlas.syncSvgs`): cada SVG se dibuja una vez en su
+  hueco, de 256 px en vez de 128 (un logo tiene más detalle que una letra). El shader no distingue
+  un SVG de una letra: lee la silueta en el alfa. Mipmaps como en los caracteres.
+- **Carga asíncrona.** Un SVG solo se dibuja a través de un `<img>`. Mientras no han cargado todos
+  los de la lista, la tira queda vacía (a medias, los demás caerían en huecos equivocados); al
+  llegar sube una generación y se redibuja. El export espera con `svgStampsReady()`, como con las
+  fuentes. Un SVG que el navegador rechaza se deja fuera en vez de sellarse como hueco.
+- Se carga como `data:` URL (no `blob:`): no hay que revocar nada, y el lienzo no queda
+  contaminado, así que se puede seguir subiendo a la GPU.
+
+Tests: `src/shapes/svgStamp.test.ts` (lista, viewBox, firma) y `tests/e2e/bolas-svg.mjs` (saneado,
+uno y varios SVG, reparto, color a elegir, recargar y verse igual).
+
 ### Moverse por el lienzo ✅ *(2026-09-12)*
 
 Pedido en Notion («Espacio → paneo por la mesa de trabajo»). Había zoom por pellizco, pero solo
@@ -2054,6 +2088,40 @@ separa. Si algún día la importación de PSD se vuelve un camino de uso frecuen
 ya dice qué hacer y cuánto cuesta.
 
 **Sigue pendiente de Hugo:** probarlo a fondo con más material suyo y decir qué falla.
+
+### Capa de DEGRADADO 🟡 *(propuesta por Hugo el 2026-09-22 · apuntada, sin construir)*
+
+Un tipo de capa nuevo que **pinta un degradado**, con los estilos de Photoshop e Illustrator y
+todos sus mandos audio-reactivos. Hugo validó las seis decisiones de abajo el mismo día; falta
+que la coloque en el orden del plan de Notion.
+
+**Cómo encaja.** Igual que la forma y el texto: `mediaType: 'gradient'` en `Layer`
+(`store/tree.ts`), con su propio estado, y así hereda sin nada nuevo la colocación, la máscara,
+la fusión, los efectos y la modulación de cada mando numérico. La rampa de colores **ya existe**
+(`RampParam`, `engine/rampLut.ts` y su editor en el panel, del Mapa de degradado); se reutiliza tal
+cual. Al ser un tipo de capa nuevo, pide migración del documento y **tag previo**.
+
+**Lo decidido (2026-09-22):**
+
+1. **Se apunta, no se construye todavía.** Entra cuando Hugo la coloque en el plan.
+2. **Tipos: los cinco de Photoshop.** Lineal, radial, angular, reflejado y rombo, con un solo shader
+   que cambia de fórmula. El de **forma libre** de Illustrator (puntos sueltos con color en el lienzo)
+   queda para una v2: necesita manipular puntos en el lienzo, como la pluma.
+3. **La rampa no se modula; se modulan los números que la mueven.** Se respeta la decisión del
+   2026-08-08 (qué significa que un color siga al kick no tiene buena respuesta). El «los colores
+   laten» sale del **desplazamiento** (los colores corren por la rampa), el **giro de tono**, la
+   saturación y el brillo. Queda como ampliación posible un mando «Mezcla A→B» entre dos rampas.
+4. **Mandos, todos modulables:** ángulo, centro X/Y, escala/extensión, desplazamiento, repetición
+   (ninguna / repetir / espejo), suavidad entre paradas, giro de tono, saturación, opacidad y
+   ruido/dither (contra el banding en el vídeo exportado). La rotación continua sale sola con un
+   LFO sobre el ángulo; no hace falta un mando aparte.
+5. **Ocupa todo el lienzo**, como una capa de relleno de Photoshop. Para limitarlo están la máscara y
+   la colocación.
+6. **Seis degradados de fábrica** al crear la capa (negro→blanco, puesta de sol, neón…, al estilo de
+   la biblioteca de Photoshop).
+
+**Coste estimado:** 8-12 h (shader con los cinco modos, estado y migración, panel, presets, e2e y
+un caso en el golden de shaders).
 
 ### Aparcado a propósito
 

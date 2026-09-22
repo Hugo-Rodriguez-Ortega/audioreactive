@@ -1,7 +1,17 @@
 import { makeShader, type ShaderFilter } from '../../engine/shader'
 import { GlyphAtlas } from '../../engine/glyphAtlas'
+import { decodeSvgList } from '../../shapes/svgStamp'
 import { bundledProjectFont, DEFAULT_BUNDLED_ID, fontGeneration } from '../../fonts'
-import { fontParam, optionParam, param, textParam, type EffectDef } from '../types'
+import {
+  colorParam,
+  fontParam,
+  optionParam,
+  param,
+  svgListParam,
+  textParam,
+  unpackRgb,
+  type EffectDef,
+} from '../types'
 
 /**
  * Balls — the equivalent of After Effects' «CC Ball Action».
@@ -18,6 +28,15 @@ import { fontParam, optionParam, param, textParam, type EffectDef } from '../typ
  * does with the sphere. The relief does not: a sphere's shading means nothing
  * over a letter, and for volume there is already the «Relieve» effect, which
  * works on any silhouette.
+ *
+ * With the shape set to «SVG» (Hugo's idea, 2026-09-22) the stamp is one or
+ * several imported SVGs instead of characters. They go into the same strip —
+ * rasterised instead of typed — so the shader does not tell them apart from a
+ * letter, and with several of them «Reparto» spreads them across the grid.
+ *
+ * «Color» decides what each ball is painted with, whatever its shape: the image
+ * underneath (as it always was) or a colour picked by hand. The alpha is still
+ * the image's, so where the image is transparent there are no balls either.
  *
  * WHAT IT DOES NOT DO, so as not to oversell it: the original CC Ball can flip
  * the grid in 3D (its *Rotation Axis* and *Rotation* controls), with some balls
@@ -36,7 +55,7 @@ export const BALL_EFFECTS: EffectDef[] = [
       // First, because it changes what the controls below mean. Sphere by
       // default: a project saved before the character existed still looks
       // exactly the same.
-      optionParam('shape', 'Forma', ['Esfera', 'Carácter'], 0),
+      optionParam('shape', 'Forma', ['Esfera', 'Carácter', 'SVG'], 0),
       // The grid's spacing in stage pixels: it rules how many balls there are.
       param('spacing', 'Separación', { min: 4, max: 160, step: 1, default: 28, amount: 40 }),
       // How much of its cell each ball takes. Above 1 they touch.
@@ -53,9 +72,14 @@ export const BALL_EFFECTS: EffectDef[] = [
       // not jitter.
       param('scatter', 'Dispersión', { min: 0, max: 1, step: 0.01, default: 0, amount: 40 }),
       param('spin', 'Giro de rejilla', { min: -180, max: 180, step: 1, default: 0, amount: 30 }),
+      // «Imagen» keeps what it always did, so an old project looks the same.
+      optionParam('colorMode', 'Color', ['Imagen', 'A elegir'], 0),
+      colorParam('tint', 'Color elegido', 0xffffff),
       // What follows only counts with the shape set to «Carácter».
       textParam('chars', 'Caracteres', 'AUDIO'),
       fontParam('font', 'Fuente', bundledProjectFont(DEFAULT_BUNDLED_ID).id),
+      // Only with the shape set to «SVG». Imported from the panel.
+      svgListParam('svgs', 'SVG'),
       // «En orden» reads the string left to right and top to bottom across the
       // grid; «Al azar» gives each cell a fixed character, which does not
       // jitter for the same reason as the scatter.
@@ -81,6 +105,10 @@ export const BALL_EFFECTS: EffectDef[] = [
           uCount: 0,
           uGrid: 1,
           uOrder: 0,
+          uColorMode: 0,
+          uTintR: 1,
+          uTintG: 1,
+          uTintB: 1,
         },
         textures: { uGlyphs: glyphs.source },
         // `textureLod` and `textureSize` (see `sello`) only exist in GLSL ES 3.00.
@@ -98,6 +126,17 @@ uniform float uShape;
 uniform float uCount;
 uniform float uGrid;
 uniform float uOrder;
+uniform float uColorMode;
+uniform float uTintR;
+uniform float uTintG;
+uniform float uTintB;
+
+// The colour a ball is painted with: the image's (straight, not premultiplied)
+// or the one picked by hand.
+vec3 tono(vec4 color) {
+    if (uColorMode > 0.5) return vec3(uTintR, uTintG, uTintB);
+    return color.a > 0.0 ? color.rgb / color.a : color.rgb;
+}
 
 /*
   A character stamped into the cell. It receives the same the sphere has already
@@ -146,7 +185,7 @@ vec4 sello(vec2 dentro, vec2 celda, float radio, float paso, vec4 color) {
         textureLod(uGlyphs, uv, piso + 1.0).a,
         nivel - piso);
 
-    vec3 rgb = color.a > 0.0 ? color.rgb / color.a : color.rgb;
+    vec3 rgb = tono(color);
     float a = color.a * tinta;
     return vec4(rgb * a, a);
 }
@@ -209,7 +248,7 @@ void main(void) {
     float brilloEspecular = pow(difusa, 24.0);
     float sombreado = mix(1.0, 0.35 + 0.85 * difusa, uRelief);
 
-    vec3 rgb = color.a > 0.0 ? color.rgb / color.a : color.rgb;
+    vec3 rgb = tono(color);
     rgb = rgb * sombreado + brilloEspecular * uRelief * 0.5;
 
     float a = color.a * dentroBola;
@@ -231,11 +270,19 @@ void main(void) {
       s.set('uSpin', v.spin)
       s.set('uAspect', ctx.width / Math.max(1, ctx.height))
 
-      const caracter = Math.round(v.shape) === 1
-      s.set('uShape', caracter ? 1 : 0)
+      s.set('uColorMode', Math.round(v.colorMode) === 1 ? 1 : 0)
+      const { r, g, b } = unpackRgb(v.tint)
+      s.set('uTintR', r)
+      s.set('uTintG', g)
+      s.set('uTintB', b)
+
+      const forma = Math.round(v.shape)
+      // Character and SVG share the shader's path: both are a stamp in the strip.
+      s.set('uShape', forma >= 1 ? 1 : 0)
       // With the sphere the strip is not touched: no text is measured or drawn.
-      if (!caracter || !s.glyphs) return
-      s.glyphs.sync(statics.text('chars'), statics.text('font'), v.weight, fontGeneration())
+      if (forma < 1 || !s.glyphs) return
+      if (forma === 2) s.glyphs.syncSvgs(decodeSvgList(statics.text('svgs')))
+      else s.glyphs.sync(statics.text('chars'), statics.text('font'), v.weight, fontGeneration())
       s.set('uCount', s.glyphs.count)
       s.set('uGrid', s.glyphs.grid)
       s.set('uOrder', Math.round(v.order) === 1 ? 1 : 0)

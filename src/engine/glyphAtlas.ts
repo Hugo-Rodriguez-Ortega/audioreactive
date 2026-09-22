@@ -8,6 +8,62 @@ import {
   quantizeWeight,
   splitGlyphs,
 } from './glyphLayout'
+import { svgListSignature } from '../shapes/svgStamp'
+
+/**
+ * Side of each cell when the strip holds SVGs. Double a letter's: a logo has
+ * fine detail that a 128 px cell loses as soon as the ball is large. Still a
+ * power of two, so the strip keeps its mipmaps (16 SVGs = 4 × 4 = 1024 px).
+ */
+const SVG_CELL = 256
+const SVG_PAD = 28
+
+/**
+ * The SVGs already loaded as images, by their text. Shared by every Balls in
+ * the project: two effects with the same logo decode it once.
+ *
+ * An SVG only draws through an `<img>`, and an `<img>` loads asynchronously.
+ * That is why there is a generation (to redraw when one arrives) and a
+ * `svgStampsReady` for the export to wait on, the same as the fonts.
+ */
+interface SvgCargado {
+  img: HTMLImageElement
+  /** null while it loads; true if it drew, false if the browser rejected it. */
+  ok: boolean | null
+  promesa: Promise<void>
+}
+const svgCargados = new Map<string, SvgCargado>()
+let svgGeneracion = 0
+
+function cargarSvg(markup: string): SvgCargado {
+  const hecho = svgCargados.get(markup)
+  if (hecho) return hecho
+  const img = new Image()
+  const entrada: SvgCargado = { img, ok: null, promesa: Promise.resolve() }
+  entrada.promesa = new Promise<void>((resolve) => {
+    img.onload = () => {
+      entrada.ok = true
+      svgGeneracion++
+      resolve()
+    }
+    img.onerror = () => {
+      entrada.ok = false
+      svgGeneracion++
+      resolve()
+    }
+  })
+  // A data: URL and not a blob: one, so there is no URL to revoke and nothing
+  // leaks when the list changes. Drawn this way, the canvas is not tainted and
+  // can still be uploaded to the GPU.
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`
+  svgCargados.set(markup, entrada)
+  return entrada
+}
+
+/** Resolves once every SVG requested so far has loaded (or failed). */
+export async function svgStampsReady(): Promise<void> {
+  await Promise.all([...svgCargados.values()].map((c) => c.promesa))
+}
 
 /**
  * The characters the Balls stamp with, drawn into a strip the shader samples.
@@ -94,22 +150,7 @@ export class GlyphAtlas {
 
     const grid = atlasGrid(glyphs.length)
     const lado = grid * GLYPH_CELL
-    if (this.lienzo.width !== lado) {
-      this.lienzo.width = lado
-      this.lienzo.height = lado
-      /*
-        The mipmap levels, BEFORE resizing. PixiJS works them out just once,
-        the first time it uploads the texture, and `resize` does not redo them:
-        a strip uploaded at 1 px (a Balls that started on «Esfera») was stuck
-        with a single level forever. Small letters came out thin and jagged,
-        and after reloading the project — the strip was born large — they
-        looked right. The side is a power of two, so the logarithm is exact.
-      */
-      this.source.mipLevelCount = Math.log2(lado) + 1
-      // Without this the GPU texture keeps its previous size and the new strip
-      // is uploaded cropped.
-      this.source.resize(lado, lado)
-    }
+    this.prepararLado(lado)
     this.grid = grid
 
     const ctx = this.ctx
@@ -152,5 +193,66 @@ export class GlyphAtlas {
     // The canvas has changed, but nobody told the GPU to upload it again (nor
     // to rebuild the mipmaps).
     this.source.update()
+  }
+
+  /**
+   * Redraws the strip with SVGs instead of characters (shape «SVG»).
+   *
+   * Only the alpha matters: the shader reads the silhouette and paints it with
+   * the image's colour or the chosen one, exactly as with a letter. Until every
+   * SVG in the list has loaded, `count` stays at 0 and nothing is stamped — a
+   * strip drawn with half of them would put the rest in the wrong cells.
+   * An SVG the browser rejects is left out, not drawn as a hole.
+   */
+  syncSvgs(list: readonly string[]) {
+    const cargados = list.map(cargarSvg)
+    const pendiente = cargados.some((c) => c.ok === null)
+    const firma = `svg|${svgListSignature(list)}|${pendiente ? 'cargando' : svgGeneracion}`
+    if (firma === this.firma) return
+    this.firma = firma
+    const validos = pendiente ? [] : cargados.filter((c) => c.ok)
+    this.count = validos.length
+    if (validos.length === 0) return
+
+    const grid = atlasGrid(validos.length)
+    const lado = grid * SVG_CELL
+    this.prepararLado(lado)
+    this.grid = grid
+
+    const ctx = this.ctx
+    ctx.clearRect(0, 0, lado, lado)
+    const interior = SVG_CELL - 2 * SVG_PAD
+    validos.forEach((c, i) => {
+      // The image is square (see `sanitizeSvg`) and the drawing is fitted
+      // inside it without deforming, so it comes out centred in its cell.
+      ctx.drawImage(
+        c.img,
+        (i % grid) * SVG_CELL + SVG_PAD,
+        Math.floor(i / grid) * SVG_CELL + SVG_PAD,
+        interior,
+        interior,
+      )
+    })
+    this.source.update()
+  }
+
+  /** Resizes the canvas and the texture to a new side, if it has changed. */
+  private prepararLado(lado: number) {
+    if (this.lienzo.width !== lado) {
+      this.lienzo.width = lado
+      this.lienzo.height = lado
+      /*
+        The mipmap levels, BEFORE resizing. PixiJS works them out just once,
+        the first time it uploads the texture, and `resize` does not redo them:
+        a strip uploaded at 1 px (a Balls that started on «Esfera») was stuck
+        with a single level forever. Small letters came out thin and jagged,
+        and after reloading the project — the strip was born large — they
+        looked right. The side is a power of two, so the logarithm is exact.
+      */
+      this.source.mipLevelCount = Math.log2(lado) + 1
+      // Without this the GPU texture keeps its previous size and the new strip
+      // is uploaded cropped.
+      this.source.resize(lado, lado)
+    }
   }
 }

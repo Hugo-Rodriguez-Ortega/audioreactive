@@ -6,6 +6,7 @@ import { spectrogramClient } from './spectrogramClient'
 import type { SequenceTarget, WritableSink } from './saveTarget'
 import type { FrameSink } from './frameSink'
 import { depthReady } from './depth'
+import { svgStampsReady } from './glyphAtlas'
 import { pickRecordingFormat, type RecordingFormat } from './recordingFormat'
 
 /**
@@ -549,6 +550,9 @@ async function renderOffline(
     // jump from the fallback typeface to the real one would be baked into the
     // file.
     await fontsReady()
+    // And the SVGs the Balls stamp with, for the same reason: they load as
+    // images, asynchronously.
+    await svgStampsReady()
     // And the depth maps: without them, the first frames would come out with no
     // effect and the rest with it.
     await depthReady()

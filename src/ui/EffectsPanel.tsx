@@ -38,6 +38,7 @@ import { DepthSection } from './DepthSection'
 import { SHAPE_MAP } from '../shapes'
 import { TEXT_PARAMS } from '../text'
 import { FontPicker } from './FontPicker'
+import { SvgStampControl } from './SvgStampControl'
 import { activateCamera, getCameraStatus, subscribeCameras } from '../engine/cameras'
 import { listDevices, onDevicesChanged, type InputDevice } from '../engine/mediaDevices'
 import { explainMediaError } from '../engine/mediaErrors'
@@ -1265,6 +1266,17 @@ function ParamControls({
       <div className={showName ? 'param-block' : undefined}>
         <div className="effect-param">
           <FontPicker fontId={state.value} onChoose={(id) => onText?.(id)} />
+        </div>
+      </div>
+    )
+  }
+  // A list of SVGs is stored as text (JSON), but it is imported from files and
+  // shown as thumbnails, not typed.
+  if (state.kind === 'text' && def.control === 'svgs') {
+    return (
+      <div className={showName ? 'param-block' : undefined}>
+        <div className="effect-param">
+          <SvgStampControl label={def.label} value={state.value} onChange={(v) => onText?.(v)} />
         </div>
       </div>
     )
