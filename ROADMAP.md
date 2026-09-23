@@ -1546,6 +1546,39 @@ Cómo está hecho:
 Tests: `src/shapes/svgStamp.test.ts` (lista, viewBox, firma) y `tests/e2e/bolas-svg.mjs` (saneado,
 uno y varios SVG, reparto, color a elegir, recargar y verse igual).
 
+### Distorsión en los trazados ✅ *(2026-09-23)*
+
+Pedida por Hugo: «algo parecido a suavizado pero mucho más fuerte… la idea es distorsionarlo
+bastante». «Suavizado» solo decide cuánto se curva la línea al pasar por los puntos; esto la
+**saca de su sitio**.
+
+Cinco mandos nuevos en el trazado: **Distorsión** (hasta el 100 % del lado corto, o sea hasta
+dejarla irreconocible), **Detalle** (cuántas ondas caben), **Tipo de distorsión** (Suave o
+Angular), **Fase** y **Semilla**. Todos modulables menos la semilla —saltar de semilla con el
+golpe no es ondular, es parpadear—.
+
+Decisiones del 2026-09-23:
+
+- **Suave y Angular son el mismo cálculo.** Ruido de valor sobre la línea ya muestreada; lo único
+  que cambia es cómo se unen dos valores de la rejilla: con una curva (ondulado tipo *wiggle*) o
+  con una recta, que deja los picos en ángulo del zigzag de Illustrator. Un mando en vez de dos
+  efectos.
+- **No se mueve sola.** Una forma se dibuja con los valores que le dan y no sabe qué hora es; para
+  animarla se engancha **Fase** a un LFO o al audio, igual que la Agitación del Calor o la Onda
+  senoidal. Así no hubo que meter el tiempo en el contrato de las formas.
+- **Va sobre la línea muestreada y ANTES del recorte**, así el relleno y el tramo visible viajan
+  con ella en vez de despegarse.
+- **El desplazamiento es en los dos ejes**, con dos canales de ruido independientes: con uno solo
+  la línea se deslizaba en diagonal en vez de irse de paseo.
+- **En un trazado cerrado el ruido da la vuelta** (las ondas se redondean a un número entero y la
+  rejilla se envuelve): si no, el principio quedaba desplazado hacia un lado y el final hacia otro,
+  y en la costura aparecía un pico. Una vuelta entera de Fase deja la línea donde estaba, así que
+  un LFO no da tirones al pasar por el final.
+
+Vale igual para los **SVG importados**, que entran como capas de trazado. Tests unitarios en
+`src/shapes/path.test.ts` (determinismo, amplitud, semilla, detalle, fase, costura del cerrado) y
+diez comprobaciones más en el e2e `tests/e2e/trazados.mjs`.
+
 ### Moverse por el lienzo ✅ *(2026-09-12)*
 
 Pedido en Notion («Espacio → paneo por la mesa de trabajo»). Había zoom por pellizco, pero solo

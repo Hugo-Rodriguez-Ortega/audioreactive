@@ -193,6 +193,90 @@ function proyectar(
 }
 
 /**
+ * How much a path is thrown off its course, and in what shape.
+ *
+ * `amplitud` is in the same units as the line it is given (the drawing hands it
+ * pixels; a test can hand it document units).
+ */
+export interface Distorsion {
+  /** How far the line can wander, at most, in each axis. 0 leaves it alone. */
+  amplitud: number
+  /** How many waves fit along the whole path. More is more nervous. */
+  detalle: number
+  /** Which stretch of the noise is being looked at: 0..1 is a whole loop. */
+  fase: number
+  /** Another shape with the same amount. */
+  semilla: number
+  /** Peaks with corners instead of a continuous wobble. */
+  angular: boolean
+}
+
+/** Deterministic noise, 0..1, for an integer of the lattice. No Math.random. */
+function hash(i: number, semilla: number): number {
+  const x = Math.sin(i * 127.1 + semilla * 311.7) * 43758.5453
+  return x - Math.floor(x)
+}
+
+/**
+ * Value noise along one axis.
+ *
+ * `periodo` makes it repeat: it is what lets a CLOSED path come back to the same
+ * displacement it started from, so the seam does not show. With `angular` the
+ * two lattice values are joined with a straight line — hence the peaks — and
+ * without it with a smooth curve.
+ */
+function ruido(x: number, semilla: number, periodo: number, angular: boolean): number {
+  const i = Math.floor(x)
+  const f = x - i
+  const envuelve = (n: number) => (periodo > 0 ? ((n % periodo) + periodo) % periodo : n)
+  const a = hash(envuelve(i), semilla)
+  const b = hash(envuelve(i + 1), semilla)
+  const w = angular ? f : f * f * (3 - 2 * f)
+  // From 0..1 to -1..1: the line has to wander to BOTH sides, not only one.
+  return (a + (b - a) * w) * 2 - 1
+}
+
+/**
+ * The line, thrown off its course (2026-09-23, asked for by Hugo).
+ *
+ * It is the strong sibling of «Suavizado»: that one only decides how much the
+ * line curves as it passes through the points, and this one moves it away from
+ * where it was. The displacement is in BOTH axes and goes on the SAMPLED line,
+ * before the trimming: that way the fill and the visible stretch travel with it
+ * instead of coming apart from it.
+ *
+ * It does not move by itself, on purpose: a shape is drawn with the values it
+ * is given and knows nothing about time. What makes it move is hooking «Fase»
+ * to an LFO or to the sound — the same as the Heat's shimmer or the sine wave.
+ *
+ * On a CLOSED path the number of waves is rounded to a whole number. Without
+ * that, the noise's loop would not fit exactly into the outline and the start
+ * would end up displaced one way and the end the other, with a corner showing
+ * at the seam.
+ */
+export function distortPath(
+  linea: readonly PathPoint[],
+  cerrado: boolean,
+  d: Distorsion,
+): PathPoint[] {
+  const n = linea.length
+  if (!(d.amplitud > 0) || n < 2) return linea.map((p) => ({ ...p }))
+  const detalle = Math.max(cerrado ? 1 : 0.01, cerrado ? Math.round(d.detalle) : d.detalle)
+  const periodo = cerrado ? detalle : 0
+  return linea.map((p, i) => {
+    const u = i / (n - 1)
+    const x = (u + d.fase) * detalle
+    return {
+      ...p,
+      x: p.x + ruido(x, d.semilla, periodo, d.angular) * d.amplitud,
+      // A second, independent channel: with only one the line would slide along
+      // a single diagonal instead of wandering.
+      y: p.y + ruido(x, d.semilla + 977, periodo, d.angular) * d.amplitud,
+    }
+  })
+}
+
+/**
  * The point of the drawn line closest to `objetivo`, and which control points it
  * falls between.
  *

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  distortPath,
   handlesAuto,
   insertPoint,
   nearestOnPath,
@@ -261,5 +262,106 @@ describe('tiradores de Bézier (2026-09-20)', () => {
     })
     expect(out[1].hIn).toBeUndefined()
     expect(out[1].hOut).toBeUndefined()
+  })
+})
+
+/**
+ * «Distorsión» (2026-09-23): la hermana fuerte de «Suavizado». Lo que se vigila
+ * es que sea determinista (un export tiene que dar lo mismo que la vista
+ * previa), que en un trazado CERRADO la costura no se note, y que los mandos
+ * signifiquen lo que dicen.
+ */
+describe('distortPath', () => {
+  const recta = Array.from({ length: 33 }, (_, i) => ({ x: i, y: 0 }))
+  const d = {
+    amplitud: 3,
+    detalle: 4,
+    fase: 0,
+    semilla: 0,
+    angular: false,
+  }
+  // Un trazado cerrado: la línea muestreada repite el primer punto al final.
+  const anillo = [
+    ...Array.from({ length: 24 }, (_, i) => ({
+      x: Math.cos((i / 24) * 2 * Math.PI) * 10,
+      y: Math.sin((i / 24) * 2 * Math.PI) * 10,
+    })),
+    { x: 10, y: 0 },
+  ]
+  const desvio = (linea: { x: number; y: number }[], base = recta) =>
+    Math.max(...linea.map((p, i) => Math.hypot(p.x - base[i].x, p.y - base[i].y)))
+
+  it('sin cantidad no toca la línea', () => {
+    expect(distortPath(recta, false, { ...d, amplitud: 0 })).toEqual(recta)
+  })
+
+  it('es determinista: las mismas entradas dan la misma línea', () => {
+    expect(distortPath(recta, false, d)).toEqual(distortPath(recta, false, d))
+  })
+
+  it('mueve la línea en los dos ejes, sin pasarse de la amplitud', () => {
+    const out = distortPath(recta, false, d)
+    expect(desvio(out)).toBeGreaterThan(0.5)
+    expect(Math.max(...out.map((p) => Math.abs(p.y)))).toBeLessThanOrEqual(d.amplitud + 1e-9)
+    expect(Math.max(...out.map((p, i) => Math.abs(p.x - i)))).toBeLessThanOrEqual(d.amplitud + 1e-9)
+  })
+
+  it('más cantidad, más lejos', () => {
+    const poco = desvio(distortPath(recta, false, { ...d, amplitud: 1 }))
+    const mucho = desvio(distortPath(recta, false, { ...d, amplitud: 20 }))
+    expect(mucho).toBeGreaterThan(poco * 5)
+  })
+
+  it('otra semilla, otra forma; la misma semilla, la misma', () => {
+    const a = distortPath(recta, false, d)
+    expect(distortPath(recta, false, { ...d, semilla: 7 })).not.toEqual(a)
+    expect(distortPath(recta, false, { ...d, semilla: 0 })).toEqual(a)
+  })
+
+  it('el detalle cambia cuántas ondas caben', () => {
+    const cruces = (linea: { y: number }[]) =>
+      linea.reduce((n, p, i) => n + (i > 0 && Math.sign(p.y) !== Math.sign(linea[i - 1].y) ? 1 : 0), 0)
+    expect(cruces(distortPath(recta, false, { ...d, detalle: 16 }))).toBeGreaterThan(
+      cruces(distortPath(recta, false, { ...d, detalle: 2 })),
+    )
+  })
+
+  it('angular y suave no dan la misma línea', () => {
+    expect(distortPath(recta, false, { ...d, angular: true })).not.toEqual(
+      distortPath(recta, false, d),
+    )
+  })
+
+  it('la fase la hace avanzar', () => {
+    expect(distortPath(recta, false, { ...d, fase: 0.25 })).not.toEqual(
+      distortPath(recta, false, d),
+    )
+  })
+
+  it('en un cerrado, una vuelta entera de fase deja la línea donde estaba', () => {
+    // Es lo que permite engancharla a un LFO sin que se vea un salto al pasar
+    // por el final del recorrido. En un trazado abierto no tiene por qué pasar:
+    // ahí el ruido no da la vuelta, sigue.
+    const inicio = distortPath(anillo, true, d)
+    const vuelta = distortPath(anillo, true, { ...d, fase: 1 })
+    for (const i of [0, 7, 15, 24]) {
+      expect(vuelta[i].x).toBeCloseTo(inicio[i].x, 9)
+      expect(vuelta[i].y).toBeCloseTo(inicio[i].y, 9)
+    }
+  })
+
+  it('en un trazado cerrado el final cae exactamente donde el principio', () => {
+    // La línea muestreada de un cerrado repite el primer punto al final: si el
+    // ruido no diera la vuelta, ahí saldría un pico.
+    for (const detalle of [3, 4.5, 11]) {
+      const out = distortPath(anillo, true, { ...d, detalle, fase: 0.3 })
+      expect(out[0].x).toBeCloseTo(out[out.length - 1].x, 9)
+      expect(out[0].y).toBeCloseTo(out[out.length - 1].y, 9)
+    }
+  })
+
+  it('conserva los tiradores del punto, si los traía', () => {
+    const conTirador = [{ x: 0, y: 0, hIn: { x: -1, y: -2 } }, { x: 5, y: 5 }]
+    expect(distortPath(conTirador, false, d)[0].hIn).toEqual({ x: -1, y: -2 })
   })
 })

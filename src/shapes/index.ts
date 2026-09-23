@@ -1,7 +1,7 @@
 import type { Graphics } from 'pixi.js'
 import { colorParam, optionParam, param, type ParamDef, type ParamValues } from '../effects/types'
 import type { PathPoint, ShapeKind } from '../store/tree'
-import { samplePath, trimPath } from './path'
+import { distortPath, samplePath, trimPath } from './path'
 
 /**
  * The SHAPE registry: the layers that are drawn instead of loaded.
@@ -193,6 +193,22 @@ export const SHAPES: ShapeDef[] = [
     params: [
       param('smooth', 'Suavizado', { min: 0, max: 1, step: 0.01, default: 0.6, amount: 30 }),
       optionParam('closed', 'Forma', ['Abierto', 'Cerrado'], 0),
+      /*
+        «Distorsión» (2026-09-23) is the strong sibling of «Suavizado»: it does
+        not decide how the line curves, it throws it off course. Up to 100 % of
+        the stage's short side, which is enough to leave the path
+        unrecognisable — Hugo's own measure: with a low ceiling, once it is
+        hooked to the sound it falls short.
+      */
+      param('distort', 'Distorsión', { min: 0, max: 100, step: 0.5, default: 0, amount: 60 }),
+      param('distortDetail', 'Detalle', { min: 1, max: 24, step: 0.5, default: 4, amount: 40 }),
+      optionParam('distortType', 'Tipo de distorsión', ['Suave', 'Angular'], 0),
+      // A whole loop of the noise goes from 0 to 100: hooked to an LFO, the
+      // wobble travels along the path and comes back without a jump.
+      param('distortPhase', 'Fase', { min: 0, max: 100, step: 0.5, default: 0, amount: 50 }),
+      // Another shape with the same amount. It is not modulated: jumping seed
+      // with the sound is not a wobble, it is a flicker.
+      param('distortSeed', 'Semilla', { min: 0, max: 99, step: 1, default: 0 }),
       param('trimStart', 'Inicio', { min: 0, max: 100, step: 0.5, default: 0, amount: 50 }),
       param('trimEnd', 'Fin', { min: 0, max: 100, step: 0.5, default: 100, amount: 50 }),
       param('trimOffset', 'Desplazamiento', { min: -100, max: 100, step: 0.5, default: 0, amount: 50 }),
@@ -213,7 +229,15 @@ export const SHAPES: ShapeDef[] = [
       }))
       if (puntos.length < 2) return
       const cerrado = Math.round(v.closed) === 1
-      const linea = samplePath(puntos, cerrado, v.smooth)
+      // The distortion goes on the sampled line and BEFORE the trimming, so the
+      // fill and the visible stretch travel with it.
+      const linea = distortPath(samplePath(puntos, cerrado, v.smooth), cerrado, {
+        amplitud: (v.distort / 100) * Math.min(ctx.width, ctx.height),
+        detalle: v.distortDetail,
+        fase: v.distortPhase / 100,
+        semilla: Math.round(v.distortSeed),
+        angular: Math.round(v.distortType) === 1,
+      })
       // The fill belongs to the WHOLE figure (the trimming is the line's): only
       // if it is closed, since open it encloses nothing.
       if (cerrado && v.fillAlpha > 0 && puntos.length >= 3) {

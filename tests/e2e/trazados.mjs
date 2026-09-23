@@ -11,7 +11,9 @@
  *  - que el recorte (Fin al 50 %) enseñe menos línea;
  *  - que editar mueva el punto arrastrado y deshacer lo devuelva de una vez;
  *  - que un clic SOBRE la línea inserte un punto ahí, en su sitio de la lista;
- *  - que un trazado de menos de dos puntos no deje una capa vacía.
+ *  - que un trazado de menos de dos puntos no deje una capa vacía;
+ *  - que «Distorsión» (2026-09-23) saque la línea de su sitio, sea determinista
+ *    y vuelva a la figura exacta al ponerla a cero.
  *
  *   pnpm dev --port 5199 --strictPort
  *   node tests/e2e/trazados.mjs 5199
@@ -86,6 +88,35 @@ const claros = () =>
     let n = 0
     for (let i = 0; i < d.length; i += 4) if (d[i] > 150 && d[i + 1] > 150 && d[i + 2] > 150) n++
     return n
+  })
+
+/** La caja de lo dibujado (píxeles claros) y cuántos son. */
+const caja = () =>
+  pagina.evaluate(async () => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const c = window.__engine.app.canvas
+    const g = document.createElement('canvas')
+    g.width = 320
+    g.height = 180
+    const x = g.getContext('2d')
+    x.drawImage(c, 0, 0, 320, 180)
+    const d = x.getImageData(0, 0, 320, 180).data
+    let n = 0
+    let x0 = 320
+    let x1 = -1
+    let y0 = 180
+    let y1 = -1
+    for (let i = 0; i < d.length; i += 4) {
+      if (!(d[i] > 150 && d[i + 1] > 150 && d[i + 2] > 150)) continue
+      n++
+      const px = (i / 4) % 320
+      const py = Math.floor(i / 4 / 320)
+      if (px < x0) x0 = px
+      if (px > x1) x1 = px
+      if (py < y0) y0 = py
+      if (py > y1) y1 = py
+    }
+    return { n, ancho: x1 - x0, alto: y1 - y0 }
   })
 
 try {
@@ -188,6 +219,68 @@ try {
   check('deshacer devuelve el punto insertado', (await trazado()).points.length === puntosAntes.length, JSON.stringify((await trazado()).points))
 
   await pagina.keyboard.press('Escape')
+  await pagina.waitForTimeout(150)
+
+  // --- «Distorsión» (2026-09-23) ------------------------------------------------------
+  // La hermana fuerte de «Suavizado»: no decide cuánto se curva la línea, la
+  // saca de su sitio. Se mide la CAJA de la figura, que es lo que crece cuando
+  // la línea se va de paseo.
+  const quieto = await caja()
+  await pagina.evaluate(() => window.__store.getState().setShapeBase('distort', 12))
+  await pagina.waitForTimeout(250)
+  const torcido = await caja()
+  check(
+    'la distorsión saca la línea de su sitio',
+    torcido.ancho > quieto.ancho + 4 || torcido.alto > quieto.alto + 4,
+    JSON.stringify({ quieto, torcido }),
+  )
+  check('y sigue habiendo línea que ver', torcido.n > quieto.n * 0.4, `${torcido.n} de ${quieto.n}`)
+
+  await pagina.waitForTimeout(200)
+  check('el mismo valor pinta lo mismo', JSON.stringify(await caja()) === JSON.stringify(torcido))
+
+  await pagina.evaluate(() => window.__store.getState().setShapeBase('distortSeed', 9))
+  await pagina.waitForTimeout(250)
+  check('otra semilla, otra forma', JSON.stringify(await caja()) !== JSON.stringify(torcido))
+
+  await pagina.evaluate(() => window.__store.getState().setShapeBase('distortType', 1))
+  await pagina.waitForTimeout(250)
+  const angular = await caja()
+  await pagina.evaluate(() => window.__store.getState().setShapeBase('distortType', 0))
+  await pagina.waitForTimeout(250)
+  check('«Angular» no pinta lo mismo que «Suave»', JSON.stringify(angular) !== JSON.stringify(await caja()))
+
+  await pagina.evaluate(() => window.__store.getState().setShapeBase('distortPhase', 40))
+  await pagina.waitForTimeout(250)
+  check('la fase mueve la distorsión', JSON.stringify(await caja()) !== JSON.stringify(torcido))
+
+  await pagina.evaluate(() => window.__store.getState().setShapeBase('distort', 90))
+  await pagina.waitForTimeout(250)
+  const destrozado = await caja()
+  // Al máximo la figura ya no es la que era: la línea da tantas vueltas que
+  // pinta muchos más píxeles y su caja no se parece a la del triángulo. No se
+  // mide «más ancha» a propósito: retorcida del todo, la caja puede encogerse
+  // por un lado y estirarse por el otro (fue lo que pasó al escribir esto).
+  check(
+    'al máximo la deja irreconocible',
+    destrozado.n > quieto.n * 1.4 &&
+      Math.abs(destrozado.alto - quieto.alto) + Math.abs(destrozado.ancho - quieto.ancho) > 40,
+    JSON.stringify({ quieto, destrozado }),
+  )
+
+  await pagina.evaluate(() => {
+    const s = window.__store.getState()
+    s.setShapeBase('distort', 0)
+    s.setShapeBase('distortPhase', 0)
+    s.setShapeBase('distortSeed', 0)
+  })
+  await pagina.waitForTimeout(250)
+  const devuelto = await caja()
+  check(
+    'a cero vuelve exactamente a la figura de antes',
+    JSON.stringify(devuelto) === JSON.stringify(quieto),
+    JSON.stringify({ quieto, devuelto }),
+  )
 
   // --- Un trazado vacío no deja capa ---------------------------------------------------
   const capasAntes = await pagina.evaluate(() => window.__store.getState().layers.length)
