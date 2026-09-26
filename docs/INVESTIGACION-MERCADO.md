@@ -672,3 +672,50 @@ frase"— que pasa de ser un ejercicio a ser el problema:
 
 Y añade una tarea que no estaba: **probar a los dos rivales que ocupan tu hueco** antes de
 escribir esa frase. Es media jornada y es lo que separa una frase defendible de una inventada.
+
+### 10.9 · Effect.app — el mismo motor, sin sonido *(añadido el 2026-09-26)*
+
+[effect.app](https://effect.app) — traído por Hugo el 2026-09-22 desde «Ideas rápidas», con un
+encargo doble: que quede apuntado como **revisión suya** (sacar sus propias conclusiones usándolo)
+y, aparte, este análisis de si es competidor o no.
+
+**Qué es.** Editor de efectos en tiempo real para imagen y vídeo, en el navegador (WebGL 2) y, desde
+el 2026-07-21, también en escritorio. Más de 200 efectos apilables en cualquier orden (grano,
+halación, glitch, VHS, térmico, dither, distorsiones…), panel de capas, **keyframes** sobre los
+mandos con curvas de interpolación, y export a PNG, JPEG, MP4, WebM o secuencia de fotogramas hasta
+4K (16K en el plan más caro). Se procesa todo **en local**: *"deterministic real-time WebGL and
+WebCodecs pipelines, not generative AI"*. Tiene plugins para Figma y Photoshop y, desde el
+2026-08-16, un servidor MCP para agentes. Primer registro del changelog: 2025-04-26; último:
+2026-09-21, así que está vivo y saca cosas cada semana. `[V]`
+
+**Modelo.** Propietario, freemium: gratis hasta 720p y 2 min de vídeo; Pro 10 $/mes (4K, sin marca
+de agua, licencia comercial), Animate 18 $/mes (keyframes, 5 min), Studio 25 $/mes (lotes, 16K,
+120 min, MCP). `[V]`
+
+**Clasificación: indirecto, pero el más cercano de todos en la mitad visual.** Pasa el filtro 2
+(capas y parámetros, ni nodos ni código) y roza el 3 (hay plan gratis, pero los keyframes y el 4K
+son de pago). **Falla el filtro 1 por el sonido**: no hay nada audio-reactivo — ni en la web, ni en
+las FAQ, ni en el changelog. Lo único de audio es que desde el 2026-06-26 el vídeo exportado
+conserva la pista original. `[V]`
+
+**Por qué importa más que un indirecto normal.**
+
+1. **La arquitectura es la de Audio Reactive, casi pieza a pieza**: WebGL + WebCodecs, local,
+   determinista, efectos apilables, keyframes, export 4K y app de escritorio. Esto confirma que la
+   apuesta técnica es la correcta — y quita el argumento de «nadie hace esto en el navegador con
+   calidad».
+2. **La distancia entre ellos y Ladybug es una sola feature.** Si Effect.app añade modulación por
+   audio, pasa a directo de amenaza alta, con 200 efectos, un año de pulido y dinero. Conviene
+   vigilar su changelog.
+3. **Ordena el discurso.** Frente a Effect.app, el diferencial de Audio Reactive no es el motor ni
+   el catálogo: es la **modulación por sonido** (bandas, BPM, LFO, sensibilidad bipolar, stems) y el
+   **copyleft**. Es otra razón para que la frase del bloque K ponga el sonido en el centro.
+4. **Es referencia de interfaz** para la investigación: un editor de efectos por capas de
+   consumo, pensado para diseñadores (plugins de Figma y Photoshop), que es exactamente el público
+   de este proyecto.
+
+**Cerca, a mirar en la misma tanda:** EFEKT (Picsart, móvil) sí anuncia efectos que reaccionan al
+sonido para videoclips, y Mosh-Pro es un editor de glitch. Sin verificar. `[?]`
+
+**Pendiente de Hugo:** usarlo una tarde con su material y apuntar sus conclusiones —qué le gusta de
+la interfaz, qué echa en falta, si lo ve rival— antes de que se mezclen con este análisis.
