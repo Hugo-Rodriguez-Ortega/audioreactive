@@ -16,6 +16,82 @@ import { fft } from './fft'
  * Everything is pure and lives in plain arrays: it is tested with no browser.
  */
 
+const esPotenciaDe2 = (n: number) => n > 0 && (n & (n - 1)) === 0
+
+/** Scratch space and twiddles for one radix-3 size, built once and reused. */
+interface Radix3 {
+  sub: Float32Array[]
+  cos: Float64Array
+  sin: Float64Array
+}
+const radix3Cache = new Map<number, Radix3>()
+
+function radix3De(n: number): Radix3 {
+  let r = radix3Cache.get(n)
+  if (!r) {
+    const m = n / 3
+    const cos = new Float64Array(n)
+    const sin = new Float64Array(n)
+    for (let k = 0; k < n; k++) {
+      cos[k] = Math.cos((-2 * Math.PI * k) / n)
+      sin[k] = Math.sin((-2 * Math.PI * k) / n)
+    }
+    r = { sub: Array.from({ length: 6 }, () => new Float32Array(m)), cos, sin }
+    radix3Cache.set(n, r)
+  }
+  return r
+}
+
+/**
+ * An in-place FFT for the window sizes the separation models use.
+ *
+ * `fft()` from `fft.ts` is radix-2: it only works when the length is a power of
+ * two, and on any other length it returns garbage without complaining. Three of
+ * the four stems are fine (4096, 8192, 16384), but the vocals model was trained
+ * with a 6144 window — 3 × 2048 — and until 2026-09-26 it went through that FFT
+ * anyway: the vocals came out full of NaN and the other stems were never
+ * affected, so nothing looked broken from outside.
+ *
+ * For 3·2ᵏ this does one radix-3 step by hand (three interleaved sub-FFTs of
+ * 2ᵏ, each through the radix-2 one, recombined with their twiddles) and hands
+ * everything else to `fft()`. Any other size throws instead of lying.
+ */
+export function fftN(re: Float32Array, im: Float32Array) {
+  const n = re.length
+  if (esPotenciaDe2(n)) {
+    fft(re, im)
+    return
+  }
+  const m = n / 3
+  if (!Number.isInteger(m) || !esPotenciaDe2(m)) {
+    throw new Error(`FFT: no sé transformar ${n} muestras (hace falta 2ᵏ o 3·2ᵏ)`)
+  }
+  const { sub, cos, sin } = radix3De(n)
+  const [a0r, a0i, a1r, a1i, a2r, a2i] = sub
+  for (let j = 0; j < m; j++) {
+    a0r[j] = re[3 * j]
+    a0i[j] = im[3 * j]
+    a1r[j] = re[3 * j + 1]
+    a1i[j] = im[3 * j + 1]
+    a2r[j] = re[3 * j + 2]
+    a2i[j] = im[3 * j + 2]
+  }
+  fft(a0r, a0i)
+  fft(a1r, a1i)
+  fft(a2r, a2i)
+  // X[k] = A0[k mod m] + W^k · A1[k mod m] + W^2k · A2[k mod m], with W = e^(−2πi/n).
+  for (let k = 0; k < n; k++) {
+    const j = k % m
+    const k2 = (2 * k) % n
+    const c1 = cos[k]
+    const s1 = sin[k]
+    const c2 = cos[k2]
+    const s2 = sin[k2]
+    re[k] = a0r[j] + a1r[j] * c1 - a1i[j] * s1 + a2r[j] * c2 - a2i[j] * s2
+    im[k] = a0i[j] + a1r[j] * s1 + a1i[j] * c1 + a2r[j] * s2 + a2i[j] * c2
+  }
+}
+
 /** The window PyTorch uses by default (`periodic=True`), which is what the model was trained with. */
 export function hannPeriodic(n: number): Float32Array {
   const w = new Float32Array(n)
@@ -57,7 +133,7 @@ export function stft(
       const i = centro - mitad + k
       bufRe[k] = i >= 0 && i < x.length ? x[i] * ventana[k] : 0
     }
-    fft(bufRe, bufIm)
+    fftN(bufRe, bufIm)
     for (let f = 0; f < bins; f++) {
       re[f * tramas + t] = bufRe[f]
       im[f * tramas + t] = bufIm[f]
@@ -107,7 +183,7 @@ export function istft(
     // conjugate and divide. Writing a second delicate loop to save this would
     // be the worse deal.
     for (let k = 0; k < nFft; k++) bufIm[k] = -bufIm[k]
-    fft(bufRe, bufIm)
+    fftN(bufRe, bufIm)
     const centro = t * hop
     for (let k = 0; k < nFft; k++) {
       const i = centro - mitad + k
