@@ -34,6 +34,9 @@ import { NumberValue } from './NumberValue'
 import { ClipSection } from './ClipSection'
 import { EffectPicker } from './EffectPicker'
 import { SpanSection } from './SpanSection'
+import { StemHint } from './StemsSection'
+import { STEM_LABEL } from '../engine/stemModels'
+import { AUDIO_STEMS, isAudioStem, type Modulation } from '../store/tree'
 import { DepthSection } from './DepthSection'
 import { SHAPE_MAP } from '../shapes'
 import { TEXT_PARAMS } from '../text'
@@ -101,6 +104,19 @@ function Meter({ id }: { id: string }) {
  * It goes back to «—» after each use on purpose: it does not represent a state
  * (the controls can have different sources), but an action.
  */
+/**
+ * The source selectors' values: `audio`, `audio:<stem>` or `lfo:<id>`. Written
+ * once so the card's selector and the «all the controls» one cannot disagree.
+ */
+const valorDeFuente = (mod: Modulation): string =>
+  mod.kind === 'lfo' ? `lfo:${mod.lfoId}` : mod.stem ? `audio:${mod.stem}` : 'audio'
+
+function fuenteDeValor(v: string): ModSource {
+  if (v.startsWith('lfo:')) return { kind: 'lfo', lfoId: v.slice(4) }
+  const stem = v.slice(6)
+  return isAudioStem(stem) ? { kind: 'audio', stem } : { kind: 'audio' }
+}
+
 function BulkSource({ onPick }: { onPick: (source: ModSource) => void }) {
   const lfos = useStore((s) => s.lfos)
   return (
@@ -112,12 +128,17 @@ function BulkSource({ onPick }: { onPick: (source: ModSource) => void }) {
         onChange={(e) => {
           const v = e.target.value
           if (!v) return
-          onPick(v === 'audio' ? { kind: 'audio' } : { kind: 'lfo', lfoId: v.slice(4) })
+          onPick(fuenteDeValor(v))
           e.target.value = ''
         }}
       >
         <option value="">—</option>
         <option value="audio">Al sonido</option>
+        {AUDIO_STEMS.map((st) => (
+          <option key={st} value={`audio:${st}`}>
+            {`A ${STEM_LABEL[st].toLowerCase()}`}
+          </option>
+        ))}
         {lfos.map((l) => (
           <option key={l.id} value={`lfo:${l.id}`}>
             A {l.name}
@@ -1498,13 +1519,20 @@ function ParamControls({
           <span className="audio-label">Lo mueve</span>
           <select
             className="source-select"
-            value={mod.kind === 'lfo' ? `lfo:${mod.lfoId}` : 'audio'}
-            onChange={(e) => {
-              const v = e.target.value
-              onSource(v === 'audio' ? { kind: 'audio' } : { kind: 'lfo', lfoId: v.slice(4) })
-            }}
+            value={valorDeFuente(mod)}
+            onChange={(e) => onSource(fuenteDeValor(e.target.value))}
           >
-            <option value="audio">Sonido</option>
+            <option value="audio">Sonido · toda la mezcla</option>
+            {/* Un instrumento de la canción (2026-09-26). La primera vez que
+                alguien elige uno se separa el tema; la banda sigue valiendo
+                encima: «batería, 40-120 Hz» es el bombo solo. */}
+            <optgroup label="Un instrumento">
+              {AUDIO_STEMS.map((st) => (
+                <option key={st} value={`audio:${st}`}>
+                  {STEM_LABEL[st]}
+                </option>
+              ))}
+            </optgroup>
             {lfos.map((l) => (
               <option key={l.id} value={`lfo:${l.id}`}>
                 {l.name}
@@ -1614,6 +1642,7 @@ function AudioControls({
   const { shape } = mod
   return (
     <>
+      {mod.stem && <StemHint stem={mod.stem} />}
       <label className="field-label">Ecualizador · {fmtBand(mod.band)}</label>
       <Spectrum
         band={mod.band}

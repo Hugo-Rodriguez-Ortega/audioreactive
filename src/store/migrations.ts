@@ -40,11 +40,12 @@ import {
   type Tempo,
   type TextState,
   type GradientState,
+  isAudioStem,
   type VideoClip,
 } from './tree'
 
 /** The version this build writes. ALWAYS raise it when the doc's shape changes. */
-export const DOC_VERSION = 22
+export const DOC_VERSION = 23
 
 /** A half-migrated document: it does not meet the `SavedDoc` contract yet. */
 type AnyDoc = Record<string, unknown>
@@ -182,6 +183,9 @@ function normalizeMod(raw: unknown): Modulation {
     },
     // Without a complete `shape` the signal shaping would give NaN.
     shape: { ...DEFAULT_SHAPE, ...(mod.shape as object) },
+    // Only a stem this build knows survives; anything else is the mix, which
+    // is what the control would have listened to before stems existed.
+    ...(isAudioStem(mod.stem) ? { stem: mod.stem } : {}),
   }
 }
 
@@ -591,6 +595,12 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
   // 21 → 22: GRADIENT layers (`mediaType: 'gradient'` + `gradient`). Nothing to
   // convert: no v21 layer could be one, and `normalizeGradient` leaves the field
   // at `null` on every other kind.
+  (doc) => doc,
+
+  // 22 → 23: a sound modulation can listen to ONE instrument (`stem`). Nothing
+  // to convert: the field is optional and its absence is the whole mix, which is
+  // exactly what every v22 control listened to. `normalizeMod` is what keeps it
+  // on load — it rebuilds the object, so without it the field would be wiped.
   (doc) => doc,
 ]
 

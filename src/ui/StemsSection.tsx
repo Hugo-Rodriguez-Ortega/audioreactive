@@ -1,25 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { STEMS, STEM_LABEL, type Stem } from '../engine/stemModels'
 import { escuchar, onAudicion, pararAudicion } from '../engine/stemAudition'
 import { stemsClient } from '../engine/stemsClient'
 
+/** The separation's state, shared: the button and the first control hooked to an instrument start the same one. */
+const useEstadoStems = () =>
+  useSyncExternalStore(stemsClient.suscribir, () => stemsClient.estado)
+
 /**
  * Separating the loaded song into its four instruments, and listening to each.
  *
- * For now this is a test bench, not the feature: it is what lets Hugo judge the
- * separation with his own music before any effect is modulated by a stem (step
- * 3 in `docs/SPIKE-STEMS.md`). Listening only, by his choice — no files to
- * save.
- *
- * The component is keyed by the song in the panel, so changing track starts it
- * from scratch instead of showing the previous song's state.
+ * It began as a test bench so Hugo could judge the separation with his own
+ * music; since 2026-09-26 any control can listen to one instrument («Lo mueve»
+ * → «Un instrumento»), and this is where the separation shows its progress,
+ * whoever started it. Listening only, by his choice — no files to save.
  */
 export function StemsSection() {
-  const [fase, setFase] = useState<'nada' | 'separando' | 'lista' | 'error'>(() =>
-    stemsClient.separadas ? 'lista' : 'nada',
-  )
-  const [progreso, setProgreso] = useState(0)
-  const [error, setError] = useState<string | null>(null)
+  const { fase, progreso, error } = useEstadoStems()
   const [sonando, setSonando] = useState<Stem | null>(null)
 
   useEffect(() => onAudicion(setSonando), [])
@@ -27,18 +24,8 @@ export function StemsSection() {
   // button to stop it.
   useEffect(() => pararAudicion, [])
 
-  const separar = async () => {
-    setFase('separando')
-    setProgreso(0)
-    setError(null)
-    try {
-      const pistas = await stemsClient.separar(setProgreso)
-      setFase(pistas ? 'lista' : 'nada')
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se ha podido separar el tema.')
-      setFase('error')
-    }
-  }
+  // The error is published by the client; here it only has to not escape.
+  const separar = () => void stemsClient.separar().catch(() => {})
 
   const alternar = (stem: Stem) => {
     if (sonando === stem) return pararAudicion()
@@ -83,18 +70,52 @@ export function StemsSection() {
         </>
       ) : (
         <>
-          <button className="add-effect-btn" onClick={() => void separar()}>
+          <button className="add-effect-btn" onClick={separar}>
             Separar batería, bajo, voz y resto
           </button>
           {error ? (
             <p className="hint no-margin warn-hint">{error}</p>
           ) : (
             <p className="hint no-margin">
-              Para escuchar cada instrumento por separado. Se hace en tu equipo, sin subir nada.
+              Para escuchar cada instrumento por separado o para que un mando reaccione solo a
+              uno («Lo mueve» → «Un instrumento»). Se hace en tu equipo, sin subir nada.
             </p>
           )}
         </>
       )}
     </div>
+  )
+}
+
+/**
+ * Under a control hooked to one instrument: whether it can hear it yet.
+ *
+ * The first control that asks starts the separation, and until it finishes the
+ * control is still — without this line that stillness would read as broken.
+ */
+export function StemHint({ stem }: { stem: Stem }) {
+  const { fase, progreso, error } = useEstadoStems()
+  if (fase === 'lista') {
+    return (
+      <p className="hint no-margin">
+        Escucha solo {STEM_LABEL[stem].toLowerCase()}. La banda de abajo filtra dentro de ese
+        instrumento.
+      </p>
+    )
+  }
+  if (fase === 'error') return <p className="hint no-margin warn-hint">{error}</p>
+  if (fase === 'separando') {
+    return (
+      <p className="hint no-margin">
+        Separando la canción… {Math.round(progreso * 100)} %. Mientras tanto este mando está
+        quieto.
+      </p>
+    )
+  }
+  return (
+    <p className="hint no-margin">
+      Hace falta separar la canción en instrumentos: empieza sola en cuanto suena o se exporta,
+      o desde «Separar en pistas» en el panel de audio.
+    </p>
   )
 }

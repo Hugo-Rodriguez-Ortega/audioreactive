@@ -6,6 +6,7 @@ import { randomChain, type EffectSpec } from '../effects/random'
 import {
   DEFAULT_LFO,
   DEFAULT_MODULATION,
+  type AudioStem,
   DEFAULT_TEMPO,
   DEFAULT_TRANSFORM,
   cloneParams,
@@ -851,7 +852,11 @@ interface AppState extends Doc {
  * What a control hooks to. It is what the panel's source picker chooses: the
  * sound (with its band and its response) or one of the project's LFOs.
  */
-export type ModSource = { kind: 'audio' } | { kind: 'lfo'; lfoId: string }
+/**
+ * Where a control's signal comes from. `stem` narrows the sound down to one
+ * instrument; without it, the whole mix.
+ */
+export type ModSource = { kind: 'audio'; stem?: AudioStem } | { kind: 'lfo'; lfoId: string }
 
 /**
  * Wraps a tweak that only makes sense on a NUMERIC control.
@@ -888,15 +893,27 @@ const soloNumero =
 const withSourceNum = (p: NumberParam, source: ModSource): NumberParam => {
   const ya =
     p.mod.kind === source.kind &&
-    (source.kind === 'audio' || (p.mod.kind === 'lfo' && p.mod.lfoId === source.lfoId))
+    (source.kind === 'audio'
+      ? p.mod.kind === 'audio' && p.mod.stem === source.stem
+      : p.mod.kind === 'lfo' && p.mod.lfoId === source.lfoId)
   if (ya) return p
   const amount = p.mod.amount
+  // From the mix to an instrument, or between instruments, the band and the
+  // response STAY: «the kick, but only the drums» is the same 40-120 Hz as
+  // before, and retuning it by eye after every switch is what would stop anyone
+  // from trying.
+  if (source.kind === 'audio' && p.mod.kind === 'audio') {
+    const { stem: _viejo, ...resto } = p.mod
+    return { ...p, mod: source.stem ? { ...resto, stem: source.stem } : resto }
+  }
   return {
     ...p,
     mod:
       source.kind === 'lfo'
         ? { kind: 'lfo', amount, lfoId: source.lfoId }
-        : DEFAULT_MODULATION(amount),
+        : source.stem
+          ? { ...DEFAULT_MODULATION(amount), stem: source.stem }
+          : DEFAULT_MODULATION(amount),
   }
 }
 

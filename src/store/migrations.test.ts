@@ -648,6 +648,60 @@ describe('normalizeNodes', () => {
   })
 })
 
+describe('el instrumento de una modulación (v23)', () => {
+  const conMod = (mod: unknown) =>
+    normalizeNodes([
+      {
+        kind: 'layer',
+        id: 'ly1',
+        name: 'x',
+        effects: [{ id: 'fx1', type: 'blur', params: { strength: { base: 3, mod } } }],
+      },
+    ] as unknown as LayerNode[])
+
+  it('lo conserva al cargar', () => {
+    // normalizeMod rebuilds the object: without handling the field it would be
+    // wiped on every load and the control would go back to the mix in silence.
+    const out = conMod({ kind: 'audio', amount: 80, band: { low: 40, high: 120 }, stem: 'drums' })
+    const mod = audioMod(num(out[0].effects[0].params.strength).mod)
+    expect(mod.stem).toBe('drums')
+    expect(mod.band).toEqual({ low: 40, high: 120 })
+  })
+
+  it('sin instrumento es la mezcla, como antes de que existieran', () => {
+    const out = conMod({ kind: 'audio', amount: 80, band: { low: 40, high: 120 } })
+    expect('stem' in audioMod(num(out[0].effects[0].params.strength).mod)).toBe(false)
+  })
+
+  it('un instrumento que esta versión no conoce se lee como la mezcla', () => {
+    const out = conMod({ kind: 'audio', amount: 80, stem: 'piano' })
+    expect(audioMod(num(out[0].effects[0].params.strength).mod).stem).toBeUndefined()
+  })
+
+  it('un documento v22 sube a la v23 sin cambiar nada', () => {
+    const doc = {
+      version: 22,
+      layers: [
+        {
+          kind: 'layer',
+          id: 'ly1',
+          name: 'x',
+          effects: [
+            {
+              id: 'fx1',
+              type: 'blur',
+              params: { strength: { kind: 'number', base: 3, mod: { kind: 'audio', amount: 50 } } },
+            },
+          ],
+        },
+      ],
+    }
+    const out = migrateDoc<Record<string, unknown>>(doc)
+    expect(out?.version).toBe(DOC_VERSION)
+    expect(DOC_VERSION).toBe(23)
+  })
+})
+
 describe('migrateEffectChain', () => {
   it('sube un preset guardado con el esquema de un mando', () => {
     // The presets live in localStorage apart from the document: without this,

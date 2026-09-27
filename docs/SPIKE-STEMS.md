@@ -239,28 +239,68 @@ para que Hugo pueda juzgar la separación antes del paso 3.
   vuelve a separar. **Escrito pero SIN CORRER**: necesita el servidor de desarrollo, que arranca
   Hugo.
 
+## Lo construido el 2026-09-26 — el paso 3, y la voz que no se separaba
+
+**Verificado en el navegador por primera vez.** Hugo escuchó la separación con sus temas y la dio
+por buena («funciona»), con la condición de mejorar la calidad si hacía falta. Al correr el e2e
+`stems-separar.mjs` contra su servidor salió el único fallo de verdad:
+
+**La voz salía llena de NaN.** Su modelo se entrenó con una ventana de **6144** (3 × 2048), y la
+STFT la pasaba por `fft()` de `fft.ts`, que es radix-2: con una longitud que no es potencia de dos
+devuelve basura sin avisar. Las otras tres pistas (4096, 8192, 16384) no se enteraban, así que
+desde fuera parecía que todo iba. `fftN` en `stft.ts` hace un paso radix-3 a mano y delega en la
+FFT de siempre; con un tamaño que no sabe transformar lanza en vez de mentir. Probado contra la
+DFT directa. Esa era la mejora de calidad que hacía falta: hasta aquí, **la voz no se estaba
+separando**. Commit `f25b2e6`.
+
+**El paso 3, hecho.** Un mando que se mueve con el sonido puede escuchar ahora **un solo
+instrumento**:
+
+- **Documento:** `AudioModulation.stem` opcional (`'drums' | 'bass' | 'vocals' | 'other'`). Sin él
+  es la mezcla, que es lo que hacía todo mando antes, así que un proyecto viejo significa lo mismo
+  sin convertir nada. `DOC_VERSION` 23, con una migración vacía; lo que sí hubo que tocar es
+  `normalizeMod`, que rehace el objeto y habría borrado el campo en cada carga.
+- **Interfaz:** el desplegable «Lo mueve» gana un grupo «Un instrumento» (Batería, Bajo, Voz,
+  Resto), y el de «Todos los mandos» también. Cambiar de la mezcla a un instrumento, o entre
+  instrumentos, **conserva la banda y la respuesta**: «el bombo, pero solo de la batería» es el
+  mismo 40-120 Hz. Debajo, una línea dice si la canción está separada, separándose (con el %) o
+  sin separar.
+- **Motor:** `stemFrames.ts` calcula, una vez por canción, la tabla del espectro de cada stem a
+  **60 filas por segundo** con el worker de espectrograma de siempre (mismo suavizado, misma
+  corrección de sonoridad). La leen **todos**: la vista previa al reproducir, el cabezal en pausa,
+  el export y los mapas de tiempo de los vídeos con velocidad. Es más estricto que la mezcla, cuya
+  vista previa (analizador en vivo) y export (espectrograma offline) son dos cálculos que se
+  mantienen a la par a mano: aquí hay uno solo, así que no pueden separarse. Mientras la tabla se
+  calcula, el mando está quieto; con una entrada en directo, también (no hay canción que separar).
+- **La separación se lanza sola** la primera vez que suena o se exporta un proyecto con un mando
+  en un instrumento. El export espera a las tablas antes del primer fotograma (`stemsReady`). El
+  progreso es global (`stemsClient.estado`): lo ve igual el panel de audio que el mando que la
+  disparó.
+- **Caché en disco** (`stemCache.ts`): las cuatro pistas en 16 bits en una base de IndexedDB
+  propia (`audioreactive-stems`, sin tocar la de los proyectos), con la clave del **SHA-256 del
+  fichero**. La misma canción en dos proyectos se separa una vez; se guardan las 4 últimas (~64 MB
+  cada una a 3 min). Medido: de la caché en **0,14 s** frente a ~14 s separando el WAV de prueba
+  de 8 s. Para que una separación recién hecha y una leída de disco den **exactamente** las mismas
+  filas (y el mismo export), las recién hechas también se redondean a 16 bits.
+
+**Tests.** Unitarios: `fftN` contra la DFT, migración y normalización del campo, `stemsUsados`,
+`filaEn` y la cuantización. E2e `stems-modulacion.mjs` (nuevo): el selector, que la banda se
+conserva, la línea de estado, que el export espera, que el mando lee el stem y no la mezcla, que
+es determinista y que la curva late con el bombo. Con el WAV sintético, el modelo manda el bombo a
+la batería: pico 0,81 frente a 0,16 del bajo. `stems-separar.mjs` comprueba además la caché tras
+recargar. Los dos, en `test:e2e`.
+
 ## Lo que queda
 
-0. **Comprobar que funciona en el navegador** (pendiente desde el 2026-09-22). Todo lo de arriba
-   pasa type-check, lint y los tests unitarios, pero **ni el worker de separación ni la interfaz
-   se han visto funcionar todavía en un navegador**. Hace falta, en este orden:
-   1. Hugo arranca `pnpm dev --port 5199 --strictPort` y se corre
-      `node tests/e2e/stems-separar.mjs 5199`. Si pasa, se añade a `test:e2e` en `package.json`.
-   2. Lo que más puede fallar, por no haberse ejecutado nunca: que `onnxruntime-web` encuentre sus
-      `.wasm` desde el worker con Vite, que la sesión de ONNX acepte el nombre de entrada del
-      modelo, la memoria con un tema largo (cuatro pistas de 3 min son ~127 MB) y que el mensaje
-      de error cuando faltan los modelos se reconozca bien.
-   3. Hugo recarga a fondo (⌘⇧R), carga temas suyos y escucha cada stem. **Esto es lo que decide
-      si se hace el paso 3**: si la separación no sirve con su música, se valora Spleeter o se
-      aparca.
-2. **El paso 3**: campo `stem` en `AudioModulation` (migración a la v22), selector en el panel al
-   lado de la banda, y que el motor lea las filas con `stemsClient.filas`.
-3. **Dónde viven los modelos.** Hoy están en `public/` porque los bajé a mano, y así el servidor de
-   desarrollo los sirve desde el propio origen. Para distribuirlo hay que resolverlo: **Zenodo no
-   manda `Access-Control-Allow-Origin`** (comprobado), así que el navegador no puede bajarlos de
-   ahí, y tampoco hay espejo de Track A en Hugging Face. Las salidas son subirlos a un repo de
-   Hugging Face de Hugo o meterlos en el paquete que se distribuye.
-4. **La caché.** Separar un tema de tres minutos son unos 80 s de inferencia más la STFT en
-   JavaScript. Hoy las pistas viven en memoria mientras dura la sesión. Guardar las cuatro en crudo
-   son 127 MB por canción, demasiado para IndexedDB: lo razonable es cachear el ESPECTROGRAMA ya
-   calculado de cada stem (unos 22 MB) y no el audio.
+1. **Dónde viven los modelos para distribuir** — decisión de Hugo. Hoy están en `public/` (fuera
+   de Git) porque los bajé a mano. **Zenodo no manda `Access-Control-Allow-Origin`** (comprobado),
+   así que el navegador no puede bajarlos de ahí, y no hay espejo de Track A en Hugging Face. Las
+   salidas: (a) subirlos a un repo de Hugging Face de Hugo, con la cita a KUIELab, o (b) meterlos
+   en el paquete que se distribuye (113 MB más). Con Tauri, la (b) es lo natural.
+2. **Citar a KUIELab en el `NOTICE`** cuando se empaquete (pesos CC BY 4.0, Zenodo
+   `10.5281/zenodo.6513062`).
+3. **Calidad, si algún día hace falta más:** hay dos trucos conocidos de la inferencia de MDX-Net
+   que no están puestos. Uno es solapar los trozos con un fundido, que quita los bordes cada 11,9 s.
+   El otro es el «denoise» de UVR: pasar la señal y la señal invertida y promediar, lo que cuesta
+   el doble de tiempo. Para modular la imagen no parece necesario (lo que cuenta es la energía por
+   bandas, no el audio limpio), así que no se han hecho.

@@ -75,7 +75,24 @@ export interface AudioModulation {
   band: Band
   /** Shaping applied to the signal before it is used. */
   shape: Shape
+  /**
+   * Which instrument of the song it listens to (2026-09-26). Absent means the
+   * whole MIX, which is what every control did before stems existed — so an old
+   * document means exactly what it meant, with no conversion. The band still
+   * applies on top: «the drums, 40-120 Hz» is the kick alone.
+   */
+  stem?: AudioStem
 }
+
+/**
+ * The instruments the separation gives (see `engine/stemModels.ts`, where the
+ * same four strings are the model's names). Written out here so the document
+ * does not depend on the engine.
+ */
+export const AUDIO_STEMS = ['drums', 'bass', 'vocals', 'other'] as const
+export type AudioStem = (typeof AUDIO_STEMS)[number]
+export const isAudioStem = (v: unknown): v is AudioStem =>
+  typeof v === 'string' && (AUDIO_STEMS as readonly string[]).includes(v)
 
 /**
  * The control is hooked to one of the project's LFOs.

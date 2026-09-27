@@ -193,3 +193,42 @@ export function salidaDelTrozo(salida: Float32Array, m: ModeloStem): Float32Arra
 
 /** The frames a chunk has, for anyone who needs to size buffers. */
 export const tramasDelTrozo = (m: ModeloStem) => tramasDe(m.chunk, m.hop)
+
+/**
+ * Rows per second of the stems' spectrum tables (`stemFrames.ts`). 60 is the
+ * display's rate, and costs ~7 MB per stem and minute.
+ */
+export const STEM_FPS = 60
+
+/** The row covering `time`, clamped to the table: before 0 is the first, past the end the last. */
+export function filaEn(filas: Uint8Array[], time: number): Uint8Array | null {
+  if (filas.length === 0) return null
+  const i = Math.round(time * STEM_FPS)
+  return filas[Math.max(0, Math.min(filas.length - 1, i))]
+}
+
+/**
+ * Every stem some sound modulation of the document listens to.
+ *
+ * It walks the whole tree as plain data instead of knowing where controls live
+ * (effects, placement, shapes, text, gradients…): a control added next month
+ * is found without touching this.
+ */
+export function stemsUsados(raiz: unknown): Set<Stem> {
+  const vistos = new Set<Stem>()
+  const pila: unknown[] = [raiz]
+  while (pila.length) {
+    const v = pila.pop()
+    if (!v || typeof v !== 'object') continue
+    if (Array.isArray(v)) {
+      for (const x of v) pila.push(x)
+      continue
+    }
+    const o = v as Record<string, unknown>
+    if (o.kind === 'audio' && typeof o.stem === 'string' && o.amount !== 0) {
+      vistos.add(o.stem as Stem)
+    }
+    for (const x of Object.values(o)) if (x && typeof x === 'object') pila.push(x)
+  }
+  return vistos
+}

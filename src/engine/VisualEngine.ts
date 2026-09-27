@@ -87,6 +87,7 @@ import {
 } from '../effects/types'
 import { TRANSFORM_PARAMS } from '../store/transform'
 import { spectrogramClient } from './spectrogramClient'
+import { STEM_FPS, STEM_RATE, filaEn, stemFrames, stemsUsados } from './stemFrames'
 import { MatteFilter } from './customFilters'
 import { effectLevels, effectRaw, gradientOwner, shapeOwner, signalKey, textOwner } from './levels'
 import { GRADIENT_FRAGMENT, GRADIENT_PARAMS, LUT_STEPS, buildGradientLut } from '../gradient'
@@ -477,6 +478,11 @@ export class VisualEngine {
    * same number of frames since anything started.
    */
   private songTime = 0
+  /**
+   * The song instant stems are read at while the paused scrub warms the
+   * envelopes up step by step; `null` means «the frame being drawn».
+   */
+  private stemClock: number | null = null
   /** The song instant the exporter dictates while the render lasts. */
   private offlineTime = 0
   /** The document's beat and oscillators, re-read on every frame. */
@@ -2191,6 +2197,15 @@ export class VisualEngine {
    * the file would carry the previous frame's map (which is what the preview is
    * allowed to do, where it does not show, but not here).
    */
+  /**
+   * Waits for the tables of every stem the document listens to. The exporter
+   * calls it before the first frame: a control on the drums that woke up
+   * halfway through the render would bake the jump into the file.
+   */
+  async stemsReady(): Promise<void> {
+    await stemFrames.listas(stemsUsados(useStore.getState().layers))
+  }
+
   async depthFramesReady(): Promise<void> {
     const esperas: Promise<void>[] = []
     for (const view of this.views.values()) {
@@ -2279,8 +2294,9 @@ export class VisualEngine {
         this.envelopes.clear()
         this.slowAverages.clear()
         this.lastOnsets.clear()
-        for (const spectrum of spectra) {
-          audioEngine.setFrozenSpectrum(spectrum, rate)
+        for (let i = 0; i < spectra.length; i++) {
+          audioEngine.setFrozenSpectrum(spectra[i], rate)
+          this.stemClock = from + i * dt
           this.warmSignals(layers, dt)
         }
       }
@@ -2288,6 +2304,7 @@ export class VisualEngine {
       // With no audio loaded there is nothing to preview.
     } finally {
       audioEngine.setFrozenSpectrum(null)
+      this.stemClock = null
       this.previewBusy = false
     }
     if (this.previewQueued !== null) {
@@ -2368,9 +2385,10 @@ export class VisualEngine {
    */
   private shapedSignal(key: string, mod: AudioModulation, dtSeconds: number): number {
     const { shape } = mod
+    const { energia, flujo } = this.bandSignal(mod)
     // The gain makes up for however quiet or compressed the track is; it
     // saturates at 1 so the rest of the chain keeps working in 0..1.
-    const raw = Math.min(1, audioEngine.getEnergy(mod.band.low, mod.band.high) * shape.gain)
+    const raw = Math.min(1, energia * shape.gain)
     effectRaw.set(key, raw)
     const previous = this.envelopes.get(key) ?? 0
 
@@ -2379,19 +2397,43 @@ export class VisualEngine {
         ? // Beat mode does NOT look at the energy but at the spectral flux: how
           // much energy APPEARS against the previous instant. Plain energy
           // confuses a beat with a sustained loud passage.
-          this.triggerLevel(
-            key,
-            shape,
-            audioEngine.getFlux(mod.band.low, mod.band.high),
-            previous,
-            dtSeconds,
-          )
+          this.triggerLevel(key, shape, flujo(), previous, dtSeconds)
         : envelopeStep(raw, previous, shape.attack, shape.release, dtSeconds)
     this.envelopes.set(key, level)
 
     const signal = shapeOutput(level, shape.mode, shape.threshold, shape.curve)
     effectLevels.set(key, signal)
     return signal
+  }
+
+  /**
+   * What a sound control hears: its band's energy, and a way to ask for the
+   * flux only if beat mode needs it.
+   *
+   * The whole mix comes from the analyser (or the spectrum the export imposes
+   * on it). A STEM comes from its precomputed table, read at the song instant
+   * being drawn — `stemClock` while the paused scrub warms the envelopes up,
+   * `songTime` otherwise — so preview, scrub and export read the same numbers.
+   * While the table is still being built the control stays still; with a live
+   * input there is no song to separate, so it stays still too.
+   */
+  private bandSignal(mod: AudioModulation): { energia: number; flujo: () => number } {
+    const { low, high } = mod.band
+    if (!mod.stem) {
+      return { energia: audioEngine.getEnergy(low, high), flujo: () => audioEngine.getFlux(low, high) }
+    }
+    if (audioEngine.liveActive) return { energia: 0, flujo: () => 0 }
+    const t = this.stemClock ?? this.songTime
+    const stem = mod.stem
+    const fila = stemFrames.fila(stem, t)
+    if (!fila) return { energia: 0, flujo: () => 0 }
+    return {
+      energia: energyOf(fila, STEM_RATE, low, high),
+      flujo: () => {
+        const prev = stemFrames.fila(stem, t - 1 / STEM_FPS)
+        return prev && prev !== fila ? fluxOf(fila, prev, STEM_RATE, low, high) : 0
+      },
+    }
   }
 
   /**
@@ -3176,7 +3218,7 @@ export class VisualEngine {
     // Is the spectrogram needed? Only if some control hangs from the sound.
     const necesitaAudio = efectos.some((e) =>
       Object.values(e.params).some(
-        (p) => isNumberParam(p) && p.mod.kind === 'audio' && p.mod.amount !== 0,
+        (p) => isNumberParam(p) && p.mod.kind === 'audio' && p.mod.amount !== 0 && !p.mod.stem,
       ),
     )
     const spec =
@@ -3206,6 +3248,25 @@ export class VisualEngine {
           const curva = new Float32Array(steps)
           for (let i = 0; i < steps; i++) curva[i] = lfoSignal(lfo, tempo, i * dt)
           señales.set(`${fx.id}:${p.key}`, curva)
+        } else if (mod.stem) {
+          // One instrument: its table, read at each step's instant. Nothing
+          // else changes — the same shaping over the same kind of rows.
+          const filas = await stemFrames.tabla(mod.stem)
+          if (!filas) {
+            señales.set(`${fx.id}:${p.key}`, null)
+            continue
+          }
+          const { low, high } = mod.band
+          const energia = (i: number) => {
+            const fila = filaEn(filas, i * dt)
+            return fila ? energyOf(fila, STEM_RATE, low, high) : 0
+          }
+          const flujo = (i: number) => {
+            const fila = filaEn(filas, i * dt)
+            const prev = filaEn(filas, i * dt - 1 / STEM_FPS)
+            return i < 1 || !fila || !prev || prev === fila ? 0 : fluxOf(fila, prev, STEM_RATE, low, high)
+          }
+          señales.set(`${fx.id}:${p.key}`, shapedCurve(energia, mod.shape, steps, dt, flujo))
         } else if (spec) {
           // The band's energy per step, with the SAME calculation as the live
           // analyser, and then the same shaping.

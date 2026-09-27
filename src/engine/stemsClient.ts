@@ -14,10 +14,23 @@
 
 import { audioEngine } from './audio'
 import { spectrogramClient } from './spectrogramClient'
-import { RATE_MODELO, claveStem, fraccionHecha, type Stem } from './stemModels'
+import { RATE_MODELO, STEMS, claveStem, fraccionHecha, type Stem } from './stemModels'
+import { cuantizar, guardarPistas, huellaDe, leerPistas } from './stemCache'
 import type { PeticionStems, RespuestaStems } from './stems.worker'
 
 export type Pistas = Record<Stem, Float32Array>
+
+/**
+ * Where the current song's separation stands, for anyone who wants to show it.
+ * It is global on purpose: the separation can be started by the panel's button
+ * OR by the first control hooked to an instrument, and both have to see the
+ * same bar.
+ */
+export interface EstadoStems {
+  fase: 'nada' | 'separando' | 'lista' | 'error'
+  progreso: number
+  error: string | null
+}
 
 /** Missing models are the one failure worth naming: nothing else explains a 404 here. */
 const FALTAN_MODELOS =
@@ -36,6 +49,26 @@ class StemsClient {
   private enCurso = new Map<string, Promise<Pistas | null>>()
   /** Stem keys the spectrogram worker already holds. */
   private entregadas = new Set<string>()
+
+  private _estado: EstadoStems = { fase: 'nada', progreso: 0, error: null }
+  private oyentes = new Set<() => void>()
+
+  get estado(): EstadoStems {
+    return this._estado
+  }
+
+  /** For `useSyncExternalStore`: the state object is replaced, never mutated. */
+  suscribir = (fn: () => void) => {
+    this.oyentes.add(fn)
+    return () => {
+      this.oyentes.delete(fn)
+    }
+  }
+
+  private publicar(patch: Partial<EstadoStems>) {
+    this._estado = { ...this._estado, ...patch }
+    for (const fn of this.oyentes) fn()
+  }
 
   private arrancar(): Worker {
     if (!this.worker) {
@@ -97,9 +130,8 @@ class StemsClient {
    *
    * It runs ONCE per song: the result stays in memory for the session, and a
    * second call while the first is still running joins the one in flight
-   * instead of starting another. Caching it to disk is still pending — the four
-   * raw tracks are 127 MB per song, so what gets stored is the spectrogram, not
-   * the audio (see `docs/SPIKE-STEMS.md`).
+   * instead of starting another. Between sessions the tracks live on disk
+   * (`stemCache.ts`), keyed by the file's own bytes.
    */
   async separar(onProgreso?: (f: number) => void): Promise<Pistas | null> {
     const key = audioEngine.sourceUrl
@@ -114,8 +146,27 @@ class StemsClient {
     const enCurso = this.enCurso.get(key)
     if (enCurso) return enCurso
 
+    this.publicar({ fase: 'separando', progreso: 0, error: null })
+    // The panel's bar, whoever started it; and the caller's own, if it passed one.
+    const avisar = (f: number) => {
+      this.publicar({ progreso: f })
+      onProgreso?.(f)
+    }
     const trabajo = (async () => {
       try {
+        // Separated before, in this session or another: from disk in a second.
+        const hash = await huellaDe(key).catch(() => null)
+        if (hash) {
+          const guardadas = await leerPistas(hash)
+          if (audioEngine.sourceUrl !== key) return null
+          if (guardadas) {
+            this.pistas.set(key, guardadas)
+            avisar(1)
+            this.publicar({ fase: 'lista' })
+            return guardadas
+          }
+        }
+
         const buffer = await audioEngine.decode()
         // The track may have changed while it was being decoded.
         if (audioEngine.sourceUrl !== key) return null
@@ -124,7 +175,7 @@ class StemsClient {
         const worker = this.arrancar()
         const id = ++this.seq
         const respuesta = await new Promise<RespuestaStems>((resolver) => {
-          this.pendientes.set(id, { resolver, progreso: onProgreso })
+          this.pendientes.set(id, { resolver, progreso: avisar })
           worker.postMessage({ type: 'separate', id, key, izq, der } satisfies PeticionStems, [
             izq.buffer,
             der.buffer,
@@ -136,9 +187,22 @@ class StemsClient {
         }
         if (respuesta.type !== 'listo' || respuesta.key !== key) return null
 
-        this.pistas.set(key, respuesta.pistas)
-        onProgreso?.(1)
-        return respuesta.pistas
+        // Rounded to 16 bits exactly as the disk copy is, so a fresh separation
+        // and a cached one give the same rows — and the same export.
+        const pistas = Object.fromEntries(
+          STEMS.map((st) => [st, cuantizar(respuesta.pistas[st])]),
+        ) as Pistas
+        if (hash) void guardarPistas(hash, pistas)
+        this.pistas.set(key, pistas)
+        avisar(1)
+        this.publicar({ fase: 'lista' })
+        return pistas
+      } catch (e) {
+        this.publicar({
+          fase: 'error',
+          error: e instanceof Error ? e.message : 'No se ha podido separar el tema.',
+        })
+        throw e
       } finally {
         this.enCurso.delete(key)
       }
@@ -203,6 +267,7 @@ class StemsClient {
   olvidar() {
     this.pistas.clear()
     this.entregadas.clear()
+    this.publicar({ fase: 'nada', progreso: 0, error: null })
   }
 }
 

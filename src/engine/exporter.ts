@@ -556,6 +556,9 @@ async function renderOffline(
     // And the depth maps: without them, the first frames would come out with no
     // effect and the rest with it.
     await depthReady()
+    // And the stems' tables: the first time, this is where the song gets
+    // separated, so it can take a while — but never inside the video.
+    await engine.stemsReady()
     engine.warmUp()
     await preRollEcho(engine, start, 1 / opts.fps)
 

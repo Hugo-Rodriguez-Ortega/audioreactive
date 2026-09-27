@@ -74,6 +74,15 @@ try {
     timeout: 15000,
   })
 
+  // Sin caché de una pasada anterior: lo que se prueba es la separación de verdad.
+  await pagina.evaluate(
+    () =>
+      new Promise((ok) => {
+        const r = indexedDB.deleteDatabase('audioreactive-stems')
+        r.onsuccess = r.onerror = r.onblocked = () => ok()
+      }),
+  )
+
   check(
     'la página está aislada (hilos para WASM)',
     await pagina.evaluate(() => self.crossOriginIsolated),
@@ -164,6 +173,39 @@ try {
     return performance.now() - t
   })
   check('pedirlo otra vez no vuelve a separar', otra < 200, `${otra.toFixed(0)} ms`)
+
+  // --- La caché en disco (2026-09-26) ------------------------------------------
+  // Otra sesión con el mismo fichero: las pistas salen de IndexedDB, en mucho
+  // menos que separando, y son EXACTAMENTE las mismas (la separación fresca ya
+  // se redondea a 16 bits como la copia guardada).
+  const huella = () =>
+    pagina.evaluate(() => {
+      let h = 0
+      for (const s of ['drums', 'bass', 'vocals', 'other']) {
+        const p = window.__stems.pistaDe(s)
+        for (let i = 0; i < p.length; i += 7) h = (h * 31 + Math.round(p[i] * 32767)) | 0
+      }
+      return h
+    })
+  const antes = await huella()
+  // The disk write is fire-and-forget: give it a moment before leaving the page.
+  await pagina.waitForTimeout(1500)
+  await pagina.reload({ waitUntil: 'networkidle' })
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, {
+    timeout: 15000,
+  })
+  await pagina.setInputFiles('input[type=file][accept="audio/*"]', join(dir, 'prueba.wav'))
+  await pagina.waitForFunction(() => window.__store.getState().duration > 7, null, {
+    timeout: 15000,
+  })
+  const deDisco = await pagina.evaluate(async () => {
+    const t = performance.now()
+    await window.__stems.separar()
+    return performance.now() - t
+  })
+  console.log(`   de la caché en ${(deDisco / 1000).toFixed(2)} s`)
+  check('en otra sesión salen de la caché, sin separar', deDisco < 3000, `${deDisco.toFixed(0)} ms`)
+  check('y son exactamente las mismas pistas', (await huella()) === antes)
 } catch (error) {
   console.error(error)
   fallos.push('excepción')
