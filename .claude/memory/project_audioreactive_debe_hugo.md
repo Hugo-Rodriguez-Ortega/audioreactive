@@ -1,6 +1,6 @@
 ---
 name: project_audioreactive_debe_hugo
-description: Lo que Hugo tiene pendiente de comprobar desde el 2026-09-20 (y la verificación de stems del 2026-09-22); la pasada e2e y los apuntes del crossmix ya están hechos.
+description: Lo que Hugo tiene pendiente de comprobar o decidir — profundidad, PSD/.ai propios, decisiones tomadas sin él (las del 2026-09-20 y las de la sesión autónoma del 2026-09-26/27).
 metadata:
   type: project
 ---
@@ -29,10 +29,30 @@ Lista que Hugo pidió que se le recordara al volver (2026-09-20, después de com
    **falta copiar `DA_mapa_Crossmix.pdf`**, que desde la sesión no se puede leer `~/Downloads`.
    Contexto reescrito con la fuente real en `trabajos/Memoria_y_Branding/crossmix.md`.
 
-7. **Verificar los stems** *(añadido el 2026-09-22)*: arrancar `pnpm dev --port 5199
-   --strictPort` para que se corra `tests/e2e/stems-separar.mjs`; después, con ⌘⇧R, cargar temas
-   suyos, separar desde el panel de audio y escuchar cada pista. Decide si se hace el paso 3 de
-   [[project_audioreactive_stems]].
+7. ~~Verificar los stems~~ ✅ **2026-09-26**: Hugo los escuchó y los dio por buenos; el e2e sacó
+   que la voz daba NaN (arreglado) y el paso 3 está hecho.
+
+**Decisiones de la sesión autónoma del 2026-09-26/27, a validar** (tomadas sin él mientras veía
+una peli; ninguna es difícil de deshacer):
+
+8. **Stems:** cambiar de la mezcla a un instrumento en «Lo mueve» CONSERVA la banda y la
+   respuesta. La tabla de cada stem va a 60 filas/s y la usan igual la vista previa y el export.
+   La separación se lanza sola la primera vez que suena o se exporta un proyecto con un mando en un
+   instrumento. Caché en disco de las 4 últimas canciones (~64 MB cada una a 3 min).
+9. **Stems, pendiente de decidir:** dónde servir los modelos (113 MB) cuando se distribuya:
+   Hugging Face suyo o dentro del paquete.
+10. **Copiar y pegar animación:** si el mando destino es distinto, la curva se REESCALA de un
+    rango al otro (se copia la forma, no los números). Entre capas se empareja por tipo de mando;
+    lo que no tiene equivalente se avisa y se deja fuera.
+11. **Sample pack** retrasado a S22 (2027-02-14), justo antes de la prueba con diseñadores y de la
+    demo v2. Si prefiere otra semana, se cambia en Notion.
+12. **Registro de IA (X1):** fila en curso con fecha límite el 17-01-2027. Está propuesto un hook
+    de inicio de sesión que haga la copia de transcripts sola, pero el clasificador de permisos lo
+    bloqueó: decide él si lo quiere (añadirlo a `.claude/settings.json` del repo).
+13. **`bolas-svg.mjs` falla** en dos comprobaciones de color **desde el commit que lo creó**
+    (`76924b3`, verificado): las bolas salen del color correcto, pero más apagado de lo que pide el
+    umbral (+60). Queda decidir si el umbral estaba mal calibrado o si las bolas deberían salir
+    más vivas.
 
 **Why:** son las cuatro cosas que ningún test puede contestar —calidad percibida, material real
 suyo, criterio de producto— más la pasada e2e, que necesita su dev server porque él es quien lo

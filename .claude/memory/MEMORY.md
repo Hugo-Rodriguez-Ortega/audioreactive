@@ -23,7 +23,7 @@
 - [Entradas en directo y ⏺ Grabar](project_audioreactive_directo.md) — pestaña, sistema y micro como fuente; grabar en tiempo real; invariantes del grafo y del reloj; capa de cámara compartida por un pool.
 - [Importar SVG, PSD y AI](project_audioreactive_importar_ficheros.md) — cómo entra cada formato, los topes y qué no se puede importar de un PSD (y por qué).
 - [Profundidad (depth map)](project_audioreactive_profundidad.md) — mapa en fotos y vídeo, ajustes por capa, seis efectos; invariantes del determinismo y lo que no hay que reintentar.
-- [Stems: spike cerrado](project_audioreactive_stems.md) — MDX-Net Track A, pesos CC BY 4.0, WASM con hilos; Demucs y WebGPU, descartados.
+- [Stems](project_audioreactive_stems.md) — terminado el 2026-09-26: MDX-Net Track A, un mando escucha un instrumento, caché en disco; la voz necesita `fftN` (6144).
 - [Iconografía](project_audioreactive_iconografia.md) — la interfaz usa emoji; no añadir más, y el estudio vive en el hub UDIT.
 - [Encargos pendientes de Hugo](project_audioreactive_encargos_pendientes.md) — Bolas con carácter (ya desbloqueada), editor visual de LFO y el «Blop» sin aclarar.
 - [Cómo se lleva el TFG](project_audioreactive_tfg_decisiones.md) — excelencia, 12 h/semana, de momento solo software; checkpoints y tutorías en la base Entregas de Notion.

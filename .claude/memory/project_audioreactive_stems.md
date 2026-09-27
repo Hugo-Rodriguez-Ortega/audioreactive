@@ -42,7 +42,17 @@ usar `Cross-Origin-Embedder-Policy: credentialless` junto a
 La solución de fondo, que hace falta igual para el paquete offline y para Tauri, es servir esos
 pesos desde el propio origen.
 
-**Estado a 2026-09-22:** worker (`795a491`), cliente `stemsClient.ts` (`df3927d`) y banco de
+**Estado a 2026-09-26: TERMINADO** salvo distribuir los modelos. Hugo lo probó con sus temas y
+lo dio por bueno. Al correr el e2e salió que **la voz nunca se había separado**: su ventana es
+6144 y `fft()` es radix-2 → NaN. Arreglado con `fftN` en `stft.ts` (commit `f25b2e6`). **Invariante
+nueva: cualquier FFT de tamaño no potencia de dos pasa por `fftN`, nunca por `fft`.** El paso 3
+está hecho: `AudioModulation.stem` (v23), selector «Un instrumento» en «Lo mueve», tablas por stem
+a 60 filas/s en `stemFrames.ts` que leen igual vista previa, cabezal, export y mapas de tiempo, y
+caché en IndexedDB propia (`audioreactive-stems`) por SHA-256 del fichero, en 16 bits; las
+separaciones frescas también se cuantizan para que caché y fresco den el mismo export. Queda
+decidir dónde servir los modelos (HF de Hugo o dentro del paquete) y el NOTICE.
+
+**Estado a 2026-09-22 (histórico):** worker (`795a491`), cliente `stemsClient.ts` (`df3927d`) y banco de
 pruebas en el panel de audio (escuchar cada stem solo) **escritos y con tests unitarios, pero
 NUNCA ejecutados en un navegador**. El e2e `tests/e2e/stems-separar.mjs` está escrito y sin correr
 porque el servidor lo arranca Hugo. Antes de dar nada por hecho o empezar el paso 3: correr ese
