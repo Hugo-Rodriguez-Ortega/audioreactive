@@ -693,6 +693,11 @@ interface AppState extends Doc {
    */
   setParamKeys: (target: ParamTarget, keys: Keyframe[]) => void
   /**
+   * Several `setParamKeys` in ONE history entry: pasting a whole layer's
+   * animation is one gesture, and undoing it should take one ⌘Z.
+   */
+  pasteKeys: (writes: { target: ParamTarget; keys: Keyframe[] }[]) => void
+  /**
    * Adjusts a layer's depth MAP (`null` = the map as it comes). All its depth
    * effects see it at once: it belongs to the map, not to the effect.
    */
@@ -875,6 +880,9 @@ export type ParamTarget =
   | { kind: 'sh'; key: string }
   | { kind: 'tx'; key: string }
   | { kind: 'gr'; key: string }
+
+/** Each paste gets its own history key, so two pastes in a row are two ⌘Z. */
+let pegadas = 0
 
 const soloNumero =
   (fn: (p: NumberParam) => ParamState) =>
@@ -1629,6 +1637,12 @@ export const useStore = create<AppState>((set, get) => {
       ),
     setParamKeys: (target, keys) =>
       patchTarget(target, (p) => ({ ...p, keys: normalizeKeys(keys) }), null),
+    pasteKeys: (writes) => {
+      const clave = `pegar-animacion:${++pegadas}`
+      for (const w of writes) {
+        patchTarget(w.target, (p) => ({ ...p, keys: normalizeKeys(w.keys) }), clave)
+      }
+    },
     copyNodeKeys: (id, from, to, coalesceKey = null) => {
       const copiar = (p: ParamState): ParamState =>
         isNumberParam(p) && p.keys?.length ? { ...p, keys: copyKeyTime(p.keys, from, to) } : p

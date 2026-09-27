@@ -10,6 +10,8 @@ import { GRADIENT_PARAMS } from '../gradient'
 import { audioEngine } from '../engine/audio'
 import { engineRef } from '../engine/VisualEngine'
 import { useTick } from './clock'
+import { Icon } from './Icon'
+import { copiarCapa, portapapeles } from './keyClipboard'
 
 /**
  * The animation lanes: one row per ANIMATED control of the selected layer, with
@@ -164,9 +166,21 @@ export function KeyframeLanes() {
         <span className="lanes-count">
           {filas.length} {filas.length === 1 ? 'mando' : 'mandos'}
         </span>
+        {/* Copiar la animación entera para pegarla en otra capa: el botón de
+            pegar aparece arriba del panel de la capa que se elija. */}
+        <button
+          className="key-btn nav"
+          onClick={() =>
+            portapapeles.set({ tipo: 'capa', nombre: nodo.name, animacion: copiarCapa(nodo) })
+          }
+          title="Copiar toda la animación de esta capa, para pegarla en otra"
+          aria-label="Copiar toda la animación"
+        >
+          <Icon name="copy" size={12} />
+        </button>
         {abierto && (
           <span className="hint no-margin lanes-help">
-            Arrastra un rombo para moverlo (⌥ libre, ⌘ duplica) · clic para ir a él
+            Arrastra un rombo para moverlo (⌥ libre, ⌘ duplica) · clic para ir a él · el icono de copiar se lleva toda la animación a otra capa
           </span>
         )}
       </div>

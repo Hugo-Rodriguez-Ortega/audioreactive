@@ -35,6 +35,8 @@ import { ClipSection } from './ClipSection'
 import { EffectPicker } from './EffectPicker'
 import { SpanSection } from './SpanSection'
 import { StemHint } from './StemsSection'
+import { copiarMando, planPegarCapa, portapapeles, reescalar } from './keyClipboard'
+import { Icon } from './Icon'
 import { STEM_LABEL } from '../engine/stemModels'
 import { AUDIO_STEMS, isAudioStem, type Modulation } from '../store/tree'
 import { DepthSection } from './DepthSection'
@@ -115,6 +117,51 @@ function fuenteDeValor(v: string): ModSource {
   if (v.startsWith('lfo:')) return { kind: 'lfo', lfoId: v.slice(4) }
   const stem = v.slice(6)
   return isAudioStem(stem) ? { kind: 'audio', stem } : { kind: 'audio' }
+}
+
+/**
+ * Pasting a whole layer's animation onto the selected one (2026-09-27). It
+ * only appears while the clipboard holds one — copied from the «Animación»
+ * lanes — and it says what was left out: an effect the target does not have
+ * would otherwise vanish in silence.
+ */
+function PasteLayerAnimation({ node }: { node: LayerNode }) {
+  const copiado = useSyncExternalStore(portapapeles.suscribir, portapapeles.get)
+  const pasteKeys = useStore((s) => s.pasteKeys)
+  const [aviso, setAviso] = useState<string | null>(null)
+  if (copiado?.tipo !== 'capa') return null
+  const pegar = () => {
+    const { escrituras, sinSitio } = planPegarCapa(node, copiado.animacion)
+    pasteKeys(escrituras)
+    setAviso(
+      escrituras.length === 0
+        ? 'Nada que pegar: esta capa no tiene ninguno de esos mandos.'
+        : sinSitio.length
+          ? `Pegados ${escrituras.length}. Sin sitio en esta capa: ${sinSitio.join(', ')}.`
+          : `Pegados ${escrituras.length} ${escrituras.length === 1 ? 'mando' : 'mandos'}.`,
+    )
+  }
+  return (
+    <div className="effect-param paste-animation">
+      <div className="slider-row">
+        <button className="add-effect-btn" onClick={pegar}>
+          <Icon name="clipboard" size={14} /> Pegar la animación de «{copiado.nombre}»
+        </button>
+        <button
+          className="key-btn nav"
+          onClick={() => {
+            portapapeles.set(null)
+            setAviso(null)
+          }}
+          title="Vaciar el portapapeles de animación"
+          aria-label="Vaciar"
+        >
+          <Icon name="x" size={12} />
+        </button>
+      </div>
+      {aviso && <p className="hint no-margin">{aviso}</p>}
+    </div>
+  )
 }
 
 function BulkSource({ onPick }: { onPick: (source: ModSource) => void }) {
@@ -245,6 +292,8 @@ export function EffectsPanel() {
       </h2>
 
       <PresetsBar effects={effects} />
+
+      <PasteLayerAnimation node={layer} />
 
       {layer.kind === 'layer' && layer.mediaType === 'shape' && <ShapeSection node={layer} />}
       {layer.kind === 'layer' && layer.mediaType === 'text' && <TextSection node={layer} />}
@@ -1028,13 +1077,19 @@ function KeyButtons({
   cabeza,
   onToggle,
   target,
+  rango,
 }: {
   state: ParamState
   cabeza: number
   onToggle: () => void
   target?: ParamTarget
+  /** The control's range, to rescale a curve copied from another one. */
+  rango?: { min: number; max: number }
 }) {
   const setKeyEase = useStore((s) => s.setKeyEase)
+  const setParamKeys = useStore((s) => s.setParamKeys)
+  const nodo = useStore(selectedLayer)
+  const copiado = useSyncExternalStore(portapapeles.suscribir, portapapeles.get)
   if (state.kind !== 'number') return null
   const keys = state.keys ?? []
   const animado = keys.length > 0
@@ -1098,6 +1153,32 @@ function KeyButtons({
           aria-label="Keyframe siguiente"
         >
           ›
+        </button>
+      )}
+      {/* Copiar y pegar la animación de un mando (2026-09-27). Pegar
+          reescala la curva al rango de ESTE mando: se copia la forma, no los
+          números. */}
+      {animado && target && nodo && (
+        <button
+          className="key-btn nav"
+          onClick={() => {
+            const curva = copiarMando(nodo, target)
+            if (curva) portapapeles.set({ tipo: 'mando', curva })
+          }}
+          title="Copiar la animación de este mando"
+          aria-label="Copiar animación"
+        >
+          <Icon name="copy" size={12} />
+        </button>
+      )}
+      {copiado?.tipo === 'mando' && target && rango && (
+        <button
+          className="key-btn nav"
+          onClick={() => setParamKeys(target, reescalar(copiado.curva, rango.min, rango.max))}
+          title={`Pegar aquí la animación de «${copiado.curva.etiqueta}» (sustituye la que tenga)`}
+          aria-label="Pegar animación"
+        >
+          <Icon name="clipboard" size={12} />
         </button>
       )}
     </span>
@@ -1490,7 +1571,13 @@ function ParamControls({
           <span className="param-label">
             <span>{def.label}</span>
             {onToggleKey && (
-              <KeyButtons state={state} cabeza={cabeza} onToggle={onToggleKey} target={keyTarget} />
+              <KeyButtons
+                state={state}
+                cabeza={cabeza}
+                onToggle={onToggleKey}
+                target={keyTarget}
+                rango={def}
+              />
             )}
           </span>
           <NumberValue
