@@ -86,3 +86,20 @@ este informe. En la vista previa el mapa se rehace a 252 px como mucho cada 0,06
   **pendiente de probar con fotos y vídeos de Hugo** antes de comprometer la fase 3.
 - Con Tauri (WKWebView), WebGPU no está garantizado en todas las versiones de macOS; allí se
   podría usar onnxruntime nativo.
+
+## Sin conexión (2026-10-07)
+
+Para el paquete que se da a terceros, la profundidad ya no necesita internet. `depth.ts` busca el
+modelo primero en `public/modelos/onnx-community/depth-anything-v2-small/` y solo si no está lo
+pide a Hugging Face; el wasm de ONNX Runtime va dentro del build en vez de bajarse de jsdelivr.
+Los dos `config` se versionan; los pesos no (`.gitignore`). Para bajarlos:
+
+```bash
+cd public/modelos/onnx-community/depth-anything-v2-small
+B=https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main
+mkdir -p onnx
+curl -fL -o onnx/model_quantized.onnx $B/onnx/model_quantized.onnx   # q8, camino WASM
+curl -fL -o onnx/model_fp16.onnx      $B/onnx/model_fp16.onnx        # fp16, camino WebGPU
+```
+
+`scripts/empaquetar.sh` no deja empaquetar si faltan.

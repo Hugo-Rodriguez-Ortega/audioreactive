@@ -1,4 +1,6 @@
 import * as ort from 'onnxruntime-web'
+import ortWasm from '../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url'
+import ortMjs from '../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs?url'
 import {
   MODELOS,
   STEMS,
@@ -85,6 +87,12 @@ self.onmessage = async (e: MessageEvent<PeticionStems>) => {
     // The number of threads is decided here and not left to chance: with the
     // page not isolated there is no `SharedArrayBuffer` and it has to fall back
     // to one, which is slow but works.
+    // ONNX Runtime's own glue as a file apart, not the copy bundled into this
+    // worker: its threads are workers that load that glue, and in the build the
+    // bundled copy's URL is THIS file, so each thread started a stems worker
+    // instead and the separation hung at 0 % (it only worked in development,
+    // where nothing is bundled).
+    ort.env.wasm.wasmPaths = { wasm: ortWasm, mjs: ortMjs }
     ort.env.wasm.numThreads = self.crossOriginIsolated
       ? Math.min(8, navigator.hardwareConcurrency || 4)
       : 1

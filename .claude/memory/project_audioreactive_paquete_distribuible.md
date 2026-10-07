@@ -1,33 +1,30 @@
 ---
 name: project-audioreactive-paquete-distribuible
-description: Existe un paquete redistribuible del visualizador en ~/Desktop/audioreactive; cómo se regenera y quién lo usa.
-metadata: 
-  node_type: memory
+description: El paquete para terceros (app compilada, offline, Mac) se genera con scripts/empaquetar.sh; qué lleva, cómo se verifica y quién lo usa.
+metadata:
   type: project
-  originSessionId: d34da028-e61c-4cf9-b7b3-1b456bfef45d
-  modified: 2026-08-09T08:54:35.137Z
 ---
 
-Hay un paquete listo para dar a terceros en `~/Desktop/audioreactive/` (y su
-`~/Desktop/audioreactive.zip`), fuera del repositorio: `app/` con el build,
-`.servidor/` con un servidor estático en Python y Node sin dependencias,
-`ARRANCAR.command` y `LEEME.txt`. Arranca en `http://localhost:5173` (o el
-siguiente puerto libre) y no descarga nada.
+El paquete para dar a terceros se genera con `bash scripts/empaquetar.sh` → `~/Desktop/audioreactive/`
+y `~/Desktop/audioreactive.zip` (~192 MB). Lleva `app/` (el build, con los modelos de stems y de
+profundidad dentro), `.servidor/` (Python y Node sin dependencias, COOP same-origin + COEP
+require-corp, puerto 5173 o el siguiente), `ARRANCAR.command` y `LEEME.txt`. Las plantillas viven en
+`scripts/paquete/`. Funciona **sin internet** desde el 2026-10-07: el script se niega a empaquetar si
+faltan los `.onnx` (fuera de Git; ver `docs/SPIKE-STEMS.md` y `docs/SPIKE-DEPTH-MAP.md`).
 
-Regenerarlo tras tocar el código:
+**Why:** los tests e2e corren contra el dev server, que no empaqueta nada, y el build se comporta
+distinto: el 2026-10-07 la separación en stems se colgaba al 0 % solo en el build (los hilos de ONNX
+Runtime arrancaban el propio `stems.worker` porque ort iba empaquetado dentro). Se arregló dando a
+ort su `.mjs`/`.wasm` aparte (`wasmPaths`) en `stems.worker.ts` y `depth.ts`.
 
-    pnpm build
-    rsync -a --delete dist/ ~/Desktop/audioreactive/app/
-    cd ~/Desktop && rm -f audioreactive/.DS_Store audioreactive/app/.DS_Store
-    zip -qr audioreactive.zip audioreactive -x '*.DS_Store'
+**How to apply:** antes de entregar un paquete, verificar el zip descomprimido con Chrome real
+(Playwright `channel: 'chrome'`, el headless de Playwright no está instalado) bloqueando toda
+petición fuera de localhost: stems hasta `.stem-grid button`, y profundidad con un build
+`NODE_ENV=development vite build --mode development` para tener `window.__depth` (sin WebGPU:
+`delete Navigator.prototype.gpu`, camino q8). Nunca con el dev server de Hugo.
 
-No hay script de empaquetado en el repositorio: si se repite mucho, merece uno.
+Desde el 9 de agosto de 2026 lo usa un amigo de Hugo en su Mac con Chrome, primer usuario externo
+(de ahí salió `src/engine/rescateAudio.ts`). Sus fallos se reproducen sirviendo el build, no con el
+dev server.
 
-Desde el 9 de agosto de 2026 lo usa un amigo de Hugo en su propio Mac, con
-Chrome. Es el primer usuario externo del proyecto, y de ahí salió el arreglo de
-los formatos de audio que Chrome no decodifica (ver `src/engine/rescateAudio.ts`
-y `tests/e2e/audio-formatos.mjs`). Cualquier fallo que reporte se reproduce
-sirviendo `dist/` con `python3 -m http.server` y no con el dev server: los
-hooks `window.__store` / `window.__audio` sólo existen en desarrollo.
-
-Relacionado: [[project-audioreactive-stack]], [[feedback-audioreactive-dev-server]].
+Relacionado: [[project-audioreactive-stack]], [[feedback-audioreactive-dev-server]], [[project-audioreactive-stems]], [[project-audioreactive-profundidad]].

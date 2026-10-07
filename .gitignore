@@ -46,3 +46,7 @@ tests/visual/*-actual.png
 # (10.5281/zenodo.6513062, `onnx_A.zip`) y se descomprimen aquí — ver
 # `docs/SPIKE-STEMS.md`.
 public/modelos/stems/*.onnx
+
+# Los pesos del mapa de profundidad (Depth Anything V2 Small, Apache-2.0): ~77 MB,
+# tampoco van a Git. Se bajan de Hugging Face — ver `docs/SPIKE-DEPTH-MAP.md`.
+public/modelos/onnx-community/**/*.onnx

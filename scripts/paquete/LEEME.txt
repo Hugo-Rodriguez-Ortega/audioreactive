@@ -1,0 +1,61 @@
+AUDIO REACTIVE — paquete de prueba
+==================================
+
+Visualizador audio-reactivo: cargas una canción, montas capas (imágenes,
+vídeo, texto, formas, efectos) que reaccionan al sonido y exportas imagen
+o vídeo. Todo funciona en tu ordenador, SIN internet: no se sube nada.
+
+Versión: __VERSION__
+
+
+REQUISITOS
+----------
+- Un Mac.
+- Google Chrome (Safari y Firefox no sirven: les faltan piezas que usa).
+- python3 o node. Casi todos los Mac ya tienen python3; si no, la Terminal
+  te lo dirá y basta con ejecutar:   xcode-select --install
+
+
+INSTALAR Y ARRANCAR (en la Terminal)
+------------------------------------
+1. Mueve audioreactive.zip a donde quieras (por ejemplo, la carpeta de tu
+   usuario) y en la Terminal:
+
+     cd ~                       # o la carpeta donde esté el zip
+     unzip audioreactive.zip
+     xattr -dr com.apple.quarantine audioreactive
+
+   (La línea de xattr quita la marca de "descargado de internet" para que
+   macOS no bloquee el arranque.)
+
+2. Arranca:
+
+     bash audioreactive/ARRANCAR.command
+
+   Se abre Chrome solo en http://localhost:5173 (o el siguiente puerto
+   libre). Deja la ventana de la Terminal abierta mientras lo uses.
+   Para cerrar: Ctrl+C en la Terminal.
+
+   La próxima vez basta con el paso 2 (o doble clic en ARRANCAR.command).
+
+
+COSAS QUE CONVIENE SABER
+------------------------
+- Los proyectos se guardan dentro de Chrome (en este navegador y este
+  puerto). Si borras los datos de navegación, se pierden. Para guardarlos
+  de verdad: panel de Proyectos -> exportar a fichero .arproj.
+- Separar instrumentos (stems: voz, batería, bajo, resto) y el mapa de
+  profundidad de fotos/vídeo usan modelos de IA que van dentro de este
+  paquete. La primera vez tardan unos segundos en cargar; la separación de
+  una canción entera puede tardar un par de minutos.
+- Si algo falla: abre en Chrome Ver > Opciones para desarrolladores >
+  Consola, haz una captura de los errores en rojo y mándasela a Hugo,
+  junto con qué estabas haciendo.
+- Diagnóstico rápido del navegador: http://localhost:5173/diagnostico.html
+
+
+QUÉ HAY DENTRO
+--------------
+  ARRANCAR.command   el lanzador
+  app/               la aplicación ya compilada, con los modelos
+  .servidor/         el servidor local (Python y Node, sin dependencias)

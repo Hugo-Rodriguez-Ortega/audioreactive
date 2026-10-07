@@ -12,9 +12,10 @@ import react from '@vitejs/plugin-react'
   `Access-Control-Allow-Origin` pero no `Cross-Origin-Resource-Policy`, así que
   con `require-corp` esa descarga se bloquearía y la profundidad dejaría de
   funcionar. `credentialless` deja pasar lo que se pide sin credenciales y
-  mantiene el aislamiento. El día que esos pesos se sirvan desde el propio
-  origen —que hace falta igual para el paquete distribuible y para Tauri—,
-  `require-corp` vuelve a ser posible.
+  mantiene el aislamiento. Desde el 2026-10-07 los pesos se sirven del propio
+  origen si están en `public/modelos/` (el paquete distribuible los lleva y su
+  servidor ya usa `require-corp`); aquí se mantiene `credentialless` porque en
+  desarrollo pueden faltar y caer a Hugging Face.
 
   Las mismas dos cabeceras tienen que ir en el despliegue, no solo aquí.
 */

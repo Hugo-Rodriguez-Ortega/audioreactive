@@ -1,4 +1,8 @@
 import { Texture } from 'pixi.js'
+// The wasm that transformers.js's own ONNX Runtime expects, from its package
+// (its `exports` do not list `dist/`, hence the relative path).
+import ortWasm from '../../node_modules/@huggingface/transformers/dist/ort-wasm-simd-threaded.jsep.wasm?url'
+import ortMjs from '../../node_modules/@huggingface/transformers/dist/ort-wasm-simd-threaded.jsep.mjs?url'
 
 /**
  * The DEPTH map of a photo or of a video (item 10 of the plan).
@@ -9,8 +13,8 @@ import { Texture } from 'pixi.js'
  * stored: the depth effects only read the texture.
  *
  * The library is loaded on demand, in its own chunk: whoever does not use these
- * effects downloads nothing. The model (~50 MB) is fetched from Hugging Face the
- * first time and the browser keeps it in its cache.
+ * effects downloads nothing. The model (~27 MB in q8, ~50 MB in fp16) is read
+ * from `public/modelos/` when it is there and from Hugging Face otherwise.
  *
  * The map runs from 0 (far) to 1 (near), normalised per image: the model gives a
  * RELATIVE depth, with no metres, and that way «Focus at 0.8» means the same
@@ -95,6 +99,15 @@ function cargarModelo() {
   if (!pipeline) {
     pipeline = (async () => {
       const tf = await import('@huggingface/transformers')
+      // Offline first: the weights are looked for under `/modelos/` (see
+      // `docs/SPIKE-DEPTH-MAP.md`) and only fetched from Hugging Face if they are
+      // not there, and the ONNX Runtime wasm ships with the build instead of
+      // coming from jsdelivr. That is what lets the packaged app run with no
+      // network at all.
+      tf.env.allowLocalModels = true
+      tf.env.localModelPath = '/modelos/'
+      const onnx = tf.env.backends.onnx as { wasm?: { wasmPaths?: unknown } }
+      if (onnx.wasm) onnx.wasm.wasmPaths = { wasm: ortWasm, mjs: ortMjs }
       const gpu = typeof navigator !== 'undefined' && 'gpu' in navigator
       try {
         return (await tf.pipeline('depth-estimation', MODELO, gpu ? { device: 'webgpu', dtype: 'fp16' } : { dtype: 'q8' })) as never
