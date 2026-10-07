@@ -4,6 +4,7 @@ import { useProjects } from '../store/useProjects'
 import type { ProjectRecord } from '../store/persist'
 import { SaveCancelled, pickSaveTarget } from '../engine/saveTarget'
 import { StorageNote } from './StorageNote'
+import { formatBytes } from '../store/storage'
 
 function fmtDate(ts: number): string {
   const d = new Date(ts)
@@ -53,6 +54,10 @@ export function ProjectsPanel() {
   const importInput = useRef<HTMLInputElement>(null)
   const [editingName, setEditingName] = useState<string | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
+  const [saveState, setSaveState] = useState<{
+    kind: 'saving' | 'ok' | 'error'
+    text: string
+  } | null>(null)
   const blocked = switching || isExporting
 
   const active = list.find((r) => r.id === activeId)
@@ -63,6 +68,16 @@ export function ProjectsPanel() {
       void removeProject(record.id)
     }
   }
+
+  // While the file is being written, closing the tab would leave it empty on
+  // disk (the dialog creates it before anything is written): ask first.
+  const saving = saveState?.kind === 'saving'
+  useEffect(() => {
+    if (!saving) return
+    const hold = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', hold)
+    return () => window.removeEventListener('beforeunload', hold)
+  }, [saving])
 
   async function onExportFile() {
     // The destination first: it makes use of the click gesture (see
@@ -81,8 +96,27 @@ export function ProjectsPanel() {
       if (!(e instanceof SaveCancelled)) console.error(e)
       return
     }
-    const out = await exportActive()
-    if (out) await destino.write(out.blob)
+    // Every step is said out loud. A save that failed in silence once left a
+    // 0-byte file that looked like a good one.
+    setSaveState({ kind: 'saving', text: `Guardando ${destino.fileName}… no cierres la pestaña.` })
+    try {
+      const out = await exportActive()
+      if (!out) throw new Error('No hay proyecto abierto')
+      await destino.write(out.blob)
+      setSaveState({
+        kind: 'ok',
+        text: destino.chosen
+          ? `Guardado ${destino.fileName} (${formatBytes(out.blob.size)}).`
+          : `${destino.fileName} (${formatBytes(out.blob.size)}) va a Descargas.`,
+      })
+    } catch (e) {
+      console.error(e)
+      const why = e instanceof Error ? e.message : String(e)
+      setSaveState({
+        kind: 'error',
+        text: `No se ha guardado ${destino.fileName} (${why}). El proyecto sigue a salvo en este navegador: vuelve a exportarlo.`,
+      })
+    }
   }
 
   async function onImportFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -145,7 +179,7 @@ export function ProjectsPanel() {
         <button
           className="add-effect-btn"
           onClick={() => void onExportFile()}
-          disabled={blocked || !active}
+          disabled={blocked || !active || saving}
           title="Guarda el proyecto abierto como fichero .arproj (imágenes y audio incluidos)"
         >
           ⤓ Exportar
@@ -160,6 +194,11 @@ export function ProjectsPanel() {
         </button>
       </div>
 
+      {saveState && (
+        <p className={`project-save ${saveState.kind === 'error' ? 'export-error' : 'hint'}`}>
+          {saveState.text}
+        </p>
+      )}
       {importError && <p className="export-error">{importError}</p>}
 
       <StorageNote />

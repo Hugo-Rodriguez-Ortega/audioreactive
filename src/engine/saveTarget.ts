@@ -73,6 +73,7 @@ interface FilePickerWindow {
 
 interface FileSystemFileHandleLike {
   name: string
+  getFile?: () => Promise<{ size: number }>
   createWritable: () => Promise<{
     write: (
       data: Blob | { type: 'write'; position: number; data: BufferSource },
@@ -134,6 +135,15 @@ export async function pickSaveTarget(options: PickOptions): Promise<SaveTarget> 
           throw error
         }
         await writable.close()
+        // The dialog already left the file on disk, EMPTY. If the write did not
+        // really land, what stays behind looks like a good save and is not
+        // (it happened with a 1.3 GB project): check it before saying so.
+        const onDisk = await handle.getFile?.()
+        if (onDisk && onDisk.size !== blob.size) {
+          throw new Error(
+            `El fichero quedó incompleto (${onDisk.size} de ${blob.size} bytes)`,
+          )
+        }
       },
       async openStream() {
         const writable = await handle.createWritable()
