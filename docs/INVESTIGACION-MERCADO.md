@@ -619,7 +619,7 @@ evidencia de primera mano a tres decisiones abiertas del proyecto:
   piezas web (`blobSketch`, `echoDoodle`), NFTs. Sale de la lista de competidores y pasa a
   inspiración. `[V]`
 
-- **Throwie** (app web, vista en [este reel](https://www.instagram.com/reel/DcbnDsxueYi/)) —
+- **Throwie** (app web, vista en [este reel](https://www.instagram.com/reel/DcbnDsxueYi/)) — *corregido en §11.3: tiene mucha más variedad de la que aquí se le da* —
   aplicada a texto o imagen, genera en tiempo real patrones de garabato / hifas de hongo sobre el
   material del usuario, gratis y en el navegador. **Indirecto**, falla el filtro 1: es un
   generador de UNA textura, no un editor por capas, y no tiene nada de audio. Interesa por dos
@@ -638,6 +638,13 @@ evidencia de primera mano a tres decisiones abiertas del proyecto:
 
 A partir del **10 de octubre de 2026** el acceso queda limitado y **se borran los datos de las
 cuentas**; piden a los usuarios que exporten su trabajo antes.
+
+> **Corrección del 2026-10-04.** Hugo entró en la web: no es un cierre definitivo, sino una
+> reinvención. El aviso se titula *"Visu.Haus is changing"* y termina con *"We're exploring what
+> might come next for Visu.Haus"*. La plataforma actual se retira y los proyectos se borran el
+> 10 de octubre, pero la marca sigue. **Vuelve a ser competidor directo posible**: cuando abra la
+> nueva versión, Hugo la prueba y da su análisis. Los argumentos 2 y 3 de abajo siguen en pie: a
+> los usuarios les borran el trabajo igual. El 1 queda en el aire hasta ver qué relanzan.
 
 Como competidor pasa a amenaza nula. Como argumento vale mucho más:
 
@@ -719,3 +726,76 @@ sonido para videoclips, y Mosh-Pro es un editor de glitch. Sin verificar. `[?]`
 
 **Pendiente de Hugo:** usarlo una tarde con su material y apuntar sus conclusiones —qué le gusta de
 la interfaz, qué echa en falta, si lo ve rival— antes de que se mezclen con este análisis.
+
+---
+
+## Bloque 11 — Barrido I0 y clasificación de Hugo (2026-10-07)
+
+> Primer paso de la reorganización del 2026-10-04 (barrido → seis directos → huecos → concepto).
+> Claude junta y contrasta la lista (este documento, la panorámica de UDIT y las páginas de
+> competidores de Notion) y la verifica en la web. **La clasificación es de Hugo.** La ficha viva de
+> cada herramienta está en la base de Notion *Competidores directos*, columnas «Clasificación» y
+> «Opinión Hugo». Las ideas de interfaz están en *Competidores | Referencias de interfaz*.
+
+### 11.1 · Tres directos nuevos `[V]` (webs consultadas el 2026-10-07)
+
+- **Mosh-Pro** ([moshpro.app](https://moshpro.app/)). *"Unlimited creative real-time effects for
+  image + video"*. App de escritorio para Mac y Windows. Capas de imagen o vídeo con modo de fusión,
+  opacidad, escala y posición; los efectos se sincronizan con un MP3 o con el micro, por bandas de
+  frecuencia o por BPM. 4K a 60 fps, con transparencia y en MP4, WEBM, GIF o PNG. Pago único de 49 $
+  o 24 $/año, con Mosh-Lite gratis. Pasa los tres filtros: **amenaza alta**. Corrige el «editor de
+  glitch, sin verificar» de §10.9.
+- **Beatsee** ([beatsee.app](https://beatsee.app/)). *"Your music, moving"*. En el navegador, por
+  plantillas y capas (*"every object, every layer"*), que laten con graves, medios y agudos. Admite
+  imágenes, vídeos y modelos 3D propios, pero solo en los planes de pago: Producer 9,99 $/mes y
+  Studio 29,99 $/mes. El plan gratis exporta a 1080p con marca de agua. Público: creadores de
+  contenido, DJs y músicos. **Amenaza media.**
+- **PulseForge** ([GitHub](https://github.com/TheAwaken1/PulseForge)). MIT, 16 estrellas. Editor
+  local por capas en el navegador, importa imágenes y vídeos, y los efectos apuntan a bandas o a los
+  golpes detectados. Export MP4 determinista hasta 4K. Es casi un espejo técnico de Audio Reactive;
+  **amenaza baja** por tracción.
+
+Otros datos verificados el mismo día. Ladybug confirma el audio en su web (*"Bind any control to
+the signal and let the track move it"*) y el plan gratis da ahora 5 exports Pro y después 2 al mes.
+Greyland Visual Lab tiene Lite gratis y Pro a 39 $. Solartap TS-100 exporta gratis con marca de agua
+y vende créditos para quitarla; solo se carga la canción, no material propio.
+
+### 11.2 · La clasificación de Hugo
+
+| Grupo | Herramientas | Por qué (palabras de Hugo, resumidas) |
+|---|---|---|
+| **Directos — en análisis** | Ladybug, Mosh-Pro, Beatsee, Sketch Tools, PulseForge | Hugo los está analizando a fondo; su opinión llega después |
+| **En pausa** | Visu.Haus | No se retira: web y software cerrados a la espera de volver con novedades; se verá lo que traen |
+| **Indirectos con ideas** | Throwie, Tooooools | Interfaz completamente limpia y simple; muchos presets, muy intuitivos de encadenar y editar. Throwie tiene un **sistema de commits** para guardar, cambiar y eliminar avances |
+| | Effect.app | Muchas posibilidades de efectos y buenos resultados. No preocupa como directo: trabaja con presets más que creando desde cero, y no toca audio |
+| | Solartap TS-100 | Muy interesante en diseño de interfaz |
+| | Toolbox.Design | Investigación e interés de interfaz |
+| | Noise Canvas | Al ser open source se pueden sacar ideas de ahí; hay que hablarlo |
+| **Archivo** (memoria, no aporta) | Audioframe, VVavy, WaveForge, VibeDJ | VibeDJ son solo presets para visuales de DJ en directo |
+| | Greyland Visual Lab | Investigación de mercado interesante, pero es un visualizador dentro de los DAW: ni export ni edición |
+| | Synesthesia, Resolume, VDMX, HeavyM, Magic Music Visuals | VJ en directo: se guardan como análisis y como parte del proceso |
+| **Fuera** | Vizzy.io, Wav2Bar | Muy simples y anticuados |
+| | EchoWave Video Maker | Editor clásico básico, claramente *vibe-coded*: lejos de un proyecto profesional |
+| | Headliner, Kapwing, Renderforest | No tienen nada que ver |
+| **Referencias de interfaz** | CapCut, Canva, Premiere, DaVinci, Kdenlive · After Effects + Trapcode Sound Keys, Blender · Cavalry, Rive, Jitter, Lottie Lab, Linearity Move, Alight Motion · TouchDesigner, Notch, cables.gl, Max/Jitter | Solo para estudiar el diseño de interfaz y sus estándares |
+| **Archivado sin seguir** | Infinite, Neural Frames, freebeat, Kaiber, projectM, Butterchurn, ZGameEditor, Specterr, Music Visualizer Lab, musicvisualizer.net, el visualizador de CapCut, EFEKT, MRKD, TiXL, vvvv, Smode, ossia score, Vuo, Isadora, Hydra, KodeLife, Colin Reid | No los mencionó: se conserva lo escrito, pero no entran en los siguientes pasos |
+
+### 11.3 · Qué cambia
+
+1. **El criterio se amplía.** Los tres filtros siguen decidiendo quién compite, pero Hugo añade un
+   cuarto juicio que no es de mercado: **calidad**. Sale fuera lo simple, lo anticuado o lo
+   *vibe-coded* aunque pase los filtros (Vizzy, Wav2Bar, EchoWave), porque el proyecto apuesta por
+   la profesionalidad técnica y el buen diseño de interfaces. Esto corrige la ficha de Vizzy, que
+   en la base de Notion estaba como amenaza alta.
+2. **Aparece un uso nuevo de los indirectos: la interfaz.** Throwie, Tooooools, Effect.app,
+   Solartap y Toolbox.Design no compiten, pero se estudian por cómo están diseñados. La idea más
+   concreta es el **historial de commits de Throwie**.
+3. **Corrección de §10.5.** Throwie no es «un generador de UNA textura»: es un conjunto de efectos
+   encadenables (halftone, sketch, grain, motion blur, detección de bordes, patrones) sobre imagen y
+   texto, *"an experimental toolkit for generative typography, graphic design and image
+   manipulation with vandal aesthetics"*.
+4. **Corrección de §10.6.** Visu.Haus queda **en pausa**, no muerta.
+5. **Investigación de estilo de UI** apuntada en Plan TFG sin fecha: va después de marca y branding.
+
+**Pendiente:** la opinión de Hugo sobre los cinco directos y la línea de marca de cada uno (claim,
+target, tono e identidad) para las fichas dobles de I3.
