@@ -59,3 +59,28 @@ El estudio completo con fuentes vive en **`docs/INVESTIGACION-MERCADO.md`** (enc
   r/vjing = 43.000 miembros.
 
 Ver [[project_audioreactive_prioridades]] y [[project_audioreactive_roadmap]].
+
+## Lo que Hugo concluyó al probar los directos (2026-10-12/13, I0)
+
+Probó Ladybug, Mosh-Pro, Beatsee y Sketch Tools. Por cercanía: **1 Sketch Tools · 2 Beatsee ·
+3 Mosh-Pro · 4 Ladybug**. El detalle está en la base «Competidores directos» de Notion (UDIT).
+
+- **Ganamos en potencia de audio, perdemos en claridad.** Nadie controla curva, ataque y
+  sensibilidad por parámetro como nosotros, pero el modal «React to» de Sketch Tools se entiende
+  mejor que nuestra modulación. Al diseñar la UI de modulación, lo simple va delante y lo fino
+  detrás.
+- **Audio-reactivo al 50/50 con lo visual.** Ningún competidor lo pone en el centro.
+- **Construir desde cero, no presets de trends.** Todos van de plantillas: arrastras, tocas dos
+  parámetros y exportas. Hugo no quiere eso. Los presets sí, pero como punto de partida editable
+  y separados con claridad de los efectos.
+- **Centrarse en 2D.** Varios se dispersan en 3D y en «tools» generativas. Hugo lo ve como
+  debilidad suya, no como hueco nuestro.
+- **El branding del sector está por hacer**: naming literal y vacío, sin narrativa ni ideal. El
+  diferencial de marca es vender un ideal, una narrativa y un lifestyle, con el branding coherente
+  en usabilidad, narrativa e interfaz.
+- **El target es compartido** (diseñadores y gente del audiovisual que quieren resultados potentes
+  con poco esfuerzo). No se diferencia por el público, sino por la propuesta.
+
+**Cómo aplicarlo:** ante una feature, preguntarse si la hace más legible o solo más potente; la
+potencia ya la tenemos. No proponer packs de presets de moda como reclamo. Ideas concretas de
+software en ROADMAP.md, «Ideas que salen del análisis de competencia».

@@ -2067,6 +2067,23 @@ tocando la interfaz. Por eso el detalle vive en el hub UDIT y aquí queda el res
 | **Investigación UI** — fuentes de calidad (libros, vídeos, documentación) para aprender antes de diseñar la interfaz | El guion ya existía desde el 19 con su bibliografía académica; lo que faltaba —y es lo que pedía la nota— era el material **audiovisual y de documentación**. Añadido: seis charlas ordenadas por rentabilidad (Bret Victor, Engelbart, Alan Kay, el rediseño de Blender 2.8), documentación en línea, tres libros de oficio y cómo conseguirlo sin gastar | Ya hecho (la lectura, aparte) | **Ahora**, es lo que alimenta todo lo demás | UDIT · `investigacion_ui.md` §4 bis |
 | **Notion frente a Obsidian** — solo quería saber, sin intención de migrar | Contestado. La conclusión útil: **el hub UDIT ya es una bóveda de Obsidian** (carpeta de Markdown enlazado con Git), así que instalarlo no migraría nada, solo añadiría una ventana encima. El reparto actual es el correcto: Notion para capturar, el repo para redactar y razonar | — | **No cambiar nada** | UDIT · `00_General/notion_vs_obsidian.md` |
 
+### Ideas que salen del análisis de competencia *(I0, 2026-10-12/13)*
+
+Hugo probó Ladybug, Mosh-Pro, Beatsee y Sketch Tools. Su análisis completo está en las fichas de
+la base «Competidores directos» de Notion; aquí queda solo lo que pide software. **Sin fecha ni
+estimación fina**: entran en el plan cuando Hugo las ordene en Notion.
+
+| Qué | De dónde | Notas |
+|---|---|---|
+| **Hacer legible el control fino del audio** | Sketch Tools (modal «React to») y Beatsee (nota musical al pasar el ratón por un parámetro) | Es la conclusión más importante para el software. Nuestra modulación (curva, ataque, sensibilidad y banda por mando) es mucho más potente, pero la de Sketch Tools **se entiende mejor**. Tantas opciones pueden jugar en contra: hace falta una capa simple delante y lo fino detrás. Va con el análisis de interfaz (I6). |
+| **Onda del audio visible y estética** en la parte inferior | Sketch Tools | Para que se entienda de un vistazo que eso es el audio. Hoy la línea de tiempo no lo enseña así. |
+| **Puntos sobre el mapa de profundidad, tipo Gaussian splat** | Sketch Tools | Feature nueva sobre el depth map que ya existe (bloque E). Sin estudiar. |
+| **Audios de muestra libres de derechos** | Beatsee exige un audio para empezar; Ladybug trae los suyos | ⚠️ Choca con el punto 1 del bloque A (*sample pack*, **aparcado por Hugo el 2026-09-18**). Pendiente de que Hugo lo confirme y lo saque de aparcado. |
+| **Separar con claridad efecto / preset / plantilla**, con presets simples y presets complejos | Beatsee (los tiene, pero desordenados) | Presets complejos que nosotros no tenemos, sin convertir la app en una colección de presets de moda. |
+| **Construir efectos complejos** (blob tracking al estilo de TouchDesigner) | Beatsee y nota anterior de Hugo | En el repo no hay ninguna fila de blob tracking: apuntado aquí. |
+| **Datamosh** | Beatsee | ⚠️ **Se evaluó y se descartó el 2026-08-06** (ver «Umbral con niveles, Relieve y Calor»): el datamosh real es corrupción de códec y en WebGL solo cabe una simulación sobre las estelas, que es trabajo de motor. Si se retoma, es por esa vía. |
+| **LFO tan legible como el de Mosh-Pro** | Mosh-Pro | El editor visual de LFO ya está hecho (2026-09-19). Lo que se aprende es la presentación: loops perfectos que se entienden sin explicarlos. |
+
 ### Transformar varias capas a la vez ✅ *(2026-09-20)*
 
 Con varias capas marcadas se pintaba un marco por capa pero las asas seguían siendo las de la capa
