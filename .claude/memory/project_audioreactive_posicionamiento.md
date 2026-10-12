@@ -68,7 +68,9 @@ Probó Ladybug, Mosh-Pro, Beatsee y Sketch Tools. Por cercanía: **1 Sketch Tool
 - **Ganamos en potencia de audio, perdemos en claridad.** Nadie controla curva, ataque y
   sensibilidad por parámetro como nosotros, pero el modal «React to» de Sketch Tools se entiende
   mejor que nuestra modulación. Al diseñar la UI de modulación, lo simple va delante y lo fino
-  detrás.
+  detrás. **Matiz (contraste con su código, 2026-10-13):** su «React to» SÍ tiene curva,
+  attack/decay/release, umbral y LFO; lo que pasa es que lo esconde bien. No vender «más potencia»
+  como diferencial frente a Sketch Tools sin comprobarlo.
 - **Audio-reactivo al 50/50 con lo visual.** Ningún competidor lo pone en el centro.
 - **Construir desde cero, no presets de trends.** Todos van de plantillas: arrastras, tocas dos
   parámetros y exportas. Hugo no quiere eso. Los presets sí, pero como punto de partida editable
