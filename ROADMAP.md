@@ -2069,13 +2069,13 @@ tocando la interfaz. Por eso el detalle vive en el hub UDIT y aquí queda el res
 
 ### Ideas que salen del análisis de competencia *(I0, 2026-10-12/13)*
 
-Hugo probó Ladybug, Mosh-Pro, Beatsee y Sketch Tools. Su análisis completo está en las fichas de
+Hugo probó Ladybug, Mosh-Pro, Beatsee y Sketch Tools (PulseForge queda fuera). Su análisis completo está en las fichas de
 la base «Competidores directos» de Notion; aquí queda solo lo que pide software. **Sin fecha ni
 estimación fina**: entran en el plan cuando Hugo las ordene en Notion.
 
 | Qué | De dónde | Notas |
 |---|---|---|
-| **Hacer legible el control fino del audio** | Sketch Tools (modal «React to») y Beatsee (nota musical al pasar el ratón por un parámetro) | Es la conclusión más importante para el software. Nuestra modulación (curva, ataque, sensibilidad y banda por mando) es mucho más potente, pero la de Sketch Tools **se entiende mejor**. Tantas opciones pueden jugar en contra: hace falta una capa simple delante y lo fino detrás. Va con el análisis de interfaz (I6). **Ojo, contraste con su código (2026-10-13):** el panel «React to» de Sketch Tools sí tiene floor/ceiling/curve, attack/decay/threshold, release y LFO, así que la ventaja en potencia es menor de lo que parecía al usarlo. Lo que enseña es que **esconde bien** esa potencia. |
+| **Hacer legible el control fino del audio** | Sketch Tools (modal «React to») y Beatsee: al pasar el ratón por un parámetro sale una nota musical; al pulsarla se abre un modal donde se apilan y controlan los efectos audio-reactivos, así que se ve de un vistazo qué escucha al audio y qué no. Hugo lo guarda como ideal | Es la conclusión más importante para el software. Nuestra modulación (curva, ataque, sensibilidad y banda por mando) es mucho más potente, pero la de Sketch Tools **se entiende mejor**. Tantas opciones pueden jugar en contra: hace falta una capa simple delante y lo fino detrás. Va con el análisis de interfaz (I6). **Ojo, contraste con su código (2026-10-13):** el panel «React to» de Sketch Tools sí tiene floor/ceiling/curve, attack/decay/threshold, release y LFO, así que la ventaja en potencia es menor de lo que parecía al usarlo. Lo que enseña es que **esconde bien** esa potencia. |
 | **Onda del audio visible y estética** en la parte inferior | Sketch Tools | Para que se entienda de un vistazo que eso es el audio. Hoy la línea de tiempo no lo enseña así. |
 | ~~**Puntos sobre el mapa de profundidad, tipo Gaussian splat**~~ | Sketch Tools | **Descartado por Hugo el 2026-10-13.** (Sketch Tools tiene un modo «dots» en su Depth Map.) |
 | **Audios de muestra libres de derechos** | Beatsee exige un audio para empezar; Ladybug trae los suyos | **Hugo lo saca de aparcado el 2026-10-13**, pero no como el *sample pack* propuesto en el bloque A: antes hay que decidir QUÉ audios se ofrecen (estilos, duración, licencia). Va al backlog sin fecha. |
