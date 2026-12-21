@@ -1,32 +1,40 @@
-# React + TypeScript + Vite
+# audioreactive
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+An open source, audio-reactive visual tool for graphic designers.
+Drop in an image and a piece of music, stack visual effects as layers, and export a video or a sequence of frames. No node graphs and no code.
 
-Currently, two official plugins are available:
+Audio-reactive visuals are usually built in node-based environments aimed at programmers and VJs. Graphic designers think in layers, type and composition, so this tool is organised the way they already work.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+This project is the final degree project (TFG) of Hugo Rodríguez Ortega, 4th-year Graphic Design, UDIT (Madrid), course 2026-27. It is developed in the open and licensed under GPL-3.0.
 
-## React Compiler
+## What it does
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Layers of effects driven by the audio (spectrum, beats, stems), with keyframes and LFOs.
+- Import of SVG, PSD and AI files as layers, plus text and vector shapes.
+- Live audio input and recording, and export to video or PNG sequence.
+- Runs in the browser (React, TypeScript, Vite, PixiJS).
 
-## Expanding the Oxlint configuration
+## Research behind it
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+The thesis has two research strands, published openly alongside the software:
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+1. The historical relationship between graphic design and music in Europe and Spain, 1910 to today.
+2. The history and theory of the interfaces of creative tools.
+
+## Run it
+
+Requires Node 22 or newer and pnpm.
+
+```
+pnpm install
+pnpm dev
+pnpm check   # type-check, lint and unit tests
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Use of AI
+
+AI use is declared and logged, as the university requires. Claude Code is used as a development collaborator. See [docs/USO-IA.md](docs/USO-IA.md). Design decisions and research direction are the author's.
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
