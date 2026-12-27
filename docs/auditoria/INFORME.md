@@ -122,7 +122,8 @@ Medido con `node scripts/bench-waste.mjs` (10 capas a 1080p, M4 Pro), antes y de
 #### Estado de la oleada 4 (2026-12-27): hecha en parte
 
 - Hecho: `App.css` dividido en `src/styles/` (el CSS compilado es idéntico byte a byte); de `useStore.ts` salen `nodeFactory`, `preferences` y `modSource`, y del motor `mediaElements`.
-- Pendiente: el resto de `VisualEngine.ts` (antes ARQ-22), los dominios de `useStore.ts` y `EffectsPanel.tsx`. Solo mejoran el mantenimiento.
+- `EffectsPanel.tsx` pasa de 1.813 a 442 líneas, con las secciones de capa y los mandos en archivos propios.
+- Pendiente: el resto de `VisualEngine.ts` (antes ARQ-22) y los dominios de `useStore.ts`. Solo mejoran el mantenimiento.
 
 ### Oleada 5: inglés
 
@@ -131,16 +132,15 @@ Identificadores, archivos y tests en inglés, y diccionario `en`/`es` para unos 
 #### Estado de la oleada 5 (2026-12-27): interfaz hecha
 
 - Hecho: interfaz en inglés por defecto con selector a español (`src/i18n/`). Un test comprueba que cada texto tenga su traducción con los mismos huecos.
-- Pendiente: identificadores, nombres de archivo, tests y documentos en inglés; `public/diagnostico.html` y `scripts/paquete/LEEME.txt` sin traducir. Conviene que alguien revise el inglés en pantalla.
+- Traducidos también el lanzador, las instrucciones del paquete (`README.txt`) y la página de diagnóstico.
+- Pendiente: identificadores, nombres de archivo, tests y documentos internos en inglés. Conviene que alguien revise el inglés en pantalla.
 
 ## Además
 
 - AUD-8 y AUD-13 hechos: durante el export por fotogramas un diálogo modal bloquea la edición (grabar en directo no se bloquea).
-- Pruebas inestables: `duplicar-retardo` (fallaba ya antes de dividir el código; posible problema del anillo de retardo al exportar, sin investigar) y `stems-separar` (falló una vez dentro de la batería y pasa sola).
-
-## Fallo que ya existía
-
-`tests/e2e/bolas-svg.mjs` falla antes de tocar nada: los colores «Imagen» y «A elegir» no dan lo que el test espera.
+- BUG-9 y BUG-10 hechos: guardar, renombrar y borrar ya no se pisan, y lo editado mientras se abre un proyecto se guarda (`tests/e2e/guardado-concurrente.mjs`).
+- AUD-7 en parte: el análisis no retiene canciones anteriores, exportar la canción entera no la duplica y medir la sonoridad no crea dos copias temporales. Siguen las pistas separadas en memoria.
+- `duplicar-retardo` y `bolas-svg` fallaban por los propios tests, ya corregidos. Última batería: 67 de 67 y los dos golden idénticos.
 
 ## Limitaciones y escalabilidad
 
