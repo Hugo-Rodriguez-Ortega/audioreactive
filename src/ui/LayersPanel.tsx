@@ -575,6 +575,7 @@ export function LayersPanel() {
 
       <input
         ref={fileInput}
+        id="layer-files"
         type="file"
         accept="image/*,video/*,.svg,.psd,.ai,.pdf"
         multiple
