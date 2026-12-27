@@ -26,7 +26,7 @@ cp -R dist "$PAQ/app"
 cp scripts/paquete/servidor.py scripts/paquete/servidor.mjs "$PAQ/.servidor/"
 cp scripts/paquete/ARRANCAR.command "$PAQ/"
 chmod +x "$PAQ/ARRANCAR.command"
-sed "s|__VERSION__|$VERSION|" scripts/paquete/LEEME.txt > "$PAQ/LEEME.txt"
+sed "s|__VERSION__|$VERSION|" scripts/paquete/README.txt > "$PAQ/README.txt"
 # GPL-3.0 and the models' and libraries' own licences travel with the package.
 cp LICENSE "$PAQ/LICENSE.txt"
 node scripts/notice.mjs "$PAQ/NOTICE.txt"

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Audio Reactive · comprobar el sonido</title>
+    <title>Audio Reactive · sound check</title>
     <!--
       Página SUELTA a propósito: no importa nada del programa y no pasa por el
       empaquetado. Sirve justo para cuando la aplicación no funciona, así que no
@@ -99,36 +99,50 @@
   </head>
   <body>
     <main>
-      <h1>Comprobar el sonido</h1>
-      <p class="lead">
-        Dos pruebas, por orden. Si la primera falla, el problema es del navegador o
-        del Mac; si sólo falla la segunda, el problema es el archivo.
+      <h1 data-es="Comprobar el sonido">Sound check</h1>
+      <p class="lead" data-es="Dos pruebas, por orden. Si la primera falla, el problema es del navegador o del Mac; si sólo falla la segunda, el problema es el archivo.">
+        Two tests, in order. If the first fails, the problem is the browser or the
+        Mac; if only the second fails, it is the file.
       </p>
 
       <section>
-        <h2>1 · ¿Suena este navegador?</h2>
-        <p>Sube el volumen y pulsa. Tienen que sonar dos segundos de pitido.</p>
-        <button id="pitido">Reproducir un pitido</button>
+        <h2 data-es="1 · ¿Suena este navegador?">1 · Does this browser play sound?</h2>
+        <p data-es="Sube el volumen y pulsa. Tienen que sonar dos segundos de pitido.">Turn the volume up and press. You should hear a two-second beep.</p>
+        <button id="pitido" data-es="Reproducir un pitido">Play a beep</button>
         <dl id="estado-audio"></dl>
       </section>
 
       <section>
-        <h2>2 · ¿Se puede leer tu archivo?</h2>
-        <p>Elige el mismo archivo de música que no te funcionaba.</p>
+        <h2 data-es="2 · ¿Se puede leer tu archivo?">2 · Can your file be read?</h2>
+        <p data-es="Elige el mismo archivo de música que no te funcionaba.">Choose the same music file that was not working.</p>
         <input type="file" id="fichero" accept="audio/*" />
         <dl id="estado-fichero"></dl>
       </section>
 
       <section>
-        <h2>3 · Mandar el resultado</h2>
-        <button class="suave" id="copiar">Copiar el informe</button>
-        <pre id="informe">(haz las dos pruebas de arriba)</pre>
+        <h2 data-es="3 · Mandar el resultado">3 · Send the result</h2>
+        <button class="suave" id="copiar" data-es="Copiar el informe">Copy the report</button>
+        <pre id="informe" data-es="(haz las dos pruebas de arriba)">(run the two tests above)</pre>
       </section>
     </main>
 
     <script>
       const $ = (id) => document.getElementById(id)
       const informe = { navegador: navigator.userAgent }
+
+      // English unless the application is set to Spanish.
+      let es = false
+      try {
+        es = localStorage.getItem('audioreactive:lang') === 'es'
+      } catch {
+        // No storage: English.
+      }
+      const tr = (en, spanish) => (es ? spanish : en)
+      if (es) {
+        document.documentElement.lang = 'es'
+        document.title = 'Audio Reactive · comprobar el sonido'
+        for (const el of document.querySelectorAll('[data-es]')) el.textContent = el.dataset.es
+      }
 
       function pintar(destino, filas) {
         destino.innerHTML = ''
@@ -159,14 +173,17 @@
         informe.frecuencia = ctx.sampleRate
         informe.salida = ctx.destination.maxChannelCount
         pintar($('estado-audio'), [
-          ['Estado', ctx.state, ctx.state === 'running' ? 'ok' : 'mal'],
-          ['Frecuencia', ctx.sampleRate + ' Hz'],
-          ['Canales de salida', String(ctx.destination.maxChannelCount)],
+          [tr('State', 'Estado'), ctx.state, ctx.state === 'running' ? 'ok' : 'mal'],
+          [tr('Sample rate', 'Frecuencia'), ctx.sampleRate + ' Hz'],
+          [tr('Output channels', 'Canales de salida'), String(ctx.destination.maxChannelCount)],
           [
-            'Veredicto',
+            tr('Verdict', 'Veredicto'),
             ctx.state === 'running'
-              ? 'El navegador puede sonar. Si no has oído nada, mira el volumen del Mac, la salida de sonido elegida y que la pestaña no esté silenciada.'
-              : 'El navegador NO ha abierto la salida de sonido.',
+              ? tr(
+                  'The browser can play sound. If you heard nothing, check the Mac volume, the chosen sound output and that the tab is not muted.',
+                  'El navegador puede sonar. Si no has oído nada, mira el volumen del Mac, la salida de sonido elegida y que la pestaña no esté silenciada.',
+                )
+              : tr('The browser did NOT open the sound output.', 'El navegador NO ha abierto la salida de sonido.'),
             ctx.state === 'running' ? 'ok' : 'mal',
           ],
         ])
@@ -183,7 +200,7 @@
           for (let i = 0; i < n; i++) s += String.fromCharCode(v.getUint8(p + i))
           return s
         }
-        if (buffer.byteLength < 12) return 'desconocido'
+        if (buffer.byteLength < 12) return tr('unknown', 'desconocido')
         const m = txt(0)
         if (m === 'RIFF' && txt(8) === 'WAVE') return 'WAV'
         if (m === 'FORM' && (txt(8) === 'AIFF' || txt(8) === 'AIFC')) return 'AIFF'
@@ -202,7 +219,7 @@
           }
           return 'MP4/M4A'
         }
-        return 'desconocido'
+        return tr('unknown', 'desconocido')
       }
 
       $('fichero').addEventListener('change', async (e) => {
@@ -215,38 +232,42 @@
         const lectura = await new Promise((res) => {
           el.onloadedmetadata = () => res({ ok: true, duracion: el.duration })
           el.onerror = () => res({ ok: false, codigo: el.error && el.error.code })
-          setTimeout(() => res({ ok: false, codigo: 'sin respuesta' }), 15000)
+          setTimeout(() => res({ ok: false, codigo: tr('no answer', 'sin respuesta') }), 15000)
         })
         URL.revokeObjectURL(url)
 
         informe.archivo = {
           nombre: file.name,
-          tipo: file.type || '(sin tipo)',
+          tipo: file.type || tr('(no type)', '(sin tipo)'),
           tamano: file.size,
           formato,
           lee: lectura.ok,
           detalle: lectura.ok ? lectura.duracion : lectura.codigo,
         }
         pintar($('estado-fichero'), [
-          ['Nombre', file.name],
-          ['Formato real', formato],
-          ['Tamaño', (file.size / 1048576).toFixed(1) + ' MB'],
+          [tr('Name', 'Nombre'), file.name],
+          [tr('Real format', 'Formato real'), formato],
+          [tr('Size', 'Tamaño'), (file.size / 1048576).toFixed(1) + ' MB'],
           [
-            '¿Lo lee?',
+            tr('Readable?', '¿Lo lee?'),
             lectura.ok
-              ? 'Sí · ' + lectura.duracion.toFixed(1) + ' s'
-              : 'No (código ' + lectura.codigo + ')',
+              ? tr('Yes · ', 'Sí · ') + lectura.duracion.toFixed(1) + ' s'
+              : tr('No (code ', 'No (código ') + lectura.codigo + ')',
             lectura.ok ? 'ok' : 'mal',
           ],
           [
-            'Veredicto',
+            tr('Verdict', 'Veredicto'),
             lectura.ok
-              ? 'Este archivo se puede usar en el programa.'
+              ? tr('This file can be used in the application.', 'Este archivo se puede usar en el programa.')
               : formato === 'AIFF' || formato === 'CAF'
-                ? 'Este navegador no lee ' +
-                  formato +
-                  '. El programa intenta convertirlo solo; si tampoco, guárdalo como WAV o MP3.'
-                : 'Este navegador no sabe decodificar este archivo. Conviértelo a MP3 o WAV.',
+                ? tr(
+                    'This browser cannot read ' + formato + '. The application tries to convert it; if that fails too, save it as WAV or MP3.',
+                    'Este navegador no lee ' + formato + '. El programa intenta convertirlo solo; si tampoco, guárdalo como WAV o MP3.',
+                  )
+                : tr(
+                    'This browser cannot decode this file. Convert it to MP3 or WAV.',
+                    'Este navegador no sabe decodificar este archivo. Conviértelo a MP3 o WAV.',
+                  ),
             lectura.ok ? 'ok' : 'mal',
           ],
         ])
@@ -254,8 +275,8 @@
 
       $('copiar').addEventListener('click', async () => {
         await navigator.clipboard.writeText($('informe').textContent)
-        $('copiar').textContent = 'Copiado ✓'
-        setTimeout(() => ($('copiar').textContent = 'Copiar el informe'), 1500)
+        $('copiar').textContent = tr('Copied ✓', 'Copiado ✓')
+        setTimeout(() => ($('copiar').textContent = tr('Copy the report', 'Copiar el informe')), 1500)
       })
     </script>
   </body>
