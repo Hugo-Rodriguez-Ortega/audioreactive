@@ -102,6 +102,9 @@ export function ExportPanel() {
   const [target, setTarget] = useState<ExportFormat>(MP4_OK ? 'mp4' : 'png')
   const [withAudio, setWithAudio] = useState(true)
   const [offline, setOffline] = useState(OFFLINE_OK)
+  // True only while THIS panel renders frame by frame: live recording also
+  // counts as exporting, and it must stay playable.
+  const [locked, setLocked] = useState(false)
   // Supersampling: drawing at double and scaling down is what makes the video
   // match what you see on screen, because your monitor already does the same.
   const [scale, setScale] = useState(2)
@@ -196,6 +199,7 @@ export function ExportPanel() {
         return
       }
 
+      setLocked(true)
       setExporting(true)
       setExportProgress(0)
       try {
@@ -219,6 +223,7 @@ export function ExportPanel() {
         setError(e instanceof Error ? e.message : String(e))
       } finally {
         setExporting(false)
+        setLocked(false)
         setExportProgress(0)
       }
       return
@@ -267,6 +272,7 @@ export function ExportPanel() {
       return
     }
 
+    setLocked(offline)
     setExporting(true)
     setExportProgress(0)
     setPlaying(!offline)
@@ -307,6 +313,7 @@ export function ExportPanel() {
       // Cancelled or failed with the file open: out it goes, not left half done.
       if (sink) await sink.abort().catch(() => {})
       setExporting(false)
+      setLocked(false)
       setExportProgress(0)
       setStage(null)
       setPlaying(false)
@@ -448,7 +455,7 @@ export function ExportPanel() {
       )}
 
       {isExporting ? (
-        <ExportProgress locked={offline || esSecuencia}>
+        <ExportProgress locked={locked}>
           <div className="export-bar">
             <div className="export-bar-fill" style={{ width: `${progress * 100}%` }} />
           </div>
