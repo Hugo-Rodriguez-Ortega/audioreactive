@@ -39,11 +39,14 @@ const desempaquetar = ({ data, frames, bins }: FilasListas): Uint8Array[] => {
 class SpectrogramClient {
   private worker: Worker | null = null
   private seq = 0
-  private pendientes = new Map<number, (r: RespuestaWorker) => void>()
+  private pendientes = new Map<
+    number,
+    { ok: (r: RespuestaWorker) => void; fail: (e: Error) => void }
+  >()
   /** The track whose samples the worker already has. */
   private cargada: string | null = null
   /** The load in progress, so two simultaneous requests do not send the audio twice. */
-  private cargando: Promise<string | null> | null = null
+  private cargando: { key: string; promesa: Promise<string | null> } | null = null
 
   private arrancar(): Worker {
     if (!this.worker) {
@@ -54,17 +57,28 @@ class SpectrogramClient {
         const resolver = this.pendientes.get(e.data.id)
         if (!resolver) return
         this.pendientes.delete(e.data.id)
-        resolver(e.data)
+        resolver.ok(e.data)
       }
+      // A dead worker never answers: fail what is waiting and start a fresh one.
+      this.worker.onerror = this.worker.onmessageerror = () => this.reiniciar()
     }
     return this.worker
+  }
+
+  private reiniciar() {
+    this.worker?.terminate()
+    this.worker = null
+    this.cargada = null
+    const huerfanos = [...this.pendientes.values()]
+    this.pendientes.clear()
+    for (const p of huerfanos) p.fail(new Error('Ha fallado el análisis de audio. Vuelve a intentarlo.'))
   }
 
   private pedir(msg: SinId<PeticionWorker>, transfer: Transferable[] = []) {
     const worker = this.arrancar()
     const id = ++this.seq
-    return new Promise<RespuestaWorker>((resolve) => {
-      this.pendientes.set(id, resolve)
+    return new Promise<RespuestaWorker>((ok, fail) => {
+      this.pendientes.set(id, { ok, fail })
       worker.postMessage({ ...msg, id } as PeticionWorker, transfer)
     })
   }
@@ -81,26 +95,22 @@ class SpectrogramClient {
     const key = audioEngine.sourceUrl
     if (!key) return null
     if (this.cargada === key) return key
-    if (this.cargando) return this.cargando
+    if (this.cargando?.key === key) return this.cargando.promesa
 
-    this.cargando = (async () => {
-      try {
-        const buffer = await audioEngine.decode()
-        // The track may have changed while it was being decoded.
-        const actual = audioEngine.sourceUrl
-        if (!actual) return null
-        const mono = toMono(buffer)
-        await this.pedir({ type: 'load', key: actual, mono, rate: buffer.sampleRate }, [
-          mono.buffer,
-        ])
-        this.cargada = actual
-        return actual
-      } finally {
-        this.cargando = null
-      }
-    })()
+    const promesa = (async () => {
+      const buffer = await audioEngine.decode()
+      // Another song arrived while decoding: these samples are not `key`'s.
+      if (audioEngine.sourceUrl !== key) return this.asegurarCargada()
+      const mono = toMono(buffer)
+      await this.pedir({ type: 'load', key, mono, rate: buffer.sampleRate }, [mono.buffer])
+      this.cargada = key
+      return key
+    })().finally(() => {
+      if (this.cargando?.key === key) this.cargando = null
+    })
 
-    return this.cargando
+    this.cargando = { key, promesa }
+    return promesa
   }
 
   /**

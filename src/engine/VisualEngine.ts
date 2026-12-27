@@ -2275,23 +2275,30 @@ export class VisualEngine {
       this.mostrarVideo(view, 'original')
       const { t: mt, b: mb } = this.mappedTimes(id, time, base)
       const esperado = videoTimeAt(mt, mb, view.clip, tempo, video.duration, view.pingPong)
-      if (Math.abs(video.currentTime - esperado) < 0.001) continue
+      if (Math.abs(video.currentTime - esperado) < 0.001 && !video.seeking) continue
       esperas.push(
         new Promise<void>((resolve) => {
-          let hecho = false
           const listo = () => {
-            if (hecho) return
-            hecho = true
-            video.removeEventListener('seeked', listo)
+            clearTimeout(limit)
+            video.removeEventListener('seeked', onSeeked)
             resolve()
           }
-          video.addEventListener('seeked', listo)
+          // A `seeked` can belong to an earlier seek that was still pending.
+          const onSeeked = () => {
+            if (!video.seeking) listo()
+          }
+          const limit = setTimeout(listo, this.offline ? 5000 : 300)
+          video.addEventListener('seeked', onSeeked)
           video.currentTime = esperado
-          setTimeout(listo, 300)
         }),
       )
     }
     await Promise.all(esperas)
+
+    // Better no file than one with the wrong picture in it.
+    if (this.offline && [...this.views.values()].some((v) => v.video?.seeking)) {
+      throw new Error('Un vídeo no ha llegado a tiempo al fotograma pedido.')
+    }
 
     // With the video stopped, the frame's upload to the GPU has to be requested.
     for (const view of this.views.values()) {
@@ -3016,6 +3023,16 @@ export class VisualEngine {
     this.offlineTime = startTime
     for (const view of this.views.values()) view.video?.pause()
     this.app.ticker.stop()
+    // Nothing of what was being previewed may reach the file: two exports of
+    // the same project have to match.
+    this.t = startTime
+    this.envelopes.clear()
+    this.slowAverages.clear()
+    this.lastOnsets.clear()
+    for (const view of this.views.values()) {
+      this.dropTrail(view)
+      this.dropEcho(view)
+    }
     this.useExportResolution(scale)
     return this.app.canvas
   }

@@ -128,7 +128,10 @@ try {
   // hay golpe. Con el criterio viejo —energía contra su media— esto disparaba.
   const rampa = []
   for (let i = 0; i < 40; i++) rampa.push(Math.round(10 + (i / 39) * 210))
-  const sostenido = await niveles(rampa)
+  // Con historia en la MISMA pasada (el golpe de antes): cada
+  // render offline parte de cero, ya no hereda lo que dejó el anterior.
+  const historia = [...Array(10).fill(10), 220, 220, 220]
+  const sostenido = (await niveles([...historia, ...rampa])).slice(historia.length)
   const maximoEnRampa = Math.max(...sostenido.slice(5))
   check(
     'una subida lenta hasta la misma energía NO dispara',

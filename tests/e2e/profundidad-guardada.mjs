@@ -10,7 +10,7 @@
  *     sustituye por un doble, que al recargar desaparece: si el mapa no viniera
  *     del disco, el estado sería «calculando»);
  *   - al duplicar la capa, la copia se lleva su mapa;
- *   - al borrar la capa, el mapa se va con ella.
+ *   - al borrar la capa, el mapa se va al reabrir el proyecto.
  *
  *   pnpm dev --port 5199 --strictPort
  *   node tests/e2e/profundidad-guardada.mjs 5199
@@ -155,8 +155,11 @@ try {
   await pagina.keyboard.press('Backspace')
   await pagina.waitForFunction(() => window.__store.getState().layers.length === 1, null, { timeout: 5000 })
   await pagina.waitForTimeout(800)
+  // El fichero se conserva mientras se pueda deshacer y se limpia al reabrir.
+  await pagina.reload({ waitUntil: 'networkidle' })
+  await pagina.waitForFunction(() => window.__projects?.getState().loadedId)
   const trasBorrar = await clavesGuardadas()
-  check('borrar la capa se lleva su mapa', !trasBorrar.some((k) => k.endsWith(`:depth:${copiaId}`)), trasBorrar.join(','))
+  check('borrar la capa se lleva su mapa al reabrir', !trasBorrar.some((k) => k.endsWith(`:depth:${copiaId}`)), trasBorrar.join(','))
 
   check('sin errores en la consola del navegador', erroresConsola.length === 0, erroresConsola[0])
 } finally {

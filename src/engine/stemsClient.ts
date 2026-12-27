@@ -84,6 +84,8 @@ class StemsClient {
         this.pendientes.delete(e.data.id)
         pendiente.resolver(e.data)
       }
+      this.worker.onerror = this.worker.onmessageerror = () =>
+        this.cortar({ type: 'error', id: 0, mensaje: 'Ha fallado la separación del tema.' })
     }
     return this.worker
   }
@@ -264,7 +266,21 @@ class StemsClient {
     return key ? (this.pistas.get(key)?.[stem] ?? null) : null
   }
 
+  /** Stops the worker and answers whoever was waiting on it. */
+  private cortar(respuesta: RespuestaStems) {
+    this.worker?.terminate()
+    this.worker = null
+    const huerfanos = [...this.pendientes.values()]
+    this.pendientes.clear()
+    for (const p of huerfanos) p.resolver(respuesta)
+  }
+
   olvidar() {
+    // The previous song's separation would keep eight threads busy and report
+    // its progress as the new one's. The answer carries its old key, so it is
+    // discarded.
+    if (this.pendientes.size > 0) this.cortar({ type: 'listo', id: 0, key: '', pistas: {} } as never)
+    this.enCurso.clear()
     this.pistas.clear()
     this.entregadas.clear()
     this.publicar({ fase: 'nada', progreso: 0, error: null })
