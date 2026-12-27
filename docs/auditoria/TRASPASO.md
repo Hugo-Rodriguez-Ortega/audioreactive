@@ -1,6 +1,6 @@
 # Traspaso de la auditoría (2026-12-27)
 
-Trabajo en la rama `auditoria`, worktree `../audioreactive-auditoria`. Nada en `main` ni subido.
+Fusionado en `main` el 2026-12-27 (commit `32e47c4`), sin subir a GitHub. La versión anterior está en la etiqueta `pre-auditoria`.
 Estado detallado en `INFORME.md`.
 
 ## Cómo trabajar aquí
@@ -19,7 +19,7 @@ Estado detallado en `INFORME.md`.
 
 ## Lo que queda
 
-1. Probar la rama con un proyecto real y decidir si se fusiona. `ROADMAP.md` tiene cambios sin commit en `main`: guardarlos antes.
+1. Probar con un proyecto real y decidir cuándo se sube (`git push`).
 2. Oleada 4: cámaras, vídeo, eco y vista dentro de `VisualEngine.ts`.
 3. Oleada 5: identificadores, tests y documentos internos en inglés.
 4. Sueltos: AUD-7 (pistas separadas en memoria), UI-11, REN-7, PES-3 (hay que escuchar), PES-7, PES-8 (decide Hugo).
