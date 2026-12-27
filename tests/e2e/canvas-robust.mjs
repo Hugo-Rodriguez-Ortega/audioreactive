@@ -87,13 +87,13 @@ try {
     s.addGroup()
     await __t.sleep(600)
     const engine = window.__engine
-    const first = engine.timeMaps.get(id)?.key
+    const first = engine.timeMaps.maps.get(id)?.key
     const fx = __store.getState().layers.flatMap((l) => l.effects)[0]
     __store.getState().selectLayer(id)
     const param = Object.keys(fx.params)[0]
     __store.getState().setParamBase(fx.id, param, fx.params[param].base * 0.5 + 7)
     await __t.sleep(600)
-    return { first, second: engine.timeMaps.get(id)?.key }
+    return { first, second: engine.timeMaps.maps.get(id)?.key }
   })
   check(!!maps.first, 'a group does not erase the speed table of a video')
   check(!!maps.second && maps.first !== maps.second, 'moving «Velocidad» rebuilds the table')
