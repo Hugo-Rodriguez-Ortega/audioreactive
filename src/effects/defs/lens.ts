@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { BulgePinchFilter, RadialBlurFilter } from 'pixi-filters'
 import { makeShader, type ShaderFilter } from '../../engine/shader'
 import { param, type EffectDef } from '../types'
@@ -12,13 +13,13 @@ import { param, type EffectDef } from '../types'
 export const LENS_EFFECTS: EffectDef[] = [
   {
     type: 'fisheye',
-    label: 'Ojo de pez',
+    label: t('Ojo de pez'),
     category: 'Distorsión',
     kind: 'filter',
     params: [
       // Negative sinks the image (concave); positive bulges it (fish eye).
-      param('strength', 'Curvatura', { min: -1, max: 1, step: 0.01, default: 0.4 }),
-      param('radius', 'Radio', { min: 5, max: 100, step: 1, default: 60, amount: 30 }),
+      param('strength', t('Curvatura'), { min: -1, max: 1, step: 0.01, default: 0.4 }),
+      param('radius', t('Radio'), { min: 5, max: 100, step: 1, default: 60, amount: 30 }),
     ],
     create: () => new BulgePinchFilter(),
     apply: (f, v, ctx) => {
@@ -35,13 +36,13 @@ export const LENS_EFFECTS: EffectDef[] = [
   },
   {
     type: 'radialBlur',
-    label: 'Desenfoque de giro',
+    label: t('Desenfoque de giro'),
     category: 'Desenfoque',
     kind: 'filter',
     params: [
-      param('angle', 'Ángulo', { min: 0, max: 60, step: 0.5, default: 0, amount: 50 }),
+      param('angle', t('Ángulo'), { min: 0, max: 60, step: 0.5, default: 0, amount: 50 }),
       // How far the twist reaches, as a % of the short side. 100 = the whole canvas.
-      param('radius', 'Alcance', { min: 5, max: 100, step: 1, default: 100, amount: 30 }),
+      param('radius', t('Alcance'), { min: 5, max: 100, step: 1, default: 100, amount: 30 }),
     ],
     create: () => new RadialBlurFilter(),
     apply: (f, v, ctx) => {
@@ -62,13 +63,13 @@ export const LENS_EFFECTS: EffectDef[] = [
      * optical one.
      */
     type: 'chromatic',
-    label: 'Aberración cromática',
+    label: t('Aberración cromática'),
     category: 'Textura y señal',
     kind: 'filter',
     params: [
-      param('amount', 'Cantidad', { min: 0, max: 8, step: 0.05, default: 1, amount: 60 }),
+      param('amount', t('Cantidad'), { min: 0, max: 8, step: 0.05, default: 1, amount: 60 }),
       // How fast it grows towards the edges: 1 = linear, 2 = corners only.
-      param('falloff', 'Caída', { min: 0.5, max: 4, step: 0.05, default: 2, amount: 20 }),
+      param('falloff', t('Caída'), { min: 0.5, max: 4, step: 0.05, default: 2, amount: 20 }),
     ],
     create: () =>
       makeShader({
@@ -129,19 +130,19 @@ void main(void) {
      * group containing it, and then it refracts the whole mix).
      */
     type: 'glassGrid',
-    label: 'Rejilla de cristal',
+    label: t('Rejilla de cristal'),
     category: 'Distorsión',
     kind: 'filter',
     params: [
-      param('columns', 'Columnas', { min: 1, max: 24, step: 1, default: 6, amount: 25 }),
-      param('rows', 'Filas', { min: 1, max: 24, step: 1, default: 4, amount: 25 }),
-      param('refraction', 'Refracción', { min: 0, max: 2, step: 0.01, default: 0.6 }),
+      param('columns', t('Columnas'), { min: 1, max: 24, step: 1, default: 6, amount: 25 }),
+      param('rows', t('Filas'), { min: 1, max: 24, step: 1, default: 4, amount: 25 }),
+      param('refraction', t('Refracción'), { min: 0, max: 2, step: 0.01, default: 0.6 }),
       // How much each panel magnifies what is behind it. 1 = no magnification.
-      param('magnify', 'Aumento', { min: 0.5, max: 2, step: 0.01, default: 1.15, amount: 30 }),
+      param('magnify', t('Aumento'), { min: 0.5, max: 2, step: 0.01, default: 1.15, amount: 30 }),
       // How much of the cell the sloped edge takes, from border to centre.
-      param('bevel', 'Bisel', { min: 0.02, max: 0.6, step: 0.01, default: 0.18, amount: 20 }),
-      param('highlight', 'Brillo del canto', { min: 0, max: 2, step: 0.01, default: 0.7 }),
-      param('dispersion', 'Aberración', { min: 0, max: 4, step: 0.05, default: 1, amount: 30 }),
+      param('bevel', t('Bisel'), { min: 0.02, max: 0.6, step: 0.01, default: 0.18, amount: 20 }),
+      param('highlight', t('Brillo del canto'), { min: 0, max: 2, step: 0.01, default: 0.7 }),
+      param('dispersion', t('Aberración'), { min: 0, max: 4, step: 0.05, default: 1, amount: 30 }),
     ],
     create: () =>
       makeShader({

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * The spectrogram worker's main-thread face.
  *
@@ -71,7 +72,7 @@ class SpectrogramClient {
     this.cargada = null
     const huerfanos = [...this.pendientes.values()]
     this.pendientes.clear()
-    for (const p of huerfanos) p.fail(new Error('Ha fallado el análisis de audio. Vuelve a intentarlo.'))
+    for (const p of huerfanos) p.fail(new Error(t('Ha fallado el análisis de audio. Vuelve a intentarlo.')))
   }
 
   private pedir(msg: SinId<PeticionWorker>, transfer: Transferable[] = []) {

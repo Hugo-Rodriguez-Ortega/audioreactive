@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { Graphics } from 'pixi.js'
 import { colorParam, optionParam, param, type ParamDef, type ParamValues } from '../effects/types'
 import type { PathPoint, ShapeKind } from '../store/tree'
@@ -53,18 +54,18 @@ const unidad = (ctx: ShapeContext) => Math.min(ctx.width, ctx.height) / 100
 
 /** The controls every shape has: fill and stroke. */
 const PINTURA: ParamDef[] = [
-  colorParam('fill', 'Relleno', 0xff2d55),
+  colorParam('fill', t('Relleno'), 0xff2d55),
   // 0 = no fill, stroke only. It is what allows «line» shapes with no separate
   // switch, and it can be modulated on top of that.
-  param('fillAlpha', 'Opacidad del relleno', {
+  param('fillAlpha', t('Opacidad del relleno'), {
     min: 0,
     max: 1,
     step: 0.01,
     default: 1,
     amount: 40,
   }),
-  param('stroke', 'Grosor del contorno', { min: 0, max: 40, step: 0.5, default: 0, amount: 50 }),
-  colorParam('strokeColor', 'Color del contorno', 0xffffff),
+  param('stroke', t('Grosor del contorno'), { min: 0, max: 40, step: 0.5, default: 0, amount: 50 }),
+  colorParam('strokeColor', t('Color del contorno'), 0xffffff),
   /*
     Where the stroke is painted relative to the figure's edge. It is not a whim:
     it changes the shape's effective SIZE. With the stroke outside, a circle of
@@ -76,7 +77,7 @@ const PINTURA: ParamDef[] = [
     (PixiJS's factory value) and what keeps any already saved project the
     same.
   */
-  optionParam('strokeAlign', 'Posición del contorno', ['Interior', 'Centro', 'Exterior'], 1),
+  optionParam('strokeAlign', t('Posición del contorno'), [t('Interior'), t('Centro'), t('Exterior')], 1),
 ]
 
 /**
@@ -108,14 +109,14 @@ function pintar(g: Graphics, v: ParamValues, ctx: ShapeContext) {
 export const SHAPES: ShapeDef[] = [
   {
     kind: 'rect',
-    label: 'Rectángulo',
+    label: t('Rectángulo'),
     params: [
-      param('width', 'Ancho', { min: 0, max: 200, step: 0.5, default: 60, amount: 40 }),
-      param('height', 'Alto', { min: 0, max: 200, step: 0.5, default: 60, amount: 40 }),
+      param('width', t('Ancho'), { min: 0, max: 200, step: 0.5, default: 60, amount: 40 }),
+      param('height', t('Alto'), { min: 0, max: 200, step: 0.5, default: 60, amount: 40 }),
       // The rounding goes as a % of the rectangle's OWN shorter side, not the
       // stage's: at 100 % a long bar ends up with semicircular ends — a pill —
       // instead of deforming.
-      param('radius', 'Esquinas', { min: 0, max: 100, step: 1, default: 0, amount: 60 }),
+      param('radius', t('Esquinas'), { min: 0, max: 100, step: 1, default: 0, amount: 60 }),
       ...PINTURA,
     ],
     draw: (g, v, ctx) => {
@@ -130,10 +131,10 @@ export const SHAPES: ShapeDef[] = [
   },
   {
     kind: 'ellipse',
-    label: 'Elipse',
+    label: t('Elipse'),
     params: [
-      param('width', 'Ancho', { min: 0, max: 200, step: 0.5, default: 60, amount: 40 }),
-      param('height', 'Alto', { min: 0, max: 200, step: 0.5, default: 60, amount: 40 }),
+      param('width', t('Ancho'), { min: 0, max: 200, step: 0.5, default: 60, amount: 40 }),
+      param('height', t('Alto'), { min: 0, max: 200, step: 0.5, default: 60, amount: 40 }),
       ...PINTURA,
     ],
     draw: (g, v, ctx) => {
@@ -144,13 +145,13 @@ export const SHAPES: ShapeDef[] = [
   },
   {
     kind: 'polygon',
-    label: 'Polígono',
+    label: t('Polígono'),
     params: [
       // The sides are rounded when drawing: modulating them with the audio
       // makes the figure change shape in steps with the music, which is exactly
       // the point.
-      param('sides', 'Lados', { min: 3, max: 16, step: 1, default: 6, amount: 50 }),
-      param('radius', 'Tamaño', { min: 0, max: 120, step: 0.5, default: 35, amount: 45 }),
+      param('sides', t('Lados'), { min: 3, max: 16, step: 1, default: 6, amount: 50 }),
+      param('radius', t('Tamaño'), { min: 0, max: 120, step: 0.5, default: 35, amount: 45 }),
       ...PINTURA,
     ],
     draw: (g, v, ctx) => {
@@ -163,13 +164,13 @@ export const SHAPES: ShapeDef[] = [
   },
   {
     kind: 'star',
-    label: 'Estrella',
+    label: t('Estrella'),
     params: [
-      param('sides', 'Puntas', { min: 3, max: 16, step: 1, default: 5, amount: 50 }),
-      param('radius', 'Tamaño', { min: 0, max: 120, step: 0.5, default: 35, amount: 45 }),
+      param('sides', t('Puntas'), { min: 3, max: 16, step: 1, default: 5, amount: 50 }),
+      param('radius', t('Tamaño'), { min: 0, max: 120, step: 0.5, default: 35, amount: 45 }),
       // How deep the valleys sink against the points. Near 1 the star becomes a
       // polygon; near 0, a burst of needles.
-      param('inner', 'Hundido', { min: 0.05, max: 1, step: 0.01, default: 0.5, amount: 60 }),
+      param('inner', t('Hundido'), { min: 0.05, max: 1, step: 0.01, default: 0.5, amount: 60 }),
       ...PINTURA,
     ],
     draw: (g, v, ctx) => {
@@ -189,10 +190,10 @@ export const SHAPES: ShapeDef[] = [
      * Bézier handles: the curve passes through the points.
      */
     kind: 'path',
-    label: 'Trazado',
+    label: t('Trazado'),
     params: [
-      param('smooth', 'Suavizado', { min: 0, max: 1, step: 0.01, default: 0.6, amount: 30 }),
-      optionParam('closed', 'Forma', ['Abierto', 'Cerrado'], 0),
+      param('smooth', t('Suavizado'), { min: 0, max: 1, step: 0.01, default: 0.6, amount: 30 }),
+      optionParam('closed', t('Forma'), [t('Abierto'), t('Cerrado')], 0),
       /*
         «Distorsión» (2026-09-23) is the strong sibling of «Suavizado»: it does
         not decide how the line curves, it throws it off course. Up to 100 % of
@@ -200,22 +201,22 @@ export const SHAPES: ShapeDef[] = [
         unrecognisable — Hugo's own measure: with a low ceiling, once it is
         hooked to the sound it falls short.
       */
-      param('distort', 'Distorsión', { min: 0, max: 100, step: 0.5, default: 0, amount: 60 }),
-      param('distortDetail', 'Detalle', { min: 1, max: 24, step: 0.5, default: 4, amount: 40 }),
-      optionParam('distortType', 'Tipo de distorsión', ['Suave', 'Angular'], 0),
+      param('distort', t('Distorsión'), { min: 0, max: 100, step: 0.5, default: 0, amount: 60 }),
+      param('distortDetail', t('Detalle'), { min: 1, max: 24, step: 0.5, default: 4, amount: 40 }),
+      optionParam('distortType', t('Tipo de distorsión'), ['Suave', 'Angular'], 0),
       // A whole loop of the noise goes from 0 to 100: hooked to an LFO, the
       // wobble travels along the path and comes back without a jump.
-      param('distortPhase', 'Fase', { min: 0, max: 100, step: 0.5, default: 0, amount: 50 }),
+      param('distortPhase', t('Fase'), { min: 0, max: 100, step: 0.5, default: 0, amount: 50 }),
       // Another shape with the same amount. It is not modulated: jumping seed
       // with the sound is not a wobble, it is a flicker.
-      param('distortSeed', 'Semilla', { min: 0, max: 99, step: 1, default: 0 }),
-      param('trimStart', 'Inicio', { min: 0, max: 100, step: 0.5, default: 0, amount: 50 }),
-      param('trimEnd', 'Fin', { min: 0, max: 100, step: 0.5, default: 100, amount: 50 }),
-      param('trimOffset', 'Desplazamiento', { min: -100, max: 100, step: 0.5, default: 0, amount: 50 }),
-      colorParam('fill', 'Relleno', 0xff2d55),
-      param('fillAlpha', 'Opacidad del relleno', { min: 0, max: 1, step: 0.01, default: 0, amount: 40 }),
-      param('stroke', 'Grosor', { min: 0, max: 40, step: 0.5, default: 2, amount: 50 }),
-      colorParam('strokeColor', 'Color de la línea', 0xffffff),
+      param('distortSeed', t('Semilla'), { min: 0, max: 99, step: 1, default: 0 }),
+      param('trimStart', t('Inicio'), { min: 0, max: 100, step: 0.5, default: 0, amount: 50 }),
+      param('trimEnd', t('Fin'), { min: 0, max: 100, step: 0.5, default: 100, amount: 50 }),
+      param('trimOffset', t('Desplazamiento'), { min: -100, max: 100, step: 0.5, default: 0, amount: 50 }),
+      colorParam('fill', t('Relleno'), 0xff2d55),
+      param('fillAlpha', t('Opacidad del relleno'), { min: 0, max: 1, step: 0.01, default: 0, amount: 40 }),
+      param('stroke', t('Grosor'), { min: 0, max: 40, step: 0.5, default: 2, amount: 50 }),
+      colorParam('strokeColor', t('Color de la línea'), 0xffffff),
     ],
     draw: (g, v, ctx) => {
       const u = unidad(ctx)

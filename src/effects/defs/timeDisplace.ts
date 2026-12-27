@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { DelayRingFilter, MAX_PASOS } from '../../engine/delayRing'
 import type { ShaderFilter } from '../../engine/shader'
 import { optionParam, param, type EffectDef } from '../types'
@@ -23,27 +24,27 @@ import { optionParam, param, type EffectDef } from '../types'
 export const TIME_DISPLACE_EFFECTS: EffectDef[] = [
   {
     type: 'timeDisplace',
-    label: 'Desplazamiento de tiempo',
+    label: t('Desplazamiento de tiempo'),
     category: 'Tiempo y rastro',
     kind: 'filter',
     params: [
       optionParam(
         'map',
         'Mapa',
-        ['Degradado lineal', 'Radial', 'Diagonal', 'Ruido', 'La propia imagen'],
+        ['Degradado lineal', 'Radial', 'Diagonal', 'Ruido', t('La propia imagen')],
         0,
       ),
       // Seconds of delay at the whitest part of the map. The ring stores one
       // step per division, so this is what separates one capture from the
       // next.
-      param('delay', 'Retraso (s)', { min: 0.02, max: 0.5, step: 0.01, default: 0.12, amount: 40 }),
-      param('steps', 'Escalones', { min: 1, max: MAX_PASOS, step: 1, default: MAX_PASOS, amount: 40 }),
-      param('angle', 'Dirección', { min: 0, max: 360, step: 1, default: 0, amount: 50 }),
-      param('scale', 'Escala del mapa', { min: 0.2, max: 6, step: 0.05, default: 1, amount: 50 }),
-      param('invert', 'Invertir el mapa', { min: 0, max: 1, step: 0.01, default: 0, amount: 30 }),
+      param('delay', t('Retraso (s)'), { min: 0.02, max: 0.5, step: 0.01, default: 0.12, amount: 40 }),
+      param('steps', t('Escalones'), { min: 1, max: MAX_PASOS, step: 1, default: MAX_PASOS, amount: 40 }),
+      param('angle', t('Dirección'), { min: 0, max: 360, step: 1, default: 0, amount: 50 }),
+      param('scale', t('Escala del mapa'), { min: 0.2, max: 6, step: 0.05, default: 1, amount: 50 }),
+      param('invert', t('Invertir el mapa'), { min: 0, max: 1, step: 0.01, default: 0, amount: 30 }),
       // With the mix below 1, the present shows over the past: it is the
       // difference between a hard sweep and a soft trail.
-      param('mix', 'Mezcla', { min: 0, max: 1, step: 0.01, default: 1, amount: 30 }),
+      param('mix', t('Mezcla'), { min: 0, max: 1, step: 0.01, default: 1, amount: 30 }),
     ],
     create: () =>
       new DelayRingFilter(

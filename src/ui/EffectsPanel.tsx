@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   useStore,
@@ -88,7 +89,7 @@ function Meter({ id }: { id: string }) {
   })
 
   return (
-    <div className="meter" title="Señal que está entrando ahora mismo">
+    <div className="meter" title={t('Señal que está entrando ahora mismo')}>
       <div className="meter-fill" ref={fill} />
     </div>
   )
@@ -135,9 +136,9 @@ function PasteLayerAnimation({ node }: { node: LayerNode }) {
     pasteKeys(escrituras)
     setAviso(
       escrituras.length === 0
-        ? 'Nada que pegar: esta capa no tiene ninguno de esos mandos.'
+        ? t('Nada que pegar: esta capa no tiene ninguno de esos mandos.')
         : sinSitio.length
-          ? `Pegados ${escrituras.length}. Sin sitio en esta capa: ${sinSitio.join(', ')}.`
+          ? t('Pegados {0}. Sin sitio en esta capa: {1}.', escrituras.length, sinSitio.join(', '))
           : `Pegados ${escrituras.length} ${escrituras.length === 1 ? 'mando' : 'mandos'}.`,
     )
   }
@@ -145,7 +146,7 @@ function PasteLayerAnimation({ node }: { node: LayerNode }) {
     <div className="effect-param paste-animation">
       <div className="slider-row">
         <button className="add-effect-btn" onClick={pegar}>
-          <Icon name="clipboard" size={14} /> Pegar la animación de «{copiado.nombre}»
+          <Icon name="clipboard" size={14} /> {t('Pegar la animación de «')}{copiado.nombre}»
         </button>
         <button
           className="key-btn nav"
@@ -153,8 +154,8 @@ function PasteLayerAnimation({ node }: { node: LayerNode }) {
             portapapeles.set(null)
             setAviso(null)
           }}
-          title="Vaciar el portapapeles de animación"
-          aria-label="Vaciar"
+          title={t('Vaciar el portapapeles de animación')}
+          aria-label={t('Vaciar')}
         >
           <Icon name="x" size={12} />
         </button>
@@ -168,7 +169,7 @@ function BulkSource({ onPick }: { onPick: (source: ModSource) => void }) {
   const lfos = useStore((s) => s.lfos)
   return (
     <div className="slider-row bulk-source">
-      <span className="audio-label">Todos los mandos</span>
+      <span className="audio-label">{t('Todos los mandos')}</span>
       <select
         className="source-select"
         value=""
@@ -180,7 +181,7 @@ function BulkSource({ onPick }: { onPick: (source: ModSource) => void }) {
         }}
       >
         <option value="">—</option>
-        <option value="audio">Al sonido</option>
+        <option value="audio">{t('Al sonido')}</option>
         {AUDIO_STEMS.map((st) => (
           <option key={st} value={`audio:${st}`}>
             {`A ${STEM_LABEL[st].toLowerCase()}`}
@@ -276,10 +277,9 @@ export function EffectsPanel() {
   if (!layer) {
     return (
       <aside className="panel panel-right">
-        <h2>Cadena de efectos</h2>
+        <h2>{t('Cadena de efectos')}</h2>
         <p className="hint no-margin">
-          Añade una capa en el panel izquierdo y selecciónala: cada capa lleva su
-          propia cadena de efectos.
+          {t('Añade una capa en el panel izquierdo y selecciónala: cada capa lleva su propia cadena de efectos.')}
         </p>
       </aside>
     )
@@ -288,7 +288,7 @@ export function EffectsPanel() {
   return (
     <aside className="panel panel-right">
       <h2>
-        Cadena de efectos <span className="panel-subject">· {layer.name}</span>
+        {t('Cadena de efectos')} <span className="panel-subject">· {layer.name}</span>
       </h2>
 
       <PresetsBar effects={effects} />
@@ -323,13 +323,13 @@ export function EffectsPanel() {
       {effects.some((e) => EFFECT_MAP[e.type]?.kind === 'time') &&
         (layer.kind !== 'layer' || layer.mediaType !== 'video') && (
           <p className="hint no-margin warn-hint">
-            «Velocidad» actúa sobre el vídeo de la capa: en{' '}
+            {t('«Velocidad» actúa sobre el vídeo de la capa: en')}{' '}
             {layer.kind === 'group'
-              ? 'un grupo'
+              ? t('un grupo')
               : layer.mediaType === 'camera'
-                ? 'una cámara en directo, que no se puede acelerar ni frenar,'
-                : 'una imagen'}{' '}
-            no hace nada.
+                ? t('una cámara en directo, que no se puede acelerar ni frenar,')
+                : t('una imagen')}{' '}
+            {t('no hace nada.')}
           </p>
         )}
 
@@ -338,15 +338,13 @@ export function EffectsPanel() {
       {effects.some((e) => e.type === 'trailZoom' || e.type === 'trailSpin') &&
         !effects.some((e) => e.type === 'trail') && (
           <p className="hint no-margin warn-hint">
-            El zoom y el giro de estela transforman el rastro: añade también
-            «Estelas» a esta capa o no se verá nada.
+            {t('El zoom y el giro de estela transforman el rastro: añade también «Estelas» a esta capa o no se verá nada.')}
           </p>
         )}
 
       {effects.length === 0 && (
         <p className="hint">
-          Añade un efecto a esta capa. Cada uno se modula con su propio rango de
-          frecuencias; pon su sensibilidad a 0 para usarlo estático.
+          {t('Añade un efecto a esta capa. Cada uno se modula con su propio rango de frecuencias; pon su sensibilidad a 0 para usarlo estático.')}
         </p>
       )}
 
@@ -354,16 +352,13 @@ export function EffectsPanel() {
           donde se equivoca todo el mundo: hay que decirlo. */}
       {effects.length > 1 && (
         <p className="hint no-margin chain-note">
-          El de <strong>arriba se aplica el último</strong>, encima de todos los
-          demás — como las capas. Un difuminado sobre un pixelado difumina el
-          pixelado.
+          {t('El de')} <strong>{t('arriba se aplica el último')}</strong>{t(', encima de todos los demás — como las capas. Un difuminado sobre un pixelado difumina el pixelado.')}
         </p>
       )}
 
       {selectedIds.length > 1 && (
         <p className="hint no-margin clipboard-hint">
-          {selectedIds.length} efectos seleccionados · arrastra para moverlos
-          juntos · ⌘C copia · ⌫ borra · Esc suelta.
+          {selectedIds.length} {t('efectos seleccionados · arrastra para moverlos juntos · ⌘C copia · ⌫ borra · Esc suelta.')}
         </p>
       )}
 
@@ -439,8 +434,7 @@ function ShapeSection({ node }: { node: Layer }) {
       {open && (
         <div className="effect-body">
           <p className="hint no-margin">
-            Esta capa se dibuja, no viene de un fichero. Sus mandos reaccionan al
-            audio como los de cualquier efecto.
+            {t('Esta capa se dibuja, no viene de un fichero. Sus mandos reaccionan al audio como los de cualquier efecto.')}
           </p>
           {def.params.map((d) => {
             const state = node.shape?.params[d.key]
@@ -501,7 +495,7 @@ function TextSection({ node }: { node: Layer }) {
       <div className="effect-head">
         <button className="effect-name-btn" onClick={() => setOpen((v) => !v)}>
           <span className="chev">{open ? '▾' : '▸'}</span>
-          Texto
+          {t('Texto')}
         </button>
       </div>
 
@@ -570,13 +564,13 @@ function GradientSection({ node }: { node: Layer }) {
       <div className="effect-head">
         <button className="effect-name-btn" onClick={() => setOpen((v) => !v)}>
           <span className="chev">{open ? '▾' : '▸'}</span>
-          Degradado
+          {t('Degradado')}
         </button>
       </div>
 
       {open && (
         <div className="effect-body">
-          <div className="gradient-presets" role="group" aria-label="Degradados de fábrica">
+          <div className="gradient-presets" role="group" aria-label={t('Degradados de fábrica')}>
             {GRADIENT_PRESETS.map((p, i) => (
               <button
                 key={p.name}
@@ -664,13 +658,13 @@ function CameraSection({ node }: { node: Layer }) {
   }
 
   const mensaje: Record<string, string> = {
-    connecting: `Conectando con «${cam.label}»…`,
-    on: `En directo: ${cam.label}`,
-    'needs-permission': 'Cámara desconectada: el navegador necesita permiso para abrirla.',
-    denied: 'El permiso de la cámara está bloqueado: candado de la barra de direcciones → Cámara → Permitir, y pulsa Activar.',
-    missing: `No encuentro «${cam.label}»: elige otra cámara en la lista.`,
-    'in-use': 'La cámara la está usando otra aplicación. Ciérrala allí y pulsa Activar.',
-    error: 'No se ha podido abrir la cámara.',
+    connecting: t('Conectando con «{0}»…', cam.label),
+    on: t('En directo: {0}', cam.label),
+    'needs-permission': t('Cámara desconectada: el navegador necesita permiso para abrirla.'),
+    denied: t('El permiso de la cámara está bloqueado: candado de la barra de direcciones → Cámara → Permitir, y pulsa Activar.'),
+    missing: t('No encuentro «{0}»: elige otra cámara en la lista.', cam.label),
+    'in-use': t('La cámara la está usando otra aplicación. Ciérrala allí y pulsa Activar.'),
+    error: t('No se ha podido abrir la cámara.'),
   }
   const pideClic = estado === 'needs-permission' || estado === 'denied' || estado === 'in-use' || estado === 'error'
 
@@ -679,14 +673,14 @@ function CameraSection({ node }: { node: Layer }) {
       <div className="effect-head">
         <button className="effect-name-btn" onClick={() => setOpen((v) => !v)}>
           <span className="chev">{open ? '▾' : '▸'}</span>
-          Cámara
+          {t('Cámara')}
         </button>
       </div>
 
       {open && (
         <div className="effect-body">
           <div className="slider-row">
-            <span>Cámara</span>
+            <span>{t('Cámara')}</span>
             <select
               className="source-select"
               value={conectada ? cam.deviceId : ''}
@@ -695,10 +689,10 @@ function CameraSection({ node }: { node: Layer }) {
                 if (elegida) setCameraDevice(node.id, { deviceId: elegida.deviceId, label: elegida.label })
               }}
             >
-              {!conectada && <option value="">{cam.label || 'Elige una cámara'}</option>}
+              {!conectada && <option value="">{cam.label || t('Elige una cámara')}</option>}
               {camaras.map((d) => (
                 <option key={d.deviceId} value={d.deviceId}>
-                  {d.label || 'Cámara sin nombre'}
+                  {d.label || t('Cámara sin nombre')}
                 </option>
               ))}
             </select>
@@ -710,7 +704,7 @@ function CameraSection({ node }: { node: Layer }) {
               checked={cam.mirror}
               onChange={(e) => setCameraMirror(node.id, e.target.checked)}
             />
-            <span>Espejo</span>
+            <span>{t('Espejo')}</span>
           </label>
 
           {estado && (
@@ -720,14 +714,13 @@ function CameraSection({ node }: { node: Layer }) {
           )}
           {pideClic && (
             <button className="load-btn" onClick={() => void activar()}>
-              ● Activar
+              {t('● Activar')}
             </button>
           )}
           {error && <p className="hint no-margin warn-hint">{error}</p>}
 
           <p className="hint no-margin">
-            La cámara corre en directo: sus efectos reaccionan al audio mientras te ves. Para
-            guardarlo, ⏺ Grabar en la barra de abajo.
+            {t('La cámara corre en directo: sus efectos reaccionan al audio mientras te ves. Para guardarlo, ⏺ Grabar en la barra de abajo.')}
           </p>
         </div>
       )}
@@ -753,7 +746,7 @@ function TransformSection({ node }: { node: LayerNode }) {
       <div className="effect-head">
         <button className="effect-name-btn" onClick={() => setOpen((v) => !v)}>
           <span className="chev">{open ? '▾' : '▸'}</span>
-          Colocación
+          {t('Colocación')}
           {movido && <span className="layer-fx">●</span>}
         </button>
         <div className="effect-actions">
@@ -761,7 +754,7 @@ function TransformSection({ node }: { node: LayerNode }) {
             className="icon-btn small"
             onClick={resetTransform}
             disabled={!movido}
-            title="Devolver al centro, a tamaño natural y sin girar"
+            title={t('Devolver al centro, a tamaño natural y sin girar')}
           >
             ⟲
           </button>
@@ -771,8 +764,7 @@ function TransformSection({ node }: { node: LayerNode }) {
       {open && (
         <div className="effect-body">
           <p className="hint no-margin">
-            Dónde va este {node.kind === 'group' ? 'grupo' : 'capa'} en la mesa. No
-            forma parte de la cadena: da igual el orden, así que no se arrastra.
+            {t('Dónde va este')} {node.kind === 'group' ? t('grupo') : t('capa')} {t('en la mesa. No forma parte de la cadena: da igual el orden, así que no se arrastra.')}
           </p>
           <BulkSource onPick={setNodeSource} />
           {TRANSFORM_PARAMS.map(({ key, def }) => (
@@ -911,20 +903,19 @@ function EffectCard({
     return (
       <div className="effect-card disabled">
         <div className="effect-head">
-          <span className="layer-name">Efecto no reconocido · {fx.type}</span>
+          <span className="layer-name">{t('Efecto no reconocido ·')} {fx.type}</span>
           <div className="effect-actions">
             <button
               className="icon-btn small"
               onClick={() => removeEffect(fx.id)}
-              title="Quitar este efecto del montaje"
+              title={t('Quitar este efecto del montaje')}
             >
               ✕
             </button>
           </div>
         </div>
         <p className="hint no-margin">
-          Esta versión de la aplicación no sabe qué es «{fx.type}». Se queda
-          guardado y sin aplicar por si abres el proyecto en otra versión.
+          {t('Esta versión de la aplicación no sabe qué es «')}{fx.type}{t('». Se queda guardado y sin aplicar por si abres el proyecto en otra versión.')}
         </p>
       </div>
     )
@@ -959,7 +950,7 @@ function EffectCard({
       <div className="effect-head" onClick={onSelect}>
         <span
           className="grip"
-          title="Arrastrar para reordenar (con varios seleccionados, mueve el bloque)"
+          title={t('Arrastrar para reordenar (con varios seleccionados, mueve el bloque)')}
           onPointerDown={() => setArmed(true)}
           onPointerUp={() => setArmed(false)}
         >
@@ -969,7 +960,7 @@ function EffectCard({
           className={`toggle ${fx.enabled ? 'on' : 'off'}`}
           onClick={() => toggleEffect(fx.id)}
           aria-pressed={fx.enabled}
-          title={fx.enabled ? 'Aplicado · pulsa para desactivar' : 'Desactivado · pulsa para aplicar'}
+          title={fx.enabled ? t('Aplicado · pulsa para desactivar') : t('Desactivado · pulsa para aplicar')}
         />
         <button className="effect-name-btn" onClick={onToggleOpen}>
           <span className="chev">{open ? '▾' : '▸'}</span>
@@ -979,7 +970,7 @@ function EffectCard({
           <button
             className="icon-btn small"
             onClick={() => removeEffect(fx.id)}
-            title="Quitar"
+            title={t('Quitar')}
           >
             ✕
           </button>
@@ -1049,12 +1040,12 @@ function DepthHint() {
   )
   const texto =
     !url && !video
-      ? 'Solo funciona en capas de foto o de vídeo (la cámara en directo todavía no).'
+      ? t('Solo funciona en capas de foto o de vídeo (la cámara en directo todavía no).')
       : estado === 'ready'
         ? null
         : estado === 'error'
-          ? `No se pudo calcular la profundidad de ${url ? 'esta foto' : 'este vídeo'}.`
-          : 'Calculando la profundidad… La primera vez se descarga el modelo (~50 MB).'
+          ? t('No se pudo calcular la profundidad de {0}.', url ? 'esta foto' : 'este vídeo')
+          : t('Calculando la profundidad… La primera vez se descarga el modelo (~50 MB).')
   return texto ? <p className="hint no-margin warn-hint">{texto}</p> : null
 }
 
@@ -1067,9 +1058,9 @@ function DepthHint() {
  * removes it (and if it was the last, the control stays fixed at that value).
  */
 const CURVAS: { value: Keyframe['ease']; label: string; hint: string }[] = [
-  { value: 'linear', label: '╱', hint: 'Recta hasta el siguiente' },
-  { value: 'smooth', label: '∿', hint: 'Suave: sale y llega despacio' },
-  { value: 'hold', label: '⊓', hint: 'Se queda hasta el siguiente (corte seco)' },
+  { value: 'linear', label: '╱', hint: t('Recta hasta el siguiente') },
+  { value: 'smooth', label: '∿', hint: t('Suave: sale y llega despacio') },
+  { value: 'hold', label: '⊓', hint: t('Se queda hasta el siguiente (corte seco)') },
 ]
 
 function KeyButtons({
@@ -1108,8 +1099,8 @@ function KeyButtons({
           className="key-btn nav"
           disabled={!antes}
           onClick={() => antes && saltar(antes.t)}
-          title="Keyframe anterior"
-          aria-label="Keyframe anterior"
+          title={t('Keyframe anterior')}
+          aria-label={t('Keyframe anterior')}
         >
           ‹
         </button>
@@ -1119,12 +1110,12 @@ function KeyButtons({
         onClick={onToggle}
         title={
           aqui
-            ? 'Quitar el keyframe de aquí'
+            ? t('Quitar el keyframe de aquí')
             : animado
-              ? 'Poner un keyframe en la cabeza (o mueve el mando: se graba solo)'
-              : 'Animar: pone un keyframe en la cabeza con el valor de ahora'
+              ? t('Poner un keyframe en la cabeza (o mueve el mando: se graba solo)')
+              : t('Animar: pone un keyframe en la cabeza con el valor de ahora')
         }
-        aria-label={aqui ? 'Quitar keyframe' : 'Poner keyframe'}
+        aria-label={aqui ? t('Quitar keyframe') : t('Poner keyframe')}
       >
         {aqui ? '◆' : '◇'}
       </button>
@@ -1135,7 +1126,7 @@ function KeyButtons({
           value={clave.ease}
           onChange={(e) => setKeyEase(target, e.target.value as Keyframe['ease'])}
           title={CURVAS.find((c) => c.value === clave.ease)?.hint}
-          aria-label="Curva hasta el siguiente keyframe"
+          aria-label={t('Curva hasta el siguiente keyframe')}
         >
           {CURVAS.map((c) => (
             <option key={c.value} value={c.value} title={c.hint}>
@@ -1149,8 +1140,8 @@ function KeyButtons({
           className="key-btn nav"
           disabled={!despues}
           onClick={() => despues && saltar(despues.t)}
-          title="Keyframe siguiente"
-          aria-label="Keyframe siguiente"
+          title={t('Keyframe siguiente')}
+          aria-label={t('Keyframe siguiente')}
         >
           ›
         </button>
@@ -1165,8 +1156,8 @@ function KeyButtons({
             const curva = copiarMando(nodo, target)
             if (curva) portapapeles.set({ tipo: 'mando', curva })
           }}
-          title="Copiar la animación de este mando"
-          aria-label="Copiar animación"
+          title={t('Copiar la animación de este mando')}
+          aria-label={t('Copiar animación')}
         >
           <Icon name="copy" size={12} />
         </button>
@@ -1175,8 +1166,8 @@ function KeyButtons({
         <button
           className="key-btn nav"
           onClick={() => setParamKeys(target, reescalar(copiado.curva, rango.min, rango.max))}
-          title={`Pegar aquí la animación de «${copiado.curva.etiqueta}» (sustituye la que tenga)`}
-          aria-label="Pegar animación"
+          title={t('Pegar aquí la animación de «{0}» (sustituye la que tenga)', copiado.curva.etiqueta)}
+          aria-label={t('Pegar animación')}
         >
           <Icon name="clipboard" size={12} />
         </button>
@@ -1207,12 +1198,12 @@ function RandomControls({
           checked={random !== null}
           onChange={(e) => onChange(e.target.checked ? DEFAULT_EFFECT_RANDOM() : null)}
         />
-        <span>🎲 Aleatorio al compás</span>
+        <span>{t('🎲 Aleatorio al compás')}</span>
       </label>
       {random && (
         <div className="effect-param">
           <div className="slider-row">
-            <span className="audio-label">Cada</span>
+            <span className="audio-label">{t('Cada')}</span>
             <select
               className="source-select"
               value={random.division}
@@ -1226,7 +1217,7 @@ function RandomControls({
             </select>
           </div>
           <div className="slider-row">
-            <span className="audio-label">Cuánto</span>
+            <span className="audio-label">{t('Cuánto')}</span>
             <NumberValue
               value={random.amount}
               min={0}
@@ -1251,7 +1242,7 @@ function RandomControls({
               checked={random.smooth}
               onChange={(e) => onChange({ ...random, smooth: e.target.checked })}
             />
-            <span>Deslizar en vez de saltar</span>
+            <span>{t('Deslizar en vez de saltar')}</span>
           </label>
         </div>
       )}
@@ -1299,7 +1290,7 @@ function RampControl({
         <span>{label}</span>
         <button
           className="ramp-add"
-          title="Añadir una parada en el hueco más ancho"
+          title={t('Añadir una parada en el hueco más ancho')}
           onClick={() =>
             escribir((copia) => {
               // In the WIDEST gap, not at the end: that is where a stop is
@@ -1318,7 +1309,7 @@ function RampControl({
             })
           }
         >
-          + parada
+          {t('+ parada')}
         </button>
       </div>
 
@@ -1358,8 +1349,8 @@ function RampControl({
             disabled={stops.length <= 2}
             title={
               stops.length <= 2
-                ? 'Una rampa necesita al menos dos paradas'
-                : 'Quitar esta parada'
+                ? t('Una rampa necesita al menos dos paradas')
+                : t('Quitar esta parada')
             }
             onClick={() => escribir((copia) => copia.filter((_, j) => j !== i))}
           >
@@ -1603,17 +1594,17 @@ function ParamControls({
           las dos configuradas mentiría sobre lo que se está guardando. */}
       <div className="effect-param">
         <div className="slider-row">
-          <span className="audio-label">Lo mueve</span>
+          <span className="audio-label">{t('Lo mueve')}</span>
           <select
             className="source-select"
             value={valorDeFuente(mod)}
             onChange={(e) => onSource(fuenteDeValor(e.target.value))}
           >
-            <option value="audio">Sonido · toda la mezcla</option>
+            <option value="audio">{t('Sonido · toda la mezcla')}</option>
             {/* Un instrumento de la canción (2026-09-26). La primera vez que
                 alguien elige uno se separa el tema; la banda sigue valiendo
                 encima: «batería, 40-120 Hz» es el bombo solo. */}
-            <optgroup label="Un instrumento">
+            <optgroup label={t('Un instrumento')}>
               {AUDIO_STEMS.map((st) => (
                 <option key={st} value={`audio:${st}`}>
                   {STEM_LABEL[st]}
@@ -1629,7 +1620,7 @@ function ParamControls({
                 reasignarlo, en vez de saltar solo a "Sonido" y hacer creer que
                 el mando sigue configurado como estaba. */}
             {mod.kind === 'lfo' && !lfos.some((l) => l.id === mod.lfoId) && (
-              <option value={`lfo:${mod.lfoId}`}>LFO borrado</option>
+              <option value={`lfo:${mod.lfoId}`}>{t('LFO borrado')}</option>
             )}
           </select>
         </div>
@@ -1639,7 +1630,7 @@ function ParamControls({
             lado negativo no había forma de que un bombo encogiera o apagara
             algo. El cero queda en el centro: quieto. */}
         <div className="slider-row">
-          <span className="audio-label">Sensibilidad</span>
+          <span className="audio-label">{t('Sensibilidad')}</span>
           <NumberValue
             value={mod.amount}
             min={-def.amountMax}
@@ -1659,7 +1650,7 @@ function ParamControls({
           style={rellenoBipolar(mod.amount, def.amountMax)}
           onChange={(e) => onAmount(Number(e.target.value))}
           onDoubleClick={() => onAmount(0)}
-          title="Doble clic: sin modulación (0 %)"
+          title={t('Doble clic: sin modulación (0 %)')}
         />
         <Meter id={key} />
       </div>
@@ -1692,8 +1683,7 @@ function LfoSummary({ lfoId }: { lfoId: string }) {
   if (!lfo) {
     return (
       <p className="hint no-margin">
-        Este mando apunta a un LFO que ya no existe, así que ahora mismo está
-        quieto. Elige otro arriba.
+        {t('Este mando apunta a un LFO que ya no existe, así que ahora mismo está quieto. Elige otro arriba.')}
       </p>
     )
   }
@@ -1703,9 +1693,8 @@ function LfoSummary({ lfoId }: { lfoId: string }) {
     : `${lfo.hz} Hz (libre)`
   return (
     <p className="hint no-margin">
-      Va con <strong>{lfo.name}</strong>: {WAVE_LABELS[lfo.wave]} · {velocidad}
-      {lfo.bipolar ? ' · a los dos lados' : ''}. Se ajusta en «Ritmo», y afecta a
-      todo lo que cuelgue de él.
+      {t('Va con')} <strong>{lfo.name}</strong>: {WAVE_LABELS[lfo.wave]} · {velocidad}
+      {lfo.bipolar ? t(' · a los dos lados') : ''}{t('. Se ajusta en «Ritmo», y afecta a todo lo que cuelgue de él.')}
     </p>
   )
 }
@@ -1730,7 +1719,7 @@ function AudioControls({
   return (
     <>
       {mod.stem && <StemHint stem={mod.stem} />}
-      <label className="field-label">Ecualizador · {fmtBand(mod.band)}</label>
+      <label className="field-label">{t('Ecualizador ·')} {fmtBand(mod.band)}</label>
       <Spectrum
         band={mod.band}
         onChange={(b, c) => onBand(b, c)}
@@ -1738,7 +1727,7 @@ function AudioControls({
 
       <button className="shape-toggle" onClick={onToggleShape}>
         <span className="chev">{showShape ? '▾' : '▸'}</span>
-        Respuesta al audio
+        {t('Respuesta al audio')}
       </button>
 
       {showShape && (
@@ -1749,8 +1738,8 @@ function AudioControls({
           <div className="mode-selector">
             {(
               [
-                ['follow', 'Sigue', 'El efecto sigue el volumen de su banda: ondula'],
-                ['trigger', 'Golpe', 'Salta a tope en cada golpe y cae: pega'],
+                ['follow', 'Sigue', t('El efecto sigue el volumen de su banda: ondula')],
+                ['trigger', 'Golpe', t('Salta a tope en cada golpe y cae: pega')],
               ] as [ShapeMode, string, string][]
             ).map(([id, label, help]) => (
               <button
@@ -1765,7 +1754,7 @@ function AudioControls({
           </div>
 
           <ShapeSlider
-            label="Ganancia"
+            label={t('Ganancia')}
             unit="×"
             min={0.5}
             max={20}
@@ -1775,7 +1764,7 @@ function AudioControls({
           />
           {shape.mode === 'follow' && (
             <ShapeSlider
-              label="Ataque"
+              label={t('Ataque')}
               unit="ms"
               min={0}
               max={500}
@@ -1785,7 +1774,7 @@ function AudioControls({
             />
           )}
           <ShapeSlider
-            label="Caída"
+            label={t('Caída')}
             unit="ms"
             min={20}
             max={2000}
@@ -1794,7 +1783,7 @@ function AudioControls({
             onChange={(release) => onShape({ release }, true)}
           />
           <ShapeSlider
-            label="Curva"
+            label={t('Curva')}
             unit=""
             min={0.25}
             max={4}
@@ -1803,7 +1792,7 @@ function AudioControls({
             onChange={(curve) => onShape({ curve }, true)}
           />
           <ShapeSlider
-            label={shape.mode === 'trigger' ? 'Golpe mínimo' : 'Umbral'}
+            label={shape.mode === 'trigger' ? t('Golpe mínimo') : t('Umbral')}
             unit="%"
             min={0}
             max={0.9}
@@ -1814,8 +1803,8 @@ function AudioControls({
           />
           <p className="hint no-margin">
             {shape.mode === 'trigger'
-              ? 'Dispara cuando la energía SALTA por encima de su media reciente. "Golpe mínimo" es lo brusco que tiene que ser el salto; "Caída", cuánto tarda en bajar.'
-              : 'Sube la ganancia hasta que la línea morada llegue arriba en los picos. Ataque corto y caída larga = golpe seco con estela. Curva por encima de 1 apaga lo flojo.'}
+              ? t('Dispara cuando la energía SALTA por encima de su media reciente. "Golpe mínimo" es lo brusco que tiene que ser el salto; "Caída", cuánto tarda en bajar.')
+              : t('Sube la ganancia hasta que la línea morada llegue arriba en los picos. Ataque corto y caída larga = golpe seco con estela. Curva por encima de 1 apaga lo flojo.')}
           </p>
         </div>
       )}

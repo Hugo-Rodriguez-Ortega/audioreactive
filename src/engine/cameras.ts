@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { createCameraPool } from './cameraPool'
 import { openCamera } from './mediaDevices'
 
@@ -87,5 +88,5 @@ export async function activateCamera(
   cameraPool.adopt(real, stream)
   generacion++
   for (const cb of alConceder) cb()
-  return { deviceId: real, label: pista?.label || 'Cámara' }
+  return { deviceId: real, label: pista?.label || t('Cámara') }
 }

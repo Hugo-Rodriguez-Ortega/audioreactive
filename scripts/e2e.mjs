@@ -2,7 +2,7 @@
  * Runs every browser test and reports at the end, instead of stopping at the
  * first failure. Needs the dev server.
  *
- *   pnpm dev --port 5199 --strictPort
+ *   VITE_DEFAULT_LANG=es pnpm dev --port 5199 --strictPort   (they read Spanish)
  *   pnpm test:e2e [port] [name…]
  */
 import { spawnSync } from 'node:child_process'

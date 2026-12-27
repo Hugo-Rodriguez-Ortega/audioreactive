@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef } from 'react'
 import { effectLevels, effectRaw } from '../engine/levels'
 import type { Shape } from '../store/useStore'
@@ -98,8 +99,8 @@ export function ResponseScope({ id, shape }: { id: string; shape: Shape }) {
     <div className="scope">
       <canvas ref={canvasRef} className="scope-canvas" />
       <div className="scope-legend">
-        <span className="scope-raw">— entra</span>
-        <span className="scope-shaped">— sale</span>
+        <span className="scope-raw">{t('— entra')}</span>
+        <span className="scope-shaped">{t('— sale')}</span>
       </div>
     </div>
   )

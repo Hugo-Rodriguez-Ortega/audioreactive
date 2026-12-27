@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { create } from 'zustand'
 import { audioEngine } from '../engine/audio'
 import { engineRef } from '../engine/VisualEngine'
@@ -75,9 +76,9 @@ interface ProjectsState {
 }
 
 const SAVE_FAILED =
-  'No se está guardando (¿disco lleno?). Exporta el proyecto antes de cerrar la pestaña.'
+  t('No se está guardando (¿disco lleno?). Exporta el proyecto antes de cerrar la pestaña.')
 const OPEN_ELSEWHERE =
-  'Este proyecto está abierto en otra pestaña: lo que cambies aquí no se guarda.'
+  t('Este proyecto está abierto en otra pestaña: lo que cambies aquí no se guarda.')
 
 export function reportSaveError(error: unknown) {
   console.error('No se pudo guardar:', error)
@@ -184,7 +185,7 @@ function captureThumbnail(): Blob | undefined {
 async function openRecord(record: ProjectRecord) {
   // Saving a newer document with this build would silently drop what it does not know.
   if ((record.doc?.version ?? 0) > DOC_VERSION) {
-    throw new Error('Este proyecto es de una versión más nueva de la aplicación.')
+    throw new Error(t('Este proyecto es de una versión más nueva de la aplicación.'))
   }
 
   // Copied layers point at files of the project being closed: pasting them into
@@ -298,7 +299,7 @@ async function openRecord(record: ProjectRecord) {
       useStore.setState({
         audioName: null,
         audioError:
-          error instanceof Error ? error.message : 'No se ha podido cargar el audio del proyecto.',
+          error instanceof Error ? error.message : t('No se ha podido cargar el audio del proyecto.'),
       })
     }
   } else {
@@ -350,13 +351,13 @@ export const useProjects = create<ProjectsState>((set, get) => {
       // The store still holds the previous project (or nothing): go back to it
       // so the autosave cannot write it over the one that failed.
       console.error('No se pudo abrir el proyecto:', error)
-      set({ saveError: `No se ha podido abrir «${record.name}».` })
+      set({ saveError: t('No se ha podido abrir «{0}».', record.name) })
       const back = previous && previous !== record.id ? await loadProject(previous) : null
       if (back) {
         setActiveProjectId(back.id)
         set({ activeId: back.id })
         await abrir(back)
-        set({ saveError: `No se ha podido abrir «${record.name}».` })
+        set({ saveError: t('No se ha podido abrir «{0}».', record.name) })
       }
       throw error
     }
@@ -386,7 +387,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
         let record =
           list.find((r) => r.id === getActiveProjectId()) ?? list[0] ?? null
         if (!record) {
-          record = await createProject('Sin título')
+          record = await createProject(t('Sin título'))
           list = [record]
         }
         const unsaved = takeStash(record.id)
@@ -420,7 +421,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
       set({ switching: true })
       try {
         await flush()
-        const record = await createProject('Sin título')
+        const record = await createProject(t('Sin título'))
         setActiveProjectId(record.id)
         set({ activeId: record.id })
         await abrir(record)
@@ -459,7 +460,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
           // Deleting the open one: it moves to the most recent, or to a new empty one.
           const rest = await listProjects()
           let next = rest[0] ?? null
-          if (!next) next = await createProject('Sin título')
+          if (!next) next = await createProject(t('Sin título'))
           setActiveProjectId(next.id)
           set({ activeId: next.id })
           await abrir(next)

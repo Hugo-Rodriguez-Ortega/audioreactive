@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * Local persistence: PROJECTS with their files.
  *
@@ -380,7 +381,7 @@ export async function migrateLegacy(): Promise<ProjectRecord | null> {
   )
   if (!doc && legacyKeys.length === 0) return null
 
-  const record = await createProject('Sin título')
+  const record = await createProject(t('Sin título'))
   if (doc) await saveProjectDoc(record.id, doc)
 
   // The old files take on the new project's prefix: 'audio' → 'p:<id>:audio',
@@ -409,7 +410,7 @@ export function resolveFormat(formats: Format[], doc: SavedDoc): Format | null {
   if (doc.formatWidth && doc.formatHeight) {
     return {
       id: 'custom',
-      label: 'Personalizado',
+      label: t('Personalizado'),
       width: doc.formatWidth,
       height: doc.formatHeight,
     }

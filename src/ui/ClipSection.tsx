@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useStore, DEFAULT_CLIP, type Layer, type VideoClip } from '../store/useStore'
 import { engineRef } from '../engine/VisualEngine'
@@ -17,13 +18,13 @@ const MIN_LEN = 0.05
  * is half the previous one, so «twice as short» is one position down.
  */
 const DIVISIONES: { value: number; label: string }[] = [
-  { value: 8, label: '8 compases' },
-  { value: 4, label: '4 compases' },
-  { value: 2, label: '2 compases' },
-  { value: 1, label: '1 compás' },
-  { value: 0.5, label: '1/2 compás' },
-  { value: 0.25, label: '1/4 de compás' },
-  { value: 0.125, label: '1/8 de compás' },
+  { value: 8, label: t('8 compases') },
+  { value: 4, label: t('4 compases') },
+  { value: 2, label: t('2 compases') },
+  { value: 1, label: t('1 compás') },
+  { value: 0.5, label: t('1/2 compás') },
+  { value: 0.25, label: t('1/4 de compás') },
+  { value: 0.125, label: t('1/8 de compás') },
 ]
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
@@ -79,7 +80,7 @@ export function ClipSection({ node }: { node: Layer }) {
 
   return (
     <section className="group">
-      <h2>Tramo del vídeo</h2>
+      <h2>{t('Tramo del vídeo')}</h2>
 
       <label className="check-row">
         <input
@@ -87,7 +88,7 @@ export function ClipSection({ node }: { node: Layer }) {
           checked={activo}
           onChange={(e) => setClip(node.id, e.target.checked ? DEFAULT_CLIP() : null)}
         />
-        <span>Repetir solo un trozo</span>
+        <span>{t('Repetir solo un trozo')}</span>
       </label>
 
       {/* Ida y vuelta: vale para el vídeo entero y para el trozo, así que va
@@ -98,14 +99,14 @@ export function ClipSection({ node }: { node: Layer }) {
           checked={node.pingPong}
           onChange={(e) => setPingPong(node.id, e.target.checked)}
         />
-        <span>Ida y vuelta (A→B→A)</span>
+        <span>{t('Ida y vuelta (A→B→A)')}</span>
       </label>
 
       {!activo && (
         <p className="hint no-margin">
           {node.pingPong
-            ? 'Ahora el vídeo entero va y vuelve, sin el corte al volver a empezar.'
-            : 'Ahora se repite el vídeo entero, encajado en el bucle del audio.'}
+            ? t('Ahora el vídeo entero va y vuelve, sin el corte al volver a empezar.')
+            : t('Ahora se repite el vídeo entero, encajado en el bucle del audio.')}
         </p>
       )}
 
@@ -114,8 +115,8 @@ export function ClipSection({ node }: { node: Layer }) {
           <div className="mode-selector">
             {(
               [
-                ['bars', 'Compases', 'La longitud va al BPM: el bucle cuadra con la música'],
-                ['seconds', 'Segundos', 'Longitud fija, elegida a ojo sobre la barra'],
+                ['bars', 'Compases', t('La longitud va al BPM: el bucle cuadra con la música')],
+                ['seconds', 'Segundos', t('Longitud fija, elegida a ojo sobre la barra')],
               ] as const
             ).map(([unit, label, help]) => (
               <button
@@ -154,7 +155,7 @@ export function ClipSection({ node }: { node: Layer }) {
               </select>
               <button
                 className="mini-btn"
-                title="El doble de largo"
+                title={t('El doble de largo')}
                 onClick={() =>
                   setClip(node.id, { ...clip, length: stepDivision(clip.length, false) })
                 }
@@ -163,7 +164,7 @@ export function ClipSection({ node }: { node: Layer }) {
               </button>
               <button
                 className="mini-btn"
-                title="La mitad de largo"
+                title={t('La mitad de largo')}
                 onClick={() =>
                   setClip(node.id, { ...clip, length: stepDivision(clip.length, true) })
                 }
@@ -182,14 +183,13 @@ export function ClipSection({ node }: { node: Layer }) {
 
           <p className="hint no-margin">
             {clip.unit === 'bars'
-              ? `Arrastra para elegir DÓNDE empieza; la longitud la pone el compás (${(
+              ? t('Arrastra para elegir DÓNDE empieza; la longitud la pone el compás ({0} s a {1} BPM). Si corriges el tempo, el tramo se ajusta solo.', (
                   clip.length * compas
-                ).toFixed(2)} s a ${tempo.bpm} BPM). Si corriges el tempo, el tramo se ajusta solo.`
-              : 'Arrastra los corchetes para elegir el trozo, o el bloque de en medio para moverlo entero.'}
+                ).toFixed(2), tempo.bpm)
+              : t('Arrastra los corchetes para elegir el trozo, o el bloque de en medio para moverlo entero.')}
           </p>
           <p className="hint no-margin">
-            El tramo cuelga del arranque del bucle del audio, así que cuando el
-            bucle padre vuelve al principio, el tramo también.
+            {t('El tramo cuelga del arranque del bucle del audio, así que cuando el bucle padre vuelve al principio, el tramo también.')}
           </p>
         </>
       )}
@@ -237,7 +237,7 @@ function ClipTrack({
   const agarre = useRef(0)
 
   if (duracion <= 0) {
-    return <p className="hint no-margin">Leyendo la duración del vídeo…</p>
+    return <p className="hint no-margin">{t('Leyendo la duración del vídeo…')}</p>
   }
 
   // The REQUESTED length in seconds, and the stretch already clamped against
@@ -316,14 +316,14 @@ function ClipTrack({
         <div
           className="clip-bracket in"
           style={{ left: `${pct(inicio)}%` }}
-          title={`Empieza en ${fmt(inicio)}`}
+          title={t('Empieza en {0}', fmt(inicio))}
         >
           <span>[</span>
         </div>
         <div
           className="clip-bracket out"
           style={{ left: `${pct(fin)}%` }}
-          title={`Acaba en ${fmt(fin)}`}
+          title={t('Acaba en {0}', fmt(fin))}
         >
           <span>]</span>
         </div>
@@ -332,7 +332,7 @@ function ClipTrack({
         <span>{fmt(inicio)}</span>
         <span className="clip-len">
           {fmt(fin - inicio)}
-          {fin - inicio < largo - 0.01 ? ' · recortado al final del vídeo' : ''}
+          {fin - inicio < largo - 0.01 ? t(' · recortado al final del vídeo') : ''}
         </span>
         <span>{fmt(duracion)}</span>
       </div>

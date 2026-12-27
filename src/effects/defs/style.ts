@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { NoiseFilter } from 'pixi.js'
 import {
   PixelateFilter,
@@ -17,10 +18,10 @@ import { colorParam, param, unpackRgb, type EffectDef } from '../types'
 export const STYLE_EFFECTS: EffectDef[] = [
   {
     type: 'pixelate',
-    label: 'Pixelar',
+    label: t('Pixelar'),
     category: 'Textura y señal',
     kind: 'filter',
-    params: [param('size', 'Tamaño', { min: 1, max: 200, step: 1, default: 1 })],
+    params: [param('size', t('Tamaño'), { min: 1, max: 200, step: 1, default: 1 })],
     isNeutral: (v) => v.size <= 1,
     create: () => new PixelateFilter(),
     apply: (f, v) => {
@@ -29,11 +30,11 @@ export const STYLE_EFFECTS: EffectDef[] = [
   },
   {
     type: 'noise',
-    label: 'Granulado',
+    label: t('Granulado'),
     category: 'Textura y señal',
     kind: 'filter',
     params: [
-      param('amount', 'Intensidad', { min: 0, max: 1, step: 0.01, default: 0, amount: 50 }),
+      param('amount', t('Intensidad'), { min: 0, max: 1, step: 0.01, default: 0, amount: 50 }),
     ],
     // The seed is fixed per effect so the grain stays still instead of boiling
     // like a detuned TV — and, being derived from the effect id, it is the same
@@ -71,11 +72,11 @@ export const STYLE_EFFECTS: EffectDef[] = [
      * median and starts looking like a broken mosaic — which is also useful.
      */
     type: 'median',
-    label: 'Median',
+    label: t('Median'),
     category: 'Desenfoque',
     kind: 'filter',
     params: [
-      param('spread', 'Extensión', { min: 1, max: 12, step: 0.5, default: 1, amount: 30 }),
+      param('spread', t('Extensión'), { min: 1, max: 12, step: 0.5, default: 1, amount: 30 }),
     ],
     create: () =>
       makeShader({
@@ -140,10 +141,10 @@ void main(void) {
   },
   {
     type: 'edges',
-    label: 'Buscar trazados',
+    label: t('Buscar trazados'),
     category: 'Textura y señal',
     kind: 'filter',
-    params: [param('strength', 'Intensidad', { min: 0, max: 8, step: 0.05, default: 1 })],
+    params: [param('strength', t('Intensidad'), { min: 0, max: 8, step: 0.05, default: 1 })],
     // Sobel: it leaves the outlines (edges) white on black.
     create: () =>
       makeShader({
@@ -179,14 +180,14 @@ void main(void) {
   },
   {
     type: 'dot',
-    label: 'Semitono',
+    label: t('Semitono'),
     category: 'Textura y señal',
     kind: 'filter',
     params: [
-      param('grain', 'Grano', { min: 0.3, max: 4, step: 0.01, default: 1 }),
+      param('grain', t('Grano'), { min: 0.3, max: 4, step: 0.01, default: 1 }),
       // Second knob, unreachable under the old one-param-per-effect model: the
       // screen angle is what separates a print halftone from a plain dot grid.
-      param('angle', 'Ángulo de trama', { min: 0, max: 90, step: 0.5, default: 5 }),
+      param('angle', t('Ángulo de trama'), { min: 0, max: 90, step: 0.5, default: 5 }),
     ],
     create: () => new DotFilter(),
     apply: (f, v) => {
@@ -227,16 +228,16 @@ void main(void) {
      * saved project does not change.
      */
     type: 'bevel',
-    label: 'Relieve',
+    label: t('Relieve'),
     category: 'Luz y sombra',
     kind: 'filter',
     params: [
-      param('size', 'Tamaño', { min: 1, max: 24, step: 0.5, default: 6, amount: 30 }),
-      param('strength', 'Intensidad', { min: 0, max: 2, step: 0.01, default: 1, amount: 50 }),
-      param('angle', 'Luz', { min: 0, max: 360, step: 1, default: 120, amount: 0 }),
-      param('interior', 'Interior', { min: 0, max: 1, step: 0.01, default: 0.35, amount: 30 }),
-      colorParam('light', 'Color luz', 0xffffff),
-      colorParam('shadow', 'Color sombra', 0x000000),
+      param('size', t('Tamaño'), { min: 1, max: 24, step: 0.5, default: 6, amount: 30 }),
+      param('strength', t('Intensidad'), { min: 0, max: 2, step: 0.01, default: 1, amount: 50 }),
+      param('angle', t('Luz'), { min: 0, max: 360, step: 1, default: 120, amount: 0 }),
+      param('interior', t('Interior'), { min: 0, max: 1, step: 0.01, default: 0.35, amount: 30 }),
+      colorParam('light', t('Color luz'), 0xffffff),
+      colorParam('shadow', t('Color sombra'), 0x000000),
     ],
     create: () =>
       makeShader({
@@ -340,7 +341,7 @@ void main(void) {
 
   {
     type: 'dropShadow',
-    label: 'Sombra paralela',
+    label: t('Sombra paralela'),
     category: 'Luz y sombra',
     kind: 'filter',
     /**
@@ -358,11 +359,11 @@ void main(void) {
      * every time you want to turn it without changing the distance.
      */
     params: [
-      param('distance', 'Distancia', { min: 0, max: 200, step: 1, default: 12 }),
-      param('angle', 'Ángulo', { min: 0, max: 360, step: 1, default: 315 }),
-      param('size', 'Tamaño', { min: 0, max: 60, step: 0.5, default: 6 }),
-      param('opacity', 'Opacidad', { min: 0, max: 100, step: 1, default: 70 }),
-      colorParam('color', 'Color', 0x000000),
+      param('distance', t('Distancia'), { min: 0, max: 200, step: 1, default: 12 }),
+      param('angle', t('Ángulo'), { min: 0, max: 360, step: 1, default: 315 }),
+      param('size', t('Tamaño'), { min: 0, max: 60, step: 0.5, default: 6 }),
+      param('opacity', t('Opacidad'), { min: 0, max: 100, step: 1, default: 70 }),
+      colorParam('color', t('Color'), 0x000000),
     ],
     create: () => new DropShadowFilter(),
     apply: (f, v) => {
@@ -388,13 +389,13 @@ void main(void) {
    */
   {
     type: 'bloom',
-    label: 'Bloom',
+    label: t('Bloom'),
     category: 'Luz y sombra',
     kind: 'filter',
     params: [
-      param('threshold', 'Umbral', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 60 }),
-      param('intensity', 'Intensidad', { min: 0, max: 3, step: 0.01, default: 1, amount: 40 }),
-      param('radius', 'Radio', { min: 1, max: 20, step: 0.5, default: 8, amount: 30 }),
+      param('threshold', t('Umbral'), { min: 0, max: 1, step: 0.01, default: 0.5, amount: 60 }),
+      param('intensity', t('Intensidad'), { min: 0, max: 3, step: 0.01, default: 1, amount: 40 }),
+      param('radius', t('Radio'), { min: 1, max: 20, step: 0.5, default: 8, amount: 30 }),
     ],
     create: () => new AdvancedBloomFilter(),
     apply: (f, v) => {
@@ -421,13 +422,13 @@ void main(void) {
    */
   {
     type: 'glow',
-    label: 'Resplandor',
+    label: t('Resplandor'),
     category: 'Luz y sombra',
     kind: 'filter',
     params: [
-      param('outer', 'Fuera', { min: 0, max: 10, step: 0.1, default: 3, amount: 70 }),
-      param('inner', 'Dentro', { min: 0, max: 10, step: 0.1, default: 0, amount: 30 }),
-      colorParam('color', 'Color', 0xffffff),
+      param('outer', t('Fuera'), { min: 0, max: 10, step: 0.1, default: 3, amount: 70 }),
+      param('inner', t('Dentro'), { min: 0, max: 10, step: 0.1, default: 0, amount: 30 }),
+      colorParam('color', t('Color'), 0xffffff),
     ],
     create: () => new GlowFilter({ distance: 20, quality: 0.2 }),
     apply: (f, v) => {
@@ -446,13 +447,13 @@ void main(void) {
    */
   {
     type: 'fastGlow',
-    label: 'Resplandor rápido',
+    label: t('Resplandor rápido'),
     category: 'Luz y sombra',
     kind: 'filter',
     params: [
-      param('strength', 'Intensidad', { min: 0, max: 4, step: 0.1, default: 2, amount: 70 }),
-      param('size', 'Tamaño', { min: 1, max: 60, step: 0.5, default: 12, amount: 30 }),
-      colorParam('color', 'Color', 0xffffff),
+      param('strength', t('Intensidad'), { min: 0, max: 4, step: 0.1, default: 2, amount: 70 }),
+      param('size', t('Tamaño'), { min: 1, max: 60, step: 0.5, default: 12, amount: 30 }),
+      colorParam('color', t('Color'), 0xffffff),
     ],
     isNeutral: (v) => v.strength === 0,
     create: () => new DropShadowFilter({ offset: { x: 0, y: 0 }, quality: 4 }),
@@ -476,14 +477,14 @@ void main(void) {
    */
   {
     type: 'oldFilm',
-    label: 'Película antigua',
+    label: t('Película antigua'),
     category: 'Textura y señal',
     kind: 'filter',
     params: [
-      param('noise', 'Grano', { min: 0, max: 1, step: 0.01, default: 0.3, amount: 40 }),
-      param('scratch', 'Arañazos', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 50 }),
-      param('sepia', 'Sepia', { min: 0, max: 1, step: 0.01, default: 0.3, amount: 20 }),
-      param('vignette', 'Viñeta', { min: 0, max: 1, step: 0.01, default: 0.3, amount: 20 }),
+      param('noise', t('Grano'), { min: 0, max: 1, step: 0.01, default: 0.3, amount: 40 }),
+      param('scratch', t('Arañazos'), { min: 0, max: 1, step: 0.01, default: 0.5, amount: 50 }),
+      param('sepia', t('Sepia'), { min: 0, max: 1, step: 0.01, default: 0.3, amount: 20 }),
+      param('vignette', t('Viñeta'), { min: 0, max: 1, step: 0.01, default: 0.3, amount: 20 }),
     ],
     create: () => new OldFilmFilter(),
     apply: (f, v, ctx) => {
@@ -508,15 +509,15 @@ void main(void) {
    */
   {
     type: 'ascii',
-    label: 'ASCII',
+    label: t('ASCII'),
     category: 'Textura y señal',
     kind: 'filter',
     params: [
-      param('size', 'Tamaño', { min: 2, max: 40, step: 1, default: 10, amount: 50 }),
-      colorParam('color', 'Color', 0xffffff),
+      param('size', t('Tamaño'), { min: 2, max: 40, step: 1, default: 10, amount: 50 }),
+      colorParam('color', t('Color'), 0xffffff),
       // At 0 each character keeps the colour of the image slice it replaces; at
       // 1 they are all painted in the chosen colour.
-      param('tint', 'Teñir', { min: 0, max: 1, step: 1, default: 0, amount: 0 }),
+      param('tint', t('Teñir'), { min: 0, max: 1, step: 1, default: 0, amount: 0 }),
     ],
     create: () => new AsciiFilter(),
     apply: (f, v) => {
@@ -539,11 +540,11 @@ void main(void) {
    */
   {
     type: 'fastBlur',
-    label: 'Desenfoque rápido',
+    label: t('Desenfoque rápido'),
     category: 'Desenfoque',
     kind: 'filter',
     params: [
-      param('strength', 'Fuerza', { min: 0, max: 30, step: 0.5, default: 4, amount: 60 }),
+      param('strength', t('Fuerza'), { min: 0, max: 30, step: 0.5, default: 4, amount: 60 }),
     ],
     isNeutral: (v) => v.strength === 0,
     create: () => new KawaseBlurFilter(),
@@ -558,10 +559,10 @@ void main(void) {
      * the music without changing the framing.
      */
     type: 'emboss',
-    label: 'Repujado',
+    label: t('Repujado'),
     category: 'Textura y señal',
     kind: 'filter',
-    params: [param('strength', 'Fuerza', { min: 0, max: 20, step: 0.5, default: 5, amount: 60 })],
+    params: [param('strength', t('Fuerza'), { min: 0, max: 20, step: 0.5, default: 5, amount: 60 })],
     create: () => new EmbossFilter(),
     apply: (f, v) => {
       ;(f as EmbossFilter).strength = v.strength

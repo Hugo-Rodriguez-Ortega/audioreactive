@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /** Formats, limits and the settings remembered per machine. */
 import { type LiveKind } from '../ui/liveAudioState'
 
@@ -37,9 +38,9 @@ export const MAX_HISTORY = 80
  * this machine and this screen, like the zoom.
  */
 export const PREVIEW_QUALITIES = [
-  { value: 1, label: 'Nativa' },
-  { value: 0.5, label: 'Media (rápida)' },
-  { value: 0.25, label: 'Baja (muy rápida)' },
+  { value: 1, label: t('Nativa') },
+  { value: 0.5, label: t('Media (rápida)') },
+  { value: 0.25, label: t('Baja (muy rápida)') },
 ]
 export const QUALITY_KEY = 'audioreactive:previewQuality:v1'
 /** The output equipment's latency: the machine's, not the project's. */
@@ -113,10 +114,10 @@ export const loadPreviewQuality = (): number => {
 }
 
 export const FORMATS: Format[] = [
-  { id: '16:9', label: '16:9 · Horizontal', width: 1920, height: 1080 },
-  { id: '9:16', label: '9:16 · Reel / Story', width: 1080, height: 1920 },
-  { id: '1:1', label: '1:1 · Cuadrado', width: 1080, height: 1080 },
-  { id: '4:5', label: '4:5 · Post vertical', width: 1080, height: 1350 },
+  { id: '16:9', label: t('16:9 · Horizontal'), width: 1920, height: 1080 },
+  { id: '9:16', label: t('9:16 · Reel / Story'), width: 1080, height: 1920 },
+  { id: '1:1', label: t('1:1 · Cuadrado'), width: 1080, height: 1080 },
+  { id: '4:5', label: t('4:5 · Post vertical'), width: 1080, height: 1350 },
   // 4K (2026-09-19, item 13 of the plan). By hand any size could already be
   // typed; what was missing was offering it. H.264, VP9 and AV1 encode it
   // (mediabunny picks the H.264 level by size), and the export writes to disk as

@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { Texture } from 'pixi.js'
 import { ShaderFilter } from '../../engine/shader'
 import { colorParam, optionParam, param, type EffectDef, type RenderContext } from '../types'
@@ -127,14 +128,14 @@ export const DEPTH_EFFECTS: EffectDef[] = [
      * unfocuses the scene.
      */
     type: 'depthBlur',
-    label: 'Desenfoque por profundidad',
+    label: t('Desenfoque por profundidad'),
     category: 'Profundidad',
     kind: 'filter',
     needsDepth: true,
     params: [
-      param('focus', 'Foco', { min: 0, max: 1, step: 0.01, default: 0.8, amount: 40 }),
-      param('range', 'Profundidad de campo', { min: 0.01, max: 1, step: 0.01, default: 0.2, amount: 20 }),
-      param('amount', 'Desenfoque', { min: 0, max: 40, step: 0.5, default: 12, amount: 40 }),
+      param('focus', t('Foco'), { min: 0, max: 1, step: 0.01, default: 0.8, amount: 40 }),
+      param('range', t('Profundidad de campo'), { min: 0.01, max: 1, step: 0.01, default: 0.2, amount: 20 }),
+      param('amount', t('Desenfoque'), { min: 0, max: 40, step: 0.5, default: 12, amount: 40 }),
     ],
     create: () =>
       depthShader(
@@ -178,14 +179,14 @@ void main(void) {
   {
     /** Fog: the fog's colour eats what is far away. */
     type: 'depthFog',
-    label: 'Niebla',
+    label: t('Niebla'),
     category: 'Profundidad',
     kind: 'filter',
     needsDepth: true,
     params: [
-      colorParam('color', 'Color', 0xc8d2e0),
-      param('start', 'Empieza en', { min: 0, max: 1, step: 0.01, default: 0.6, amount: 30 }),
-      param('density', 'Densidad', { min: 0, max: 1, step: 0.01, default: 0.8, amount: 40 }),
+      colorParam('color', t('Color'), 0xc8d2e0),
+      param('start', t('Empieza en'), { min: 0, max: 1, step: 0.01, default: 0.6, amount: 30 }),
+      param('density', t('Densidad'), { min: 0, max: 1, step: 0.01, default: 0.8, amount: 40 }),
     ],
     create: () =>
       depthShader(
@@ -225,14 +226,14 @@ void main(void) {
      * foreground out of the scene.
      */
     type: 'depthKey',
-    label: 'Recorte por profundidad',
+    label: t('Recorte por profundidad'),
     category: 'Profundidad',
     kind: 'filter',
     needsDepth: true,
     params: [
-      param('cut', 'Corte', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 40 }),
-      param('softness', 'Suavidad', { min: 0, max: 0.5, step: 0.005, default: 0.05, amount: 20 }),
-      optionParam('keep', 'Deja', ['Lo cercano', 'El fondo'], 0),
+      param('cut', t('Corte'), { min: 0, max: 1, step: 0.01, default: 0.5, amount: 40 }),
+      param('softness', t('Suavidad'), { min: 0, max: 0.5, step: 0.005, default: 0.05, amount: 20 }),
+      optionParam('keep', 'Deja', ['Lo cercano', t('El fondo')], 0),
     ],
     create: () =>
       depthShader(
@@ -267,13 +268,13 @@ void main(void) {
      * kick pushes what is near and leaves the background still.
      */
     type: 'depthParallax',
-    label: 'Paralaje',
+    label: t('Paralaje'),
     category: 'Profundidad',
     kind: 'filter',
     needsDepth: true,
     params: [
-      param('amount', 'Desplazamiento', { min: -80, max: 80, step: 0.5, default: 20, amount: 60 }),
-      param('angle', 'Dirección', { min: 0, max: 360, step: 1, default: 0, amount: 30 }),
+      param('amount', t('Desplazamiento'), { min: -80, max: 80, step: 0.5, default: 20, amount: 60 }),
+      param('angle', t('Dirección'), { min: 0, max: 360, step: 1, default: 0, amount: 30 }),
     ],
     create: () =>
       depthShader(
@@ -321,17 +322,17 @@ void main(void) {
      * light.
      */
     type: 'depthLight',
-    label: 'Luz de relieve',
+    label: t('Luz de relieve'),
     category: 'Profundidad',
     kind: 'filter',
     needsDepth: true,
     params: [
-      param('angle', 'Dirección', { min: 0, max: 360, step: 1, default: 45, amount: 60 }),
-      param('height', 'Altura', { min: 0.05, max: 1, step: 0.01, default: 0.5, amount: 30 }),
-      param('relief', 'Relieve', { min: 0, max: 60, step: 0.5, default: 20, amount: 40 }),
-      param('strength', 'Intensidad', { min: 0, max: 2, step: 0.01, default: 1, amount: 40 }),
-      param('ambient', 'Luz de ambiente', { min: 0, max: 1, step: 0.01, default: 0.45, amount: 20 }),
-      colorParam('color', 'Color de la luz', 0xffffff),
+      param('angle', t('Dirección'), { min: 0, max: 360, step: 1, default: 45, amount: 60 }),
+      param('height', t('Altura'), { min: 0.05, max: 1, step: 0.01, default: 0.5, amount: 30 }),
+      param('relief', t('Relieve'), { min: 0, max: 60, step: 0.5, default: 20, amount: 40 }),
+      param('strength', t('Intensidad'), { min: 0, max: 2, step: 0.01, default: 1, amount: 40 }),
+      param('ambient', t('Luz de ambiente'), { min: 0, max: 1, step: 0.01, default: 0.45, amount: 20 }),
+      colorParam('color', t('Color de la luz'), 0xffffff),
     ],
     create: () =>
       depthShader(
@@ -408,11 +409,11 @@ void main(void) {
      * layer.
      */
     type: 'depthView',
-    label: 'Ver la profundidad',
+    label: t('Ver la profundidad'),
     category: 'Profundidad',
     kind: 'filter',
     needsDepth: true,
-    params: [param('mix', 'Mezcla', { min: 0, max: 1, step: 0.01, default: 1, amount: 30 })],
+    params: [param('mix', t('Mezcla'), { min: 0, max: 1, step: 0.01, default: 1, amount: 30 })],
     create: () =>
       depthShader(
         'depthView',

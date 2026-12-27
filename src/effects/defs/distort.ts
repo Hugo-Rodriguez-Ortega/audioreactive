@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { BlurFilter } from 'pixi.js'
 import {
   GlitchFilter,
@@ -24,10 +25,10 @@ import { param, type EffectDef } from '../types'
 export const DISTORT_EFFECTS: EffectDef[] = [
   {
     type: 'blur',
-    label: 'Difuminar',
+    label: t('Difuminar'),
     category: 'Desenfoque',
     kind: 'filter',
-    params: [param('strength', 'Fuerza', { min: 0, max: 100, step: 0.5, default: 0 })],
+    params: [param('strength', t('Fuerza'), { min: 0, max: 100, step: 0.5, default: 0 })],
     isNeutral: (v) => v.strength === 0,
     create: () => new BlurFilter(),
     apply: (f, v) => {
@@ -36,14 +37,14 @@ export const DISTORT_EFFECTS: EffectDef[] = [
   },
   {
     type: 'glitch',
-    label: 'Glitch',
+    label: t('Glitch'),
     category: 'Textura y señal',
     kind: 'filter',
     params: [
-      param('offset', 'Desplazamiento', { min: 0, max: 300, step: 1, default: 0, amount: 50 }),
+      param('offset', t('Desplazamiento'), { min: 0, max: 300, step: 1, default: 0, amount: 50 }),
       // Slice count: with displacement on the kick and slices on the hats, the
       // tear reads as a real glitch instead of one shape sliding sideways.
-      param('slices', 'Cortes', { min: 2, max: 40, step: 1, default: 5, amount: 30 }),
+      param('slices', t('Cortes'), { min: 2, max: 40, step: 1, default: 5, amount: 30 }),
     ],
     isNeutral: (v) => v.offset === 0,
     create: () => new GlitchFilter(),
@@ -58,15 +59,15 @@ export const DISTORT_EFFECTS: EffectDef[] = [
   },
   {
     type: 'rgbSplit',
-    label: 'Separación RGB',
+    label: t('Separación RGB'),
     category: 'Textura y señal',
     kind: 'filter',
     params: [
-      param('offset', 'Separación', { min: 0, max: 60, step: 0.5, default: 0, amount: 50 }),
+      param('offset', t('Separación'), { min: 0, max: 60, step: 0.5, default: 0, amount: 50 }),
       // Direction of the split. 0° reproduces exactly what the single-knob
       // version did (red left, blue right, green nudged down), so projects
       // built before this param look unchanged.
-      param('angle', 'Dirección', { min: 0, max: 360, step: 1, default: 0, amount: 30 }),
+      param('angle', t('Dirección'), { min: 0, max: 360, step: 1, default: 0, amount: 30 }),
     ],
     isNeutral: (v) => v.offset === 0,
     create: () => new RGBSplitFilter(),
@@ -85,12 +86,12 @@ export const DISTORT_EFFECTS: EffectDef[] = [
   },
   {
     type: 'twist',
-    label: 'Retorcer',
+    label: t('Retorcer'),
     category: 'Distorsión',
     kind: 'filter',
     params: [
-      param('angle', 'Giro', { min: -12, max: 12, step: 0.05, default: 0 }),
-      param('radius', 'Radio', { min: 50, max: 2000, step: 10, default: 1000, amount: 20 }),
+      param('angle', t('Giro'), { min: -12, max: 12, step: 0.05, default: 0 }),
+      param('radius', t('Radio'), { min: 50, max: 2000, step: 10, default: 1000, amount: 20 }),
     ],
     create: () => new TwistFilter({ radius: 1000 }),
     apply: (f, v, ctx) => {
@@ -133,17 +134,17 @@ export const DISTORT_EFFECTS: EffectDef[] = [
      * only pushes one way) could not express.
      */
     type: 'rotate3d',
-    label: 'Giro 3D',
+    label: t('Giro 3D'),
     category: 'Distorsión',
     kind: 'filter',
     params: [
       // About the VERTICAL axis: the layer swings sideways, like a door.
-      param('turn', 'Giro horizontal', { min: -180, max: 180, step: 1, default: 0, amount: 35 }),
+      param('turn', t('Giro horizontal'), { min: -180, max: 180, step: 1, default: 0, amount: 35 }),
       // About the HORIZONTAL axis: it tips forwards or backwards.
-      param('tilt', 'Giro vertical', { min: -180, max: 180, step: 1, default: 0, amount: 35 }),
+      param('tilt', t('Giro vertical'), { min: -180, max: 180, step: 1, default: 0, amount: 35 }),
       // How much the depth shows: 0 is almost a flat projection (the layer just
       // narrows), 100 is a wide angle with a very marked vanishing point.
-      param('depth', 'Perspectiva', { min: 0, max: 100, step: 1, default: 50, amount: 0 }),
+      param('depth', t('Perspectiva'), { min: 0, max: 100, step: 1, default: 50, amount: 0 }),
     ],
     create: () =>
       makeShader({
@@ -217,14 +218,14 @@ void main(void) {
   },
   {
     type: 'zoomBlur',
-    label: 'Zoom borroso',
+    label: t('Zoom borroso'),
     category: 'Desenfoque',
     kind: 'filter',
     params: [
-      param('strength', 'Fuerza', { min: 0, max: 0.6, step: 0.005, default: 0 }),
+      param('strength', t('Fuerza'), { min: 0, max: 0.6, step: 0.005, default: 0 }),
       // Radius left untouched by the blur: keeps the subject sharp while
       // everything around it streaks outwards.
-      param('inner', 'Centro nítido', { min: 0, max: 800, step: 5, default: 0, amount: 30 }),
+      param('inner', t('Centro nítido'), { min: 0, max: 800, step: 5, default: 0, amount: 30 }),
     ],
     isNeutral: (v) => v.strength === 0,
     create: () => new ZoomBlurFilter(),
@@ -259,16 +260,16 @@ void main(void) {
      * anything — the mirage that shimmers with the kick.
      */
     type: 'heat',
-    label: 'Calor',
+    label: t('Calor'),
     category: 'Distorsión',
     kind: 'filter',
     params: [
-      param('amount', 'Intensidad', { min: 0, max: 60, step: 0.5, default: 12, amount: 60 }),
+      param('amount', t('Intensidad'), { min: 0, max: 60, step: 0.5, default: 12, amount: 60 }),
       // The eddies' size, in format pixels: independent of the preview's
       // resolution and of 16:9 vs 9:16.
-      param('size', 'Tamaño', { min: 20, max: 400, step: 1, default: 120, amount: 20 }),
-      param('speed', 'Agitación', { min: 0, max: 4, step: 0.05, default: 1, amount: 0 }),
-      param('rise', 'Ascenso', { min: 0, max: 3, step: 0.05, default: 1, amount: 0 }),
+      param('size', t('Tamaño'), { min: 20, max: 400, step: 1, default: 120, amount: 20 }),
+      param('speed', t('Agitación'), { min: 0, max: 4, step: 0.05, default: 1, amount: 0 }),
+      param('rise', t('Ascenso'), { min: 0, max: 3, step: 0.05, default: 1, amount: 0 }),
     ],
     create: () =>
       makeShader({
@@ -377,14 +378,14 @@ void main(void) {
    */
   {
     type: 'sineWave',
-    label: 'Onda senoidal',
+    label: t('Onda senoidal'),
     category: 'Distorsión',
     kind: 'filter',
     params: [
-      param('ampX', 'Onda en X', { min: 0, max: 200, step: 0.5, default: 20, amount: 60 }),
-      param('ampY', 'Onda en Y', { min: 0, max: 200, step: 0.5, default: 0, amount: 0 }),
-      param('length', 'Largo de onda', { min: 8, max: 1000, step: 1, default: 160, amount: 20 }),
-      param('speed', 'Velocidad', { min: -4, max: 4, step: 0.05, default: 0.5, amount: 0 }),
+      param('ampX', t('Onda en X'), { min: 0, max: 200, step: 0.5, default: 20, amount: 60 }),
+      param('ampY', t('Onda en Y'), { min: 0, max: 200, step: 0.5, default: 0, amount: 0 }),
+      param('length', t('Largo de onda'), { min: 8, max: 1000, step: 1, default: 160, amount: 20 }),
+      param('speed', t('Velocidad'), { min: -4, max: 4, step: 0.05, default: 0.5, amount: 0 }),
     ],
     create: () =>
       makeShader({
@@ -441,12 +442,12 @@ void main(void) {
    */
   {
     type: 'motionBlur',
-    label: 'Desenfoque de movimiento',
+    label: t('Desenfoque de movimiento'),
     category: 'Desenfoque',
     kind: 'filter',
     params: [
-      param('strength', 'Fuerza', { min: 0, max: 80, step: 1, default: 20, amount: 70 }),
-      param('angle', 'Ángulo', { min: 0, max: 360, step: 1, default: 0, amount: 30 }),
+      param('strength', t('Fuerza'), { min: 0, max: 80, step: 1, default: 20, amount: 70 }),
+      param('angle', t('Ángulo'), { min: 0, max: 360, step: 1, default: 0, amount: 30 }),
     ],
     isNeutral: (v) => v.strength === 0,
     create: () => new MotionBlurFilter(),
@@ -468,16 +469,16 @@ void main(void) {
    */
   {
     type: 'reflection',
-    label: 'Reflejo',
+    label: t('Reflejo'),
     category: 'Distorsión',
     kind: 'filter',
     params: [
-      param('boundary', 'Horizonte', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 20 }),
-      param('amplitude', 'Onda', { min: 0, max: 60, step: 0.5, default: 12, amount: 60 }),
-      param('wavelength', 'Largo de onda', { min: 4, max: 200, step: 1, default: 40, amount: 30 }),
+      param('boundary', t('Horizonte'), { min: 0, max: 1, step: 0.01, default: 0.5, amount: 20 }),
+      param('amplitude', t('Onda'), { min: 0, max: 60, step: 0.5, default: 12, amount: 60 }),
+      param('wavelength', t('Largo de onda'), { min: 4, max: 200, step: 1, default: 40, amount: 30 }),
       // At 1 the reflection is drawn upside down (a real mirror); at 0 the
       // image simply repeats, which is useful for strip loops.
-      param('mirror', 'Espejo', { min: 0, max: 1, step: 1, default: 1, amount: 0 }),
+      param('mirror', t('Espejo'), { min: 0, max: 1, step: 1, default: 1, amount: 0 }),
     ],
     create: () => new ReflectionFilter(),
     apply: (f, v, ctx) => {
@@ -501,13 +502,13 @@ void main(void) {
    */
   {
     type: 'tiltShift',
-    label: 'Maqueta',
+    label: t('Maqueta'),
     category: 'Desenfoque',
     kind: 'filter',
     params: [
-      param('blur', 'Desenfoque', { min: 0, max: 200, step: 1, default: 60, amount: 50 }),
-      param('position', 'Posición', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 40 }),
-      param('thickness', 'Grosor', { min: 0.01, max: 1, step: 0.01, default: 0.25, amount: 40 }),
+      param('blur', t('Desenfoque'), { min: 0, max: 200, step: 1, default: 60, amount: 50 }),
+      param('position', t('Posición'), { min: 0, max: 1, step: 0.01, default: 0.5, amount: 40 }),
+      param('thickness', t('Grosor'), { min: 0.01, max: 1, step: 0.01, default: 0.25, amount: 40 }),
     ],
     create: () => new TiltShiftFilter(),
     apply: (f, v, ctx) => {
@@ -529,13 +530,13 @@ void main(void) {
    */
   {
     type: 'simplexNoise',
-    label: 'Ruido simplex',
+    label: t('Ruido simplex'),
     category: 'Distorsión',
     kind: 'filter',
     params: [
-      param('strength', 'Fuerza', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 60 }),
-      param('scale', 'Tamaño', { min: 1, max: 60, step: 0.5, default: 10, amount: 40 }),
-      param('speed', 'Deriva', { min: 0, max: 4, step: 0.05, default: 0.5, amount: 20 }),
+      param('strength', t('Fuerza'), { min: 0, max: 1, step: 0.01, default: 0.5, amount: 60 }),
+      param('scale', t('Tamaño'), { min: 1, max: 60, step: 0.5, default: 10, amount: 40 }),
+      param('speed', t('Deriva'), { min: 0, max: 4, step: 0.05, default: 0.5, amount: 20 }),
     ],
     create: () => new SimplexNoiseFilter(),
     apply: (f, v, ctx) => {
@@ -559,14 +560,14 @@ void main(void) {
    */
   {
     type: 'godray',
-    label: 'Rayos de sol',
+    label: t('Rayos de sol'),
     category: 'Luz y sombra',
     kind: 'filter',
     params: [
-      param('gain', 'Intensidad', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 70 }),
-      param('angle', 'Ángulo', { min: -60, max: 60, step: 1, default: 30, amount: 30 }),
-      param('detail', 'Detalle', { min: 1, max: 5, step: 0.05, default: 2.5, amount: 30 }),
-      param('alpha', 'Opacidad', { min: 0, max: 1, step: 0.01, default: 1, amount: 40 }),
+      param('gain', t('Intensidad'), { min: 0, max: 1, step: 0.01, default: 0.5, amount: 70 }),
+      param('angle', t('Ángulo'), { min: -60, max: 60, step: 1, default: 30, amount: 30 }),
+      param('detail', t('Detalle'), { min: 1, max: 5, step: 0.05, default: 2.5, amount: 30 }),
+      param('alpha', t('Opacidad'), { min: 0, max: 1, step: 0.01, default: 1, amount: 40 }),
     ],
     create: () => new GodrayFilter(),
     apply: (f, v, ctx) => {

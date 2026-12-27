@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useRef, useState } from 'react'
 import {
   useStore,
@@ -22,16 +23,16 @@ import { activateCamera } from '../engine/cameras'
 import { explainMediaError } from '../engine/mediaErrors'
 
 const MASK_LABELS: Record<MaskMode, string> = {
-  alpha: 'Por alfa',
-  luma: 'Por luminancia',
+  alpha: t('Por alfa'),
+  luma: t('Por luminancia'),
 }
 
 const BLEND_LABELS: Record<BlendMode, string> = {
-  normal: 'Normal',
-  add: 'Añadir',
-  screen: 'Trama',
-  multiply: 'Multiplicar',
-  overlay: 'Superponer',
+  normal: t('Normal'),
+  add: t('Añadir'),
+  screen: t('Trama'),
+  multiply: t('Multiplicar'),
+  overlay: t('Superponer'),
 }
 
 /**
@@ -129,10 +130,10 @@ export function LayersPanel() {
         if (grupo) useStore.getState().renameLayer(grupo, nombre)
       }
       if (descartados > 0) {
-        setAvisoImportar(`Se importaron ${ids.length} trazados; ${descartados} se quedaron fuera (eran los más pequeños).`)
+        setAvisoImportar(t('Se importaron {0} trazados; {1} se quedaron fuera (eran los más pequeños).', ids.length, descartados))
       }
     } catch (error) {
-      setAvisoImportar(error instanceof Error ? error.message : 'No se pudo importar el SVG')
+      setAvisoImportar(error instanceof Error ? error.message : t('No se pudo importar el SVG'))
     }
   }
 
@@ -159,7 +160,7 @@ export function LayersPanel() {
       })
       const { format } = useStore.getState()
       const { nodos, descartadas, sinSoporte } = psdANodos(psd as never, format)
-      if (nodos.length === 0) throw new Error('El PSD no tiene capas con imagen')
+      if (nodos.length === 0) throw new Error(t('El PSD no tiene capas con imagen'))
 
       const crear = async (lista: NodoImportado[]): Promise<string[]> => {
         const ids: string[] = []
@@ -216,26 +217,26 @@ export function LayersPanel() {
       // explanation.
       const avisos: string[] = []
       if (descartadas > 0) {
-        avisos.push(`El PSD traía más de ${MAX_CAPAS_PSD} capas: ${descartadas} se quedaron fuera.`)
+        avisos.push(t('El PSD traía más de {0} capas: {1} se quedaron fuera.', MAX_CAPAS_PSD, descartadas))
       }
       if (sinSoporte.estilos.length) {
         avisos.push(
-          `Con estilos de capa que no se pueden importar (${sinSoporte.estilos.slice(0, 4).join(', ')}${sinSoporte.estilos.length > 4 ? '…' : ''}): en Photoshop, Capa › Estilo de capa › Crear capas — convierte cada sombra, resplandor o trazo en una capa de verdad, que sí entra aquí y se sigue pudiendo mover. «Rasterizar estilo de capa» también vale, pero funde el estilo con la capa y ya no se separa.`,
+          t("Con estilos de capa que no se pueden importar ({0}): en Photoshop, Capa › Estilo de capa › Crear capas — convierte cada sombra, resplandor o trazo en una capa de verdad, que sí entra aquí y se sigue pudiendo mover. «Rasterizar estilo de capa» también vale, pero funde el estilo con la capa y ya no se separa.", sinSoporte.estilos.slice(0, 4).join(', ') + (sinSoporte.estilos.length > 4 ? '…' : '')),
         )
       }
       if (sinSoporte.ajustes.length) {
         avisos.push(
-          `Capas de ajuste ignoradas (${sinSoporte.ajustes.slice(0, 4).join(', ')}${sinSoporte.ajustes.length > 4 ? '…' : ''}): combínalas con la capa de abajo antes de guardar, o rehazlas aquí con los efectos de color.`,
+          t("Capas de ajuste ignoradas ({0}): combínalas con la capa de abajo antes de guardar, o rehazlas aquí con los efectos de color.", sinSoporte.ajustes.slice(0, 4).join(', ') + (sinSoporte.ajustes.length > 4 ? '…' : '')),
         )
       }
       if (sinSoporte.recortadas.length) {
         avisos.push(
-          `Capas recortadas a la de abajo (${sinSoporte.recortadas.slice(0, 4).join(', ')}${sinSoporte.recortadas.length > 4 ? '…' : ''}): entran sueltas; aquí el recorte se hace con la máscara de la capa.`,
+          t("Capas recortadas a la de abajo ({0}): entran sueltas; aquí el recorte se hace con la máscara de la capa.", sinSoporte.recortadas.slice(0, 4).join(', ') + (sinSoporte.recortadas.length > 4 ? '…' : '')),
         )
       }
       if (avisos.length) setAvisoImportar(avisos.join(' · '))
     } catch (error) {
-      setAvisoImportar(error instanceof Error ? error.message : 'No se pudo importar el PSD')
+      setAvisoImportar(error instanceof Error ? error.message : t('No se pudo importar el PSD'))
     }
   }
 
@@ -266,7 +267,7 @@ export function LayersPanel() {
         useStore.getState().renameLayer(id, capas.length === 1 ? nombre : capa.nombre)
         ids.push(id)
       }
-      if (ids.length === 0) throw new Error('No se pudo dibujar el documento')
+      if (ids.length === 0) throw new Error(t('No se pudo dibujar el documento'))
       if (ids.length > 1) {
         useStore.getState().selectLayers(ids.reverse(), ids[0])
         useStore.getState().groupSelected()
@@ -275,11 +276,11 @@ export function LayersPanel() {
       }
       setAvisoImportar(
         porCapas
-          ? `Entró una capa por cada capa del documento (${ids.length}), rasterizadas. Para trazados editables, exporta SVG desde Illustrator.`
-          : 'De un .ai entra el dibujo rasterizado, en UNA capa. Para que entre una capa por cada una de las tuyas, en Illustrator: Archivo › Guardar como › Adobe PDF, y marca «Crear capas de Acrobat a partir de capas de nivel superior» — lo que esté dentro de un grupo o de una subcapa entra junto. Para trazados editables —y que reaccionen al sonido—, exporta SVG e impórtalo con «⬡ SVG».',
+          ? t('Entró una capa por cada capa del documento ({0}), rasterizadas. Para trazados editables, exporta SVG desde Illustrator.', ids.length)
+          : t('De un .ai entra el dibujo rasterizado, en UNA capa. Para que entre una capa por cada una de las tuyas, en Illustrator: Archivo › Guardar como › Adobe PDF, y marca «Crear capas de Acrobat a partir de capas de nivel superior» — lo que esté dentro de un grupo o de una subcapa entra junto. Para trazados editables —y que reaccionen al sonido—, exporta SVG e impórtalo con «⬡ SVG».'),
       )
     } catch (error) {
-      setAvisoImportar(error instanceof Error ? error.message : 'No se pudo importar el documento')
+      setAvisoImportar(error instanceof Error ? error.message : t('No se pudo importar el documento'))
     }
   }
 
@@ -403,14 +404,14 @@ export function LayersPanel() {
 
   return (
     <section className="group">
-      <h2>Capas</h2>
+      <h2>{t('Capas')}</h2>
 
       <div className="layer-actions">
         <button className="add-effect-btn" onClick={() => fileInput.current?.click()}>
-          🖼️ Capa
+          {t('🖼️ Capa')}
         </button>
         <button className="add-effect-btn" onClick={() => addGroup()}>
-          📁 Grupo
+          {t('📁 Grupo')}
         </button>
         {/* Una forma es un tipo de CAPA, no un efecto: crea contenido en vez de
             transformar el que ya hay, así que su sitio es este panel. */}
@@ -421,9 +422,9 @@ export function LayersPanel() {
             if (e.target.value) addShape(e.target.value as ShapeKind)
             e.target.value = ''
           }}
-          title="Crear una capa dibujada"
+          title={t('Crear una capa dibujada')}
         >
-          <option value="">◇ Forma</option>
+          <option value="">{t('◇ Forma')}</option>
           {/* El trazado no sale en la lista: se dibuja con la pluma (abajo). */}
           {SHAPES.filter((s) => s.kind !== 'path').map((s) => (
             <option key={s.kind} value={s.kind}>
@@ -435,66 +436,66 @@ export function LayersPanel() {
         <button
           className="add-effect-btn"
           onClick={() => setPathEditing({ id: addShape('path'), mode: 'draw' })}
-          title="Dibujar un trazado en el lienzo con la pluma"
+          title={t('Dibujar un trazado en el lienzo con la pluma')}
         >
-          ✎ Trazado
+          {t('✎ Trazado')}
         </button>
         {/* Un SVG entra como trazados, no como imagen: así se le puede aplicar el
             recorte audio-reactivo y editar los puntos. */}
         <button
           className="add-effect-btn"
           onClick={() => svgInput.current?.click()}
-          title="Importar un SVG como capas de trazado"
+          title={t('Importar un SVG como capas de trazado')}
         >
-          ⬡ SVG
+          {t('⬡ SVG')}
         </button>
         {/* Un .ai solo se puede leer por la copia PDF que guarda Illustrator, y
             de ahí sale el dibujo rasterizado, no trazados. */}
         <button
           className="add-effect-btn"
           onClick={() => aiInput.current?.click()}
-          title="Importar un .ai o un PDF (entra rasterizado)"
+          title={t('Importar un .ai o un PDF (entra rasterizado)')}
         >
-          ◭ AI
+          {t('◭ AI')}
         </button>
         {/* Un PSD entra con sus capas separadas, para poder darle efectos a
             cada una: es lo que no da exportar un PNG desde Photoshop. */}
         <button
           className="add-effect-btn"
           onClick={() => psdInput.current?.click()}
-          title="Importar un PSD con sus capas separadas"
+          title={t('Importar un PSD con sus capas separadas')}
         >
-          ⧉ PSD
+          {t('⧉ PSD')}
         </button>
         {/* Un texto es otro tipo de capa dibujada: mismo sitio que las formas. */}
-        <button className="add-effect-btn" onClick={() => addText()} title="Crear una capa de texto">
-          T Texto
+        <button className="add-effect-btn" onClick={() => addText()} title={t('Crear una capa de texto')}>
+          {t('T Texto')}
         </button>
         {/* Un degradado también se dibuja: ocupa todo el lienzo, como una capa
             de relleno de Photoshop, y se recorta con máscara o colocación. */}
         <button
           className="add-effect-btn"
           onClick={() => addGradient()}
-          title="Crear una capa de degradado"
+          title={t('Crear una capa de degradado')}
         >
-          ▤ Degradado
+          {t('▤ Degradado')}
         </button>
         {/* La cámara, otra capa que no viene de un fichero: se ve en directo y
             admite efectos, máscaras y estelas como cualquier otra. */}
         <button
           className="add-effect-btn"
           onClick={() => void nuevaCamara()}
-          title="Crear una capa con la cámara en directo"
+          title={t('Crear una capa con la cámara en directo')}
         >
-          📷 Cámara
+          {t('📷 Cámara')}
         </button>
         <button
           className="add-effect-btn"
           onClick={groupSelected}
           disabled={!selectedLayerId}
-          title="Meter lo seleccionado en un grupo nuevo"
+          title={t('Meter lo seleccionado en un grupo nuevo')}
         >
-          ⊞ Agrupar
+          {t('⊞ Agrupar')}
         </button>
       </div>
 
@@ -503,8 +504,7 @@ export function LayersPanel() {
 
       {layers.length === 0 && (
         <p className="hint no-margin">
-          Cada capa es una imagen con su cadena de efectos. Un grupo aplica sus
-          efectos a todo lo que contiene, ya mezclado.
+          {t('Cada capa es una imagen con su cadena de efectos. Un grupo aplica sus efectos a todo lo que contiene, ya mezclado.')}
         </p>
       )}
 
@@ -548,28 +548,25 @@ export function LayersPanel() {
               onDrop()
             }}
           >
-            Soltar aquí para sacarla del grupo
+            {t('Soltar aquí para sacarla del grupo')}
           </div>
         )}
       </div>
 
       {selectedLayerIds.length > 1 && (
         <p className="hint no-margin clipboard-hint">
-          {selectedLayerIds.length} capas seleccionadas · arrastra para moverlas
-          juntas · ⌘C copia · ⌘D duplica · ⌫ borra · Agrupar las junta.
+          {selectedLayerIds.length} {t('capas seleccionadas · arrastra para moverlas juntas · ⌘C copia · ⌘D duplica · ⌫ borra · Agrupar las junta.')}
         </p>
       )}
 
       {clipboard?.kind === 'effects' && (
         <p className="hint no-margin clipboard-hint">
-          {clipboard.effects.length} efecto(s) en el portapapeles · selecciona
-          una o varias capas y pulsa ⌘V para pegarlos en todas.
+          {clipboard.effects.length} {t('efecto(s) en el portapapeles · selecciona una o varias capas y pulsa ⌘V para pegarlos en todas.')}
         </p>
       )}
       {clipboard?.kind === 'nodes' && (
         <p className="hint no-margin clipboard-hint">
-          {clipboard.nodes.length} capa(s) en el portapapeles · ⌘V las pega
-          arriba de la pila.
+          {clipboard.nodes.length} {t('capa(s) en el portapapeles · ⌘V las pega arriba de la pila.')}
         </p>
       )}
 
@@ -739,7 +736,7 @@ function LayerRow({
         <div className="layer-head">
           <span
             className="grip"
-            title="Arrastrar para reordenar o meter en un grupo"
+            title={t('Arrastrar para reordenar o meter en un grupo')}
             onPointerDown={() => setArmed(true)}
             onPointerUp={() => setArmed(false)}
           >
@@ -752,7 +749,7 @@ function LayerRow({
               toggleLayerVisible(node.id)
             }}
             aria-pressed={node.visible}
-            title={node.visible ? 'Visible · pulsa para ocultar' : 'Oculta · pulsa para ver'}
+            title={node.visible ? t('Visible · pulsa para ocultar') : t('Oculta · pulsa para ver')}
           />
           {group && (
             <button
@@ -761,7 +758,7 @@ function LayerRow({
                 e.stopPropagation()
                 toggleGroupCollapsed(node.id)
               }}
-              title={node.collapsed ? 'Desplegar' : 'Plegar'}
+              title={node.collapsed ? t('Desplegar') : t('Plegar')}
             >
               {node.collapsed ? '▸' : '▾'}
             </button>
@@ -808,7 +805,7 @@ function LayerRow({
                 e.stopPropagation()
                 setEditando(true)
               }}
-              title="Doble clic para renombrar"
+              title={t('Doble clic para renombrar')}
             >
               {esMascara
               ? '◒ '
@@ -835,8 +832,8 @@ function LayerRow({
             }}
             title={
               esMascara
-                ? 'Es máscara de la capa de abajo · pulsa para devolverla a capa normal'
-                : 'Usar como máscara de la capa de abajo'
+                ? t('Es máscara de la capa de abajo · pulsa para devolverla a capa normal')
+                : t('Usar como máscara de la capa de abajo')
             }
           >
             ◒
@@ -852,10 +849,10 @@ function LayerRow({
             }}
             title={
               node.effects.length === 0
-                ? 'Esta capa no tiene efectos que copiar'
+                ? t('Esta capa no tiene efectos que copiar')
                 : copied
-                  ? `${node.effects.length} efecto(s) copiados · selecciona otra capa y pulsa ⌘V`
-                  : 'Copiar los efectos de esta capa'
+                  ? t('{0} efecto(s) copiados · selecciona otra capa y pulsa ⌘V', node.effects.length)
+                  : t('Copiar los efectos de esta capa')
             }
           >
             ⧉
@@ -869,7 +866,7 @@ function LayerRow({
               // forever with nobody to claim them.
               removeNode(node.id)
             }}
-            title={group ? 'Quitar grupo y su contenido' : 'Quitar capa'}
+            title={group ? t('Quitar grupo y su contenido') : t('Quitar capa')}
           >
             ✕
           </button>
@@ -878,8 +875,8 @@ function LayerRow({
         {selected && esMascara && (
           <div className="layer-body">
             <p className="hint no-margin mask-note">
-              Recorta a la capa de abajo. Ella no se dibuja: lo que manda es su
-              {node.maskMode === 'luma' ? ' brillo' : ' transparencia'}.
+              {t('Recorta a la capa de abajo. Ella no se dibuja: lo que manda es su')}
+              {node.maskMode === 'luma' ? t(' brillo') : t(' transparencia')}.
             </p>
             <div className="container-selector">
               {MASK_MODES.map((m) => (
@@ -902,7 +899,7 @@ function LayerRow({
                 onClick={(e) => e.stopPropagation()}
                 onChange={() => toggleMaskInvert(node.id)}
               />
-              <span>Invertir</span>
+              <span>{t('Invertir')}</span>
             </label>
           </div>
         )}
@@ -913,7 +910,7 @@ function LayerRow({
                 panel de la derecha, donde puede reaccionar al audio como la
                 escala o la posición. Aquí solo queda la fusión, que no se modula. */}
             <label className="field-label export-fps">
-              <span>Fusión</span>
+              <span>{t('Fusión')}</span>
               <select
                 value={node.blend}
                 onClick={(e) => e.stopPropagation()}

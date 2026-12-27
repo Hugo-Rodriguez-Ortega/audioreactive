@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { audioEngine } from '../engine/audio'
 import { openAudioDevice, openDisplayAudio } from '../engine/mediaDevices'
 import { LiveInputError, explainMediaError, type MediaKind } from '../engine/mediaErrors'
@@ -60,7 +61,7 @@ export async function startLiveAudio() {
   }
 
   const pista = stream.getAudioTracks()[0]
-  const label = pista?.label || (kind === 'display' ? 'Pestaña o pantalla' : 'Entrada de audio')
+  const label = pista?.label || (kind === 'display' ? t('Pestaña o pantalla') : t('Entrada de audio'))
   if (ahora.isPlaying) ahora.setPlaying(false)
   audioEngine.setLiveTrimDb(ahora.liveTrimDb)
   audioEngine.startLive(stream, {

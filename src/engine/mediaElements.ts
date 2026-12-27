@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /** Loading and drawing helpers that need no engine state. */
 import { Texture, VideoSource } from 'pixi.js'
 import { positiveMod } from './videoTime'
@@ -24,17 +25,17 @@ export function cameraPlaceholder(status: CameraStatus): Texture {
   ctx.fillStyle = 'rgba(255,255,255,0.85)'
   ctx.textAlign = 'center'
   ctx.font = '600 64px sans-serif'
-  ctx.fillText('Cámara desconectada', 640, 340)
+  ctx.fillText(t('Cámara desconectada'), 640, 340)
   ctx.font = '40px sans-serif'
   ctx.fillStyle = 'rgba(255,255,255,0.6)'
   const motivo: Record<CameraStatus, string> = {
     connecting: 'Conectando…',
     on: '',
-    'needs-permission': 'Pulsa «Activar» en el panel de la capa',
-    denied: 'El permiso de la cámara está bloqueado',
-    missing: 'No encuentro esta cámara: elige otra',
-    'in-use': 'La está usando otra aplicación',
-    error: 'No se ha podido abrir',
+    'needs-permission': t('Pulsa «Activar» en el panel de la capa'),
+    denied: t('El permiso de la cámara está bloqueado'),
+    missing: t('No encuentro esta cámara: elige otra'),
+    'in-use': t('La está usando otra aplicación'),
+    error: t('No se ha podido abrir'),
   }
   ctx.fillText(motivo[status], 640, 420)
   return Texture.from(lienzo)
@@ -83,7 +84,7 @@ export function loadVideoElement(url: string): Promise<HTMLVideoElement> {
     video.preload = 'auto'
     video.crossOrigin = 'anonymous'
     video.onloadeddata = () => resolve(video)
-    video.onerror = () => reject(new Error('No se pudo cargar el vídeo'))
+    video.onerror = () => reject(new Error(t('No se pudo cargar el vídeo')))
   })
 }
 
@@ -106,7 +107,7 @@ export function loadTextureFromUrl(url: string): Promise<Texture> {
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.onload = () => resolve(Texture.from(img))
-    img.onerror = () => reject(new Error('No se pudo cargar la imagen'))
+    img.onerror = () => reject(new Error(t('No se pudo cargar la imagen')))
     img.src = url
   })
 }

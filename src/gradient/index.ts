@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { optionParam, param, rampParam, type ParamDef } from '../effects/types'
 import type { RampStop } from '../store/tree'
 
@@ -44,14 +45,14 @@ export interface GradientPreset {
 
 export const GRADIENT_PRESETS: GradientPreset[] = [
   {
-    name: 'Negro a blanco',
+    name: t('Negro a blanco'),
     stops: [
       { at: 0, color: 0x000000 },
       { at: 1, color: 0xffffff },
     ],
   },
   {
-    name: 'Puesta de sol',
+    name: t('Puesta de sol'),
     stops: [
       { at: 0, color: 0x2b1055 },
       { at: 0.45, color: 0xd53369 },
@@ -60,7 +61,7 @@ export const GRADIENT_PRESETS: GradientPreset[] = [
     ],
   },
   {
-    name: 'Neón',
+    name: t('Neón'),
     stops: [
       { at: 0, color: 0x00f5ff },
       { at: 0.5, color: 0x7b2ff7 },
@@ -68,7 +69,7 @@ export const GRADIENT_PRESETS: GradientPreset[] = [
     ],
   },
   {
-    name: 'Océano',
+    name: t('Océano'),
     stops: [
       { at: 0, color: 0x021b2e },
       { at: 0.55, color: 0x0f6fa8 },
@@ -76,7 +77,7 @@ export const GRADIENT_PRESETS: GradientPreset[] = [
     ],
   },
   {
-    name: 'Espectro',
+    name: t('Espectro'),
     stops: [
       { at: 0, color: 0xff0000 },
       { at: 0.17, color: 0xffff00 },
@@ -88,7 +89,7 @@ export const GRADIENT_PRESETS: GradientPreset[] = [
     ],
   },
   {
-    name: 'Cromo',
+    name: t('Cromo'),
     stops: [
       { at: 0, color: 0x1c1c1c },
       { at: 0.3, color: 0xf2f2f2 },
@@ -107,11 +108,11 @@ export const GRADIENT_PARAMS: ParamDef[] = [
   optionParam('type', 'Tipo', [...GRADIENT_TYPES], 0),
   // Degrees. In a linear gradient, 0 runs left → right; the rest turn clockwise,
   // as the stage's Y axis grows downwards.
-  param('angle', 'Ángulo', { min: -180, max: 180, step: 1, default: 0, amount: 90 }),
+  param('angle', t('Ángulo'), { min: -180, max: 180, step: 1, default: 0, amount: 90 }),
   // The centre as a % of the stage, like the placement's position: 0 is the
   // middle and ±50 an edge.
-  param('x', 'Centro X', { min: -100, max: 100, step: 0.5, default: 0, amount: 20 }),
-  param('y', 'Centro Y', { min: -100, max: 100, step: 0.5, default: 0, amount: 20 }),
+  param('x', t('Centro X'), { min: -100, max: 100, step: 0.5, default: 0, amount: 20 }),
+  param('y', t('Centro Y'), { min: -100, max: 100, step: 0.5, default: 0, amount: 20 }),
   /*
     The size of the gradient, as a % of what it takes to cover the stage.
 
@@ -120,30 +121,30 @@ export const GRADIENT_PARAMS: ParamDef[] = [
     shapes measure — a horizontal gradient in 16:9 would end well before the
     right edge. What a gradient has to do by default is cover the stage.
   */
-  param('scale', 'Escala', { min: 1, max: 400, step: 1, default: 100, amount: 60 }),
+  param('scale', t('Escala'), { min: 1, max: 400, step: 1, default: 100, amount: 60 }),
   // The colours running along the gradient, as a % of the whole ramp. It is the
   // control that makes a gradient pulse with the music; with «Repetir» it
   // scrolls endlessly.
-  param('offset', 'Desplazamiento', { min: -100, max: 100, step: 0.5, default: 0, amount: 50 }),
-  optionParam('repeat', 'Repetición', [...GRADIENT_REPEAT], 0),
-  optionParam('reverse', 'Invertir', ['No', 'Sí'], 0),
+  param('offset', t('Desplazamiento'), { min: -100, max: 100, step: 0.5, default: 0, amount: 50 }),
+  optionParam('repeat', t('Repetición'), [...GRADIENT_REPEAT], 0),
+  optionParam('reverse', 'Invertir', [t('No'), t('Sí')], 0),
   /*
     How the colours meet between two stops. 100 is the usual linear blend; lower
     tightens each transition towards the middle of its stretch, and at 0 the
     gradient becomes solid bands. Photoshop calls it «Smoothness», although there
     it does something subtler; this is the one that reads with the sound.
   */
-  param('softness', 'Suavidad', { min: 0, max: 100, step: 1, default: 100, amount: 50 }),
-  param('hue', 'Tono', { min: -180, max: 180, step: 1, default: 0, amount: 90 }),
-  param('saturation', 'Saturación', { min: 0, max: 200, step: 1, default: 100, amount: 60 }),
-  param('brightness', 'Brillo', { min: 0, max: 200, step: 1, default: 100, amount: 60 }),
+  param('softness', t('Suavidad'), { min: 0, max: 100, step: 1, default: 100, amount: 50 }),
+  param('hue', t('Tono'), { min: -180, max: 180, step: 1, default: 0, amount: 90 }),
+  param('saturation', t('Saturación'), { min: 0, max: 200, step: 1, default: 100, amount: 60 }),
+  param('brightness', t('Brillo'), { min: 0, max: 200, step: 1, default: 100, amount: 60 }),
   /*
     Visible grain. Beyond its look it has a job: a smooth gradient bands once the
     video is compressed, and a little noise breaks the steps up. A dither of one
     level is always applied; this is the grain on top, and it changes with every
     frame of the song (deterministically: same frame, same grain).
   */
-  param('grain', 'Grano', { min: 0, max: 100, step: 1, default: 0, amount: 40 }),
+  param('grain', t('Grano'), { min: 0, max: 100, step: 1, default: 0, amount: 40 }),
 ]
 
 /** How many steps the table has (see `RampLut`: one byte of position). */

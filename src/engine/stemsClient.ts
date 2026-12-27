@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * The stems worker's main-thread face.
  *
@@ -34,7 +35,7 @@ export interface EstadoStems {
 
 /** Missing models are the one failure worth naming: nothing else explains a 404 here. */
 const FALTAN_MODELOS =
-  'No se han podido cargar los modelos de separación. Tienen que estar en `public/modelos/stems` (ver `docs/SPIKE-STEMS.md`).'
+  t('No se han podido cargar los modelos de separación. Tienen que estar en `public/modelos/stems` (ver `docs/SPIKE-STEMS.md`).')
 
 class StemsClient {
   private worker: Worker | null = null
@@ -85,7 +86,7 @@ class StemsClient {
         pendiente.resolver(e.data)
       }
       this.worker.onerror = this.worker.onmessageerror = () =>
-        this.cortar({ type: 'error', id: 0, mensaje: 'Ha fallado la separación del tema.' })
+        this.cortar({ type: 'error', id: 0, mensaje: t('Ha fallado la separación del tema.') })
     }
     return this.worker
   }
@@ -202,7 +203,7 @@ class StemsClient {
       } catch (e) {
         this.publicar({
           fase: 'error',
-          error: e instanceof Error ? e.message : 'No se ha podido separar el tema.',
+          error: e instanceof Error ? e.message : t('No se ha podido separar el tema.'),
         })
         throw e
       } finally {

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { BlendMode } from './tree'
 
 /**
@@ -161,7 +162,7 @@ export function psdANodos(
     // Top to bottom: in the PSD the last child is the one drawn on top.
     for (const capa of capas.slice().reverse()) {
       const comun = {
-        nombre: capa.name?.trim() || 'Capa',
+        nombre: capa.name?.trim() || t('Capa'),
         visible: !capa.hidden,
         opacidad: Math.round(Math.max(0, Math.min(1, capa.opacity ?? 1)) * 100),
         blend: FUSION[(capa.blendMode ?? 'normal').toLowerCase()] ?? 'normal',

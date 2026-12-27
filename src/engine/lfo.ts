@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * An LFO's signal: a FUNCTION of song time, with no state.
  *
@@ -178,16 +179,16 @@ export function findLfo(lfos: readonly Lfo[], id: string): Lfo | null {
  * not filled with odd options that are almost never used.
  */
 export const DIVISIONS: { value: number; label: string }[] = [
-  { value: 8, label: '8 compases' },
-  { value: 4, label: '4 compases' },
-  { value: 2, label: '2 compases' },
-  { value: 1, label: '1 compás' },
+  { value: 8, label: t('8 compases') },
+  { value: 4, label: t('4 compases') },
+  { value: 2, label: t('2 compases') },
+  { value: 1, label: t('1 compás') },
   { value: 1 / 2, label: '1/2' },
-  { value: 1 / 3, label: '1/2 tresillo' },
+  { value: 1 / 3, label: t('1/2 tresillo') },
   { value: 1 / 4, label: '1/4' },
-  { value: 1 / 6, label: '1/4 tresillo' },
+  { value: 1 / 6, label: t('1/4 tresillo') },
   { value: 1 / 8, label: '1/8' },
-  { value: 1 / 12, label: '1/8 tresillo' },
+  { value: 1 / 12, label: t('1/8 tresillo') },
   { value: 1 / 16, label: '1/16' },
 ]
 

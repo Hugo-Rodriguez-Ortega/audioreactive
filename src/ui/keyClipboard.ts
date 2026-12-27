@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * Copying and pasting animation between controls and between layers
  * (2026-09-27).
@@ -76,7 +77,7 @@ export function mandosDe(node: LayerNode): Mando[] {
       target: { kind: 'tr', channel: key },
       descriptor: `tr:${key}`,
       def,
-      etiqueta: `Colocación · ${def.label}`,
+      etiqueta: t('Colocación · {0}', def.label),
       keys: p.keys,
     })
   }
@@ -120,10 +121,10 @@ export function mandosDe(node: LayerNode): Mando[] {
     }
     if (node.shape) {
       const sd = SHAPE_MAP[node.shape.kind]
-      seccion('sh', sd?.label ?? 'Forma', sd?.params, node.shape.params)
+      seccion('sh', sd?.label ?? t('Forma'), sd?.params, node.shape.params)
     }
-    if (node.text) seccion('tx', 'Texto', TEXT_PARAMS, node.text.params)
-    if (node.gradient) seccion('gr', 'Degradado', GRADIENT_PARAMS, node.gradient.params)
+    if (node.text) seccion('tx', t('Texto'), TEXT_PARAMS, node.text.params)
+    if (node.gradient) seccion('gr', t('Degradado'), GRADIENT_PARAMS, node.gradient.params)
   }
   return out
 }

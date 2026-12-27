@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { lang } from './i18n'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { useStore } from './store/useStore'
 import { useProjects } from './store/useProjects'
@@ -76,6 +77,8 @@ if (import.meta.env.DEV) {
   // `null`.
   Object.defineProperty(w, '__engine', { get: () => engineRef.current })
 }
+
+document.documentElement.lang = lang
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

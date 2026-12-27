@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { AdjustmentFilter, HslAdjustmentFilter, ColorReplaceFilter } from 'pixi-filters'
 import { makeShader, type ShaderFilter } from '../../engine/shader'
 import { RampLut } from '../../engine/rampLut'
@@ -12,10 +13,10 @@ import { colorParam, param, rampParam, unpackRgb, type EffectDef } from '../type
 export const COLOR_EFFECTS: EffectDef[] = [
   {
     type: 'brightness',
-    label: 'Brillo',
+    label: t('Brillo'),
     category: 'Color',
     kind: 'filter',
-    params: [param('brightness', 'Brillo', { min: 0, max: 3, step: 0.01, default: 1 })],
+    params: [param('brightness', t('Brillo'), { min: 0, max: 3, step: 0.01, default: 1 })],
     isNeutral: (v) => v.brightness === 1,
     create: () => new AdjustmentFilter(),
     apply: (f, v) => {
@@ -24,10 +25,10 @@ export const COLOR_EFFECTS: EffectDef[] = [
   },
   {
     type: 'contrast',
-    label: 'Contraste',
+    label: t('Contraste'),
     category: 'Color',
     kind: 'filter',
-    params: [param('contrast', 'Contraste', { min: 0, max: 3, step: 0.01, default: 1 })],
+    params: [param('contrast', t('Contraste'), { min: 0, max: 3, step: 0.01, default: 1 })],
     isNeutral: (v) => v.contrast === 1,
     create: () => new AdjustmentFilter(),
     apply: (f, v) => {
@@ -36,10 +37,10 @@ export const COLOR_EFFECTS: EffectDef[] = [
   },
   {
     type: 'saturation',
-    label: 'Saturación',
+    label: t('Saturación'),
     category: 'Color',
     kind: 'filter',
-    params: [param('saturation', 'Saturación', { min: 0, max: 3, step: 0.01, default: 1 })],
+    params: [param('saturation', t('Saturación'), { min: 0, max: 3, step: 0.01, default: 1 })],
     isNeutral: (v) => v.saturation === 1,
     create: () => new AdjustmentFilter(),
     apply: (f, v) => {
@@ -71,15 +72,15 @@ export const COLOR_EFFECTS: EffectDef[] = [
      * migration.
      */
     type: 'threshold',
-    label: 'Umbral',
+    label: t('Umbral'),
     category: 'Color',
     kind: 'filter',
     params: [
-      param('cut', 'Corte', { min: 0, max: 1, step: 0.01, default: 0.5 }),
-      param('softness', 'Suavidad', { min: 0, max: 0.5, step: 0.005, default: 0.02, amount: 30 }),
-      param('black', 'Negro', { min: 0, max: 1, step: 0.01, default: 0, amount: 25 }),
-      param('white', 'Blanco', { min: 0, max: 1, step: 0.01, default: 1, amount: 25 }),
-      param('gamma', 'Gamma', { min: 0.2, max: 3, step: 0.01, default: 1, amount: 25 }),
+      param('cut', t('Corte'), { min: 0, max: 1, step: 0.01, default: 0.5 }),
+      param('softness', t('Suavidad'), { min: 0, max: 0.5, step: 0.005, default: 0.02, amount: 30 }),
+      param('black', t('Negro'), { min: 0, max: 1, step: 0.01, default: 0, amount: 25 }),
+      param('white', t('Blanco'), { min: 0, max: 1, step: 0.01, default: 1, amount: 25 }),
+      param('gamma', t('Gamma'), { min: 0.2, max: 3, step: 0.01, default: 1, amount: 25 }),
     ],
     create: () =>
       makeShader({
@@ -132,15 +133,15 @@ void main(void) {
      * 100 % and sensitivity 0 it behaves like the plain old «Invertir».
      */
     type: 'invert',
-    label: 'Invertir',
+    label: t('Invertir'),
     category: 'Color',
     kind: 'filter',
     params: [
-      param('amount', 'Cantidad', { min: 0, max: 1, step: 0.01, default: 1, amount: 80 }),
+      param('amount', t('Cantidad'), { min: 0, max: 1, step: 0.01, default: 1, amount: 80 }),
       // 0 = a full negative (the colour is inverted too: red becomes cyan).
       // 1 = only the BRIGHTNESS is flipped and the hue stays, which gives a
       // stranger and often prettier negative.
-      param('keepHue', 'Conservar color', { min: 0, max: 1, step: 0.01, default: 0, amount: 40 }),
+      param('keepHue', t('Conservar color'), { min: 0, max: 1, step: 0.01, default: 0, amount: 40 }),
     ],
     create: () =>
       makeShader({
@@ -180,19 +181,19 @@ void main(void) {
   {
     // 0 removes nothing; turning it up eats away at the brightest pixels.
     type: 'keyWhite',
-    label: 'Quitar blancos',
+    label: t('Quitar blancos'),
     category: 'Color',
     kind: 'filter',
-    params: [param('amount', 'Cuánto quita', { min: 0, max: 1, step: 0.01, default: 0 })],
+    params: [param('amount', t('Cuánto quita'), { min: 0, max: 1, step: 0.01, default: 0 })],
     create: () => lumaKey(0),
     apply: (f, v) => applyLumaKey(f, v.amount),
   },
   {
     type: 'keyBlack',
-    label: 'Quitar negros',
+    label: t('Quitar negros'),
     category: 'Color',
     kind: 'filter',
-    params: [param('amount', 'Cuánto quita', { min: 0, max: 1, step: 0.01, default: 0 })],
+    params: [param('amount', t('Cuánto quita'), { min: 0, max: 1, step: 0.01, default: 0 })],
     create: () => lumaKey(1),
     apply: (f, v) => applyLumaKey(f, v.amount),
   },
@@ -212,18 +213,18 @@ void main(void) {
      * stays antialiasing instead of becoming a step.
      */
     type: 'fill',
-    label: 'Relleno',
+    label: t('Relleno'),
     category: 'Color',
     kind: 'filter',
     params: [
-      colorParam('color', 'Color', 0xff2d55),
+      colorParam('color', t('Color'), 0xff2d55),
       // With the mix halfway it tints instead of covering: the colour carries
       // weight, but the image's detail still reads underneath. It is the control
       // that moves with the audio, since the colour is not modulated.
-      param('mix', 'Mezcla', { min: 0, max: 1, step: 0.01, default: 1, amount: 60 }),
+      param('mix', t('Mezcla'), { min: 0, max: 1, step: 0.01, default: 1, amount: 60 }),
       // 0 = a flat colour. Raising it, the fill keeps the original's highlights
       // and shadows: a tint with body, not a blotch.
-      param('shading', 'Conservar sombras', {
+      param('shading', t('Conservar sombras'), {
         min: 0,
         max: 1,
         step: 0.01,
@@ -292,11 +293,11 @@ void main(void) {
    */
   {
     type: 'gradientMap',
-    label: 'Mapa de degradado',
+    label: t('Mapa de degradado'),
     category: 'Color',
     kind: 'filter',
     params: [
-      rampParam('gradient', 'Degradado', [
+      rampParam('gradient', t('Degradado'), [
         // A duotone with character instead of black and white: if the default
         // value were greyscale, adding the effect would not show and it would
         // look as if it did nothing.
@@ -304,13 +305,13 @@ void main(void) {
         { at: 0.5, color: 0xd6336c },
         { at: 1, color: 0xffd166 },
       ]),
-      param('mix', 'Mezcla', { min: 0, max: 1, step: 0.01, default: 1, amount: 60 }),
+      param('mix', t('Mezcla'), { min: 0, max: 1, step: 0.01, default: 1, amount: 60 }),
       // It shifts WHICH slice of the ramp is used. With the kick, the whole
       // palette sweeps on every beat without the colours changing.
-      param('offset', 'Desplazar', { min: -1, max: 1, step: 0.01, default: 0, amount: 40 }),
+      param('offset', t('Desplazar'), { min: -1, max: 1, step: 0.01, default: 0, amount: 40 }),
       // It stretches the brightness BEFORE mapping. A low-contrast image uses a
       // sliver of the ramp and the gradient is wasted; this spreads it out.
-      param('contrast', 'Contraste', { min: 0, max: 3, step: 0.01, default: 1, amount: 25 }),
+      param('contrast', t('Contraste'), { min: 0, max: 3, step: 0.01, default: 1, amount: 25 }),
     ],
     create: () => {
       const lut = new RampLut()
@@ -375,13 +376,13 @@ void main(void) {
    */
   {
     type: 'hsl',
-    label: 'Tono y color',
+    label: t('Tono y color'),
     category: 'Color',
     kind: 'filter',
     params: [
-      param('hue', 'Tono', { min: -180, max: 180, step: 1, default: 0, amount: 70 }),
-      param('saturation', 'Saturación', { min: -1, max: 1, step: 0.01, default: 0, amount: 40 }),
-      param('lightness', 'Luminosidad', { min: -1, max: 1, step: 0.01, default: 0, amount: 30 }),
+      param('hue', t('Tono'), { min: -180, max: 180, step: 1, default: 0, amount: 70 }),
+      param('saturation', t('Saturación'), { min: -1, max: 1, step: 0.01, default: 0, amount: 40 }),
+      param('lightness', t('Luminosidad'), { min: -1, max: 1, step: 0.01, default: 0, amount: 30 }),
     ],
     create: () => new HslAdjustmentFilter(),
     apply: (f, v) => {
@@ -407,13 +408,13 @@ void main(void) {
    */
   {
     type: 'colorReplace',
-    label: 'Reemplazar color',
+    label: t('Reemplazar color'),
     category: 'Color',
     kind: 'filter',
     params: [
-      colorParam('from', 'De este color', 0xff0000),
-      colorParam('to', 'A este', 0x00ffff),
-      param('tolerance', 'Tolerancia', { min: 0, max: 1, step: 0.01, default: 0.25, amount: 60 }),
+      colorParam('from', t('De este color'), 0xff0000),
+      colorParam('to', t('A este'), 0x00ffff),
+      param('tolerance', t('Tolerancia'), { min: 0, max: 1, step: 0.01, default: 0.25, amount: 60 }),
     ],
     create: () => new ColorReplaceFilter(),
     apply: (f, v) => {

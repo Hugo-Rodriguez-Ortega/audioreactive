@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * The SVGs a «Bolas» effect stamps with (Hugo's idea, 2026-09-22).
  *
@@ -102,9 +103,9 @@ const PROHIBIDOS = ['script', 'foreignobject', 'iframe', 'object', 'embed', 'aud
  */
 export function sanitizeSvg(texto: string): string {
   const doc = new DOMParser().parseFromString(texto, 'image/svg+xml')
-  if (doc.querySelector('parsererror')) throw new Error('El SVG no se entiende')
+  if (doc.querySelector('parsererror')) throw new Error(t('El SVG no se entiende'))
   const raiz = doc.documentElement
-  if (!raiz || raiz.tagName.toLowerCase() !== 'svg') throw new Error('El fichero no es un SVG')
+  if (!raiz || raiz.tagName.toLowerCase() !== 'svg') throw new Error(t('El fichero no es un SVG'))
 
   for (const el of Array.from(doc.querySelectorAll('*'))) {
     if (PROHIBIDOS.includes(el.tagName.toLowerCase())) {
@@ -134,7 +135,7 @@ export function sanitizeSvg(texto: string): string {
 
   const limpio = new XMLSerializer().serializeToString(raiz)
   if (new Blob([limpio]).size > MAX_SVG_BYTES) {
-    throw new Error(`El SVG pesa más de ${MAX_SVG_BYTES / 1024} KB; simplifícalo antes de importarlo`)
+    throw new Error(t('El SVG pesa más de {0} KB; simplifícalo antes de importarlo', MAX_SVG_BYTES / 1024))
   }
   return limpio
 }

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { STEMS, STEM_LABEL, type Stem } from '../engine/stemModels'
 import { escuchar, onAudicion, pararAudicion } from '../engine/stemAudition'
@@ -36,7 +37,7 @@ export function StemsSection() {
   return (
     <div className="effect-param">
       <div className="slider-row">
-        <span>Separar en pistas</span>
+        <span>{t('Separar en pistas')}</span>
       </div>
 
       {fase === 'separando' ? (
@@ -45,8 +46,7 @@ export function StemsSection() {
             <div className="export-bar-fill" style={{ width: `${progreso * 100}%` }} />
           </div>
           <p className="hint no-margin">
-            Separando… {Math.round(progreso * 100)} %. Un tema de 3 min tarda en torno a minuto y
-            medio, y la primera vez se cargan los cuatro modelos.
+            {t('Separando…')} {Math.round(progreso * 100)} {t('%. Un tema de 3 min tarda en torno a minuto y medio, y la primera vez se cargan los cuatro modelos.')}
           </p>
         </>
       ) : fase === 'lista' ? (
@@ -59,26 +59,24 @@ export function StemsSection() {
                 aria-pressed={sonando === stem}
                 onClick={() => alternar(stem)}
               >
-                {sonando === stem ? `Parar ${STEM_LABEL[stem]}` : STEM_LABEL[stem]}
+                {sonando === stem ? t('Parar {0}', STEM_LABEL[stem]) : STEM_LABEL[stem]}
               </button>
             ))}
           </div>
           <p className="hint no-margin">
-            Suena sola desde donde esté el cabezal, con el tema en pausa. Dale al play para volver
-            a la mezcla.
+            {t('Suena sola desde donde esté el cabezal, con el tema en pausa. Dale al play para volver a la mezcla.')}
           </p>
         </>
       ) : (
         <>
           <button className="add-effect-btn" onClick={separar}>
-            Separar batería, bajo, voz y resto
+            {t('Separar batería, bajo, voz y resto')}
           </button>
           {error ? (
             <p className="hint no-margin warn-hint">{error}</p>
           ) : (
             <p className="hint no-margin">
-              Para escuchar cada instrumento por separado o para que un mando reaccione solo a
-              uno («Lo mueve» → «Un instrumento»). Se hace en tu equipo, sin subir nada.
+              {t('Para escuchar cada instrumento por separado o para que un mando reaccione solo a uno («Lo mueve» → «Un instrumento»). Se hace en tu equipo, sin subir nada.')}
             </p>
           )}
         </>
@@ -98,8 +96,7 @@ export function StemHint({ stem }: { stem: Stem }) {
   if (fase === 'lista') {
     return (
       <p className="hint no-margin">
-        Escucha solo {STEM_LABEL[stem].toLowerCase()}. La banda de abajo filtra dentro de ese
-        instrumento.
+        {t('Escucha solo')} {STEM_LABEL[stem].toLowerCase()}{t('. La banda de abajo filtra dentro de ese instrumento.')}
       </p>
     )
   }
@@ -107,15 +104,13 @@ export function StemHint({ stem }: { stem: Stem }) {
   if (fase === 'separando') {
     return (
       <p className="hint no-margin">
-        Separando la canción… {Math.round(progreso * 100)} %. Mientras tanto este mando está
-        quieto.
+        {t('Separando la canción…')} {Math.round(progreso * 100)} {t('%. Mientras tanto este mando está quieto.')}
       </p>
     )
   }
   return (
     <p className="hint no-margin">
-      Hace falta separar la canción en instrumentos: empieza sola en cuanto suena o se exporta,
-      o desde «Separar en pistas» en el panel de audio.
+      {t('Hace falta separar la canción en instrumentos: empieza sola en cuanto suena o se exporta, o desde «Separar en pistas» en el panel de audio.')}
     </p>
   )
 }

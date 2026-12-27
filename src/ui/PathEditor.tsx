@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useStore, type Layer, type PathPoint } from '../store/useStore'
 import { findNode } from '../store/tree'
@@ -436,8 +437,8 @@ export function PathEditor({ id, mode }: { id: string; mode: 'draw' | 'edit' }) 
       </svg>
       <p className="path-help">
         {mode === 'draw'
-          ? 'Clic: añadir punto · clic en el primero: cerrar · ⌫ quita el último · Intro o doble clic: terminar'
-          : 'Arrastra los puntos y sus tiradores · ⌥ arrastrando rompe la curva · doble clic: esquina ⇄ curva · clic en la línea añade un punto · ⌥ clic quita uno · clic fuera, Intro o Esc: terminar'}
+          ? t('Clic: añadir punto · clic en el primero: cerrar · ⌫ quita el último · Intro o doble clic: terminar')
+          : t('Arrastra los puntos y sus tiradores · ⌥ arrastrando rompe la curva · doble clic: esquina ⇄ curva · clic en la línea añade un punto · ⌥ clic quita uno · clic fuera, Intro o Esc: terminar')}
       </p>
     </div>
   )

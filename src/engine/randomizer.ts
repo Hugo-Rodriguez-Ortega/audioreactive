@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { lfoSignal } from './lfo'
 import type { ParamDef } from '../effects/types'
 import type { EffectRandom, Lfo, Tempo } from '../store/tree'
@@ -14,12 +15,12 @@ import type { EffectRandom, Lfo, Tempo } from '../store/tree'
 
 /** How often it changes, from slow to fast (bars per cycle). */
 export const RANDOM_DIVISIONS: { value: number; label: string }[] = [
-  { value: 4, label: '4 compases' },
-  { value: 2, label: '2 compases' },
-  { value: 1, label: '1 compás' },
-  { value: 0.5, label: '1/2 compás' },
-  { value: 0.25, label: '1/4 de compás' },
-  { value: 0.125, label: '1/8 de compás' },
+  { value: 4, label: t('4 compases') },
+  { value: 2, label: t('2 compases') },
+  { value: 1, label: t('1 compás') },
+  { value: 0.5, label: t('1/2 compás') },
+  { value: 0.25, label: t('1/4 de compás') },
+  { value: 0.125, label: t('1/8 de compás') },
 ]
 
 /**

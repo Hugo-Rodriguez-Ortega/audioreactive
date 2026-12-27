@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { create } from 'zustand'
 import { EFFECT_MAP } from '../effects/registry'
 import { defaultParamState } from '../effects/types'
@@ -835,7 +836,7 @@ export const useStore = create<AppState>((set, get) => {
       // If it matches a format in the list, it keeps its name.
       const conocido = FORMATS.find((f) => f.width === w && f.height === h)
       commit(
-        { format: conocido ?? { id: 'custom', label: 'Personalizado', width: w, height: h } },
+        { format: conocido ?? { id: 'custom', label: t('Personalizado'), width: w, height: h } },
         'formatSize',
       )
     },
@@ -856,7 +857,7 @@ export const useStore = create<AppState>((set, get) => {
         id: nextLayerId(),
         // A series of its own: mixing them with «Capa N» would make the numbers
         // jump and there would be no telling where they came from.
-        name: siguienteNombre(get().layers, kind === 'path' ? 'Trazado' : 'Forma'),
+        name: siguienteNombre(get().layers, kind === 'path' ? t('Trazado') : t('Forma')),
         imageUrl: null,
         imageName: null,
         text: null,
@@ -913,7 +914,7 @@ export const useStore = create<AppState>((set, get) => {
         id: nextLayerId(),
         // A series of its own, like the shapes': mixing the numbers of three
         // kinds of layer would make them jump with no telling why.
-        name: siguienteNombre(get().layers, 'Texto'),
+        name: siguienteNombre(get().layers, t('Texto')),
         imageUrl: null,
         imageName: null,
         shape: null,
@@ -959,7 +960,7 @@ export const useStore = create<AppState>((set, get) => {
         pingPong: false,
         depth: null,
         id: nextLayerId(),
-        name: siguienteNombre(get().layers, 'Capa'),
+        name: siguienteNombre(get().layers, t('Capa')),
         imageUrl,
         imageName,
         shape: null,
@@ -987,7 +988,7 @@ export const useStore = create<AppState>((set, get) => {
       const group: Group = {
         kind: 'group',
         id: nextLayerId(),
-        name: siguienteNombre(get().layers, 'Grupo'),
+        name: siguienteNombre(get().layers, t('Grupo')),
         visible: true,
         blend: 'normal',
         transform: DEFAULT_TRANSFORM(),
@@ -1014,7 +1015,7 @@ export const useStore = create<AppState>((set, get) => {
       const { nodes, group } = groupNodes(get().layers, ids, (children) => ({
         kind: 'group',
         id: nextLayerId(),
-        name: children.length === 1 ? `Grupo de ${children[0].name}` : 'Grupo',
+        name: children.length === 1 ? t('Grupo de {0}', children[0].name) : t('Grupo'),
         visible: true,
         blend: 'normal',
         transform: DEFAULT_TRANSFORM(),
@@ -1393,7 +1394,7 @@ export const useStore = create<AppState>((set, get) => {
         depth: null,
         id: nextLayerId(),
         // A series of its own, like the shapes' and the texts'.
-        name: siguienteNombre(get().layers, 'Degradado'),
+        name: siguienteNombre(get().layers, t('Degradado')),
         imageUrl: null,
         imageName: null,
         shape: null,
@@ -1464,7 +1465,7 @@ export const useStore = create<AppState>((set, get) => {
         depth: null,
         id: nextLayerId(),
         // A series of its own, like the shapes' and the texts'.
-        name: siguienteNombre(get().layers, 'Cámara'),
+        name: siguienteNombre(get().layers, t('Cámara')),
         imageUrl: null,
         imageName: null,
         shape: null,

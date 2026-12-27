@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { param, type EffectDef, type TimeDelta } from '../types'
 
 /**
@@ -28,13 +29,13 @@ export const TIME_EFFECTS: EffectDef[] = [
      * exporting stay a function of song time.
      */
     type: 'speed',
-    label: 'Velocidad',
+    label: t('Velocidad'),
     category: 'Tiempo y rastro',
     kind: 'time',
     params: [
       // ±2 octaves: from ×0.25 to ×4. Well within what playbackRate takes
       // (0.0625..16), and enough for a kick to fire the video off.
-      param('rate', 'Velocidad', { min: -2, max: 2, step: 0.05, default: 0, amount: 35 }),
+      param('rate', t('Velocidad'), { min: -2, max: 2, step: 0.05, default: 0, amount: 35 }),
     ],
     applyTime: (v, delta: TimeDelta) => {
       delta.speed *= Math.pow(2, v.rate)

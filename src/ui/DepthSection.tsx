@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useStore, type Layer } from '../store/useStore'
 import { DEFAULT_DEPTH_ADJUST } from '../store/depthAdjust'
 import { depthStatus, videoDepthStatus } from '../engine/depth'
@@ -29,17 +30,14 @@ export function DepthSection({ node }: { node: Layer }) {
 
   return (
     <section className="group">
-      <h2>Profundidad</h2>
+      <h2>{t('Profundidad')}</h2>
 
       <p className="hint no-margin">
-        Estira el trozo del mapa que interesa, como los niveles de una foto, y «Pegar a la imagen»
-        afina sus bordes con los de la foto (el pelo o una silueta contra el cielo). Lo ven todos
-        los efectos de profundidad de esta capa. Para verlo mientras lo ajustas, añade el efecto
-        «Ver la profundidad».
+        {t('Estira el trozo del mapa que interesa, como los niveles de una foto, y «Pegar a la imagen» afina sus bordes con los de la foto (el pelo o una silueta contra el cielo). Lo ven todos los efectos de profundidad de esta capa. Para verlo mientras lo ajustas, añade el efecto «Ver la profundidad».')}
       </p>
 
       <div className="slider-row span-row">
-        <span>Fondo</span>
+        <span>{t('Fondo')}</span>
         <NumberValue
           value={a.far}
           min={0}
@@ -50,7 +48,7 @@ export function DepthSection({ node }: { node: Layer }) {
       </div>
 
       <div className="slider-row span-row">
-        <span>Primer plano</span>
+        <span>{t('Primer plano')}</span>
         <NumberValue
           value={a.near}
           min={0}
@@ -61,7 +59,7 @@ export function DepthSection({ node }: { node: Layer }) {
       </div>
 
       <div className="slider-row span-row">
-        <span>Pegar a la imagen</span>
+        <span>{t('Pegar a la imagen')}</span>
         <NumberValue
           value={a.edge}
           min={0}
@@ -77,17 +75,17 @@ export function DepthSection({ node }: { node: Layer }) {
           checked={a.invert}
           onChange={(e) => setDepthAdjust(node.id, { invert: e.target.checked })}
         />
-        <span>Invertir (lo cercano pasa a ser el fondo)</span>
+        <span>{t('Invertir (lo cercano pasa a ser el fondo)')}</span>
       </label>
 
       {puesto && (
         <button className="mini-btn" onClick={() => setDepthAdjust(node.id, null)}>
-          Dejar el mapa como sale
+          {t('Dejar el mapa como sale')}
         </button>
       )}
 
       {estado === 'error' && (
-        <p className="hint no-margin warn-hint">No se pudo calcular el mapa de esta capa.</p>
+        <p className="hint no-margin warn-hint">{t('No se pudo calcular el mapa de esta capa.')}</p>
       )}
     </section>
   )

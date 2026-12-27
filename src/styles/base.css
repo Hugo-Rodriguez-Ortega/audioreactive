@@ -128,3 +128,13 @@ body {
   gap: 6px;
   margin-top: 10px;
 }
+
+.lang-select {
+  margin-left: 8px;
+  padding: 4px 6px;
+  border: 1px solid #3a3a48;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+}

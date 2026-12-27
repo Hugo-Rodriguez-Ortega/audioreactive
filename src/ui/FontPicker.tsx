@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useRef, useState } from 'react'
 import { useStore } from '../store/useStore'
 import { BUNDLED_FONTS, bundledProjectFont, isFontReady } from '../fonts'
@@ -100,19 +101,19 @@ export function FontPicker({
         blob,
         `${data.postscriptName}.font`,
       )
-      if (!ok) return setError('Esa fuente no se ha podido leer.')
+      if (!ok) return setError(t('Esa fuente no se ha podido leer.'))
       onChoose(id)
     } catch {
       // Reading a system font's file can fail (the font is protected, or the
       // permission was revoked between listing and clicking).
-      setError('No se ha podido copiar esa fuente al proyecto.')
+      setError(t('No se ha podido copiar esa fuente al proyecto.'))
     }
   }
 
   const usarFichero = async (file: File) => {
     setError(null)
     if (!isFontFile(file)) {
-      return setError('Eso no parece una fuente (.ttf, .otf, .woff, .woff2).')
+      return setError(t('Eso no parece una fuente (.ttf, .otf, .woff, .woff2).'))
     }
     const id = idDeFichero(file)
     const ok = await embedFont(
@@ -120,7 +121,7 @@ export function FontPicker({
       file,
       file.name,
     )
-    if (!ok) return setError('Ese fichero de fuente no se ha podido registrar.')
+    if (!ok) return setError(t('Ese fichero de fuente no se ha podido registrar.'))
     onChoose(id)
   }
 
@@ -129,7 +130,7 @@ export function FontPicker({
   return (
     <div className="font-picker">
       <div className="slider-row">
-        <span>Fuente</span>
+        <span>{t('Fuente')}</span>
         <select
           className="source-select"
           value={fontId}
@@ -137,19 +138,19 @@ export function FontPicker({
         >
           {/* Sin fuente resoluble: se dice, en vez de enseñar el desplegable
               en blanco como si no pasara nada. */}
-          {!actual && <option value={fontId}>Sin fuente (letra de repuesto)</option>}
+          {!actual && <option value={fontId}>{t('Sin fuente (letra de repuesto)')}</option>}
           {fonts.length > 0 && (
-            <optgroup label="En este proyecto">
+            <optgroup label={t('En este proyecto')}>
               {fonts.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.label}
-                  {f.embedded ? ' · embebida' : ''}
+                  {f.embedded ? t(' · embebida') : ''}
                 </option>
               ))}
             </optgroup>
           )}
           {sinUsar.length > 0 && (
-            <optgroup label="De fábrica">
+            <optgroup label={t('De fábrica')}>
               {sinUsar.map((b) => (
                 <option key={b.id} value={`bundled:${b.id}`}>
                   {b.label} · {b.note}
@@ -164,17 +165,17 @@ export function FontPicker({
           letra de repuesto durante un instante. Decirlo evita que parezca que la
           elección no ha funcionado. */}
       {actual && !isFontReady(actual.id) && (
-        <p className="hint no-margin">Cargando «{actual.label}»…</p>
+        <p className="hint no-margin">{t('Cargando «')}{actual.label}»…</p>
       )}
 
       <div className="font-picker-actions">
         {estado.kind !== 'lista' && (
           <button className="add-effect-btn" onClick={pedirLocales} disabled={estado.kind === 'cargando'}>
-            {estado.kind === 'cargando' ? 'Leyendo…' : 'Usar mis fuentes'}
+            {estado.kind === 'cargando' ? t('Leyendo…') : t('Usar mis fuentes')}
           </button>
         )}
         <button className="add-effect-btn" onClick={() => fileInput.current?.click()}>
-          Cargar fichero
+          {t('Cargar fichero')}
         </button>
         <input
           ref={fileInput}
@@ -191,7 +192,7 @@ export function FontPicker({
 
       {estado.kind === 'lista' && (
         <div className="slider-row">
-          <span>Instaladas</span>
+          <span>{t('Instaladas')}</span>
           <select
             className="source-select"
             value=""
@@ -200,7 +201,7 @@ export function FontPicker({
               e.target.value = ''
             }}
           >
-            <option value="">{estado.fuentes.length} disponibles…</option>
+            <option value="">{estado.fuentes.length} {t('disponibles…')}</option>
             {estado.fuentes.map((f) => (
               <option key={f.postscriptName} value={f.postscriptName}>
                 {f.fullName}
@@ -212,23 +213,18 @@ export function FontPicker({
 
       {estado.kind === 'denegado' && (
         <p className="hint no-margin">
-          No se ha dado permiso para leer las fuentes del sistema. Se puede
-          conceder desde el candado de la barra de direcciones, o cargar la
-          fuente como fichero.
+          {t('No se ha dado permiso para leer las fuentes del sistema. Se puede conceder desde el candado de la barra de direcciones, o cargar la fuente como fichero.')}
         </p>
       )}
       {estado.kind === 'no-soportado' && (
         <p className="hint no-margin">
-          Este navegador no sabe leer las fuentes instaladas (hoy solo Chrome y
-          derivados). Las de fábrica y los ficheros sueltos funcionan igual.
+          {t('Este navegador no sabe leer las fuentes instaladas (hoy solo Chrome y derivados). Las de fábrica y los ficheros sueltos funcionan igual.')}
         </p>
       )}
       {error && <p className="hint no-margin">{error}</p>}
 
       <p className="hint no-margin">
-        Una fuente que venga de fuera se copia DENTRO del proyecto, así que se ve
-        igual en otro ordenador. Ojo al compartir un `.arproj`: eso incluye la
-        fuente, y redistribuirla puede no estar permitido por su licencia.
+        {t('Una fuente que venga de fuera se copia DENTRO del proyecto, así que se ve igual en otro ordenador. Ojo al compartir un `.arproj`: eso incluye la fuente, y redistribuirla puede no estar permitido por su licencia.')}
       </p>
     </div>
   )

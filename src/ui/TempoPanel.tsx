@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useStore, type Lfo, type LfoWave, LFO_WAVES } from '../store/useStore'
 import { audioEngine } from '../engine/audio'
@@ -45,13 +46,13 @@ export function TempoPanel() {
       const { bpm, offset, confidence } = await analyzeTempo(buffer)
       if (confidence < 0.25) {
         setAviso(
-          'Este tema no tiene un pulso claro (o no lo encuentro). Te dejo lo que ' +
-            'he medido, pero fíate poco: escríbelo a mano si lo sabes.',
+          t('Este tema no tiene un pulso claro (o no lo encuentro). Te dejo lo que ') +
+            t('he medido, pero fíate poco: escríbelo a mano si lo sabes.'),
         )
       }
       setTempo({ bpm, offset, detected: true })
     } catch {
-      setAviso('No he podido analizar el audio.')
+      setAviso(t('No he podido analizar el audio.'))
     } finally {
       setAnalizando(false)
     }
@@ -59,25 +60,23 @@ export function TempoPanel() {
 
   return (
     <section className="group">
-      <h2>Ritmo</h2>
+      <h2>{t('Ritmo')}</h2>
 
       {enDirecto ? (
         <p className="hint no-margin">
-          En directo no hay canción entera que analizar: marca el pulso con «Marcar» mientras
-          suena. El último toque fija también dónde cae el tiempo, para que los LFOs vayan a golpe.
+          {t('En directo no hay canción entera que analizar: marca el pulso con «Marcar» mientras suena. El último toque fija también dónde cae el tiempo, para que los LFOs vayan a golpe.')}
         </p>
       ) : (
         !audioName && (
           <p className="hint no-margin">
-            Sin audio cargado no hay pulso que detectar: escribe el tempo a mano o márcalo. Los LFOs
-            se mueven al reproducir una pista o con la entrada en directo.
+            {t('Sin audio cargado no hay pulso que detectar: escribe el tempo a mano o márcalo. Los LFOs se mueven al reproducir una pista o con la entrada en directo.')}
           </p>
         )
       )}
 
       <div className="tempo-row">
         <label className="size-field">
-          <span>Tempo</span>
+          <span>{t('Tempo')}</span>
           <NumberValue
             value={tempo.bpm}
             min={20}
@@ -90,14 +89,14 @@ export function TempoPanel() {
         <button
           className="mini-btn"
           onClick={() => setTempo({ bpm: tempo.bpm / 2, detected: false })}
-          title="A la mitad de velocidad"
+          title={t('A la mitad de velocidad')}
         >
           ÷2
         </button>
         <button
           className="mini-btn"
           onClick={() => setTempo({ bpm: tempo.bpm * 2, detected: false })}
-          title="Al doble de velocidad"
+          title={t('Al doble de velocidad')}
         >
           ×2
         </button>
@@ -108,9 +107,9 @@ export function TempoPanel() {
           className="load-btn small"
           onClick={detectar}
           disabled={enDirecto || !audioName || analizando}
-          title={enDirecto ? 'En directo no hay canción entera que analizar: usa Marcar' : undefined}
+          title={enDirecto ? t('En directo no hay canción entera que analizar: usa Marcar') : undefined}
         >
-          {analizando ? 'Analizando…' : '⌁ Detectar'}
+          {analizando ? t('Analizando…') : t('⌁ Detectar')}
         </button>
         <TapTempo
           onTempo={(bpm) => {
@@ -132,14 +131,13 @@ export function TempoPanel() {
       {aviso && <p className="hint no-margin warn-hint">{aviso}</p>}
       {tempo.detected && !aviso && (
         <p className="hint no-margin">
-          Detectado. Si no cuadra, lo más probable es que sea el doble o la mitad:
-          prueba ×2 o ÷2 antes de tocar nada más.
+          {t('Detectado. Si no cuadra, lo más probable es que sea el doble o la mitad: prueba ×2 o ÷2 antes de tocar nada más.')}
         </p>
       )}
 
       <div className="tempo-row">
         <label className="size-field">
-          <span>El «1» cae en</span>
+          <span>{t('El «1» cae en')}</span>
           <NumberValue
             value={tempo.offset}
             min={0}
@@ -150,7 +148,7 @@ export function TempoPanel() {
           />
         </label>
         <label className="size-field">
-          <span>Compás</span>
+          <span>{t('Compás')}</span>
           <NumberValue
             value={tempo.beatsPerBar}
             min={1}
@@ -162,16 +160,15 @@ export function TempoPanel() {
         </label>
       </div>
 
-      <label className="field-label">Osciladores</label>
+      <label className="field-label">{t('Osciladores')}</label>
       {lfos.map((lfo) => (
         <LfoCard key={lfo.id} lfo={lfo} borrable={lfos.length > 1} />
       ))}
       <button className="add-effect-btn" onClick={() => addLfo()}>
-        + Añadir LFO
+        {t('+ Añadir LFO')}
       </button>
       <p className="hint no-margin">
-        Un LFO mueve los mandos que se enganchen a él, al compás y sin que suene
-        nada. Se engancha desde cada mando, en «Lo mueve».
+        {t('Un LFO mueve los mandos que se enganchen a él, al compás y sin que suene nada. Se engancha desde cada mando, en «Lo mueve».')}
       </p>
     </section>
   )
@@ -223,8 +220,8 @@ function TapTempo({ onTempo }: { onTempo: (bpm: number) => void }) {
   }
 
   return (
-    <button className="load-btn small" onClick={tocar} title="Marca el pulso con el ratón">
-      {cuenta > 1 ? `Marcando… (${cuenta})` : '⊙ Marcar'}
+    <button className="load-btn small" onClick={tocar} title={t('Marca el pulso con el ratón')}>
+      {cuenta > 1 ? t('Marcando… ({0})', cuenta) : t('⊙ Marcar')}
     </button>
   )
 }
@@ -245,14 +242,14 @@ function LfoCard({ lfo, borrable }: { lfo: Lfo; borrable: boolean }) {
         <span className="lfo-badge">
           {lfo.sync
             ? (DIVISIONS.find((d) => Math.abs(d.value - lfo.division) < 1e-6)?.label ?? '—')
-            : `${lfo.hz} Hz`}
+            : t('{0} Hz', lfo.hz)}
         </span>
         <div className="effect-actions">
           {borrable && (
             <button
               className="icon-btn small"
               onClick={() => removeLfo(lfo.id)}
-              title="Quitar este oscilador"
+              title={t('Quitar este oscilador')}
             >
               ✕
             </button>
@@ -262,7 +259,7 @@ function LfoCard({ lfo, borrable }: { lfo: Lfo; borrable: boolean }) {
 
       {abierto && (
         <div className="effect-body">
-          <label className="field-label">Forma</label>
+          <label className="field-label">{t('Forma')}</label>
           <select
             className="source-select wide"
             value={lfo.wave}
@@ -287,7 +284,7 @@ function LfoCard({ lfo, borrable }: { lfo: Lfo; borrable: boolean }) {
           <p className="hint no-margin">{WAVE_HELP[lfo.wave]}</p>
           {lfo.wave === 'custom' && <LfoCurveEditor lfo={lfo} />}
 
-          <label className="field-label">Velocidad</label>
+          <label className="field-label">{t('Velocidad')}</label>
           {lfo.sync ? (
             <div className="tempo-row">
               <select
@@ -306,14 +303,14 @@ function LfoCard({ lfo, borrable }: { lfo: Lfo; borrable: boolean }) {
               <button
                 className="mini-btn"
                 onClick={() => setLfo(lfo.id, { division: stepDivision(lfo.division, false) })}
-                title="La mitad de rápido"
+                title={t('La mitad de rápido')}
               >
                 ÷2
               </button>
               <button
                 className="mini-btn"
                 onClick={() => setLfo(lfo.id, { division: stepDivision(lfo.division, true) })}
-                title="El doble de rápido"
+                title={t('El doble de rápido')}
               >
                 ×2
               </button>
@@ -335,13 +332,11 @@ function LfoCard({ lfo, borrable }: { lfo: Lfo; borrable: boolean }) {
               checked={lfo.sync}
               onChange={(e) => setLfo(lfo.id, { sync: e.target.checked })}
             />
-            <span>Al compás de la canción</span>
+            <span>{t('Al compás de la canción')}</span>
           </label>
           {!lfo.sync && (
             <p className="hint no-margin">
-              Suelto del tempo, a {lfo.hz} ciclos por segundo. Para derivas muy
-              lentas o para temas sin pulso, donde cuadrar al compás no significa
-              nada.
+              {t('Suelto del tempo, a')} {lfo.hz} {t('ciclos por segundo. Para derivas muy lentas o para temas sin pulso, donde cuadrar al compás no significa nada.')}
             </p>
           )}
 
@@ -351,17 +346,17 @@ function LfoCard({ lfo, borrable }: { lfo: Lfo; borrable: boolean }) {
               checked={lfo.bipolar}
               onChange={(e) => setLfo(lfo.id, { bipolar: e.target.checked })}
             />
-            <span>A los dos lados del valor</span>
+            <span>{t('A los dos lados del valor')}</span>
           </label>
           <p className="hint no-margin">
             {lfo.bipolar
-              ? 'El mando oscila por encima y por debajo de su valor: un balanceo de −5° a +5°, por ejemplo. Esto es justo lo que el sonido NO puede hacer.'
-              : 'El mando sale de su valor y vuelve, siempre hacia el mismo lado, como con el sonido.'}
+              ? t('El mando oscila por encima y por debajo de su valor: un balanceo de −5° a +5°, por ejemplo. Esto es justo lo que el sonido NO puede hacer.')
+              : t('El mando sale de su valor y vuelve, siempre hacia el mismo lado, como con el sonido.')}
           </p>
 
           <div className="effect-param">
             <div className="slider-row">
-              <span>Desfase</span>
+              <span>{t('Desfase')}</span>
               <NumberValue
                 value={lfo.phase}
                 min={0}
@@ -380,8 +375,7 @@ function LfoCard({ lfo, borrable }: { lfo: Lfo; borrable: boolean }) {
               onChange={(e) => setLfo(lfo.id, { phase: Number(e.target.value) }, true)}
             />
             <p className="hint no-margin">
-              Corre la onda dentro del ciclo sin cambiar su velocidad: dos LFOs
-              iguales con desfases distintos se turnan en vez de ir a la vez.
+              {t('Corre la onda dentro del ciclo sin cambiar su velocidad: dos LFOs iguales con desfases distintos se turnan en vez de ir a la vez.')}
             </p>
           </div>
         </div>

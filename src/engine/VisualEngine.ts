@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { TextureSource, UPDATE_PRIORITY, Application, CanvasTextMetrics, Container, Sprite, Graphics, Point, Rectangle, Text, RenderTexture, Texture, ImageSource, type Filter, type Ticker } from 'pixi.js'
 import { audioEngine, energyOf } from './audio'
 import { fluxOf } from './bands'
@@ -2332,7 +2333,7 @@ export class VisualEngine {
 
     // Better no file than one with the wrong picture in it.
     if (this.offline && [...this.views.values()].some((v) => v.video?.seeking)) {
-      throw new Error('Un vídeo no ha llegado a tiempo al fotograma pedido.')
+      throw new Error(t('Un vídeo no ha llegado a tiempo al fotograma pedido.'))
     }
 
     // With the video stopped, the frame's upload to the GPU has to be requested.
@@ -3196,7 +3197,7 @@ export class VisualEngine {
       const salida = scale > 1 ? downscale(this.app.canvas, format) : this.app.canvas
       return await new Promise<Blob>((resolve, reject) => {
         salida.toBlob(
-          (blob) => (blob ? resolve(blob) : reject(new Error('No se pudo leer el lienzo'))),
+          (blob) => (blob ? resolve(blob) : reject(new Error(t('No se pudo leer el lienzo')))),
           mimeType,
           quality,
         )

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore'
 import { findNode } from '../store/tree'
@@ -70,9 +71,9 @@ export function TextEditOverlay({ nodeId, onClose }: { nodeId: string; onClose: 
             onClose()
           }
         }}
-        aria-label="Texto de la capa"
+        aria-label={t('Texto de la capa')}
       />
-      <span className="hint no-margin">Esc o ⌘Intro para terminar</span>
+      <span className="hint no-margin">{t('Esc o ⌘Intro para terminar')}</span>
     </div>
   )
 }

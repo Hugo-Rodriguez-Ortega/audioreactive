@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useRef, useState } from 'react'
 import { useStore, PREVIEW_QUALITIES } from '../store/useStore'
 import { useTick } from './clock'
@@ -60,7 +61,7 @@ function ZoomPill() {
       ref={salida}
       className="icon-btn zoom-pill"
       onClick={() => engineRef.current?.fitView()}
-      title="Zoom de la vista · clic para ajustar la mesa al hueco (⌘0)"
+      title={t('Zoom de la vista · clic para ajustar la mesa al hueco (⌘0)')}
     />
   )
 }
@@ -109,16 +110,16 @@ export function PreviewQuality() {
         className="icon-btn"
         onClick={medir}
         disabled={midiendo}
-        title="Mide cuánto cuesta cada efecto de la capa seleccionada, apagándolos de uno en uno"
+        title={t('Mide cuánto cuesta cada efecto de la capa seleccionada, apagándolos de uno en uno')}
       >
         {midiendo ? '…' : '⏱'}
       </button>
       <label>
-        <span className="sr-only">Calidad de previsualización</span>
+        <span className="sr-only">{t('Calidad de previsualización')}</span>
         <select
           value={previewQuality}
           onChange={(e) => setPreviewQuality(Number(e.target.value))}
-          title="Solo afecta a lo que ves mientras trabajas; el export va siempre a resolución completa"
+          title={t('Solo afecta a lo que ves mientras trabajas; el export va siempre a resolución completa')}
         >
           {PREVIEW_QUALITIES.map((q) => (
             <option key={q.value} value={q.value}>
@@ -131,7 +132,7 @@ export function PreviewQuality() {
       {costes && (
         <div className="coste-lista">
           {costes.length === 0 ? (
-            <span className="coste-fila">La capa seleccionada no tiene efectos</span>
+            <span className="coste-fila">{t('La capa seleccionada no tiene efectos')}</span>
           ) : (
             costes.map((c) => (
               <span key={c.id} className="coste-fila">
@@ -143,12 +144,12 @@ export function PreviewQuality() {
 
                     Dos decimales: por debajo de 0,01 ms la medida es ruido, y
                     fingir más precisión sería mentir. */}
-                <b data-caro={c.ms >= 4 ? 'si' : undefined}>{c.ms.toFixed(2)} ms</b>
+                <b data-caro={c.ms >= 4 ? 'si' : undefined}>{c.ms.toFixed(2)} {t('ms')}</b>
               </span>
             ))
           )}
           <button className="coste-cerrar" onClick={() => setCostes(null)}>
-            cerrar
+            {t('cerrar')}
           </button>
         </div>
       )}

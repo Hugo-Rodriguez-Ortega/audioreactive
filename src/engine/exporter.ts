@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { fontsReady } from '../fonts'
 import { audioEngine } from './audio'
 import { useStore } from '../store/useStore'
@@ -111,14 +112,14 @@ export function startRealtimeRecording(opts: {
   sink?: WritableSink
 }): RealtimeRecording {
   const engine = engineRef.current
-  if (!engine) throw new Error('El motor visual todavía no está listo')
+  if (!engine) throw new Error(t('El motor visual todavía no está listo'))
 
   const format =
     opts.format ??
     (typeof MediaRecorder === 'undefined'
       ? null
       : pickRecordingFormat(opts.withAudio, (t) => MediaRecorder.isTypeSupported(t)))
-  if (!format) throw new Error('Este navegador no puede grabar vídeo. Prueba con Chrome actualizado.')
+  if (!format) throw new Error(t('Este navegador no puede grabar vídeo. Prueba con Chrome actualizado.'))
 
   const stream = engine.beginExport(opts.fps)
   if (opts.withAudio) {
@@ -195,15 +196,15 @@ export function startRealtimeRecording(opts: {
 
 /** Records the given fragment. It returns `null` if the user cancels. */
 export async function exportVideo(opts: ExportOptions): Promise<Blob | null> {
-  if (!engineRef.current) throw new Error('El motor visual todavía no está listo')
+  if (!engineRef.current) throw new Error(t('El motor visual todavía no está listo'))
 
   const mimeType = pickMimeType(opts.withAudio)
   if (!mimeType) {
-    throw new Error('Este navegador no puede grabar MP4. Prueba con Chrome actualizado.')
+    throw new Error(t('Este navegador no puede grabar MP4. Prueba con Chrome actualizado.'))
   }
 
   const { start, end } = opts.range
-  if (!(end > start)) throw new Error('El fragmento a exportar está vacío')
+  if (!(end > start)) throw new Error(t('El fragmento a exportar está vacío'))
 
   // During the recording there is no loop: the pass is a single take.
   const previousLoop = audioEngine.loopRange
@@ -283,23 +284,23 @@ const CANDIDATOS: CodecOption[] = [
   {
     id: 'avc',
     label: 'H.264',
-    hint: 'El de siempre: lo abre todo',
+    hint: t('El de siempre: lo abre todo'),
     codecString: 'avc1.640028',
     container: 'mp4',
     mediabunny: 'avc',
   },
   {
     id: 'av1',
-    label: 'AV1',
-    hint: 'Mejor calidad por bit; más lento de codificar y de abrir',
+    label: t('AV1'),
+    hint: t('Mejor calidad por bit; más lento de codificar y de abrir'),
     codecString: 'av01.0.04M.08',
     container: 'webm',
     mediabunny: 'av1',
   },
   {
     id: 'vp9',
-    label: 'VP9',
-    hint: 'WebM, buena calidad y muy compatible con la web',
+    label: t('VP9'),
+    hint: t('WebM, buena calidad y muy compatible con la web'),
     codecString: 'vp09.00.10.08',
     container: 'webm',
     mediabunny: 'vp9',
@@ -307,7 +308,7 @@ const CANDIDATOS: CodecOption[] = [
   {
     id: 'hevc',
     label: 'H.265',
-    hint: 'Rara vez disponible: Chrome no suele poder codificarlo',
+    hint: t('Rara vez disponible: Chrome no suele poder codificarlo'),
     codecString: 'hvc1.1.6.L93.B0',
     container: 'mp4',
     mediabunny: 'hevc',
@@ -507,10 +508,10 @@ async function renderOffline(
   destino: FrameSink,
 ): Promise<boolean> {
   const engine = engineRef.current
-  if (!engine) throw new Error('El motor visual todavía no está listo')
+  if (!engine) throw new Error(t('El motor visual todavía no está listo'))
 
   const { start, end } = opts.range
-  if (!(end > start)) throw new Error('El fragmento a exportar está vacío')
+  if (!(end > start)) throw new Error(t('El fragmento a exportar está vacío'))
 
   // «Cancel» has to answer during the slow preparations too, not only between frames.
   const unlessCancelled = <T>(work: Promise<T>): Promise<T> =>
@@ -584,7 +585,7 @@ async function renderOffline(
     const failedDepth = allNodes(useStore.getState().layers).some(
       (n) => n.kind === 'layer' && n.imageUrl && depthStatus(n.imageUrl) === 'error',
     )
-    if (failedDepth) throw new Error('No se ha podido calcular el mapa de profundidad.')
+    if (failedDepth) throw new Error(t('No se ha podido calcular el mapa de profundidad.'))
     // And the stems' tables: the first time, this is where the song gets
     // separated, so it can take a while — but never inside the video.
     await unlessCancelled(engine.stemsReady())
@@ -656,7 +657,7 @@ function sliceBuffer(buffer: AudioBuffer, start: number, end: number): AudioBuff
 /** Captures the current frame as an image. */
 export async function exportFrame(format: 'png' | 'jpeg', scale = 1): Promise<Blob> {
   const engine = engineRef.current
-  if (!engine) throw new Error('El motor visual todavía no está listo')
+  if (!engine) throw new Error(t('El motor visual todavía no está listo'))
   // JPEG has no transparency; quality 0.92 is the browser's own.
   return engine.snapshot(format === 'png' ? 'image/png' : 'image/jpeg', 0.92, scale)
 }
@@ -707,7 +708,7 @@ export async function exportPngSequence(opts: SequenceOptions): Promise<number |
     async frame(i) {
       const blob = await new Promise<Blob>((resolve, reject) => {
         lienzo!.toBlob(
-          (b) => (b ? resolve(b) : reject(new Error('No se pudo leer el lienzo'))),
+          (b) => (b ? resolve(b) : reject(new Error(t('No se pudo leer el lienzo')))),
           'image/png',
         )
       })

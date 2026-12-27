@@ -1,3 +1,5 @@
+import { lang, setLang, type Lang } from './i18n'
+import { t } from './i18n'
 import { useRef, useEffect } from 'react'
 import { PixiCanvas } from './engine/PixiCanvas'
 import { KeyframeLanes } from './ui/KeyframeLanes'
@@ -210,7 +212,7 @@ export default function App() {
       rememberAudio(file)
     } catch (error) {
       setAudioName(null)
-      setAudioError(error instanceof Error ? error.message : 'No se ha podido cargar el audio.')
+      setAudioError(error instanceof Error ? error.message : t('No se ha podido cargar el audio.'))
     }
   }
 
@@ -231,10 +233,7 @@ export default function App() {
 
       {glLost && (
         <div className="gl-lost" role="alert">
-          La tarjeta gráfica ha reiniciado el contexto de vídeo y la
-          previsualización se ha detenido. Recarga la página para seguir: tu
-          proyecto está guardado. Si pasa al exportar, prueba con menos calidad
-          o un formato más pequeño.
+          {t('La tarjeta gráfica ha reiniciado el contexto de vídeo y la previsualización se ha detenido. Recarga la página para seguir: tu proyecto está guardado. Si pasa al exportar, prueba con menos calidad o un formato más pequeño.')}
         </div>
       )}
 
@@ -247,26 +246,26 @@ export default function App() {
         <div className="audio-error" role="alert">
           <span>{audioError}</span>
           <a href="/diagnostico.html" target="_blank" rel="noreferrer">
-            Comprobar el sonido
+            {t('Comprobar el sonido')}
           </a>
           <button
             className="icon-btn"
             onClick={() => setAudioError(null)}
-            aria-label="Cerrar el aviso"
+            aria-label={t('Cerrar el aviso')}
           >
             ✕
           </button>
         </div>
       )}
       <header className="topbar">
-        <span className="brand">audioreactive</span>
-        <span className="tag">boceto · efectos</span>
+        <span className="brand">{t('audioreactive')}</span>
+        <span className="tag">{t('boceto · efectos')}</span>
         <div className="history">
           <button
             className="icon-btn"
             onClick={undo}
             disabled={!canUndo}
-            title="Deshacer (⌘Z)"
+            title={t('Deshacer (⌘Z)')}
           >
             ↶
           </button>
@@ -274,11 +273,20 @@ export default function App() {
             className="icon-btn"
             onClick={redo}
             disabled={!canRedo}
-            title="Rehacer (⌘⇧Z)"
+            title={t('Rehacer (⌘⇧Z)')}
           >
             ↷
           </button>
         </div>
+        <select
+          className="lang-select"
+          aria-label="Language / Idioma"
+          value={lang}
+          onChange={(e) => setLang(e.target.value as Lang)}
+        >
+          <option value="en">English</option>
+          <option value="es">Español</option>
+        </select>
       </header>
 
       <div className="body">
@@ -294,7 +302,7 @@ export default function App() {
           <LayersPanel />
 
           <section className="group">
-            <h2>Formato de mesa</h2>
+            <h2>{t('Formato de mesa')}</h2>
             <div className="format-list">
               {FORMATS.map((f) => (
                 <button
@@ -306,7 +314,7 @@ export default function App() {
                   disabled={Math.max(f.width, f.height) > maxLado}
                   title={
                     Math.max(f.width, f.height) > maxLado
-                      ? `Esta tarjeta gráfica llega a ${maxLado} px por lado`
+                      ? t('Esta tarjeta gráfica llega a {0} px por lado', maxLado)
                       : undefined
                   }
                 >
@@ -320,9 +328,9 @@ export default function App() {
 
             <div className="size-row">
               <div className="size-field">
-                <span>Ancho</span>
+                <span>{t('Ancho')}</span>
                 <NumberValue
-                  title="Ancho en píxeles"
+                  title={t('Ancho en píxeles')}
                   value={format.width}
                   min={MIN_CANVAS}
                   max={maxLado}
@@ -332,9 +340,9 @@ export default function App() {
               </div>
               <span className="size-x">×</span>
               <div className="size-field">
-                <span>Alto</span>
+                <span>{t('Alto')}</span>
                 <NumberValue
-                  title="Alto en píxeles"
+                  title={t('Alto en píxeles')}
                   value={format.height}
                   min={MIN_CANVAS}
                   max={maxLado}
@@ -344,14 +352,12 @@ export default function App() {
               </div>
             </div>
             <p className="hint no-margin size-note">
-              {megapixeles.toFixed(1)} Mpx · máximo {maxLado} px por lado en esta
-              tarjeta gráfica. Los lados van a número par: H.264 no admite
-              impares y fallaría el export de vídeo.
-              {megapixeles > 4 && ' Ojo: a este tamaño los filtros y las estelas van a pesar bastante.'}
+              {megapixeles.toFixed(1)} {t('Mpx · máximo')} {maxLado} {t('px por lado en esta tarjeta gráfica. Los lados van a número par: H.264 no admite impares y fallaría el export de vídeo.')}
+              {megapixeles > 4 && t(' Ojo: a este tamaño los filtros y las estelas van a pesar bastante.')}
             </p>
 
             <label className="field-label color-row">
-              <span>Color de mesa</span>
+              <span>{t('Color de mesa')}</span>
               <input
                 type="color"
                 value={canvasColor}

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore'
 import { hasVisibleCamera } from '../store/tree'
@@ -30,10 +31,10 @@ import {
 const FPS_OPTIONS = [24, 30, 60]
 
 const FORMAT_LABELS: { id: ExportFormat; label: string; hint: string }[] = [
-  { id: 'mp4', label: 'MP4', hint: 'Vídeo H.264 + AAC' },
-  { id: 'seq', label: 'Secuencia PNG', hint: 'Un PNG por fotograma, para After Effects o Resolve' },
-  { id: 'png', label: 'PNG', hint: 'Fotograma actual, sin pérdida' },
-  { id: 'jpeg', label: 'JPEG', hint: 'Fotograma actual, más ligero' },
+  { id: 'mp4', label: t('MP4'), hint: t('Vídeo H.264 + AAC') },
+  { id: 'seq', label: t('Secuencia PNG'), hint: t('Un PNG por fotograma, para After Effects o Resolve') },
+  { id: 'png', label: t('PNG'), hint: t('Fotograma actual, sin pérdida') },
+  { id: 'jpeg', label: t('JPEG'), hint: t('Fotograma actual, más ligero') },
 ]
 
 // Computed once: they do not change during the session.
@@ -77,7 +78,7 @@ function ExportProgress({ locked, children }: { locked: boolean; children: React
       // Escape would unlock the editor with the render still running.
       onCancel={(e) => e.preventDefault()}
     >
-      <p className="hint no-margin">Exportando: la edición queda bloqueada hasta que termine.</p>
+      <p className="hint no-margin">{t('Exportando: la edición queda bloqueada hasta que termine.')}</p>
       {children}
     </dialog>
   )
@@ -178,9 +179,9 @@ export function ExportPanel() {
      */
     if (sePasaDeGpu) {
       setError(
-        `A calidad x${scale} se dibujaria a ${format.width * scale}x${format.height * scale}, ` +
-          `y esta tarjeta grafica no pasa de ${maxLado} px por lado. ` +
-          `Baja la calidad o el tamano del formato.`,
+        t('A calidad x{0} se dibujaria a {1}x{2}, ', scale, format.width * scale, format.height * scale) +
+          t('y esta tarjeta grafica no pasa de {0} px por lado. ', maxLado) +
+          t('Baja la calidad o el tamano del formato.'),
       )
       return
     }
@@ -217,7 +218,7 @@ export function ExportPanel() {
         // are valid, and deleting them on our own would be deciding for the user
         // that they are of no use.
         if (escritos !== null) {
-          setStage(`${escritos} fotogramas en «${carpeta.folderName}»`)
+          setStage(t('{0} fotogramas en «{1}»', escritos, carpeta.folderName))
         }
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e))
@@ -243,14 +244,14 @@ export function ExportPanel() {
               // an .mp4 extension is rejected by players and by the system.
               extension: codec?.container === 'webm' ? 'webm' : 'mp4',
               mimeType: codec?.container === 'webm' ? 'video/webm' : 'video/mp4',
-              description: codec?.container === 'webm' ? 'Vídeo WebM' : 'Vídeo MP4',
+              description: codec?.container === 'webm' ? t('Vídeo WebM') : t('Vídeo MP4'),
               rememberAs: 'media',
             }
           : {
               baseName,
               extension: target === 'png' ? 'png' : 'jpg',
               mimeType: target === 'png' ? 'image/png' : 'image/jpeg',
-              description: target === 'png' ? 'Imagen PNG' : 'Imagen JPEG',
+              description: target === 'png' ? t('Imagen PNG') : t('Imagen JPEG'),
               rememberAs: 'media',
             },
       )
@@ -322,7 +323,7 @@ export function ExportPanel() {
 
   return (
     <section className="group">
-      <h2>Exportar</h2>
+      <h2>{t('Exportar')}</h2>
 
       <div className="container-selector">
         {FORMAT_LABELS.map((f) => {
@@ -335,9 +336,9 @@ export function ExportPanel() {
               disabled={isExporting || noPuede}
               title={
                 f.id === 'mp4' && !MP4_OK
-                  ? 'Tu navegador no admite grabar MP4'
+                  ? t('Tu navegador no admite grabar MP4')
                   : f.id === 'seq' && !SEQ_OK
-                    ? 'La secuencia necesita poder elegir una carpeta de destino, y este navegador no lo permite'
+                    ? t('La secuencia necesita poder elegir una carpeta de destino, y este navegador no lo permite')
                     : f.hint
               }
             >
@@ -348,55 +349,52 @@ export function ExportPanel() {
       </div>
 
       <div className="export-summary">
-        <span>{isVideo || esSecuencia ? 'Fragmento' : 'Captura'}</span>
+        <span>{isVideo || esSecuencia ? t('Fragmento') : t('Captura')}</span>
         <span className="export-value">
           {isVideo || esSecuencia
             ? `${loopEnabled ? `${fmtSecs(range.start)} – ${fmtSecs(range.end)}` : 'Audio completo'} · ${fmtSecs(secs)}`
-            : 'Fotograma actual'}
+            : t('Fotograma actual')}
         </span>
       </div>
       {esSecuencia && (
         <p className="hint no-margin">
-          {Math.max(1, Math.round(secs * fps)).toLocaleString('es')} archivo
-          {Math.round(secs * fps) === 1 ? '' : 's'} numerado
-          {Math.round(secs * fps) === 1 ? '' : 's'} en la carpeta que elijas, sin audio. Se
-          escriben según salen, así que una secuencia larga no llena la memoria.
+          {Math.max(1, Math.round(secs * fps)).toLocaleString('es')} {t('archivo')}
+          {Math.round(secs * fps) === 1 ? '' : 's'} {t('numerado')}
+          {Math.round(secs * fps) === 1 ? '' : 's'} {t('en la carpeta que elijas, sin audio. Se escriben según salen, así que una secuencia larga no llena la memoria.')}
         </p>
       )}
       <div className="export-summary">
-        <span>Resolución</span>
+        <span>{t('Resolución')}</span>
         <span className="export-value">
           {format.width} × {format.height}
         </span>
       </div>
 
       <label className="field-label export-fps quality-row">
-        <span>Calidad</span>
+        <span>{t('Calidad')}</span>
         <select
           value={scale}
           onChange={(e) => setScale(Number(e.target.value))}
           disabled={isExporting || (isVideo && !offline)}
           /* The sequence always goes through the offline render, so the
              supersampling can be chosen just as in the offline video. */
-          title="Dibuja a más resolución y reduce al guardar: bordes más finos"
+          title={t('Dibuja a más resolución y reduce al guardar: bordes más finos')}
         >
-          <option value={1}>Normal</option>
-          <option value={2}>Alta (×2)</option>
-          <option value={3}>Máxima (×3)</option>
+          <option value={1}>{t('Normal')}</option>
+          <option value={2}>{t('Alta (×2)')}</option>
+          <option value={3}>{t('Máxima (×3)')}</option>
         </select>
       </label>
 
       {sePasaDeGpu && (
         <p className="export-error no-margin">
-          A esta calidad se dibujaría a {format.width * scale}×{format.height * scale}, por encima
-          de los {maxLado} px por lado de esta tarjeta gráfica. Baja la calidad o el tamaño del
-          formato.
+          {t('A esta calidad se dibujaría a')} {format.width * scale}×{format.height * scale}{t(', por encima de los')} {maxLado} {t('px por lado de esta tarjeta gráfica. Baja la calidad o el tamaño del formato.')}
         </p>
       )}
 
       {isVideo && offline && codecs.length > 1 && (
         <label className="field-label export-fps">
-          <span>Códec</span>
+          <span>{t('Códec')}</span>
           <select
             value={codecId}
             onChange={(e) => setCodecId(e.target.value)}
@@ -405,7 +403,7 @@ export function ExportPanel() {
           >
             {codecs.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.label} · {c.container === 'webm' ? 'WebM' : 'MP4'}
+                {c.label} · {c.container === 'webm' ? t('WebM') : t('MP4')}
               </option>
             ))}
           </select>
@@ -414,7 +412,7 @@ export function ExportPanel() {
 
       {(isVideo || esSecuencia) && (
         <label className="field-label export-fps">
-          <span>Fotogramas por segundo</span>
+          <span>{t('Fotogramas por segundo')}</span>
           <select
             value={fps}
             onChange={(e) => setFps(Number(e.target.value))}
@@ -422,7 +420,7 @@ export function ExportPanel() {
           >
             {FPS_OPTIONS.map((f) => (
               <option key={f} value={f}>
-                {f} fps
+                {f} {t('fps')}
               </option>
             ))}
           </select>
@@ -439,7 +437,7 @@ export function ExportPanel() {
               onChange={(e) => setWithAudio(e.target.checked)}
               disabled={isExporting}
             />
-            <span>Incluir audio</span>
+            <span>{t('Incluir audio')}</span>
           </label>
 
           <label className="check-row">
@@ -449,7 +447,7 @@ export function ExportPanel() {
               onChange={(e) => setOffline(e.target.checked)}
               disabled={isExporting || !OFFLINE_OK}
             />
-            <span>Procesar antes de exportar</span>
+            <span>{t('Procesar antes de exportar')}</span>
           </label>
         </>
       )}
@@ -460,13 +458,13 @@ export function ExportPanel() {
             <div className="export-bar-fill" style={{ width: `${progress * 100}%` }} />
           </div>
           <button className="load-btn" onClick={() => (cancelled.current = true)}>
-            Cancelar · {stage ? `${stage} ` : ''}
+            {t('Cancelar ·')} {stage ? `${stage} ` : ''}
             {Math.round(progress * 100)}%
           </button>
         </ExportProgress>
       ) : (
         <button className="play-btn" onClick={onExport} disabled={!canExport}>
-          {isVideo ? '⏺ Exportar vídeo' : esSecuencia ? '⤓ Exportar secuencia' : '⤓ Guardar fotograma'}
+          {isVideo ? t('⏺ Exportar vídeo') : esSecuencia ? t('⤓ Exportar secuencia') : t('⤓ Guardar fotograma')}
         </button>
       )}
 
@@ -475,48 +473,43 @@ export function ExportPanel() {
       {!isExporting && (
         <p className="hint no-margin">
           {PICKER_OK
-            ? 'Al pulsar, primero eliges dónde guardarlo y después empieza el proceso.'
-            : 'Este navegador no deja elegir carpeta: el archivo irá a tus Descargas.'}
+            ? t('Al pulsar, primero eliges dónde guardarlo y después empieza el proceso.')
+            : t('Este navegador no deja elegir carpeta: el archivo irá a tus Descargas.')}
         </p>
       )}
 
       {isVideo && alfaPosible === false && (
         <p className="hint no-margin">
-          Este navegador no sabe codificar vídeo con transparencia (el alfa de WebM va en un
-          flujo VP9 aparte y su codificador no lo admite). Si necesitas fondo transparente, usa
-          la <b>secuencia PNG</b>: la lleva de serie y es lo que piden After Effects y Resolve.
+          {t('Este navegador no sabe codificar vídeo con transparencia (el alfa de WebM va en un flujo VP9 aparte y su codificador no lo admite). Si necesitas fondo transparente, usa la')} <b>{t('secuencia PNG')}</b>{t(': la lleva de serie y es lo que piden After Effects y Resolve.')}
         </p>
       )}
 
       {camaraBloquea && !enDirecto && (
         <p className="hint warn-hint">
-          Hay una cámara en directo en la mesa, y la cámara no se puede procesar fotograma a
-          fotograma: usa ⏺ Grabar{isVideo ? ' o desmarca «Procesar antes de exportar»' : ''}.
+          {t('Hay una cámara en directo en la mesa, y la cámara no se puede procesar fotograma a fotograma: usa ⏺ Grabar')}{isVideo ? t(' o desmarca «Procesar antes de exportar»') : ''}.
         </p>
       )}
 
       {(isVideo || esSecuencia) && enDirecto && (
         <p className="hint warn-hint">
-          Con el audio en directo no hay pista que recorrer fotograma a fotograma: usa ⏺ Grabar en
-          la barra de abajo para grabar lo que pasa.
+          {t('Con el audio en directo no hay pista que recorrer fotograma a fotograma: usa ⏺ Grabar en la barra de abajo para grabar lo que pasa.')}
         </p>
       )}
 
       {(isVideo || esSecuencia) && !enDirecto && !audioName && (
         <p className="hint">
-          Carga un MP3 para poder exportar {esSecuencia ? 'la secuencia' : 'vídeo'}: el fragmento
-          y los tiempos salen de la pista.
+          {t('Carga un MP3 para poder exportar')} {esSecuencia ? t('la secuencia') : t('vídeo')}{t(': el fragmento y los tiempos salen de la pista.')}
         </p>
       )}
 
       <p className="hint">
         {esSecuencia
-          ? `Un PNG por fotograma, numerados para que entren en orden en el montaje. Sin pérdida y con transparencia si la capa la tiene. A calidad ×${scale} se dibuja a ${format.width * scale}×${format.height * scale} y se reduce al guardar.`
+          ? t('Un PNG por fotograma, numerados para que entren en orden en el montaje. Sin pérdida y con transparencia si la capa la tiene. A calidad ×{0} se dibuja a {1}×{2} y se reduce al guardar.', scale, format.width * scale, format.height * scale)
           : !isVideo
-          ? 'Guarda el fotograma que se ve ahora mismo en la mesa. Pon la reproducción en el instante que quieras (o pausa) y púlsalo.'
+          ? t('Guarda el fotograma que se ve ahora mismo en la mesa. Pon la reproducción en el instante que quieras (o pausa) y púlsalo.')
           : offline
-            ? `Analiza el audio entero y dibuja fotograma a fotograma, con tiempos exactos. A calidad ×${scale} dibuja a ${format.width * scale}×${format.height * scale} y reduce al guardar, que es lo que iguala el vídeo con la previsualización. ${(suggestedBitrate(format.width, format.height, fps) / 1e6).toFixed(0)} Mbps.`
-            : `Graba en directo lo que se ve, así que tarda lo que dure el fragmento (${fmtSecs(secs)}) y cualquier tirón queda grabado. Mantén la pestaña visible.`}
+            ? t('Analiza el audio entero y dibuja fotograma a fotograma, con tiempos exactos. A calidad ×{0} dibuja a {1}×{2} y reduce al guardar, que es lo que iguala el vídeo con la previsualización. {3} Mbps.', scale, format.width * scale, format.height * scale, (suggestedBitrate(format.width, format.height, fps) / 1e6).toFixed(0))
+            : t('Graba en directo lo que se ve, así que tarda lo que dure el fragmento ({0}) y cualquier tirón queda grabado. Mantén la pestaña visible.', fmtSecs(secs))}
       </p>
     </section>
   )

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { audioEngine } from '../engine/audio'
 import { pickDevice } from '../engine/devicePick'
@@ -32,7 +33,7 @@ export function AudioPanel({ onLoadFile }: { onLoadFile: () => void }) {
 
   return (
     <section className="group">
-      <h2>Audio</h2>
+      <h2>{t('Audio')}</h2>
       {/* Mientras se graba no se cambia de fuente: la grabación va con la que había. */}
       <div className="container-selector">
         <button
@@ -40,14 +41,14 @@ export function AudioPanel({ onLoadFile }: { onLoadFile: () => void }) {
           onClick={() => setAudioSource('file')}
           disabled={isExporting}
         >
-          Fichero
+          {t('Fichero')}
         </button>
         <button
           className={`container-btn ${audioSource === 'live' ? 'active' : ''}`}
           onClick={() => setAudioSource('live')}
           disabled={isExporting}
         >
-          En directo
+          {t('En directo')}
         </button>
       </div>
       {audioSource === 'file' ? <FileSource onLoadFile={onLoadFile} /> : <LiveSource />}
@@ -67,7 +68,7 @@ function FileSource({ onLoadFile }: { onLoadFile: () => void }) {
   return (
     <>
       <button className="load-btn" onClick={onLoadFile}>
-        🎵 {audioName ? 'Cambiar audio' : 'Cargar MP3'}
+        🎵 {audioName ? t('Cambiar audio') : t('Cargar MP3')}
       </button>
       {audioName && <p className="filename">{audioName}</p>}
 
@@ -79,10 +80,10 @@ function FileSource({ onLoadFile }: { onLoadFile: () => void }) {
       */}
       <label
         className="check-row"
-        title="Iguala cuánto reaccionan los efectos entre temas de volumen distinto. No cambia el volumen al que suena la música."
+        title={t('Iguala cuánto reaccionan los efectos entre temas de volumen distinto. No cambia el volumen al que suena la música.')}
       >
         <input type="checkbox" checked={autoGain} onChange={(e) => setAutoGain(e.target.checked)} />
-        <span>Igualar volumen entre temas</span>
+        <span>{t('Igualar volumen entre temas')}</span>
       </label>
       {/* A track or a measurement is enough: hanging this off the file name
           hid the figure whenever the audio is loaded by any route that does
@@ -90,11 +91,11 @@ function FileSource({ onLoadFile }: { onLoadFile: () => void }) {
       {(audioName || trackLufs !== null) && (
         <p className="hint no-margin">
           {trackLufs === null
-            ? 'Midiendo la sonoridad…'
+            ? t('Midiendo la sonoridad…')
             : autoGain
-              ? `${trackLufs.toFixed(1)} LUFS · corrigiendo ${correccionDb >= 0 ? '+' : ''}${correccionDb.toFixed(1)} dB`
-              : `${trackLufs.toFixed(1)} LUFS · sin corregir`}
-          {autoGain && Math.abs(correccionDb) >= 12 && ' (al tope)'}
+              ? t('{0} LUFS · corrigiendo {1}{2} dB', trackLufs.toFixed(1), correccionDb >= 0 ? '+' : '', correccionDb.toFixed(1))
+              : t('{0} LUFS · sin corregir', trackLufs.toFixed(1))}
+          {autoGain && Math.abs(correccionDb) >= 12 && t(' (al tope)')}
         </p>
       )}
 
@@ -107,7 +108,7 @@ function FileSource({ onLoadFile }: { onLoadFile: () => void }) {
       */}
       <div className="effect-param">
         <div className="slider-row">
-          <span>Latencia del equipo</span>
+          <span>{t('Latencia del equipo')}</span>
           <NumberValue
             value={deviceLatencyMs}
             min={0}
@@ -127,8 +128,8 @@ function FileSource({ onLoadFile }: { onLoadFile: () => void }) {
         />
         <p className="hint no-margin">
           {deviceLatencyMs > 0
-            ? `La imagen espera ${deviceLatencyMs} ms al sonido. No cambia el vídeo exportado.`
-            : 'Si con auriculares Bluetooth la imagen se adelanta al golpe, súbelo hasta que cuadren (suele ser 150-250 ms).'}
+            ? t('La imagen espera {0} ms al sonido. No cambia el vídeo exportado.', deviceLatencyMs)
+            : t('Si con auriculares Bluetooth la imagen se adelanta al golpe, súbelo hasta que cuadren (suele ser 150-250 ms).')}
         </p>
       </div>
 
@@ -148,23 +149,23 @@ function LiveSource() {
     ? `Escuchando: ${live.label}`
     : pidiendo
       ? live.kind === 'display'
-        ? 'Elige en el selector de Chrome qué compartir y marca que se comparta el audio.'
-        : 'Abriendo la entrada…'
+        ? t('Elige en el selector de Chrome qué compartir y marca que se comparta el audio.')
+        : t('Abriendo la entrada…')
       : live.kind === 'display'
-        ? 'Parado. Al activar, Chrome te deja elegir una pestaña (YouTube, por ejemplo), una ventana o la pantalla entera con el sonido del sistema.'
+        ? t('Parado. Al activar, Chrome te deja elegir una pestaña (YouTube, por ejemplo), una ventana o la pantalla entera con el sonido del sistema.')
         : 'Parado.'
 
   return (
     <>
-      <label className="field-label">Qué escuchar</label>
+      <label className="field-label">{t('Qué escuchar')}</label>
       <select
         className="source-select wide"
         value={live.kind}
         onChange={(e) => selectLiveInput(e.target.value as LiveKind, live.deviceId)}
         disabled={pidiendo}
       >
-        <option value="display">Pestaña, ventana o todo el ordenador</option>
-        <option value="device">Micrófono, interfaz o dispositivo virtual</option>
+        <option value="display">{t('Pestaña, ventana o todo el ordenador')}</option>
+        <option value="device">{t('Micrófono, interfaz o dispositivo virtual')}</option>
       </select>
 
       {live.kind === 'device' && <DeviceSelect />}
@@ -174,7 +175,7 @@ function LiveSource() {
         onClick={() => (activa ? stopLiveAudio() : void startLiveAudio())}
         disabled={pidiendo || (isExporting && !activa)}
       >
-        {activa ? '■ Parar' : pidiendo ? 'Abriendo…' : '● Activar'}
+        {activa ? t('■ Parar') : pidiendo ? t('Abriendo…') : t('● Activar')}
       </button>
       <p className="hint no-margin">{estado}</p>
       {live.error && <p className="hint no-margin warn-hint">{live.error}</p>}
@@ -182,7 +183,7 @@ function LiveSource() {
 
       <div className="effect-param">
         <div className="slider-row">
-          <span>Sensibilidad</span>
+          <span>{t('Sensibilidad')}</span>
           <NumberValue
             value={liveTrimDb}
             min={-24}
@@ -202,23 +203,16 @@ function LiveSource() {
         />
       </div>
       <p className="hint no-margin">
-        Cuánto reaccionan los efectos a la entrada. No cambia lo que suena: el directo nunca sale
-        por los altavoces desde aquí.
+        {t('Cuánto reaccionan los efectos a la entrada. No cambia lo que suena: el directo nunca sale por los altavoces desde aquí.')}
       </p>
 
       <details className="live-guide">
-        <summary>¿Cómo meto el sonido de Ableton o de Spotify?</summary>
+        <summary>{t('¿Cómo meto el sonido de Ableton o de Spotify?')}</summary>
         <p>
-          <b>Lo más fácil:</b> «Pestaña, ventana o todo el ordenador» y, en el selector de Chrome,
-          elige la pantalla entera con «Compartir el audio del sistema». La primera vez macOS pide
-          permiso en Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla y audio del
-          sistema.
+          <b>{t('Lo más fácil:')}</b> {t('«Pestaña, ventana o todo el ordenador» y, en el selector de Chrome, elige la pantalla entera con «Compartir el audio del sistema». La primera vez macOS pide permiso en Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla y audio del sistema.')}
         </p>
         <p>
-          <b>Con un dispositivo virtual</b> (lo más fiable para un DAW): instala BlackHole 2ch, pon
-          la salida de Ableton en BlackHole y elígelo aquí en «Micrófono, interfaz o dispositivo
-          virtual». Para seguir oyéndolo, crea en Configuración de Audio MIDI un dispositivo de
-          salida múltiple con tus altavoces y BlackHole. En Windows, lo mismo con VB-Cable.
+          <b>{t('Con un dispositivo virtual')}</b> {t('(lo más fiable para un DAW): instala BlackHole 2ch, pon la salida de Ableton en BlackHole y elígelo aquí en «Micrófono, interfaz o dispositivo virtual». Para seguir oyéndolo, crea en Configuración de Audio MIDI un dispositivo de salida múltiple con tus altavoces y BlackHole. En Windows, lo mismo con VB-Cable.')}
         </p>
       </details>
     </>
@@ -287,17 +281,17 @@ function DeviceSelect() {
         disabled={live.status === 'requesting'}
       >
         {!conectado && (
-          <option value="">{savedLabel ? `${savedLabel} (no conectado)` : 'Elige una entrada'}</option>
+          <option value="">{savedLabel ? t('{0} (no conectado)', savedLabel) : t('Elige una entrada')}</option>
         )}
         {lista.devices.map((d) => (
           <option key={d.deviceId} value={d.deviceId}>
-            {d.label || 'Entrada sin nombre'}
+            {d.label || t('Entrada sin nombre')}
           </option>
         ))}
       </select>
       {!lista.labelsKnown && lista.devices.length > 0 && (
         <button className="add-effect-btn" onClick={() => void permitir()}>
-          Permitir para ver los nombres
+          {t('Permitir para ver los nombres')}
         </button>
       )}
       {error && <p className="hint no-margin warn-hint">{error}</p>}
@@ -319,7 +313,7 @@ function LiveMeter() {
     barra.current.style.width = `${nivel.toFixed(1)}%`
   })
   return (
-    <div className="live-meter" title="Nivel de la entrada">
+    <div className="live-meter" title={t('Nivel de la entrada')}>
       <div className="live-meter-fill" ref={barra} />
     </div>
   )

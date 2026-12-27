@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { makeShader, type ShaderFilter } from '../../engine/shader'
 import { GlyphAtlas } from '../../engine/glyphAtlas'
 import { decodeSvgList } from '../../shapes/svgStamp'
@@ -48,33 +49,33 @@ import {
 export const BALL_EFFECTS: EffectDef[] = [
   {
     type: 'balls',
-    label: 'Bolas',
+    label: t('Bolas'),
     category: 'Copias y simetría',
     kind: 'filter',
     params: [
       // First, because it changes what the controls below mean. Sphere by
       // default: a project saved before the character existed still looks
       // exactly the same.
-      optionParam('shape', 'Forma', ['Esfera', 'Carácter', 'SVG'], 0),
+      optionParam('shape', t('Forma'), [t('Esfera'), t('Carácter'), 'SVG'], 0),
       // The grid's spacing in stage pixels: it rules how many balls there are.
-      param('spacing', 'Separación', { min: 4, max: 160, step: 1, default: 28, amount: 40 }),
+      param('spacing', t('Separación'), { min: 4, max: 160, step: 1, default: 28, amount: 40 }),
       // How much of its cell each ball takes. Above 1 they touch.
-      param('size', 'Tamaño', { min: 0.05, max: 1.4, step: 0.01, default: 0.85, amount: 50 }),
+      param('size', t('Tamaño'), { min: 0.05, max: 1.4, step: 0.01, default: 0.85, amount: 50 }),
       // 0 = all alike; 1 = the pixel's brightness rules the size (dark parts
       // almost disappear). It is the "they change size according to the
       // image".
-      param('byLuma', 'Tamaño por brillo', { min: 0, max: 1, step: 0.01, default: 0, amount: 60 }),
+      param('byLuma', t('Tamaño por brillo'), { min: 0, max: 1, step: 0.01, default: 0, amount: 60 }),
       // Spherical shading: 0 = flat discs, 1 = balls with volume. Only with the
       // shape set to «Esfera».
-      param('relief', 'Relieve', { min: 0, max: 1, step: 0.01, default: 0.7, amount: 25 }),
+      param('relief', t('Relieve'), { min: 0, max: 1, step: 0.01, default: 0.7, amount: 25 }),
       // The grid's scatter. Each cell is always displaced by the same amount
       // (the randomness comes from its position, not from the clock), so it does
       // not jitter.
-      param('scatter', 'Dispersión', { min: 0, max: 1, step: 0.01, default: 0, amount: 40 }),
-      param('spin', 'Giro de rejilla', { min: -180, max: 180, step: 1, default: 0, amount: 30 }),
+      param('scatter', t('Dispersión'), { min: 0, max: 1, step: 0.01, default: 0, amount: 40 }),
+      param('spin', t('Giro de rejilla'), { min: -180, max: 180, step: 1, default: 0, amount: 30 }),
       // «Imagen» keeps what it always did, so an old project looks the same.
       optionParam('colorMode', 'Color', ['Imagen', 'A elegir'], 0),
-      colorParam('tint', 'Color elegido', 0xffffff),
+      colorParam('tint', t('Color elegido'), 0xffffff),
       // What follows only counts with the shape set to «Carácter».
       textParam('chars', 'Caracteres', 'AUDIO'),
       fontParam('font', 'Fuente', bundledProjectFont(DEFAULT_BUNDLED_ID).id),
@@ -83,11 +84,11 @@ export const BALL_EFFECTS: EffectDef[] = [
       // «En orden» reads the string left to right and top to bottom across the
       // grid; «Al azar» gives each cell a fixed character, which does not
       // jitter for the same reason as the scatter.
-      optionParam('order', 'Reparto', ['En orden', 'Al azar'], 0),
+      optionParam('order', 'Reparto', [t('En orden'), t('Al azar')], 0),
       // The same range as a text layer's weight. It can be modulated: with a
       // variable font the letters fatten with the kick. The strip is redrawn in
       // steps of 10 (see `quantizeWeight`), not on every frame.
-      param('weight', 'Grosor', { min: 1, max: 1000, step: 1, default: 400, amount: 30 }),
+      param('weight', t('Grosor'), { min: 1, max: 1000, step: 1, default: 400, amount: 30 }),
     ],
     create: () => {
       const glyphs = new GlyphAtlas()
