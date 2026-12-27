@@ -58,6 +58,15 @@ Tamaño: S pequeño, M medio, L grande.
 | AUD-4, ARQ-5 | El export no parte de cero: dos exports pueden salir distintos | Alta | M |
 | UI-3, 4, 5 | ⌘Z y Espacio mueren tras un deslizador; no se puede teclear el tamaño; soltar un archivo | Alta | S |
 
+#### Estado de la oleada 1 (2026-12-27): hecha en la rama `auditoria`, sin fusionar
+
+- Arreglado todo lo de la tabla, en cuatro commits (`1626fdd`, `b15b44d`, `b255245`, `552bb92`). BUG-5 en su forma mínima: al cambiar de proyecto se vacía el portapapeles con capas de archivo, en vez de copiar el archivo.
+- Comprobación: 555 tests unitarios y 65 de 66 pruebas de navegador (falla `bolas-svg`, que ya fallaba). Los dos golden pasan.
+- Sin test propio: AUD-1, AUD-2, AUD-4, AUD-5, AUD-6 y el límite de espera de los saltos de vídeo.
+- Dos tests cambian su expectativa: `golpes` (la rampa ya no depende de estado heredado) y `profundidad-guardada` (el mapa de una capa borrada se elimina al reabrir).
+- Quedan: BUG-9 (cambios mientras se abre un proyecto), BUG-10, los BUG medios restantes y que la segunda pestaña pueda tomar el control.
+- Rendimiento: sin regresión medible. Fila de 10 capas a 1080p con CPU ×4, antes y después alternados: mediana 28,4 y 29,7 ms, rangos solapados (21 a 35 ms en ambos). La medida tiene un ruido de ±20 %.
+
 ### Oleada 2: rendimiento
 
 | ID | Qué se hace | Gravedad | Tam. |
