@@ -123,7 +123,9 @@ Medido con `node scripts/bench-waste.mjs` (10 capas a 1080p, M4 Pro), antes y de
 
 - Hecho: `App.css` dividido en `src/styles/` (el CSS compilado es idéntico byte a byte); de `useStore.ts` salen `nodeFactory`, `preferences` y `modSource`, y del motor `mediaElements`.
 - `EffectsPanel.tsx` pasa de 1.813 a 442 líneas, con las secciones de capa y los mandos en archivos propios.
-- Pendiente: el resto de `VisualEngine.ts` (antes ARQ-22) y los dominios de `useStore.ts`. Solo mejoran el mantenimiento.
+- Del motor salen además `timeMaps` y `signals` (3.775 a 3.286 líneas). `useStore.ts` pasa de 2.331 a 958, con los tipos en `appState.ts` y las acciones de mandos en `controlActions.ts`.
+- Comprobado con un proyecto creado en la versión anterior (foto, forma, texto, 12 efectos y audio): abre igual y el vídeo exportado difiere 0,06 sobre 255 de media, con el mismo audio.
+- Pendiente: cámaras, vídeo, eco y vista dentro de `VisualEngine.ts`. Solo mejora el mantenimiento.
 
 ### Oleada 5: inglés
 
