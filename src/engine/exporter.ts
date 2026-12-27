@@ -642,6 +642,8 @@ function sliceBuffer(buffer: AudioBuffer, start: number, end: number): AudioBuff
   const rate = buffer.sampleRate
   const from = Math.max(0, Math.floor(start * rate))
   const length = Math.max(1, Math.floor((end - start) * rate))
+  // The whole song: no second copy of it in memory.
+  if (from === 0 && length === buffer.length) return buffer
   const out = new AudioBuffer({
     length,
     sampleRate: rate,

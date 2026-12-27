@@ -69,6 +69,7 @@ export type PeticionWorker =
       offsetDb: number
     }
   | { type: 'lufs'; id: number; key: string }
+  | { type: 'clear'; id: number }
 
 export type RespuestaWorker =
   | { type: 'loaded'; id: number }
@@ -84,6 +85,12 @@ const responder = (msg: RespuestaWorker, transfer: Transferable[] = []) =>
 
 self.onmessage = (e: MessageEvent<PeticionWorker>) => {
   const msg = e.data
+
+  if (msg.type === 'clear') {
+    cargadas.clear()
+    responder({ type: 'loaded', id: msg.id })
+    return
+  }
 
   if (msg.type === 'load') {
     guardar(msg.key, { mono: msg.mono, rate: msg.rate })

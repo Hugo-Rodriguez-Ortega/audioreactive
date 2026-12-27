@@ -84,6 +84,12 @@ class SpectrogramClient {
     })
   }
 
+  /** Drops every track the worker holds: a previous song's are dead weight. */
+  olvidar() {
+    this.cargada = null
+    if (this.worker) void this.pedir({ type: 'clear' }).catch(() => {})
+  }
+
   /**
    * Makes sure the worker has the current track's samples, and returns its
    * key.
@@ -210,5 +216,6 @@ export const spectrogramClient = new SpectrogramClient()
 audioEngine.onTrackChanged(() => {
   // The old measurement is no good for the new track.
   useStore.getState().setTrackLufs(null)
+  spectrogramClient.olvidar()
   void spectrogramClient.medirSonoridad().catch(() => {})
 })
