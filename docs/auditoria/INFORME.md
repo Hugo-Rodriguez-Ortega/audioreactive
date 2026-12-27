@@ -95,6 +95,10 @@ Medido con `node scripts/bench-waste.mjs` (10 capas a 1080p, M4 Pro), antes y de
 - Pendiente: REN-6, REN-7, AUD-7 y UI-11 (13 ms de script por cambio al arrastrar, en modo desarrollo). REN-11 (Glow) cambia el aspecto y necesita el visto bueno de Hugo.
 - Se corrige `trail-order`: su pixelado nunca se aplicaba.
 
+- Segunda parte: REN-11 resuelto como efecto aparte, «Resplandor rápido» (12,7 frente a 4,4 ms, una capa a 1080p; halo más suave, sin el filo del original).
+- Descartada la fusión de color (REN-6): ahorra unos 0,5 ms por capa y solo con los tres ajustes seguidos.
+- Aplazada la caché de capas quietas (REN-7): exige reorganizar el árbol de vistas y los fotogramas de referencia no detectarían una imagen sin actualizar.
+
 ### Oleada 3: peso, licencia y arranque
 
 | ID | Qué se hace | Ganancia | Tam. |
@@ -104,6 +108,12 @@ Medido con `node scripts/bench-waste.mjs` (10 capas a 1080p, M4 Pro), antes y de
 | PES-3 | Modelos de stems en fp16 (falta escucharlos) | −59 MB | M |
 | PES-5 | Un solo ONNX Runtime | −21,6 MB | M |
 | PES-4, 16 | CI y lanzador de tests que no pare al primer fallo | Fiabilidad | S |
+
+#### Estado de la oleada 3 (2026-12-27): hecha en parte
+
+- Hecho: PES-2 (el paquete lleva `LICENSE.txt`, `NOTICE.txt` y `SOURCE.txt`), PES-4 (CI en `.github/workflows/check.yml`, sin estrenar), PES-16 (`pnpm test:e2e` ya no para en el primer fallo), PES-5 (un solo ONNX Runtime, 21,9 MB menos) y Vite actualizado a 8.4 por un aviso crítico.
+- Comprobado: el paquete se genera, arranca y abre sin errores; el modelo de profundidad funciona con el runtime único.
+- Pendiente: PES-3 (modelos en fp16, hay que escucharlos), PES-7 (script para bajar modelos) y PES-8 (puerto del lanzador; cambiarlo ocultaría los proyectos ya guardados, decide Hugo). PES-1: el repositorio sigue público por decisión de Hugo.
 
 ### Oleada 4: estructura
 
