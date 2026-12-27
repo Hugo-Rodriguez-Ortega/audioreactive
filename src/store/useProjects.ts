@@ -181,8 +181,11 @@ function captureThumbnail(): Blob | undefined {
   }
 }
 
-/** Hydrates the main store (document + files) from a project. */
-async function openRecord(record: ProjectRecord) {
+/**
+ * Hydrates the main store (document + files) from a project. Returns the
+ * document as it was just loaded, to tell later edits apart from it.
+ */
+async function openRecord(record: ProjectRecord): Promise<string> {
   // Saving a newer document with this build would silently drop what it does not know.
   if ((record.doc?.version ?? 0) > DOC_VERSION) {
     throw new Error(t('Este proyecto es de una versión más nueva de la aplicación.'))
@@ -290,6 +293,8 @@ async function openRecord(record: ProjectRecord) {
       loopEnd: null,
       duration: 0,
     })
+    // Loading the track can take a while, with the document already editable.
+    const loaded = JSON.stringify(currentDoc())
     // A project may have been saved in a browser that COULD read its track
     // (Safari opens AIFF and ALAC) and opened in one that cannot: the project is
     // restored all the same, and what fails is only the sound, said by name.
@@ -302,6 +307,7 @@ async function openRecord(record: ProjectRecord) {
           error instanceof Error ? error.message : t('No se ha podido cargar el audio del proyecto.'),
       })
     }
+    return loaded
   } else {
     audioEngine.clear()
     useStore.setState({
@@ -312,6 +318,7 @@ async function openRecord(record: ProjectRecord) {
       loopEnd: null,
       duration: 0,
     })
+    return JSON.stringify(currentDoc())
   }
 }
 
@@ -345,8 +352,9 @@ export const useProjects = create<ProjectsState>((set, get) => {
     const previous = get().loadedId
     set({ loadedId: null })
     ownsLock = await claimProject(record.id)
+    let loaded: string
     try {
-      await openRecord(record)
+      loaded = await openRecord(record)
     } catch (error) {
       // The store still holds the previous project (or nothing): go back to it
       // so the autosave cannot write it over the one that failed.
@@ -362,6 +370,9 @@ export const useProjects = create<ProjectsState>((set, get) => {
       throw error
     }
     set({ loadedId: record.id, saveError: ownsLock ? null : OPEN_ELSEWHERE })
+    // The autosave skips what changes while a project is opening.
+    const now = currentDoc()
+    if (JSON.stringify(now) !== loaded) await get().saveActive(now, false)
   }
 
   // `init` has side effects (it can CREATE a project): with StrictMode React's

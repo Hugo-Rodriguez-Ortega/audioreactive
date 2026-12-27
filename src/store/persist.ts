@@ -289,25 +289,42 @@ export async function createProject(name: string): Promise<ProjectRecord> {
   return record
 }
 
+/**
+ * Changes a stored project, reading and writing in ONE transaction: with two, a
+ * rename and an autosave undid each other, and a save could bring a deleted
+ * project back.
+ */
+async function updateProject(id: string, change: (record: ProjectRecord) => ProjectRecord) {
+  const db = await openDb()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PROJECTS, 'readwrite')
+      const store = tx.objectStore(PROJECTS)
+      const req = store.get(id) as IDBRequest<ProjectRecord | undefined>
+      req.onsuccess = () => {
+        if (req.result) store.put(change(req.result), id)
+      }
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error ?? req.error)
+      tx.onabort = () => reject(tx.error ?? req.error)
+    })
+  } finally {
+    db.close()
+  }
+}
+
 /** Stores a project's document (and the thumbnail, if one comes). */
-export async function saveProjectDoc(id: string, doc: SavedDoc, thumbnail?: Blob) {
-  const record = await loadProject(id)
-  if (!record) return
-  const updated: ProjectRecord = {
+export function saveProjectDoc(id: string, doc: SavedDoc, thumbnail?: Blob) {
+  return updateProject(id, (record) => ({
     ...record,
     doc,
     updatedAt: Date.now(),
     thumbnail: thumbnail ?? record.thumbnail,
-  }
-  await withStore(PROJECTS, 'readwrite', (s) => s.put(updated, id))
+  }))
 }
 
-export async function renameProject(id: string, name: string) {
-  const record = await loadProject(id)
-  if (!record) return
-  await withStore(PROJECTS, 'readwrite', (s) =>
-    s.put({ ...record, name, updatedAt: Date.now() }, id),
-  )
+export function renameProject(id: string, name: string) {
+  return updateProject(id, (record) => ({ ...record, name, updatedAt: Date.now() }))
 }
 
 /** Deletes the project AND all its files. */
