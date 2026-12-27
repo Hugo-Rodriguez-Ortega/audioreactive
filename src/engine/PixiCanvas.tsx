@@ -411,6 +411,8 @@ export function PixiCanvas() {
   // Reacting to format changes.
   useEffect(() => {
     localEngine.current?.resize()
+    // Masks and group pivots are sized to the format: rebuild them too.
+    localEngine.current?.syncLayers(useStore.getState().layers)
   }, [format])
 
   // Reacting to the stack's STRUCTURAL changes (additions, removals, order,

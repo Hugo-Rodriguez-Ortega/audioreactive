@@ -1,4 +1,6 @@
 import {
+  TextureSource,
+  UPDATE_PRIORITY,
   Application,
   CanvasTextMetrics,
   Container,
@@ -89,7 +91,7 @@ import { TRANSFORM_PARAMS } from '../store/transform'
 import { spectrogramClient } from './spectrogramClient'
 import { STEM_FPS, STEM_RATE, filaEn, stemFrames, stemsUsados } from './stemFrames'
 import { MatteFilter } from './customFilters'
-import { effectLevels, effectRaw, gradientOwner, shapeOwner, signalKey, textOwner } from './levels'
+import { effectLevels, effectRaw, gradientOwner, shapeOwner, signalKey, textOwner, transformOwner } from './levels'
 import { GRADIENT_FRAGMENT, GRADIENT_PARAMS, LUT_STEPS, buildGradientLut } from '../gradient'
 import { makeShader, type ShaderFilter } from './shader'
 import {
@@ -398,6 +400,7 @@ interface LayerView {
   /** The sprite shown in the tree when the node is clipped. */
   present: Sprite | null
   matte: MatteFilter | null
+  matteSource?: TextureSource
   /**
    * This node's ALREADY MODULATED placement on the last frame drawn.
    *
@@ -592,6 +595,22 @@ export class VisualEngine {
     this.app.stage.addChild(this.placeholder)
 
     this.app.ticker.add(this.update)
+    // Pixi asks for the next frame only after its listeners return, so a single
+    // throw would freeze the canvas until reload. Both listeners are guarded.
+    this.app.ticker.remove(this.app.render, this.app)
+    this.app.ticker.add(this.draw, this, UPDATE_PRIORITY.LOW)
+    // Speed tables depend on control values, which do not trigger `syncLayers`.
+    this.stopTimeWatch = useStore.subscribe((now, before) => {
+      if (
+        now.layers === before.layers &&
+        now.tempo === before.tempo &&
+        now.lfos === before.lfos &&
+        now.duration === before.duration
+      )
+        return
+      clearTimeout(this.timeMapTimer)
+      this.timeMapTimer = setTimeout(() => this.syncTimeMaps(useStore.getState().layers), 150)
+    })
     this.resize()
   }
 
@@ -682,6 +701,8 @@ export class VisualEngine {
 
     // 2. Registering or updating the rest, level by level.
     this.syncLevel(nodes, this.root)
+    // Once, over the whole tree: it drops the maps of whatever it does not see.
+    this.syncTimeMaps(nodes)
 
     // The teaser circle only while nothing is set up.
     if (this.placeholder) this.placeholder.visible = nodes.length === 0
@@ -692,7 +713,10 @@ export class VisualEngine {
     const liveOwners = new Set<string>()
     const collectFx = (list: LayerNode[]) => {
       for (const node of list) {
-        liveOwners.add(`tr:${node.id}`)
+        liveOwners.add(transformOwner(node.id))
+        liveOwners.add(shapeOwner(node.id))
+        liveOwners.add(textOwner(node.id))
+        liveOwners.add(gradientOwner(node.id))
         for (const e of node.effects) liveOwners.add(e.id)
         if (isGroup(node)) collectFx(node.children)
       }
@@ -832,11 +856,6 @@ export class VisualEngine {
 
       this.syncFilters(view, node)
     })
-
-    // Time maps for the videos with speed effects. It goes here and not in the
-    // animation loop: it depends only on the CONFIGURATION (the document), and
-    // this runs once per store change, not once per frame.
-    this.syncTimeMaps(nodes)
   }
 
   /**
@@ -865,6 +884,11 @@ export class VisualEngine {
     })
     view.offscreenSize = size
     // The texture changed identity: the filter sampling it is no longer valid.
+    this.dropMatte(view)
+  }
+
+  private dropMatte(view: LayerView) {
+    if (view.present) view.present.filters = []
     view.matte?.destroy()
     view.matte = null
   }
@@ -888,6 +912,8 @@ export class VisualEngine {
 
     if (!view.present) view.present = new Sprite()
     view.present.texture = view.offscreen
+    // Another layer became the mask: the filter still samples the previous one.
+    if (view.matte && view.matteSource !== matteTexture.source) this.dropMatte(view)
     if (!view.matte) {
       view.matte = new MatteFilter(
         matteTexture.source,
@@ -895,6 +921,7 @@ export class VisualEngine {
         mask.maskInvert,
       )
       view.present.filters = [view.matte]
+      view.matteSource = matteTexture.source
     } else {
       view.matte.luma = mask.maskMode === 'luma'
       view.matte.invert = mask.maskInvert
@@ -1923,7 +1950,27 @@ export class VisualEngine {
    * 100 % means the same thing across every effect.
    * With amount = 0 the effect stays static (pure base), reacting to nothing.
    */
-  private update = (ticker: Ticker) => this.step(ticker.deltaMS / 1000)
+  private update = (ticker: Ticker) => this.guard(() => this.step(ticker.deltaMS / 1000))
+
+  private draw() {
+    this.guard(() => this.app.render())
+  }
+
+  private lastError = ''
+  private stopTimeWatch: () => void = () => {}
+  private timeMapTimer: ReturnType<typeof setTimeout> | undefined
+
+  /** Live preview only: the offline render calls `step` directly and must fail loudly. */
+  private guard(work: () => void) {
+    try {
+      work()
+    } catch (error) {
+      // Once per message, not 60 times a second.
+      const message = String(error)
+      if (message !== this.lastError) console.error('Fallo al dibujar el fotograma:', error)
+      this.lastError = message
+    }
+  }
 
   /**
    * Advances the animation by a specific interval and leaves it painted.
@@ -3380,6 +3427,8 @@ export class VisualEngine {
    * new one, and the cut would be baked into the file.
    */
   async timeMapsReady(): Promise<void> {
+    // An edit may still be waiting for the debounce.
+    this.syncTimeMaps(useStore.getState().layers)
     for (let ronda = 0; ronda < 10; ronda++) {
       const pendientes = [...this.timeMaps.values()]
         .map((s) => s.promise)
@@ -3654,6 +3703,8 @@ export class VisualEngine {
   destroy() {
     // Without this the camera would stay on after the canvas is unmounted.
     cameraPool.stopAll()
+    this.stopTimeWatch()
+    clearTimeout(this.timeMapTimer)
     this.app.destroy(true)
   }
 }
