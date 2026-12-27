@@ -1,7 +1,6 @@
 import { t } from '../i18n'
 import { TextureSource, UPDATE_PRIORITY, Application, CanvasTextMetrics, Container, Sprite, Graphics, Point, Rectangle, Text, RenderTexture, Texture, ImageSource, type Filter, type Ticker } from 'pixi.js'
-import { audioEngine, energyOf } from './audio'
-import { fluxOf } from './bands'
+import { audioEngine, } from './audio'
 import {
   ancestorsOf,
   findNode as findNodeIn,
@@ -29,19 +28,15 @@ async function leerUnPixel(canvas: HTMLCanvasElement): Promise<void> {
 import {
   useStore,
   isGroup,
-  type AudioModulation,
   type EffectInstance,
   type Layer,
   type LayerNode,
   type LayerTransform,
   type Lfo,
   type VideoClip,
-  type Modulation,
-  type Shape,
   type Tempo,
   DEFAULT_TEMPO,
 } from '../store/useStore'
-import { findLfo, lfoSignal } from './lfo'
 import { clipRange, isPingPongReturn, pingPongAt, positiveMod, videoTimeAt } from './videoTime'
 import { isRandomizable, randomSignal, withRandom } from './randomizer'
 import { MAX_PASOS as MAX_DELAY_STEPS } from './delayRing'
@@ -50,7 +45,6 @@ import { VideoDepth, depthTexture, requestDepth } from './depth'
 import type { DepthAdjust } from '../store/depthAdjust'
 import { applySpans, inSpan, spanSignature } from '../store/nodeSpan'
 import { baseAt } from '../store/keyframes'
-import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
 import { EFFECT_MAP, seedFromId } from '../effects/registry'
 import { SHAPE_MAP } from '../shapes'
 import { TEXT_PARAMS, buildTextStyle, textSignature } from '../text'
@@ -73,46 +67,19 @@ import {
 } from '../effects/types'
 import { TRANSFORM_PARAMS } from '../store/transform'
 import { spectrogramClient } from './spectrogramClient'
-import { STEM_FPS, STEM_RATE, filaEn, stemFrames, stemsUsados } from './stemFrames'
+import { stemFrames, stemsUsados } from './stemFrames'
 import { MatteFilter } from './customFilters'
 import { effectLevels, effectRaw, gradientOwner, shapeOwner, signalKey, textOwner, transformOwner } from './levels'
 import { GRADIENT_FRAGMENT, GRADIENT_PARAMS, LUT_STEPS, buildGradientLut } from '../gradient'
 import { makeShader, type ShaderFilter } from './shader'
 import {
-  decayStep,
-  envelopeStep,
-  isOnset,
   modulate,
-  shapeOutput,
-  slowAverageStep,
   trailDecay,
 } from './shaping'
 import { cameraPlaceholder, downscale, wrapDiff, loadVideoElement, videoTexture, loadTextureFromUrl } from './mediaElements'
+import { TimeMaps } from './timeMaps'
+import { Signals } from './signals'
 export { downscale } from './mediaElements'
-
-/**
- * The videos' time map resolution, in steps per second.
- *
- * At 50, a 4-minute track's spectrogram is ~12,000 FFTs (a couple of seconds, in
- * chunks); at 100 it would be twice that to gain a precision an envelope with a
- * 20 ms attack does not have. The table interpolates between steps.
- */
-const TIME_MAP_RATE = 50
-
-/**
- * ONE node's time map, for nodes with speed effects.
- *
- * `table` is the accumulated integral of the speed (see `timeMap.ts`). The
- * PREVIOUS table is kept while the new one is computed: jumping to the identity
- * during the recomputation would make the video lurch every time a slider is
- * touched.
- */
-interface TimeMapState {
-  key: string
-  rate: number
-  table: Float64Array | null
-  promise: Promise<void> | null
-}
 
 /**
  * The active engine. `PixiCanvas` publishes it here at startup so the exporter
@@ -549,29 +516,19 @@ export class VisualEngine {
    * Retina screen already draws at double and scales down when displaying.
    */
   private exportScale = 1
-  // Each effect's envelope (smoothed value), between frames.
-  private envelopes = new Map<string, number>()
   // Preview while paused: if a scrub arrives while another is being computed,
   // the last instant asked for is noted and served when it finishes.
   private previewBusy = false
   private previewQueued: number | null = null
-  // For beat mode only: the slow average to compare against, and the instant of
-  // the last trigger (so it does not fire a hundred times on the same kick).
-  private slowAverages = new Map<string, number>()
-  private lastOnsets = new Map<string, number>()
-  /** The time map per node with speed effects (see `TimeMapState`). */
-  private timeMaps = new Map<string, TimeMapState>()
-  /**
-   * The offline spectrogram, cached for the time maps.
-   *
-   * Rebuilding it costs seconds; rebuilding a map from it costs nothing. With
-   * the cache, dragging the effect's slider recomputes only the envelope and the
-   * integral, not the twelve thousand FFTs.
-   */
-  private specCache: {
-    key: string
-    promise: Promise<{ rows: Uint8Array[]; sampleRate: number }>
-  } | null = null
+
+  private timeMaps = new TimeMaps()
+  private signals = new Signals({
+    t: () => this.t,
+    songTime: () => this.songTime,
+    stemClock: () => this.stemClock,
+    tempo: () => this.tempo,
+    lfos: () => this.lfos,
+  })
 
   async init(host: HTMLDivElement) {
     await this.app.init({
@@ -612,7 +569,7 @@ export class VisualEngine {
       )
         return
       clearTimeout(this.timeMapTimer)
-      this.timeMapTimer = setTimeout(() => this.syncTimeMaps(useStore.getState().layers), 150)
+      this.timeMapTimer = setTimeout(() => this.timeMaps.sync(useStore.getState().layers), 150)
     })
     this.resize()
   }
@@ -705,7 +662,7 @@ export class VisualEngine {
     // 2. Registering or updating the rest, level by level.
     this.syncLevel(nodes, this.root)
     // Once, over the whole tree: it drops the maps of whatever it does not see.
-    this.syncTimeMaps(nodes)
+    this.timeMaps.sync(nodes)
 
     // The teaser circle only while nothing is set up.
     if (this.placeholder) this.placeholder.visible = nodes.length === 0
@@ -728,7 +685,7 @@ export class VisualEngine {
     // The key is `<owner>:<control>`, and the owner can carry a colon inside
     // (`tr:ly1:scale`), so it is split at the LAST one.
     const stale = (key: string) => !liveOwners.has(key.slice(0, key.lastIndexOf(':')))
-    for (const map of [this.envelopes, this.slowAverages, this.lastOnsets, effectLevels, effectRaw]) {
+    for (const map of [...this.signals.states, effectLevels, effectRaw]) {
       for (const key of map.keys()) {
         if (stale(key)) map.delete(key)
       }
@@ -1331,7 +1288,7 @@ export class VisualEngine {
         values[p.key] = p.default
         continue
       }
-      const signal = this.signalOf(signalKey(shapeOwner(node.id), p.key), state.mod, dt, frozen)
+      const signal = this.signals.signalOf(signalKey(shapeOwner(node.id), p.key), state.mod, dt, frozen)
       values[p.key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, p.min, p.max)
     }
 
@@ -1575,7 +1532,7 @@ export class VisualEngine {
         values[p.key] = p.default
         continue
       }
-      const signal = this.signalOf(signalKey(textOwner(node.id), p.key), state.mod, dt, frozen)
+      const signal = this.signals.signalOf(signalKey(textOwner(node.id), p.key), state.mod, dt, frozen)
       values[p.key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, p.min, p.max)
     }
 
@@ -1693,7 +1650,7 @@ export class VisualEngine {
         values[p.key] = p.default
         continue
       }
-      const signal = this.signalOf(signalKey(gradientOwner(node.id), p.key), state.mod, dt, frozen)
+      const signal = this.signals.signalOf(signalKey(gradientOwner(node.id), p.key), state.mod, dt, frozen)
       values[p.key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, p.min, p.max)
     }
 
@@ -2120,7 +2077,7 @@ export class VisualEngine {
       // With a speed effect, the instant and the loop's origin go through the
       // time map: the position is still a function of song time, only measured
       // in "video consumed".
-      const { t: mt, b: mb } = this.mappedTimes(id, time, base)
+      const { t: mt, b: mb } = this.timeMaps.times(id, time, base)
       const esperado = videoTimeAt(mt, mb, view.clip, tempo, video.duration, view.pingPong)
       // The video is left to run on its own, so the loop is closed by hand on
       // reaching the end of the STRETCH: without this it would carry on to the
@@ -2309,7 +2266,7 @@ export class VisualEngine {
       // is lower resolution and only exists so the preview runs smoothly.
       view.reverso?.video?.pause()
       this.mostrarVideo(view, 'original')
-      const { t: mt, b: mb } = this.mappedTimes(id, time, base)
+      const { t: mt, b: mb } = this.timeMaps.times(id, time, base)
       const esperado = videoTimeAt(mt, mb, view.clip, tempo, video.duration, view.pingPong)
       if (Math.abs(video.currentTime - esperado) < 0.001 && !video.seeking) continue
       esperas.push(
@@ -2381,13 +2338,11 @@ export class VisualEngine {
         // before that instant, not from wherever the playhead was before the
         // jump. Without this, jumping from a loud passage into silence left a
         // residue.
-        this.envelopes.clear()
-        this.slowAverages.clear()
-        this.lastOnsets.clear()
+        this.signals.clear()
         for (let i = 0; i < spectra.length; i++) {
           audioEngine.setFrozenSpectrum(spectra[i], rate)
           this.stemClock = from + i * dt
-          this.warmSignals(layers, dt)
+          this.signals.warm(layers, dt)
         }
       }
     } catch {
@@ -2402,154 +2357,6 @@ export class VisualEngine {
       this.previewQueued = null
       void this.previewAt(queued)
     }
-  }
-
-  /** Advances ALL the controls' envelopes by one step (for the preview). */
-  private warmSignals(nodes: LayerNode[], dt: number) {
-    for (const node of nodes) {
-      // The placement reacts to the audio too: without warming up, releasing
-      // the playhead while paused would make the layer jump into place with a
-      // jerk. Only the SOUND's signal has an envelope to warm up. The LFO's
-      // carries no state — it is computed in full from song time — so it lands
-      // in place without ever passing through here.
-      for (const { key } of TRANSFORM_PARAMS) {
-        const state = node.transform[key]
-        if (state.mod.kind === 'audio' && state.mod.amount !== 0) {
-          this.shapedSignal(signalKey(`tr:${node.id}`, key), state.mod, dt)
-        }
-      }
-      for (const fx of node.effects) {
-        if (!fx.enabled) continue
-        for (const [key, state] of Object.entries(fx.params)) {
-          // Controls that are not numbers are not modulated, so they have no
-          // signal to warm up.
-          if (!isNumberParam(state)) continue
-          if (state.mod.kind === 'audio' && state.mod.amount !== 0) {
-            this.shapedSignal(signalKey(fx.id, key), state.mod, dt)
-          }
-        }
-      }
-      if (isGroup(node)) this.warmSignals(node.children, dt)
-    }
-  }
-
-  /**
-   * ONE control's signal, wherever it comes from. It is the only place where
-   * the engine decides what moves a param.
-   *
-   * The two sources behave very differently with playback stopped, and both are
-   * correct:
-   *
-   *  - The SOUND's is frozen by hand at its last value. The analyser only hears
-   *    what is playing now, so while paused it would fall to zero and everything
-   *    would return to its base: the frame you see would stop being the one you
-   *    would export.
-   *  - The LFO's does not need freezing: it is a function of song time, which
-   *    does not advance while paused. And since it does change when dragging the
-   *    playhead, scrubbing repositions the movement where it belongs, for
-   *    free.
-   */
-  private signalOf(key: string, mod: Modulation, dt: number, frozen: boolean): number {
-    if (mod.amount === 0) return 0
-
-    if (mod.kind === 'lfo') {
-      const lfo = findLfo(this.lfos, mod.lfoId)
-      // Hooked to a deleted LFO: still, and breaking nothing. The setting stays
-      // in the document in case the user reassigns it.
-      if (!lfo) return 0
-      const signal = lfoSignal(lfo, this.tempo, this.songTime)
-      effectLevels.set(key, signal)
-      return signal
-    }
-
-    return frozen ? (effectLevels.get(key) ?? 0) : this.shapedSignal(key, mod, dt)
-  }
-
-  /**
-   * ONE control's shaped signal: its band's energy → gain → envelope with
-   * attack/decay → threshold → curve. The result (0..1) is what multiplies the
-   * sensitivity, and it is published for the card's meter.
-   *
-   * `key` identifies the effect+param pair: each control carries its own
-   * envelope, because each can follow a different band.
-   */
-  private shapedSignal(key: string, mod: AudioModulation, dtSeconds: number): number {
-    const { shape } = mod
-    const { energia, flujo } = this.bandSignal(mod)
-    // The gain makes up for however quiet or compressed the track is; it
-    // saturates at 1 so the rest of the chain keeps working in 0..1.
-    const raw = Math.min(1, energia * shape.gain)
-    effectRaw.set(key, raw)
-    const previous = this.envelopes.get(key) ?? 0
-
-    const level =
-      shape.mode === 'trigger'
-        ? // Beat mode does NOT look at the energy but at the spectral flux: how
-          // much energy APPEARS against the previous instant. Plain energy
-          // confuses a beat with a sustained loud passage.
-          this.triggerLevel(key, shape, flujo(), previous, dtSeconds)
-        : envelopeStep(raw, previous, shape.attack, shape.release, dtSeconds)
-    this.envelopes.set(key, level)
-
-    const signal = shapeOutput(level, shape.mode, shape.threshold, shape.curve)
-    effectLevels.set(key, signal)
-    return signal
-  }
-
-  /**
-   * What a sound control hears: its band's energy, and a way to ask for the
-   * flux only if beat mode needs it.
-   *
-   * The whole mix comes from the analyser (or the spectrum the export imposes
-   * on it). A STEM comes from its precomputed table, read at the song instant
-   * being drawn — `stemClock` while the paused scrub warms the envelopes up,
-   * `songTime` otherwise — so preview, scrub and export read the same numbers.
-   * While the table is still being built the control stays still; with a live
-   * input there is no song to separate, so it stays still too.
-   */
-  private bandSignal(mod: AudioModulation): { energia: number; flujo: () => number } {
-    const { low, high } = mod.band
-    if (!mod.stem) {
-      return { energia: audioEngine.getEnergy(low, high), flujo: () => audioEngine.getFlux(low, high) }
-    }
-    if (audioEngine.liveActive) return { energia: 0, flujo: () => 0 }
-    const t = this.stemClock ?? this.songTime
-    const stem = mod.stem
-    const fila = stemFrames.fila(stem, t)
-    if (!fila) return { energia: 0, flujo: () => 0 }
-    return {
-      energia: energyOf(fila, STEM_RATE, low, high),
-      flujo: () => {
-        const prev = stemFrames.fila(stem, t - 1 / STEM_FPS)
-        return prev && prev !== fila ? fluxOf(fila, prev, STEM_RATE, low, high) : 0
-      },
-    }
-  }
-
-  /**
-   * Beat mode: it fires to 1 when the energy JUMPS above its own recent
-   * average, and falls with the "decay" time.
-   *
-   * Only the STATE lives here (the slow average and the instant of the last
-   * trigger); the criteria are in `shaping.ts`, where they can be checked with
-   * no browser.
-   */
-  private triggerLevel(
-    key: string,
-    shape: Shape,
-    flux: number,
-    previous: number,
-    dt: number,
-  ): number {
-    const slow = this.slowAverages.get(key) ?? flux
-    this.slowAverages.set(key, slowAverageStep(slow, flux, dt))
-
-    const sinceLast = this.t - (this.lastOnsets.get(key) ?? -1)
-    if (isOnset(flux, slow, shape.threshold, sinceLast)) {
-      this.lastOnsets.set(key, this.t)
-      return 1
-    }
-    return decayStep(previous, shape.release, dt)
   }
 
   /**
@@ -2588,7 +2395,7 @@ export class VisualEngine {
         continue
       }
       const key = signalKey(fx.id, p.key)
-      const signal = this.signalOf(key, state.mod, dt, frozen)
+      const signal = this.signals.signalOf(key, state.mod, dt, frozen)
       values[p.key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, p.min, p.max)
       // The randomizer, on top of the above: it comes from song time, so while
       // paused it stays still and when exporting it gives the same result.
@@ -2616,7 +2423,7 @@ export class VisualEngine {
     for (const { key, def } of TRANSFORM_PARAMS) {
       const state = node.transform[key]
       const signalId = signalKey(`tr:${node.id}`, key)
-      const signal = this.signalOf(signalId, state.mod, dt, frozen)
+      const signal = this.signals.signalOf(signalId, state.mod, dt, frozen)
       out[key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, def.min, def.max)
     }
     return out
@@ -3073,9 +2880,7 @@ export class VisualEngine {
     // Nothing of what was being previewed may reach the file: two exports of
     // the same project have to match.
     this.t = startTime
-    this.envelopes.clear()
-    this.slowAverages.clear()
-    this.lastOnsets.clear()
+    this.signals.clear()
     for (const view of this.views.values()) {
       this.dropTrail(view)
       this.dropEcho(view)
@@ -3220,303 +3025,9 @@ export class VisualEngine {
     this.applyCanvasSize()
   }
 
-  /**
-   * Keeps every video-with-speed-effects' time map up to date.
-   *
-   * The key sums up EVERYTHING that changes the integral: the time effects with
-   * their controls, the beat, the REFERENCED LFOs (only those: touching an LFO
-   * that is not used here must rebuild nothing), the loaded track and its
-   * duration. If the key does not change, nothing happens — this runs on every
-   * store change.
-   *
-   * While it recomputes, the previous table is kept: jumping to natural speed
-   * during the computation would make the video lurch with every touch of a
-   * slider.
-   */
-  private syncTimeMaps(nodes: LayerNode[]) {
-    const { tempo, lfos, duration } = useStore.getState()
-    const audioUrl = audioEngine.sourceUrl ?? ''
-    const vivos = new Set<string>()
-
-    const walk = (list: LayerNode[]) => {
-      for (const node of list) {
-        if (isGroup(node)) {
-          // A speed effect on a group does nothing: the group has no video of
-          // its own. The panel already says so.
-          walk(node.children)
-          continue
-        }
-        if (node.mediaType !== 'video') continue
-        const activos = node.effects.filter(
-          (e) => e.enabled && EFFECT_MAP[e.type]?.kind === 'time',
-        )
-        if (activos.length === 0) continue
-        vivos.add(node.id)
-
-        const usados = new Set(
-          activos.flatMap((e) =>
-            Object.values(e.params)
-              .filter((p) => isNumberParam(p) && p.mod.kind === 'lfo')
-              .map((p) => (isNumberParam(p) && p.mod.kind === 'lfo' ? p.mod.lfoId : '')),
-          ),
-        )
-        const key = JSON.stringify([
-          // With a randomizer, it and the effect's id go in too: the id is the
-          // randomness's seed, so two identical effects do not give the same
-          // map.
-          activos.map((e) => ({ t: e.type, p: e.params, r: e.random, i: e.random ? e.id : null })),
-          tempo,
-          lfos.filter((l) => usados.has(l.id)),
-          audioUrl,
-          Math.round(duration * 100),
-          TIME_MAP_RATE,
-          // Same reason as in `spectrogramFor`: the map was built over rows
-          // carrying a specific correction.
-          audioEngine.autoGainDb.toFixed(2),
-        ])
-
-        const previo = this.timeMaps.get(node.id)
-        if (previo?.key === key) continue
-
-        const state: TimeMapState = {
-          key,
-          rate: TIME_MAP_RATE,
-          table: previo?.table ?? null,
-          promise: null,
-        }
-        state.promise = this.computeTimeMap(activos)
-          .then((table) => {
-            // If a newer key arrived while it was computing, this result
-            // describes nothing any more: it is thrown away without touching the
-            // state.
-            if (this.timeMaps.get(node.id) !== state) return
-            state.table = table
-            state.promise = null
-          })
-          .catch((error) => {
-            console.error('No se pudo calcular el mapa de tiempo:', error)
-            if (this.timeMaps.get(node.id) === state) state.promise = null
-          })
-        this.timeMaps.set(node.id, state)
-      }
-    }
-    walk(nodes)
-
-    // Out go the maps of nodes that no longer need them.
-    for (const id of [...this.timeMaps.keys()]) {
-      if (!vivos.has(id)) this.timeMaps.delete(id)
-    }
-  }
-
-  /**
-   * Builds the table: the integral of the speed over the whole song.
-   *
-   * Each control contributes its signal step by step — analytically if it comes
-   * from an LFO, measured over the spectrogram if it comes from the sound — and
-   * at each step the effect is evaluated EXACTLY as `animate` would, with
-   * `modulate` and `applyTime`. That is what guarantees the table and the live
-   * run tell the same story.
-   */
-  private async computeTimeMap(efectos: EffectInstance[]): Promise<Float64Array> {
-    const { tempo, lfos, duration } = useStore.getState()
-    const rate = TIME_MAP_RATE
-    // With no audio there is no clock advancing, but the offline render can ask
-    // for any instant: 10 minutes of table cover any reasonable use.
-    const seconds = duration > 0 ? duration + 1 : 600
-    const steps = Math.max(2, Math.round(seconds * rate))
-    const dt = 1 / rate
-
-    // Is the spectrogram needed? Only if some control hangs from the sound.
-    const necesitaAudio = efectos.some((e) =>
-      Object.values(e.params).some(
-        (p) => isNumberParam(p) && p.mod.kind === 'audio' && p.mod.amount !== 0 && !p.mod.stem,
-      ),
-    )
-    const spec =
-      necesitaAudio && audioEngine.sourceUrl
-        ? await this.spectrogramFor(audioEngine.sourceUrl, seconds, rate)
-        : null
-
-    // Each control's signal, precomputed step by step.
-    const señales = new Map<string, Float32Array | null>()
-    for (const fx of efectos) {
-      const def = EFFECT_MAP[fx.type]
-      if (def?.kind !== 'time') continue
-      for (const p of def.params) {
-        const state = fx.params[p.key]
-        // A control that is not a number has no signal: it is not modulated.
-        const mod = state && isNumberParam(state) ? state.mod : null
-        if (!mod || mod.amount === 0) {
-          señales.set(`${fx.id}:${p.key}`, null)
-          continue
-        }
-        if (mod.kind === 'lfo') {
-          const lfo = findLfo(lfos, mod.lfoId)
-          if (!lfo) {
-            señales.set(`${fx.id}:${p.key}`, null)
-            continue
-          }
-          const curva = new Float32Array(steps)
-          for (let i = 0; i < steps; i++) curva[i] = lfoSignal(lfo, tempo, i * dt)
-          señales.set(`${fx.id}:${p.key}`, curva)
-        } else if (mod.stem) {
-          // One instrument: its table, read at each step's instant. Nothing
-          // else changes — the same shaping over the same kind of rows.
-          const filas = await stemFrames.tabla(mod.stem)
-          if (!filas) {
-            señales.set(`${fx.id}:${p.key}`, null)
-            continue
-          }
-          const { low, high } = mod.band
-          const energia = (i: number) => {
-            const fila = filaEn(filas, i * dt)
-            return fila ? energyOf(fila, STEM_RATE, low, high) : 0
-          }
-          const flujo = (i: number) => {
-            const fila = filaEn(filas, i * dt)
-            const prev = filaEn(filas, i * dt - 1 / STEM_FPS)
-            return i < 1 || !fila || !prev || prev === fila ? 0 : fluxOf(fila, prev, STEM_RATE, low, high)
-          }
-          señales.set(`${fx.id}:${p.key}`, shapedCurve(energia, mod.shape, steps, dt, flujo))
-        } else if (spec) {
-          // The band's energy per step, with the SAME calculation as the live
-          // analyser, and then the same shaping.
-          const ultimo = spec.rows.length - 1
-          const energia = (i: number) =>
-            ultimo < 0
-              ? 0
-              : // The loudness correction is already applied in the rows: the
-                // worker computed them with the window shifted.
-                energyOf(spec.rows[Math.min(i, ultimo)], spec.sampleRate, mod.band.low, mod.band.high)
-          // And the flux, which is what fires beat mode: the rise against the
-          // previous row. Without this, a control in beat mode driving a video's
-          // speed would never fire in the export while it did in the preview —
-          // the divergence this project does not allow.
-          const flujo = (i: number) =>
-            ultimo < 1 || i < 1
-              ? 0
-              : fluxOf(
-                  spec.rows[Math.min(i, ultimo)],
-                  spec.rows[Math.min(i - 1, ultimo)],
-                  spec.sampleRate,
-                  mod.band.low,
-                  mod.band.high,
-                )
-          señales.set(`${fx.id}:${p.key}`, shapedCurve(energia, mod.shape, steps, dt, flujo))
-        } else {
-          // It hangs from the sound but there is no audio loaded: signal 0, control still.
-          señales.set(`${fx.id}:${p.key}`, null)
-        }
-      }
-    }
-
-    // The speed at each step: every effect evaluated as `animate` would.
-    const speedAt = (i: number): number => {
-      const delta = IDENTITY_TIME()
-      for (const fx of efectos) {
-        const def = EFFECT_MAP[fx.type]
-        if (def?.kind !== 'time') continue
-        const values: Record<string, number> = {}
-        for (const p of def.params) {
-          const state = fx.params[p.key]
-          if (!state || !isNumberParam(state)) {
-            values[p.key] = p.default
-            continue
-          }
-          const curva = señales.get(`${fx.id}:${p.key}`)
-          const señal = curva ? curva[Math.min(i, curva.length - 1)] : 0
-          // With keyframes, the base is also read at THIS step's instant.
-          values[p.key] = modulate(baseAt(state, i * dt), señal, state.mod.amount, p.min, p.max)
-          // The randomizer moves «Velocidad» too: the map has to see it or the
-          // exported video's position would not be the preview's.
-          const azar = fx.random
-          if (azar && azar.amount !== 0 && isRandomizable(p)) {
-            const r = randomSignal(fx.id, p.key, azar, tempo, i * dt)
-            values[p.key] = withRandom(values[p.key], r, azar.amount, p.min, p.max)
-          }
-        }
-        def.applyTime(values, delta)
-      }
-      return Math.max(1 / 16, Math.min(16, delta.speed))
-    }
-
-    return buildTimeMap(speedAt, steps, rate)
-  }
-
-  /**
-   * The offline spectrogram for the time maps, cached.
-   *
-   * This used to come in 15 s chunks with half a second of PRE-ROLL discarded
-   * per chunk. That was not a whim: in one go it was seconds of frozen main
-   * thread right after letting go of a slider, and since the temporal smoothing
-   * did not travel between calls, without the warm-up the seam between chunks
-   * showed up as a bump of energy that was not in the music.
-   *
-   * In the worker none of that is needed: the whole range is asked for at once,
-   * the smoothing is genuinely continuous — not an approximation with pre-roll —
-   * and the main thread never notices. The chunking disappears, and its seams
-   * with it.
-   */
-  private spectrogramFor(
-    url: string,
-    seconds: number,
-    rate: number,
-  ): Promise<{ rows: Uint8Array[]; sampleRate: number }> {
-    // The loudness correction is part of the key: the rows are computed with
-    // the decibel window already shifted, so when the switch is turned off the
-    // stored ones stop being valid. Without this, the setting had no effect on
-    // the video's speed until the track changed.
-    const key = `${url}|${Math.round(seconds)}|${rate}|${audioEngine.autoGainDb.toFixed(2)}`
-    if (this.specCache?.key === key) return this.specCache.promise
-
-    const promise = (async () => {
-      // `decode()` is cached; the buffer is only needed for its sample rate,
-      // which is what turns bins into hertz. It has to be the file's (the same
-      // one the worker analysed with) and not the AudioContext's, which may not
-      // match.
-      const buffer = await audioEngine.decode()
-      const rows = await spectrogramClient.rows(0, seconds, rate)
-      return { rows, sampleRate: buffer.sampleRate }
-    })()
-
-    this.specCache = { key, promise }
-    return promise
-  }
-
-  /**
-   * Waits for every time map to be built.
-   *
-   * The exporter calls it BEFORE drawing the first frame: otherwise the first
-   * ones would come out with the old table (or with none) and the rest with the
-   * new one, and the cut would be baked into the file.
-   */
-  async timeMapsReady(): Promise<void> {
-    // An edit may still be waiting for the debounce.
-    this.syncTimeMaps(useStore.getState().layers)
-    for (let ronda = 0; ronda < 10; ronda++) {
-      const pendientes = [...this.timeMaps.values()]
-        .map((s) => s.promise)
-        .filter((p): p is Promise<void> => p !== null)
-      if (pendientes.length === 0) return
-      await Promise.all(pendientes)
-    }
-  }
-
-  /**
-   * Song time → "consumed" time according to the node's map.
-   *
-   * With no map (or one still being built for the first time) it returns the
-   * identity, which is natural speed. Both the instant AND the loop's origin are
-   * converted: the stretch repeats over consumed time, so both ends have to be
-   * on the same scale.
-   */
-  private mappedTimes(nodeId: string, time: number, base: number): { t: number; b: number } {
-    const st = this.timeMaps.get(nodeId)
-    if (!st?.table) return { t: time, b: base }
-    return {
-      t: mapLookup(st.table, time, st.rate),
-      b: mapLookup(st.table, base, st.rate),
-    }
+  /** Waits for every time map to be built (see `TimeMaps.ready`). */
+  timeMapsReady(): Promise<void> {
+    return this.timeMaps.ready()
   }
 
   /**
