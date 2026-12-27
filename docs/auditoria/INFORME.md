@@ -119,9 +119,24 @@ Medido con `node scripts/bench-waste.mjs` (10 capas a 1080p, M4 Pro), antes y de
 
 `VisualEngine.ts` en 9 pasos, `useStore.ts` por dominios, `App.css` y `EffectsPanel.tsx` en piezas (ARQ-8 a 20). Antes, un registro de tipos de capa (ARQ-12), que además abarata el emisor de partículas y Secuencia.
 
+#### Estado de la oleada 4 (2026-12-27): hecha en parte
+
+- Hecho: `App.css` dividido en `src/styles/` (el CSS compilado es idéntico byte a byte); de `useStore.ts` salen `nodeFactory`, `preferences` y `modSource`, y del motor `mediaElements`.
+- Pendiente: el resto de `VisualEngine.ts` (antes ARQ-22), los dominios de `useStore.ts` y `EffectsPanel.tsx`. Solo mejoran el mantenimiento.
+
 ### Oleada 5: inglés
 
 Identificadores, archivos y tests en inglés, y diccionario `en`/`es` para unos 1.000 textos (ARQ-22 primero: los tests buscan texto en español).
+
+#### Estado de la oleada 5 (2026-12-27): interfaz hecha
+
+- Hecho: interfaz en inglés por defecto con selector a español (`src/i18n/`). Un test comprueba que cada texto tenga su traducción con los mismos huecos.
+- Pendiente: identificadores, nombres de archivo, tests y documentos en inglés; `public/diagnostico.html` y `scripts/paquete/LEEME.txt` sin traducir. Conviene que alguien revise el inglés en pantalla.
+
+## Además
+
+- AUD-8 y AUD-13 hechos: durante el export por fotogramas un diálogo modal bloquea la edición (grabar en directo no se bloquea).
+- Pruebas inestables: `duplicar-retardo` (fallaba ya antes de dividir el código; posible problema del anillo de retardo al exportar, sin investigar) y `stems-separar` (falló una vez dentro de la batería y pasa sola).
 
 ## Fallo que ya existía
 

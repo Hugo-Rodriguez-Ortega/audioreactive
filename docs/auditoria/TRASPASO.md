@@ -6,8 +6,9 @@ Estado detallado en `INFORME.md`.
 ## Cómo trabajar aquí
 
 - Servidor y pruebas siempre con `NODE_ENV=development` (la sesión trae `production` y oculta los ganchos de prueba).
-- `pnpm dev --port 5199 --strictPort`, luego `pnpm check`, `pnpm test:e2e` y `pnpm test:visual 5199`.
-- Línea base: falla `bolas-svg` desde antes de la auditoría. `stems-modulacion` falló una vez dentro de la batería y pasa solo.
+- Servidor de pruebas: `NODE_ENV=development VITE_DEFAULT_LANG=es pnpm exec vite --port 5199 --strictPort` (las pruebas de navegador leen en español).
+- Después: `pnpm check`, `pnpm test:e2e` y `pnpm test:visual 5199`.
+- Línea base: falla `bolas-svg` desde antes de la auditoría. Inestables: `duplicar-retardo` y `stems-separar`.
 - Medidas: `scripts/bench.mjs`, `bench-waste.mjs`, `bench-ui.mjs`.
 
 ## Decisiones de Hugo
@@ -18,6 +19,7 @@ Estado detallado en `INFORME.md`.
 
 ## Lo que queda
 
-1. Oleada 4: dividir `VisualEngine.ts`, `useStore.ts`, `App.css` y `EffectsPanel.tsx` (ARQ-8 a 20), empezando por el registro de tipos de capa (ARQ-12).
-2. Oleada 5: identificadores y tests en inglés, y diccionario `en`/`es` (ARQ-22 primero: los tests buscan texto en español).
-3. Sueltos: AUD-7 (memoria), AUD-8 (se puede editar durante el export), BUG-9 y BUG-10, UI-11, REN-7, PES-3, PES-7, PES-8.
+1. Probar la rama con un proyecto real y decidir si se fusiona. `ROADMAP.md` tiene cambios sin commit en `main`: guardarlos antes.
+2. Oleada 4: resto de `VisualEngine.ts` (ARQ-22 primero), dominios de `useStore.ts` y `EffectsPanel.tsx`.
+3. Oleada 5: identificadores, tests y documentos en inglés; `diagnostico.html` y `LEEME.txt`.
+4. Sueltos: AUD-7 (memoria), BUG-9, BUG-10, UI-11, REN-7, PES-3, PES-7, PES-8.
