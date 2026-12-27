@@ -1,0 +1,182 @@
+/* --- Colocación del nodo (escala, rotación, posición) --- */
+/* Deliberadamente NO lleva la clase `.effect-card`: no es un efecto, y
+   cualquiera que seleccione tarjetas de efecto (código o test) no debe
+   encontrársela por medio. Solo comparte el aspecto. */
+/* Va arriba del panel y sin asa de arrastre: no es parte de la cadena, así que
+   su orden no significa nada. El borde la separa de los efectos, que sí
+   cascadean. */
+.node-transform {
+  border-color: rgba(139, 92, 246, 0.35);
+  margin-bottom: 14px;
+}
+.node-transform.at-rest {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.node-transform .effect-head {
+  padding-left: 10px;
+}
+.node-transform .layer-fx {
+  color: #8b5cf6;
+  font-size: 10px;
+}
+/* Separación entre los cuatro canales, que si no se leen como uno solo. */
+.param-block + .param-block {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.param-name {
+  color: #c4b5fd;
+}
+
+/* Aviso de la dirección de la cascada de efectos. */
+.chain-note {
+  border-left: 2px solid var(--accent);
+  padding-left: 8px;
+  margin-bottom: 8px;
+}
+
+/* --- Calidad de previsualización, flotando sobre el lienzo --- */
+.stage-area {
+  position: relative;
+}
+.preview-quality {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(12, 12, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(6px);
+  font-size: 11px;
+  z-index: 5;
+}
+.preview-quality select {
+  background: transparent;
+  color: var(--text, #e8e2d0);
+  border: none;
+  font: inherit;
+  cursor: pointer;
+}
+.fps {
+  font-variant-numeric: tabular-nums;
+  min-width: 46px;
+}
+.fps[data-nivel='bien'] { color: #6ee7a8; }
+.fps[data-nivel='justo'] { color: #fbbf24; }
+.fps[data-nivel='mal'] { color: #f87171; }
+/* Etiqueta solo para lectores de pantalla. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* --- Aviso de durabilidad del almacenamiento --- */
+.storage-note {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  line-height: 1.45;
+}
+.storage-note.ok {
+  border-left: 2px solid #6ee7a8;
+  background: rgba(110, 231, 168, 0.06);
+}
+.storage-note.warn {
+  border-left: 2px solid #fbbf24;
+  background: rgba(251, 191, 36, 0.07);
+}
+.storage-note code {
+  font-size: 0.95em;
+  opacity: 0.9;
+}
+
+/* --- Ritmo: pulso de la canción y osciladores --- */
+
+/* Fila de mandos del tempo: campo ancho + botones cuadrados de ×2 / ÷2. */
+.tempo-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.tempo-row .load-btn {
+  margin-bottom: 0;
+}
+.mini-btn {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.mini-btn:hover {
+  border-color: #3a3a48;
+}
+.load-btn.small {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+/* Selector de fuente de un mando (Sonido / LFO) y desplegables del oscilador. */
+.source-select {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  max-width: 60%;
+}
+.source-select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.source-select.wide {
+  display: block;
+  width: 100%;
+  max-width: none;
+  margin-bottom: 8px;
+}
+
+/* Tarjeta de oscilador.
+
+   Deliberadamente NO lleva la clase `.effect-card`, por lo mismo que el bloque
+   de colocación: no es un efecto ni un eslabón de la cadena, y cualquiera que
+   seleccione tarjetas de efecto —código o test— no debe encontrársela por
+   medio. Este panel vive ADEMÁS en la columna izquierda, o sea antes en el DOM
+   que la cadena de efectos, así que un `.effect-card` aquí se colaría el
+   primero en cualquier selector. Solo se comparte el aspecto. */
+.lfo-card {
+  border-left: 2px solid var(--accent);
+  margin-bottom: 8px;
+}
+.lfo-badge {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bulk-source {
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}

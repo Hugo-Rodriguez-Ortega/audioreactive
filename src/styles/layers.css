@@ -1,0 +1,235 @@
+/* Fondo a cuadros: un SVG negro sobre el panel oscuro no se vería. */
+.svg-stamp-item {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  background: repeating-conic-gradient(#3a3a3a 0% 25%, #2a2a2a 0% 50%) 50% / 10px 10px;
+}
+.svg-stamp-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.svg-stamp-item button {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  font-size: 9px;
+  line-height: 16px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  cursor: pointer;
+}
+
+/*
+  La banda de una fila, de ancho completo. El sangrado va en la caja de dentro,
+  no aquí: al arrastrar, el trozo de la izquierda tiene que pertenecer a la fila
+  para poder soltar a un nivel MENOR que el suyo, que es como se saca una capa
+  de su grupo.
+*/
+.layer-row {
+  display: flex;
+  flex-direction: column;
+}
+.layer-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.layer-card:hover {
+  border-color: #3a3a48;
+}
+.layer-card.selected {
+  border-color: var(--accent);
+  background: #221c33;
+}
+/* En la selección múltiple pero sin ser la activa (la que edita el panel). */
+.layer-card.co-selected {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: #1c1930;
+}
+.layer-card.hidden-layer .layer-name {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+.layer-card.dragging {
+  opacity: 0.4;
+}
+.layer-card.drop-before {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+/*
+  Soltar DEBAJO es el único destino ambiguo del árbol: el mismo hueco puede
+  significar "dentro de este grupo", "dentro del abuelo" o "en la raíz". El
+  nivel lo elige la posición horizontal del cursor, así que la guía no puede
+  ser un borde de la caja — tiene que ARRANCAR donde va a quedar la capa, que
+  es más a la izquierda que la fila cuando se está sacando de un grupo.
+*/
+.layer-card {
+  position: relative;
+}
+.layer-card.drop-after::after {
+  content: '';
+  position: absolute;
+  left: var(--drop-shift, 0px);
+  right: 0;
+  bottom: -3px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+/* El puntito del extremo izquierdo, como en cualquier árbol con arrastre:
+   marca el nivel de un vistazo cuando la línea se corre varios escalones. */
+.layer-card.drop-after::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--drop-shift, 0px) - 2px);
+  bottom: -5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* Franja del final de la lista: soltar aquí es siempre la raíz. Solo se dibuja
+   mientras se arrastra algo. */
+.layer-drop-root {
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.layer-drop-root.active {
+  border-color: var(--accent);
+  border-style: solid;
+  color: var(--text);
+  background: #221c33;
+}
+/* Soltar DENTRO de un grupo: se marca la caja entera, no un borde */
+.layer-card.drop-inside {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.layer-card.is-group {
+  background: #1a1a24;
+}
+/* El selector de forma se disfraza de botón para que la fila de acciones del
+   panel de capas siga leyéndose como tres botones iguales. */
+.shape-picker {
+  appearance: none;
+  text-align: center;
+  text-align-last: center;
+  cursor: pointer;
+}
+.layer-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.chev-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+  line-height: 1;
+}
+.chev-btn:hover {
+  color: var(--text);
+}
+.layer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.layer-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Marcar la capa como máscara de la de abajo */
+.mask-btn {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.mask-btn:hover {
+  color: var(--text);
+}
+.mask-btn.active {
+  color: #f0b866;
+}
+/* La máscara se marca en ámbar: no se dibuja, hace de molde */
+.layer-card.is-mask {
+  border-style: dashed;
+}
+.layer-card.is-mask .layer-name {
+  color: #f0b866;
+}
+.mask-note {
+  margin-bottom: 10px;
+}
+
+/* Copiar la cadena de efectos de la capa */
+.copy-fx {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.copy-fx:hover:not(:disabled) {
+  color: var(--text);
+}
+.copy-fx.copied {
+  color: var(--accent);
+}
+.copy-fx:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+.warn-hint {
+  margin-bottom: 10px;
+  color: #f0b866;
+}
+.clipboard-hint {
+  margin-top: 10px;
+  color: var(--accent);
+}
+
+/* Cuántos efectos lleva la capa, para verlo sin seleccionarla */
+.layer-fx {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.layer-body {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.layer-body .export-fps {
+  margin-bottom: 0;
+}

@@ -1,0 +1,192 @@
+/* ---- Zona del lienzo ---- */
+.stage-area {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  /* Fondo claro para que la mesa de trabajo (el lienzo) se distinga del fondo. */
+  background: #ffffff;
+}
+.pixi-host {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  /* El marco de selección se sitúa dentro de este hueco. */
+  position: relative;
+  /* Arrastrar la selección: sin esto, el gesto selecciona texto de la interfaz
+     y, en trackpad, el navegador se queda el desplazamiento antes que nosotros. */
+  touch-action: none;
+  user-select: none;
+}
+.pixi-host.arrastrando {
+  cursor: grabbing;
+}
+/* Espacio mantenido: la mano promete desplazar la VISTA, no mover la selección. */
+.pixi-host.panear {
+  cursor: grab;
+}
+.pixi-host.panando {
+  cursor: grabbing;
+}
+/* Con Espacio pulsado las asas del marco no se agarran: el gesto es de la vista. */
+.pixi-host.panear .selection-frame * {
+  pointer-events: none;
+}
+/* Píldora de zoom en la barra flotante: el número no baila al cambiar de ancho.
+   Con dos clases para ganarle a `.icon-btn`, que es cuadrado y partía «124 %»
+   en dos líneas. */
+.preview-quality .zoom-pill {
+  width: auto;
+  min-width: 52px;
+  padding: 0 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+.pixi-host canvas {
+  border-radius: 8px;
+  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.25);
+}
+
+/* --- Marco de la selección, encima del lienzo (nunca dentro del render) --- */
+.selection-frame {
+  position: absolute;
+  inset: 0;
+  /* Transparente al ratón: el lienzo tiene que seguir recibiendo el arrastre.
+     Solo las asas vuelven a escuchar. */
+  pointer-events: none;
+  overflow: visible;
+}
+.selection-frame .marco {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 45%, transparent);
+  stroke-width: 1;
+  /* Un contorno claro por debajo hace que el marco se vea igual sobre una capa
+     blanca y sobre una negra, sin tener que medir el fondo. */
+  paint-order: stroke;
+}
+.selection-frame .marco.activo {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+/* El marco que envuelve a varias capas: es el que lleva las asas, así que se
+   ve más que los de cada capa, que ahí solo dicen qué está marcado. */
+.selection-frame .marco.conjunto {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+}
+.selection-frame .asa {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  pointer-events: all;
+}
+.selection-frame .asa-esquina {
+  cursor: nwse-resize;
+}
+.selection-frame .asa-lado {
+  cursor: move;
+}
+/* La zona de girar: por fuera de cada esquina y sin dibujo propio, para no
+   tapar capas pequeñas con un tirador que casi nunca se usa. */
+.selection-frame .asa-girar {
+  fill: transparent;
+  stroke: none;
+  cursor: crosshair;
+  pointer-events: all;
+}
+
+/* Tamaño de mesa a mano */
+.size-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.size-field {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.size-field input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.size-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.size-x {
+  padding-bottom: 7px;
+  color: var(--muted);
+}
+.size-note {
+  margin-top: 8px;
+}
+
+/* Selector de color de mesa */
+.color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.color-row input[type='color'] {
+  width: 40px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+/* Pozo de color de un mando de efecto (el «Relleno»). Va en la misma fila que
+   la etiqueta, donde el resto de mandos ponen su número. */
+.color-well {
+  width: 46px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+}
+
+/* Cabecera plegable del efecto */
+.effect-name-btn {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+.chev {
+  color: var(--muted);
+  font-size: 11px;
+  width: 10px;
+}
+.effect-body {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 10px;
+}
