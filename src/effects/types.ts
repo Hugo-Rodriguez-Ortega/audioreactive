@@ -187,6 +187,8 @@ export interface FilterEffectDef extends EffectDefBase {
   kind: 'filter'
   /** Reads the layer's depth map (see `engine/depth.ts`). */
   needsDepth?: boolean
+  /** True when these values leave the picture untouched: the pass is skipped. */
+  isNeutral?(values: ParamValues): boolean
   create(ctx: RenderContext): Filter
   /**
    * Called every frame with the already-modulated values. `statics` carries the

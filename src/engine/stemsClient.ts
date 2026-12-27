@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * The stems worker's main-thread face.
  *
@@ -34,7 +35,7 @@ export interface EstadoStems {
 
 /** Missing models are the one failure worth naming: nothing else explains a 404 here. */
 const FALTAN_MODELOS =
-  'No se han podido cargar los modelos de separación. Tienen que estar en `public/modelos/stems` (ver `docs/SPIKE-STEMS.md`).'
+  t('No se han podido cargar los modelos de separación. Tienen que estar en `public/modelos/stems` (ver `docs/SPIKE-STEMS.md`).')
 
 class StemsClient {
   private worker: Worker | null = null
@@ -84,6 +85,8 @@ class StemsClient {
         this.pendientes.delete(e.data.id)
         pendiente.resolver(e.data)
       }
+      this.worker.onerror = this.worker.onmessageerror = () =>
+        this.cortar({ type: 'error', id: 0, mensaje: t('Ha fallado la separación del tema.') })
     }
     return this.worker
   }
@@ -200,7 +203,7 @@ class StemsClient {
       } catch (e) {
         this.publicar({
           fase: 'error',
-          error: e instanceof Error ? e.message : 'No se ha podido separar el tema.',
+          error: e instanceof Error ? e.message : t('No se ha podido separar el tema.'),
         })
         throw e
       } finally {
@@ -264,7 +267,21 @@ class StemsClient {
     return key ? (this.pistas.get(key)?.[stem] ?? null) : null
   }
 
+  /** Stops the worker and answers whoever was waiting on it. */
+  private cortar(respuesta: RespuestaStems) {
+    this.worker?.terminate()
+    this.worker = null
+    const huerfanos = [...this.pendientes.values()]
+    this.pendientes.clear()
+    for (const p of huerfanos) p.resolver(respuesta)
+  }
+
   olvidar() {
+    // The previous song's separation would keep eight threads busy and report
+    // its progress as the new one's. The answer carries its old key, so it is
+    // discarded.
+    if (this.pendientes.size > 0) this.cortar({ type: 'listo', id: 0, key: '', pistas: {} } as never)
+    this.enCurso.clear()
     this.pistas.clear()
     this.entregadas.clear()
     this.publicar({ fase: 'nada', progreso: 0, error: null })

@@ -1,0 +1,88 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>Auditoría audioreactive</title><style>body{font:15px/1.5 system-ui;max-width:860px;margin:40px auto;padding:0 20px;color:#111}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border-bottom:1px solid #ddd;text-align:left;padding:6px 8px;vertical-align:top}h2{margin-top:36px;border-top:2px solid #111;padding-top:12px}code{background:#f2f2f2;padding:0 4px}</style><h1>Auditoría de audioreactive (2026-12-27)</h1>
+<h2>Veredicto</h2>
+<p>La base es buena: tipos estrictos sin errores, lint limpio, 555 tests unitarios en verde y 62 de 63 tests de navegador. Tu amigo tiene razón en tres cosas: hay fallos que pierden trabajo o congelan el lienzo, el render hace mucho trabajo que no hace falta y dos archivos concentran demasiado.</p>
+<table>
+<tr><th>Área</th><th>Nota</th><th>En una frase</th><th>Detalle</th></tr>
+<tr><td>Bugs y datos</td><td>5/10</td><td>Se puede perder trabajo sin aviso</td><td>12-bugs-datos.md</td></tr>
+<tr><td>Render y GPU</td><td>6/10</td><td>Va bien con pocas capas y no escala</td><td>10-render.md</td></tr>
+<tr><td>Audio y export</td><td>6/10</td><td>El export puede salir distinto de la preview sin avisar</td><td>11-audio-export.md</td></tr>
+<tr><td>Interfaz</td><td>6/10</td><td>Teclado, errores y accesibilidad flojos</td><td>15-interfaz-producto.md</td></tr>
+<tr><td>Arquitectura</td><td>6/10</td><td>Ordenado por dentro, pero con dos gigantes sin tests</td><td>14-arquitectura.md</td></tr>
+<tr><td>Peso y stack</td><td>7/10</td><td>El stack es correcto; sobran MB y falta CI</td><td>13-peso-stack.md</td></tr>
+</table>
+<p>Las notas son mi valoración, no una medida.</p>
+<h2>Rendimiento medido</h2>
+<p>Mac M4 Pro, ms por fotograma (60 fps = 16,7 ms; 30 fps = 33 ms). Cada capa: imagen 1080p con Difuminar y RGB split. Datos en <code>bench-base.json</code>, se repite con <code>node scripts/bench.mjs</code>.</p>
+<table>
+<tr><th>Capas</th><th>1080p</th><th>1080p con CPU ×4 más lenta</th><th>4K</th><th>4K con CPU ×4</th></tr>
+<tr><td>1</td><td>3,9</td><td>8,4</td><td>17,2</td><td>29,3</td></tr>
+<tr><td>5</td><td>9,0</td><td>15,0</td><td>48,4</td><td>76,1</td></tr>
+<tr><td>10</td><td>15,5</td><td>27,4</td><td>96,6</td><td>138,1</td></tr>
+<tr><td>20</td><td>41,0</td><td>76,0</td><td>185,5</td><td>255,7</td></tr>
+</table>
+<ul>
+<li>Efectos más caros (una capa, 1080p; sin efectos son 2,4 ms): Glow 21,5 · Bloom 11,2 · Tilt shift 6,8 · Zoom blur 6,5 · God ray 6,3. El resto, entre 3 y 6.</li>
+<li>Difuminar cuesta 4,9 ms, no los 37 ms que dice el ROADMAP.</li>
+<li>Memoria JS estable tras crear y borrar 200 capas (35 → 34 MB). La memoria de GPU no se ha medido.</li>
+<li>Límites de la medida: solo se frena la CPU; la GPU de un MacBook Air es bastante más lenta que la del M4 Pro, así que en un Air irá peor. Los efectos de profundidad se midieron sin mapa.</li>
+</ul>
+<h2>Qué está verificado</h2>
+<ul>
+<li><b>Reproducido en navegador por mí:</b> BUG-1 (tras borrar, deshacer y recargar, la capa vuelve sin imagen) y REN-1 (cambiar de formato con una máscara deja el lienzo en 0 fotogramas).</li>
+<li><b>Reproducido con sondas en Node por los auditores:</b> BUG-2, BUG-3, ARQ-1, ARQ-2, ARQ-3, AUD-4, AUD-10.</li>
+<li><b>Comprobado solo leyendo código:</b> todo lo demás. Cada arreglo llevará un test que falle antes, y ahí se confirma o se descarta.</li>
+</ul>
+<h2>Oleadas propuestas</h2>
+<p>Tamaño: S pequeño, M medio, L grande.</p>
+<h3>Oleada 1: bugs y pérdida de trabajo</h3>
+<table>
+<tr><th>ID</th><th>Qué pasa</th><th>Gravedad</th><th>Tam.</th></tr>
+<tr><td>BUG-1 (=UI-1)</td><td>Borrar y deshacer pierde la imagen o el vídeo al recargar</td><td>Crítica</td><td>S</td></tr>
+<tr><td>REN-1</td><td>Cambiar de formato con máscara congela el lienzo</td><td>Crítica</td><td>S</td></tr>
+<tr><td>BUG-2 (=UI-2)</td><td>Si falla el guardado, no avisa</td><td>Crítica</td><td>M</td></tr>
+<tr><td>REN-9</td><td>Una sola excepción detiene el lienzo para siempre</td><td>Alta</td><td>S</td></tr>
+<tr><td>REN-8</td><td>El recorte se queda con la máscara anterior</td><td>Alta</td><td>S</td></tr>
+<tr><td>BUG-3</td><td>Un proyecto que no abre se sobrescribe</td><td>Alta</td><td>S</td></tr>
+<tr><td>BUG-4 a BUG-9</td><td>Dos pestañas, pegar entre proyectos, versiones nuevas, <code>.arproj</code> truncados, cierre rápido</td><td>Alta/media</td><td>M</td></tr>
+<tr><td>ARQ-1, 2, 3</td><td>Velocidad de vídeo y audio en formas, textos y degradados se descuadran</td><td>Alta</td><td>S</td></tr>
+<tr><td>AUD-1, 6</td><td>Se analiza la canción equivocada al cambiarla</td><td>Alta</td><td>S</td></tr>
+<tr><td>AUD-2, 3, 5</td><td>Export colgado, fotogramas equivocados o sin efectos, sin aviso</td><td>Alta</td><td>M</td></tr>
+<tr><td>AUD-4, ARQ-5</td><td>El export no parte de cero: dos exports pueden salir distintos</td><td>Alta</td><td>M</td></tr>
+<tr><td>UI-3, 4, 5</td><td>⌘Z y Espacio mueren tras un deslizador; no se puede teclear el tamaño; soltar un archivo</td><td>Alta</td><td>S</td></tr>
+</table>
+<h3>Oleada 2: rendimiento</h3>
+<table>
+<tr><th>ID</th><th>Qué se hace</th><th>Gravedad</th><th>Tam.</th></tr>
+<tr><td>REN-4, REN-14</td><td>No pagar efectos en valor neutro ni capas invisibles</td><td>Alta</td><td>S</td></tr>
+<tr><td>REN-2</td><td>Que la calidad «Baja» abarate de verdad</td><td>Alta</td><td>M</td></tr>
+<tr><td>REN-3</td><td>No redibujar si nada cambia</td><td>Alta</td><td>M</td></tr>
+<tr><td>REN-7</td><td>Caché de capas estáticas</td><td>Alta</td><td>L</td></tr>
+<tr><td>REN-6</td><td>Fusionar ajustes de color seguidos</td><td>Alta</td><td>L</td></tr>
+<tr><td>REN-11</td><td>Abaratar Glow (21,5 ms medidos)</td><td>Media</td><td>M</td></tr>
+<tr><td>AUD-7</td><td>Memoria en canciones largas</td><td>Alta</td><td>M</td></tr>
+<tr><td>UI-11, 12, 13</td><td>Menos repintados de React y menos serialización</td><td>Media</td><td>M</td></tr>
+</table>
+<h3>Oleada 3: peso, licencia y arranque</h3>
+<table>
+<tr><th>ID</th><th>Qué se hace</th><th>Ganancia</th><th>Tam.</th></tr>
+<tr><td>PES-1</td><td><b>Decidir si el repo debe ser público</b> (hoy lo es, con <code>.claude/memory</code> dentro)</td><td>Privacidad</td><td>S</td></tr>
+<tr><td>PES-2</td><td>Meter licencia, código y avisos de terceros en el zip</td><td>Cumplir GPL</td><td>S</td></tr>
+<tr><td>PES-3</td><td>Modelos de stems en fp16 (falta escucharlos)</td><td>−59 MB</td><td>M</td></tr>
+<tr><td>PES-5</td><td>Un solo ONNX Runtime</td><td>−21,6 MB</td><td>M</td></tr>
+<tr><td>PES-4, 16</td><td>CI y lanzador de tests que no pare al primer fallo</td><td>Fiabilidad</td><td>S</td></tr>
+</table>
+<h3>Oleada 4: estructura</h3>
+<p><code>VisualEngine.ts</code> en 9 pasos, <code>useStore.ts</code> por dominios, <code>App.css</code> y <code>EffectsPanel.tsx</code> en piezas (ARQ-8 a 20). Antes, un registro de tipos de capa (ARQ-12), que además abarata el emisor de partículas y Secuencia.</p>
+<h3>Oleada 5: inglés</h3>
+<p>Identificadores, archivos y tests en inglés, y diccionario <code>en</code>/<code>es</code> para unos 1.000 textos (ARQ-22 primero: los tests buscan texto en español).</p>
+<h2>Fallo que ya existía</h2>
+<p><code>tests/e2e/bolas-svg.mjs</code> falla antes de tocar nada: los colores «Imagen» y «A elegir» no dan lo que el test espera.</p>
+<h2>Limitaciones y escalabilidad</h2>
+<ul>
+<li>4K en tiempo real no es viable hoy a partir de 2 o 3 capas con efectos; el export sí puede.</li>
+<li>Los proyectos viven en el navegador (IndexedDB): un perfil o puerto distinto los «esconde» (PES-8).</li>
+<li>Añadir un tipo de capa toca unos 10 archivos (ARQ-12).</li>
+<li>Tauri y WebGPU no compensan antes de la entrega.</li>
+</ul>
+<h2>Ideas (no se implementan sin tu OK)</h2>
+<p>Una pieza en varios formatos · bloquear y aislar capas · marca de «escucha al sonido» en cada mando · guías y alinear · bucle perfecto por compases y GIF · zoom en la línea de tiempo · paleta del proyecto · panel de atajos · versiones con nombre · aviso de destellos. Detalle en 15-interfaz-producto.md.</p>

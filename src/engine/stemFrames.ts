@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * Each stem's spectrum over the whole song, as a table the engine can read at
  * any instant (2026-09-26).
@@ -91,7 +92,9 @@ class StemFrames {
 
   /** Waits for every table in `stems`, for the export: it may not start with a control still. */
   async listas(stems: Iterable<Stem>): Promise<void> {
-    await Promise.all([...new Set(stems)].map((s) => this.tabla(s)))
+    const tablas = await Promise.all([...new Set(stems)].map((s) => this.tabla(s)))
+    // A file with a control standing still must not come out as a good export.
+    if (tablas.includes(null)) throw new Error(this.error ?? t('No se ha podido separar el tema.'))
   }
 
   olvidar() {

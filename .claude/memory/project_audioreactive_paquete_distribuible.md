@@ -8,7 +8,7 @@ metadata:
 El paquete para dar a terceros se genera con `bash scripts/empaquetar.sh` → `~/Desktop/audioreactive/`
 y `~/Desktop/audioreactive.zip` (~192 MB). Lleva `app/` (el build, con los modelos de stems y de
 profundidad dentro), `.servidor/` (Python y Node sin dependencias, COOP same-origin + COEP
-require-corp, puerto 5173 o el siguiente), `ARRANCAR.command` y `LEEME.txt`. Las plantillas viven en
+require-corp, puerto 5173 o el siguiente), `ARRANCAR.command` y `README.txt`. Las plantillas viven en
 `scripts/paquete/`. Funciona **sin internet** desde el 2026-10-07: el script se niega a empaquetar si
 faltan los `.onnx` (fuera de Git; ver `docs/SPIKE-STEMS.md` y `docs/SPIKE-DEPTH-MAP.md`).
 

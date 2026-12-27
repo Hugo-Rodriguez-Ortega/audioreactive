@@ -31,8 +31,10 @@ export const EFFECTS: EffectDef[] = [
   ...DEPTH_EFFECTS,
 ]
 
-export const EFFECT_MAP: Record<string, EffectDef | undefined> = Object.fromEntries(
-  EFFECTS.map((e) => [e.type, e]),
+export const EFFECT_MAP: Record<string, EffectDef | undefined> = Object.assign(
+  // No prototype: a file asking for type "constructor" must get `undefined`.
+  Object.create(null),
+  Object.fromEntries(EFFECTS.map((e) => [e.type, e]),),
 )
 
 /** Definition of a single param, or `undefined` if either is unknown. */

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { FFT_SIZE, MIN_DB, MAX_DB } from './fft'
 import { energyOf, fluxOf } from './bands'
 import { detectarFormato, rescatarComoWav, type Formato } from './rescateAudio'
@@ -27,20 +28,20 @@ export class AudioIlegible extends Error {
 
 function explicar(formato: Formato): string {
   const convertir =
-    'Conviértelo a MP3 o WAV y vuelve a cargarlo (en Música: Archivo → Convertir; ' +
-    'en rekordbox, exporta como WAV).'
+    t('Conviértelo a MP3 o WAV y vuelve a cargarlo (en Música: Archivo → Convertir; ') +
+    t('en rekordbox, exporta como WAV).')
   switch (formato) {
     case 'ALAC':
-      return `Este archivo es un M4A con Apple Lossless (ALAC) y Chrome no sabe reproducirlo. ${convertir}`
+      return t('Este archivo es un M4A con Apple Lossless (ALAC) y Chrome no sabe reproducirlo. {0}', convertir)
     case 'WMA':
-      return `Este archivo es un WMA de Windows Media y Chrome no sabe reproducirlo. ${convertir}`
+      return t('Este archivo es un WMA de Windows Media y Chrome no sabe reproducirlo. {0}', convertir)
     case 'AIFF':
     case 'CAF':
-      return `Este ${formato} viene comprimido con un códec que Chrome no trae. ${convertir}`
+      return t('Este {0} viene comprimido con un códec que Chrome no trae. {1}', formato, convertir)
     case 'desconocido':
-      return `No he podido leer este archivo: puede que no sea audio o que esté dañado. ${convertir}`
+      return t('No he podido leer este archivo: puede que no sea audio o que esté dañado. {0}', convertir)
     default:
-      return `Chrome no ha podido decodificar este ${formato}. ${convertir}`
+      return t('Chrome no ha podido decodificar este {0}. {1}', formato, convertir)
   }
 }
 
@@ -266,7 +267,7 @@ class AudioEngine {
    */
   async decode(): Promise<AudioBuffer> {
     const src = this.el.src
-    if (!src) throw new Error('No hay audio cargado')
+    if (!src) throw new Error(t('No hay audio cargado'))
     if (this.decoded && this.decodedFor === src) return this.decoded
     const bytes = await (await fetch(src)).arrayBuffer()
     this.decoded = await this.ctx.decodeAudioData(bytes)
@@ -703,7 +704,7 @@ class AudioEngine {
     // Live the file does not sound: its input is at 0 and so are the speakers.
     // Playing it would be moving a position nobody hears.
     if (this.liveActive) {
-      throw new Error('Con la entrada en directo activa no se reproduce el fichero.')
+      throw new Error(t('Con la entrada en directo activa no se reproduce el fichero.'))
     }
     this.vaciarAnalisis()
     try {
@@ -714,9 +715,9 @@ class AudioEngine {
     }
     if (this.ctx.state !== 'running') {
       throw new Error(
-        'El navegador no ha dejado abrir la salida de sonido. Haz clic en la ' +
-          'página y vuelve a darle a reproducir; si sigue igual, comprueba que ' +
-          'esta pestaña no esté silenciada (clic derecho en la pestaña → Activar sonido).',
+        t('El navegador no ha dejado abrir la salida de sonido. Haz clic en la ') +
+          t('página y vuelve a darle a reproducir; si sigue igual, comprueba que ') +
+          t('esta pestaña no esté silenciada (clic derecho en la pestaña → Activar sonido).'),
       )
     }
     // With the loop active, always start INSIDE the selected region.
@@ -730,13 +731,13 @@ class AudioEngine {
       const nombre = error instanceof Error ? error.name : ''
       if (nombre === 'NotAllowedError') {
         throw new Error(
-          'El navegador ha bloqueado la reproducción. Haz clic en cualquier ' +
-            'parte de la página y vuelve a pulsar reproducir.',
+          t('El navegador ha bloqueado la reproducción. Haz clic en cualquier ') +
+            t('parte de la página y vuelve a pulsar reproducir.'),
         )
       }
       throw new Error(
-        'No se ha podido reproducir el audio cargado. Prueba a cargarlo de ' +
-          'nuevo, o conviértelo a MP3 o WAV.',
+        t('No se ha podido reproducir el audio cargado. Prueba a cargarlo de ') +
+          t('nuevo, o conviértelo a MP3 o WAV.'),
       )
     }
   }

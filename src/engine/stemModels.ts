@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { stft, istft, tramasDe } from './stft'
 
 /**
@@ -21,10 +22,10 @@ export type Stem = (typeof STEMS)[number]
 
 /** What each one is called in the interface. */
 export const STEM_LABEL: Record<Stem, string> = {
-  drums: 'Batería',
-  bass: 'Bajo',
-  vocals: 'Voz',
-  other: 'Resto',
+  drums: t('Batería'),
+  bass: t('Bajo'),
+  vocals: t('Voz'),
+  other: t('Resto'),
 }
 
 /**

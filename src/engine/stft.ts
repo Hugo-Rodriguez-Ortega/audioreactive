@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { fft } from './fft'
 
 /**
@@ -64,7 +65,7 @@ export function fftN(re: Float32Array, im: Float32Array) {
   }
   const m = n / 3
   if (!Number.isInteger(m) || !esPotenciaDe2(m)) {
-    throw new Error(`FFT: no sé transformar ${n} muestras (hace falta 2ᵏ o 3·2ᵏ)`)
+    throw new Error(t('FFT: no sé transformar {0} muestras (hace falta 2ᵏ o 3·2ᵏ)', n))
   }
   const { sub, cos, sin } = radix3De(n)
   const [a0r, a0i, a1r, a1i, a2r, a2i] = sub

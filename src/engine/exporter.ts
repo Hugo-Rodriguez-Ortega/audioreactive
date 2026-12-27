@@ -1,11 +1,13 @@
+import { t } from '../i18n'
 import { fontsReady } from '../fonts'
 import { audioEngine } from './audio'
 import { useStore } from '../store/useStore'
-import { downscale, engineRef, type VisualEngine } from './VisualEngine'
+import { downscale, engineRef } from './VisualEngine'
 import { spectrogramClient } from './spectrogramClient'
 import type { SequenceTarget, WritableSink } from './saveTarget'
 import type { FrameSink } from './frameSink'
-import { depthReady } from './depth'
+import { depthReady, depthStatus } from './depth'
+import { allNodes } from '../store/tree'
 import { svgStampsReady } from './glyphAtlas'
 import { pickRecordingFormat, type RecordingFormat } from './recordingFormat'
 
@@ -110,14 +112,14 @@ export function startRealtimeRecording(opts: {
   sink?: WritableSink
 }): RealtimeRecording {
   const engine = engineRef.current
-  if (!engine) throw new Error('El motor visual todavía no está listo')
+  if (!engine) throw new Error(t('El motor visual todavía no está listo'))
 
   const format =
     opts.format ??
     (typeof MediaRecorder === 'undefined'
       ? null
       : pickRecordingFormat(opts.withAudio, (t) => MediaRecorder.isTypeSupported(t)))
-  if (!format) throw new Error('Este navegador no puede grabar vídeo. Prueba con Chrome actualizado.')
+  if (!format) throw new Error(t('Este navegador no puede grabar vídeo. Prueba con Chrome actualizado.'))
 
   const stream = engine.beginExport(opts.fps)
   if (opts.withAudio) {
@@ -194,15 +196,15 @@ export function startRealtimeRecording(opts: {
 
 /** Records the given fragment. It returns `null` if the user cancels. */
 export async function exportVideo(opts: ExportOptions): Promise<Blob | null> {
-  if (!engineRef.current) throw new Error('El motor visual todavía no está listo')
+  if (!engineRef.current) throw new Error(t('El motor visual todavía no está listo'))
 
   const mimeType = pickMimeType(opts.withAudio)
   if (!mimeType) {
-    throw new Error('Este navegador no puede grabar MP4. Prueba con Chrome actualizado.')
+    throw new Error(t('Este navegador no puede grabar MP4. Prueba con Chrome actualizado.'))
   }
 
   const { start, end } = opts.range
-  if (!(end > start)) throw new Error('El fragmento a exportar está vacío')
+  if (!(end > start)) throw new Error(t('El fragmento a exportar está vacío'))
 
   // During the recording there is no loop: the pass is a single take.
   const previousLoop = audioEngine.loopRange
@@ -282,23 +284,23 @@ const CANDIDATOS: CodecOption[] = [
   {
     id: 'avc',
     label: 'H.264',
-    hint: 'El de siempre: lo abre todo',
+    hint: t('El de siempre: lo abre todo'),
     codecString: 'avc1.640028',
     container: 'mp4',
     mediabunny: 'avc',
   },
   {
     id: 'av1',
-    label: 'AV1',
-    hint: 'Mejor calidad por bit; más lento de codificar y de abrir',
+    label: t('AV1'),
+    hint: t('Mejor calidad por bit; más lento de codificar y de abrir'),
     codecString: 'av01.0.04M.08',
     container: 'webm',
     mediabunny: 'av1',
   },
   {
     id: 'vp9',
-    label: 'VP9',
-    hint: 'WebM, buena calidad y muy compatible con la web',
+    label: t('VP9'),
+    hint: t('WebM, buena calidad y muy compatible con la web'),
     codecString: 'vp09.00.10.08',
     container: 'webm',
     mediabunny: 'vp9',
@@ -306,7 +308,7 @@ const CANDIDATOS: CodecOption[] = [
   {
     id: 'hevc',
     label: 'H.265',
-    hint: 'Rara vez disponible: Chrome no suele poder codificarlo',
+    hint: t('Rara vez disponible: Chrome no suele poder codificarlo'),
     codecString: 'hvc1.1.6.L93.B0',
     container: 'mp4',
     mediabunny: 'hevc',
@@ -506,28 +508,52 @@ async function renderOffline(
   destino: FrameSink,
 ): Promise<boolean> {
   const engine = engineRef.current
-  if (!engine) throw new Error('El motor visual todavía no está listo')
+  if (!engine) throw new Error(t('El motor visual todavía no está listo'))
 
   const { start, end } = opts.range
-  if (!(end > start)) throw new Error('El fragmento a exportar está vacío')
+  if (!(end > start)) throw new Error(t('El fragmento a exportar está vacío'))
+
+  // «Cancel» has to answer during the slow preparations too, not only between frames.
+  const unlessCancelled = <T>(work: Promise<T>): Promise<T> =>
+    new Promise((resolve, reject) => {
+      const poll = setInterval(() => {
+        if (opts.isCancelled()) reject(new Cancelled())
+      }, 200)
+      work.then(resolve, reject).finally(() => clearInterval(poll))
+    })
 
   opts.onStage('analizando')
   const buffer = await audioEngine.decode()
-  const spectrogram = await spectrogramClient.rows(start, end, opts.fps)
+  // The analysis starts before the range so envelopes, beats, trails and echoes
+  // arrive at the first frame already running, as they do in the preview.
+  const lead = Math.min(start, Math.max(PRE_ROLL_SECONDS, engine.echoPreRoll()))
+  const dt = 1 / opts.fps
+  const warmFrames = Math.floor(lead * opts.fps)
+  let rows: Uint8Array[]
+  try {
+    rows = await unlessCancelled(
+      spectrogramClient.rows(start - warmFrames * dt, end, opts.fps),
+    )
+  } catch (error) {
+    if (error instanceof Cancelled) return false
+    throw error
+  }
+  const spectrogram = rows.slice(warmFrames)
 
   // Playback is stopped: offline nothing sounds, it is read from the samples.
   audioEngine.pause()
 
-  const { format } = useStore.getState()
-  const canvas = engine.beginOffline(opts.scale, start)
-  // The destination ALWAYS receives the final size: if it is supersampled, it
-  // is drawn large and scaled down here, which is where the sharpness comes
-  // from.
-  const salida = opts.scale > 1 ? downscale(canvas, format) : canvas
-  const contexto = opts.scale > 1 ? salida.getContext('2d')! : null
-
   let terminado = false
+  // Preparing is inside too: a failure here must still hand the canvas back.
   try {
+    const { format } = useStore.getState()
+    const canvas = engine.beginOffline(opts.scale, start - warmFrames * dt)
+    // The destination ALWAYS receives the final size: if it is supersampled, it
+    // is drawn large and scaled down here, which is where the sharpness comes
+    // from.
+    const salida = opts.scale > 1 ? downscale(canvas, format) : canvas
+    const contexto = opts.scale > 1 ? salida.getContext('2d')! : null
+
     await destino.begin({
       canvas: salida,
       width: format.width,
@@ -540,29 +566,38 @@ async function renderOffline(
     opts.onStage('renderizando')
     // The shaders compile on first use: if that falls inside the video it shows
     // as a freeze. It is done before frames start being counted.
-    audioEngine.setFrozenSpectrum(spectrogram[0], buffer.sampleRate)
+    audioEngine.setFrozenSpectrum(rows[0], buffer.sampleRate)
     // And the time maps of the videos with a speed effect have to be finished
     // BEFORE the first frame: otherwise the first ones would come out with the
     // old table (or at natural speed) and the rest with the new one, and that
     // cut would be baked into the file.
-    await engine.timeMapsReady()
+    await unlessCancelled(engine.timeMapsReady())
     // And the fonts: if one finished loading halfway through the render, the
     // jump from the fallback typeface to the real one would be baked into the
     // file.
-    await fontsReady()
+    await unlessCancelled(fontsReady())
     // And the SVGs the Balls stamp with, for the same reason: they load as
     // images, asynchronously.
-    await svgStampsReady()
+    await unlessCancelled(svgStampsReady())
     // And the depth maps: without them, the first frames would come out with no
     // effect and the rest with it.
-    await depthReady()
+    await unlessCancelled(depthReady())
+    const failedDepth = allNodes(useStore.getState().layers).some(
+      (n) => n.kind === 'layer' && n.imageUrl && depthStatus(n.imageUrl) === 'error',
+    )
+    if (failedDepth) throw new Error(t('No se ha podido calcular el mapa de profundidad.'))
     // And the stems' tables: the first time, this is where the song gets
     // separated, so it can take a while — but never inside the video.
-    await engine.stemsReady()
+    await unlessCancelled(engine.stemsReady())
     engine.warmUp()
-    await preRollEcho(engine, start, 1 / opts.fps)
-
-    const dt = 1 / opts.fps
+    // Drawn and thrown away: the run-up to the first frame.
+    for (let i = 0; i < warmFrames; i++) {
+      if (opts.isCancelled()) return false
+      const instant = start - (warmFrames - i) * dt
+      audioEngine.setFrozenSpectrum(rows[i], buffer.sampleRate)
+      await engine.seekVideos(instant)
+      engine.renderFrame(dt, instant)
+    }
     for (let i = 0; i < spectrogram.length; i++) {
       if (opts.isCancelled()) return false
       audioEngine.setFrozenSpectrum(spectrogram[i], buffer.sampleRate)
@@ -587,6 +622,9 @@ async function renderOffline(
     await destino.finish()
     terminado = true
     return true
+  } catch (error) {
+    if (error instanceof Cancelled) return false
+    throw error
   } finally {
     audioEngine.setFrozenSpectrum(null)
     engine.endOffline()
@@ -595,38 +633,17 @@ async function renderOffline(
 }
 
 /** Trims the audio slice of the exported fragment. */
-/**
- * Fills the echo before frames start being counted.
- *
- * The echo does not recompute the past, it archives it (see `EchoState`), so
- * exporting a fragment that starts at minute 2 would begin with the copies empty
- * and they would fill up in plain sight — something that does not happen in the
- * preview, because there playback was already running. Here the seconds the echo
- * needs are drawn silently, emitted nowhere.
- *
- * **The approximation, stated:** these frames are drawn with the spectrum of the
- * range's FIRST instant, not the one that really sounded back then. The
- * spectrogram is computed only for the slice being exported, and extending it
- * backwards would mean reindexing the whole loop. The mismatch lasts as long as
- * the echo takes to renew itself (steps × spacing, tenths of a second) and only
- * affects exporting a loose fragment; exporting from the beginning does not
- * touch it, because there is no past to remember there either.
- */
-async function preRollEcho(engine: VisualEngine, start: number, dt: number) {
-  const segundos = engine.echoPreRoll()
-  if (segundos <= 0) return
-  const pasos = Math.ceil(segundos / dt)
-  for (let i = pasos; i > 0; i--) {
-    const instante = Math.max(0, start - i * dt)
-    await engine.seekVideos(instante)
-    engine.renderFrame(dt, instante)
-  }
-}
+/** How much of the song is run before the first exported frame. */
+const PRE_ROLL_SECONDS = 1.5
+
+class Cancelled extends Error {}
 
 function sliceBuffer(buffer: AudioBuffer, start: number, end: number): AudioBuffer {
   const rate = buffer.sampleRate
   const from = Math.max(0, Math.floor(start * rate))
   const length = Math.max(1, Math.floor((end - start) * rate))
+  // The whole song: no second copy of it in memory.
+  if (from === 0 && length === buffer.length) return buffer
   const out = new AudioBuffer({
     length,
     sampleRate: rate,
@@ -642,7 +659,7 @@ function sliceBuffer(buffer: AudioBuffer, start: number, end: number): AudioBuff
 /** Captures the current frame as an image. */
 export async function exportFrame(format: 'png' | 'jpeg', scale = 1): Promise<Blob> {
   const engine = engineRef.current
-  if (!engine) throw new Error('El motor visual todavía no está listo')
+  if (!engine) throw new Error(t('El motor visual todavía no está listo'))
   // JPEG has no transparency; quality 0.92 is the browser's own.
   return engine.snapshot(format === 'png' ? 'image/png' : 'image/jpeg', 0.92, scale)
 }
@@ -693,7 +710,7 @@ export async function exportPngSequence(opts: SequenceOptions): Promise<number |
     async frame(i) {
       const blob = await new Promise<Blob>((resolve, reject) => {
         lienzo!.toBlob(
-          (b) => (b ? resolve(b) : reject(new Error('No se pudo leer el lienzo'))),
+          (b) => (b ? resolve(b) : reject(new Error(t('No se pudo leer el lienzo')))),
           'image/png',
         )
       })

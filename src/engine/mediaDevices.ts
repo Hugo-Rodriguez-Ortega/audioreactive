@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { LiveInputError } from './mediaErrors'
 
 /**
@@ -41,7 +42,7 @@ export async function listDevices(
       const limpia = d.label.replace(/^(default|predeterminado)\s*-\s*/i, '')
       return {
         deviceId: d.deviceId,
-        label: isDefault ? `Predeterminado del sistema${limpia ? ` · ${limpia}` : ''}` : d.label,
+        label: isDefault ? t('Predeterminado del sistema{0}', limpia ? ` · ${limpia}` : '') : d.label,
         isDefault,
       }
     })

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 
 /**
@@ -92,7 +93,7 @@ export function NumberValue({
   }, [draft === null])
 
   return (
-    <label className="slider-val" title={title ?? 'Clica para escribir el valor'}>
+    <label className="slider-val" title={title ?? t('Clica para escribir el valor')}>
       <input
         ref={input}
         type="text"

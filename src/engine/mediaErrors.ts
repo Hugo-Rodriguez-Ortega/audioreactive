@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * Why a live input could not be opened, said for whoever is reading it.
  *
@@ -29,24 +30,24 @@ export class LiveInputError extends Error {
 }
 
 const QUE: Record<MediaKind, string> = {
-  display: 'la pestaña o la pantalla',
+  display: t('la pestaña o la pantalla'),
   microphone: 'la entrada de audio',
-  camera: 'la cámara',
+  camera: t('la cámara'),
 }
 
 /** The padlock in the address bar, with the permission's name. */
 const permisoDelNavegador = (kind: MediaKind) =>
   kind === 'camera'
-    ? 'Dale permiso desde el candado de la barra de direcciones → Cámara → Permitir.'
-    : 'Dale permiso desde el candado de la barra de direcciones → Micrófono → Permitir.'
+    ? t('Dale permiso desde el candado de la barra de direcciones → Cámara → Permitir.')
+    : t('Dale permiso desde el candado de la barra de direcciones → Micrófono → Permitir.')
 
 /** Where macOS grants what the browser cannot grant on its own. */
 const permisoDelSistema: Record<MediaKind, string> = {
   display:
-    'Activa Chrome en Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla y audio del sistema, y reinicia Chrome.',
+    t('Activa Chrome en Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla y audio del sistema, y reinicia Chrome.'),
   microphone:
-    'Activa Chrome en Ajustes del Sistema → Privacidad y seguridad → Micrófono.',
-  camera: 'Activa Chrome en Ajustes del Sistema → Privacidad y seguridad → Cámara.',
+    t('Activa Chrome en Ajustes del Sistema → Privacidad y seguridad → Micrófono.'),
+  camera: t('Activa Chrome en Ajustes del Sistema → Privacidad y seguridad → Cámara.'),
 }
 
 export function explainMediaError(err: unknown, kind: MediaKind): string {
@@ -54,19 +55,19 @@ export function explainMediaError(err: unknown, kind: MediaKind): string {
     switch (err.code) {
       case 'no-audio-track':
         return (
-          'Se ha compartido sin sonido. Vuelve a pulsar Activar y, en el selector de ' +
-          'Chrome, marca «Compartir también el audio de la pestaña» (o «Compartir el ' +
-          'audio del sistema» si eliges una ventana o la pantalla entera).'
+          t('Se ha compartido sin sonido. Vuelve a pulsar Activar y, en el selector de ') +
+          t('Chrome, marca «Compartir también el audio de la pestaña» (o «Compartir el ') +
+          t('audio del sistema» si eliges una ventana o la pantalla entera).')
         )
       case 'unsupported':
         return (
-          'Este navegador no deja capturar el sonido de pestañas ni del sistema. Chrome ' +
-          'sí; en otros, usa un dispositivo virtual como BlackHole desde «Micrófono / interfaz».'
+          t('Este navegador no deja capturar el sonido de pestañas ni del sistema. Chrome ') +
+          t('sí; en otros, usa un dispositivo virtual como BlackHole desde «Micrófono / interfaz».')
         )
       case 'ended':
         return kind === 'display'
-          ? 'Se ha dejado de compartir la pestaña o la pantalla.'
-          : `Se ha desconectado ${QUE[kind]}.`
+          ? t('Se ha dejado de compartir la pestaña o la pantalla.')
+          : t('Se ha desconectado {0}.', QUE[kind])
     }
   }
 
@@ -78,35 +79,35 @@ export function explainMediaError(err: unknown, kind: MediaKind): string {
 
   switch (name) {
     case 'NotAllowedError':
-      if (porElSistema) return `macOS no deja a Chrome usar ${QUE[kind]}. ${permisoDelSistema[kind]}`
+      if (porElSistema) return t('macOS no deja a Chrome usar {0}. {1}', QUE[kind], permisoDelSistema[kind])
       if (kind === 'display') {
         // Cancelling the picker arrives this way too: nobody is blamed.
         return (
-          'No se ha compartido nada. Si cancelaste el selector, vuelve a pulsar Activar. ' +
-          `Si elegiste algo y aun así falla: ${permisoDelSistema.display}`
+          t('No se ha compartido nada. Si cancelaste el selector, vuelve a pulsar Activar. ') +
+          t('Si elegiste algo y aun así falla: {0}', permisoDelSistema.display)
         )
       }
-      return `No hay permiso para usar ${QUE[kind]}. ${permisoDelNavegador(kind)}`
+      return t('No hay permiso para usar {0}. {1}', QUE[kind], permisoDelNavegador(kind))
     case 'NotFoundError':
       return kind === 'camera'
-        ? 'No encuentro ninguna cámara. Conecta una y vuelve a probar.'
-        : 'No encuentro ninguna entrada de audio. Conecta un micrófono o una interfaz y vuelve a probar.'
+        ? t('No encuentro ninguna cámara. Conecta una y vuelve a probar.')
+        : t('No encuentro ninguna entrada de audio. Conecta un micrófono o una interfaz y vuelve a probar.')
     case 'NotReadableError':
       return (
-        `No se puede abrir ${QUE[kind]}: probablemente la está usando otra aplicación. ` +
-        'Ciérrala allí y vuelve a probar.'
+        t('No se puede abrir {0}: probablemente la está usando otra aplicación. ', QUE[kind]) +
+        t('Ciérrala allí y vuelve a probar.')
       )
     case 'OverconstrainedError':
-      return 'Ese dispositivo ya no está conectado. Elige otro en la lista.'
+      return t('Ese dispositivo ya no está conectado. Elige otro en la lista.')
     case 'AbortError':
       return `Chrome ha interrumpido ${QUE[kind]}. Vuelve a probar.`
     case 'InvalidStateError':
-      return 'Chrome solo deja compartir justo después de un clic. Pulsa Activar de nuevo.'
+      return t('Chrome solo deja compartir justo después de un clic. Pulsa Activar de nuevo.')
     case 'TypeError':
       return explainMediaError(new LiveInputError('unsupported'), kind)
     default:
       return message
-        ? `No se ha podido abrir ${QUE[kind]}: ${message}`
-        : `No se ha podido abrir ${QUE[kind]}.`
+        ? t('No se ha podido abrir {0}: {1}', QUE[kind], message)
+        : t('No se ha podido abrir {0}.', QUE[kind])
   }
 }

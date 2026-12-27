@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { ProjectFont } from '../store/tree'
 
 /**
@@ -92,43 +93,45 @@ export interface BundledFont {
 export const BUNDLED_FONTS: BundledFont[] = [
   {
     id: 'inter',
-    label: 'Inter',
+    label: t('Inter'),
     subsets: partes(interUrl, interExtUrl),
     weight: '100 900',
-    note: 'Grotesca',
+    note: t('Grotesca'),
   },
   {
     id: 'anton',
-    label: 'Anton',
+    label: t('Anton'),
     subsets: partes(antonUrl, antonExtUrl),
     weight: '400',
-    note: 'Cartel',
+    note: t('Cartel'),
   },
   {
     id: 'space-grotesk',
-    label: 'Space Grotesk',
+    label: t('Space Grotesk'),
     subsets: partes(spaceUrl, spaceExtUrl),
     weight: '300 700',
-    note: 'Geométrica',
+    note: t('Geométrica'),
   },
   {
     id: 'playfair',
-    label: 'Playfair Display',
+    label: t('Playfair Display'),
     subsets: partes(playfairUrl, playfairExtUrl),
     weight: '400 900',
-    note: 'Serif',
+    note: t('Serif'),
   },
   {
     id: 'jetbrains',
-    label: 'JetBrains Mono',
+    label: t('JetBrains Mono'),
     subsets: partes(jetbrainsUrl, jetbrainsExtUrl),
     weight: '100 800',
-    note: 'Monoespaciada',
+    note: t('Monoespaciada'),
   },
 ]
 
-export const BUNDLED_MAP: Record<string, BundledFont | undefined> = Object.fromEntries(
-  BUNDLED_FONTS.map((f) => [f.id, f]),
+export const BUNDLED_MAP: Record<string, BundledFont | undefined> = Object.assign(
+  // No prototype: a file asking for type "constructor" must get `undefined`.
+  Object.create(null),
+  Object.fromEntries(BUNDLED_FONTS.map((f) => [f.id, f]),),
 )
 
 /** The one used when a project names none (or when its own does not exist). */

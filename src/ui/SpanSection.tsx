@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useStore, type LayerNode } from '../store/useStore'
 import { audioEngine } from '../engine/audio'
 import { MIN_SPAN } from '../store/nodeSpan'
@@ -26,7 +27,7 @@ export function SpanSection({ node }: { node: LayerNode }) {
 
   return (
     <section className="group">
-      <h2>Cuándo aparece</h2>
+      <h2>{t('Cuándo aparece')}</h2>
 
       <label className="check-row">
         <input
@@ -42,15 +43,15 @@ export function SpanSection({ node }: { node: LayerNode }) {
             })
           }}
         />
-        <span>Solo en un tramo de la canción</span>
+        <span>{t('Solo en un tramo de la canción')}</span>
       </label>
 
-      {sinAudio && <p className="hint no-margin">Carga un audio para colocar la capa en el tiempo.</p>}
+      {sinAudio && <p className="hint no-margin">{t('Carga un audio para colocar la capa en el tiempo.')}</p>}
 
       {span && !sinAudio && (
         <>
           <div className="slider-row span-row">
-            <span>Desde</span>
+            <span>{t('Desde')}</span>
             <NumberValue
               value={span.start}
               min={0}
@@ -61,14 +62,14 @@ export function SpanSection({ node }: { node: LayerNode }) {
             />
             <button
               className="mini-btn"
-              title="Poner el inicio en la cabeza de reproducción"
+              title={t('Poner el inicio en la cabeza de reproducción')}
               onClick={() => setNodeSpan(node.id, { ...span, start: Math.min(cabeza(), span.end - MIN_SPAN) })}
             >
-              ⇤ Cabeza
+              {t('⇤ Cabeza')}
             </button>
           </div>
           <div className="slider-row span-row">
-            <span>Hasta</span>
+            <span>{t('Hasta')}</span>
             <NumberValue
               value={span.end}
               min={span.start + MIN_SPAN}
@@ -79,16 +80,16 @@ export function SpanSection({ node }: { node: LayerNode }) {
             />
             <button
               className="mini-btn"
-              title="Poner el final en la cabeza de reproducción"
+              title={t('Poner el final en la cabeza de reproducción')}
               onClick={() => setNodeSpan(node.id, { ...span, end: Math.max(cabeza(), span.start + MIN_SPAN) })}
             >
-              Cabeza ⇥
+              {t('Cabeza ⇥')}
             </button>
           </div>
           <p className="hint no-margin">
             {enDirecto
-              ? 'En directo los tramos no se aplican: no hay canción en la que colocarlos.'
-              : 'Fuera de este tramo no se dibuja, tampoco al exportar. En la línea de tiempo se arrastran sus bordes: se ajustan al pulso, con ⌥ quedan libres.'}
+              ? t('En directo los tramos no se aplican: no hay canción en la que colocarlos.')
+              : t('Fuera de este tramo no se dibuja, tampoco al exportar. En la línea de tiempo se arrastran sus bordes: se ajustan al pulso, con ⌥ quedan libres.')}
           </p>
         </>
       )}

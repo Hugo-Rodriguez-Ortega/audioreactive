@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useRef, useState } from 'react'
 import { useStore, type Lfo, type LfoPoint } from '../store/useStore'
 import { customWave, lfoPhase } from '../engine/lfo'
@@ -149,7 +150,7 @@ export function LfoCurveEditor({ lfo }: { lfo: Lfo }) {
       onPointerCancel={onUp}
       onDoubleClick={onDoubleClick}
       role="img"
-      aria-label="Curva del LFO: arrastra para dibujar"
+      aria-label={t('Curva del LFO: arrastra para dibujar')}
     >
       <line x1="0" y1={ALTO / 2} x2={ANCHO} y2={ALTO / 2} className="lfo-curve-mid" />
       <path d={trazo} className="lfo-curve-line" />

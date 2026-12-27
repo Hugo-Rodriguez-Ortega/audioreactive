@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { CRTFilter, OutlineFilter, ShockwaveFilter } from 'pixi-filters'
 import { makeShader, type ShaderFilter } from '../../engine/shader'
 import { DelayRingFilter, MAX_PASOS } from '../../engine/delayRing'
@@ -12,14 +13,14 @@ export const PATTERN_EFFECTS: EffectDef[] = [
      * and puts it back together.
      */
     type: 'kaleido',
-    label: 'Caleidoscopio',
+    label: t('Caleidoscopio'),
     category: 'Copias y simetría',
     kind: 'filter',
     params: [
-      param('sides', 'Sectores', { min: 2, max: 24, step: 1, default: 6, amount: 40 }),
-      param('spin', 'Giro', { min: -180, max: 180, step: 1, default: 0, amount: 30 }),
+      param('sides', t('Sectores'), { min: 2, max: 24, step: 1, default: 6, amount: 40 }),
+      param('spin', t('Giro'), { min: -180, max: 180, step: 1, default: 0, amount: 30 }),
       // Where the repeated sector is read from: it brings the motif closer or further.
-      param('zoom', 'Acercar', { min: 0.2, max: 3, step: 0.01, default: 1, amount: 25 }),
+      param('zoom', t('Acercar'), { min: 0.2, max: 3, step: 0.01, default: 1, amount: 25 }),
     ],
     create: () =>
       makeShader({
@@ -83,23 +84,23 @@ void main(void) {
      * distinct steps: a column beyond that repeats the last one.
      */
     type: 'duplicate',
-    label: 'Duplicar',
+    label: t('Duplicar'),
     category: 'Copias y simetría',
     kind: 'filter',
     params: [
-      param('columns', 'Columnas', { min: 1, max: 6, step: 1, default: 3, amount: 30 }),
-      param('rows', 'Filas', { min: 1, max: 6, step: 1, default: 3, amount: 30 }),
+      param('columns', t('Columnas'), { min: 1, max: 6, step: 1, default: 3, amount: 30 }),
+      param('rows', t('Filas'), { min: 1, max: 6, step: 1, default: 3, amount: 30 }),
       // 0 = an exact grid · 1 = each copy wherever it pleases.
-      param('scatter', 'Desorden', { min: 0, max: 1, step: 0.01, default: 0, amount: 60 }),
+      param('scatter', t('Desorden'), { min: 0, max: 1, step: 0.01, default: 0, amount: 60 }),
       // Each copy's size within its cell. Above 1 they overlap.
-      param('size', 'Tamaño', { min: 0.1, max: 2, step: 0.01, default: 1, amount: 30 }),
-      param('spin', 'Giro', { min: -180, max: 180, step: 1, default: 0, amount: 40 }),
+      param('size', t('Tamaño'), { min: 0.1, max: 2, step: 0.01, default: 1, amount: 30 }),
+      param('spin', t('Giro'), { min: -180, max: 180, step: 1, default: 0, amount: 40 }),
       // Seconds between one step and the next. At 0 there is no delay (and
       // nothing is stored): it is the usual Duplicate, on the same frame.
-      param('delay', 'Retardo (s)', { min: 0, max: 1, step: 0.01, default: 0, amount: 0 }),
+      param('delay', t('Retardo (s)'), { min: 0, max: 1, step: 0.01, default: 0, amount: 0 }),
       optionParam(
         'delayDir',
-        'El retardo va',
+        t('El retardo va'),
         [
           'Izquierda → derecha',
           'Derecha → izquierda',
@@ -281,14 +282,14 @@ void main(void) {
      * and the reflection would stop being perpendicular to the axis.
      */
     type: 'mirror',
-    label: 'Simetría',
+    label: t('Simetría'),
     category: 'Copias y simetría',
     kind: 'filter',
     params: [
       // 0 = a vertical axis (left/right mirror). 90 = horizontal.
-      param('angle', 'Ángulo del eje', { min: -180, max: 180, step: 1, default: 0, amount: 30 }),
+      param('angle', t('Ángulo del eje'), { min: -180, max: 180, step: 1, default: 0, amount: 30 }),
       // Where the axis falls, as a % of the short side from the centre.
-      param('offset', 'Posición del eje', {
+      param('offset', t('Posición del eje'), {
         min: -100,
         max: 100,
         step: 0.5,
@@ -296,7 +297,7 @@ void main(void) {
         amount: 25,
       }),
       // Which half is the good one and which is replaced by its reflection.
-      param('flip', 'Lado espejado', { min: 0, max: 1, step: 1, default: 0, amount: 0 }),
+      param('flip', t('Lado espejado'), { min: 0, max: 1, step: 1, default: 0, amount: 0 }),
     ],
     create: () =>
       makeShader({
@@ -348,10 +349,10 @@ void main(void) {
   {
     /** Reduces the number of colour levels: a screen-print or GIF look. */
     type: 'posterize',
-    label: 'Posterizar',
+    label: t('Posterizar'),
     category: 'Color',
     kind: 'filter',
-    params: [param('levels', 'Niveles', { min: 2, max: 32, step: 1, default: 6, amount: 50 })],
+    params: [param('levels', t('Niveles'), { min: 2, max: 32, step: 1, default: 6, amount: 50 })],
     create: () =>
       makeShader({
         name: 'posterize',
@@ -376,12 +377,12 @@ void main(void) {
   {
     /** Darkens the edges towards the centre. It focuses the eye without touching anything else. */
     type: 'vignette',
-    label: 'Viñeta',
+    label: t('Viñeta'),
     category: 'Luz y sombra',
     kind: 'filter',
     params: [
-      param('amount', 'Cantidad', { min: 0, max: 1, step: 0.01, default: 0.5, amount: 40 }),
-      param('size', 'Tamaño', { min: 0.1, max: 1.5, step: 0.01, default: 0.75, amount: 25 }),
+      param('amount', t('Cantidad'), { min: 0, max: 1, step: 0.01, default: 0.5, amount: 40 }),
+      param('size', t('Tamaño'), { min: 0.1, max: 1.5, step: 0.01, default: 0.75, amount: 25 }),
     ],
     create: () =>
       makeShader({
@@ -410,14 +411,14 @@ void main(void) {
   {
     /** An old television set: scan lines, curvature and noise. */
     type: 'crt',
-    label: 'Televisor',
+    label: t('Televisor'),
     category: 'Textura y señal',
     kind: 'filter',
     params: [
-      param('lineWidth', 'Grosor de línea', { min: 0, max: 5, step: 0.05, default: 1 }),
-      param('lineContrast', 'Marca de línea', { min: 0, max: 1, step: 0.01, default: 0.25 }),
-      param('curvature', 'Curvatura', { min: 0, max: 10, step: 0.1, default: 1, amount: 25 }),
-      param('noise', 'Ruido', { min: 0, max: 1, step: 0.01, default: 0.1, amount: 60 }),
+      param('lineWidth', t('Grosor de línea'), { min: 0, max: 5, step: 0.05, default: 1 }),
+      param('lineContrast', t('Marca de línea'), { min: 0, max: 1, step: 0.01, default: 0.25 }),
+      param('curvature', t('Curvatura'), { min: 0, max: 10, step: 0.1, default: 1, amount: 25 }),
+      param('noise', t('Ruido'), { min: 0, max: 1, step: 0.01, default: 0.1, amount: 60 }),
     ],
     create: () => new CRTFilter(),
     apply: (f, v, ctx) => {
@@ -435,13 +436,13 @@ void main(void) {
   {
     /** A coloured border around whatever is opaque. With cut-out layers, very showy. */
     type: 'outline',
-    label: 'Contorno',
+    label: t('Contorno'),
     category: 'Textura y señal',
     kind: 'filter',
     params: [
-      param('thickness', 'Grosor', { min: 0, max: 20, step: 0.5, default: 3, amount: 60 }),
+      param('thickness', t('Grosor'), { min: 0, max: 20, step: 0.5, default: 3, amount: 60 }),
       // The border's hue, in turns of the colour wheel (0 = red, 0.33 = green…).
-      param('hue', 'Tono', { min: 0, max: 1, step: 0.005, default: 0, amount: 40 }),
+      param('hue', t('Tono'), { min: 0, max: 1, step: 0.005, default: 0, amount: 40 }),
     ],
     create: () => new OutlineFilter({ thickness: 3, color: 0xffffff }),
     apply: (f, v) => {
@@ -456,15 +457,15 @@ void main(void) {
      * is the most direct "hit" effect there is.
      */
     type: 'shockwave',
-    label: 'Onda expansiva',
+    label: t('Onda expansiva'),
     category: 'Distorsión',
     kind: 'filter',
     params: [
-      param('amplitude', 'Amplitud', { min: 0, max: 100, step: 1, default: 30, amount: 60 }),
-      param('wavelength', 'Longitud', { min: 20, max: 400, step: 5, default: 160 }),
+      param('amplitude', t('Amplitud'), { min: 0, max: 100, step: 1, default: 30, amount: 60 }),
+      param('wavelength', t('Longitud'), { min: 20, max: 400, step: 5, default: 160 }),
       // Pixels per second the wave opens at. The cycle is derived from this, it
       // is not asked for separately (see below).
-      param('speed', 'Velocidad', { min: 50, max: 2000, step: 10, default: 500, amount: 30 }),
+      param('speed', t('Velocidad'), { min: 50, max: 2000, step: 10, default: 500, amount: 30 }),
     ],
     create: () => new ShockwaveFilter(),
     apply: (f, v, ctx) => {

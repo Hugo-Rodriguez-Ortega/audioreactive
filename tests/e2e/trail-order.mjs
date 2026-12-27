@@ -30,6 +30,7 @@ const URL = `http://localhost:${puerto}/`
 
 const SHAPE = { mode: 'follow', gain: 1, attack: 20, release: 180, curve: 1.6, threshold: 0 }
 const mando = (base) => ({
+  kind: 'number',
   base,
   mod: { kind: 'audio', amount: 0, band: { low: 20, high: 20000 }, shape: { ...SHAPE } },
 })

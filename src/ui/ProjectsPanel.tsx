@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore'
 import { useProjects } from '../store/useProjects'
@@ -64,7 +65,7 @@ export function ProjectsPanel() {
 
   function onDelete(record: ProjectRecord) {
     // Delete with confirmation: it takes images, audio and effects with it.
-    if (window.confirm(`¿Borrar el proyecto «${record.name}»? No se puede deshacer.`)) {
+    if (window.confirm(t('¿Borrar el proyecto «{0}»? No se puede deshacer.', record.name))) {
       void removeProject(record.id)
     }
   }
@@ -89,7 +90,7 @@ export function ProjectsPanel() {
         baseName: (active?.name ?? 'proyecto').replace(/[/\\:*?"<>|]+/g, '-'),
         extension: 'arproj',
         mimeType: 'application/octet-stream',
-        description: 'Proyecto de Audio Reactive',
+        description: t('Proyecto de Audio Reactive'),
         rememberAs: 'project',
       })
     } catch (e) {
@@ -98,10 +99,10 @@ export function ProjectsPanel() {
     }
     // Every step is said out loud. A save that failed in silence once left a
     // 0-byte file that looked like a good one.
-    setSaveState({ kind: 'saving', text: `Guardando ${destino.fileName}… no cierres la pestaña.` })
+    setSaveState({ kind: 'saving', text: t('Guardando {0}… no cierres la pestaña.', destino.fileName) })
     try {
       const out = await exportActive()
-      if (!out) throw new Error('No hay proyecto abierto')
+      if (!out) throw new Error(t('No hay proyecto abierto'))
       await destino.write(out.blob)
       setSaveState({
         kind: 'ok',
@@ -114,7 +115,7 @@ export function ProjectsPanel() {
       const why = e instanceof Error ? e.message : String(e)
       setSaveState({
         kind: 'error',
-        text: `No se ha guardado ${destino.fileName} (${why}). El proyecto sigue a salvo en este navegador: vuelve a exportarlo.`,
+        text: t('No se ha guardado {0} ({1}). El proyecto sigue a salvo en este navegador: vuelve a exportarlo.', destino.fileName, why),
       })
     }
   }
@@ -133,7 +134,7 @@ export function ProjectsPanel() {
 
   return (
     <section className="group">
-      <h2>Proyectos</h2>
+      <h2>{t('Proyectos')}</h2>
 
       {active && (
         <input
@@ -152,45 +153,45 @@ export function ProjectsPanel() {
             if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
             if (e.key === 'Escape') setEditingName(null)
           }}
-          title="Nombre del proyecto abierto · Enter para guardar"
+          title={t('Nombre del proyecto abierto · Enter para guardar')}
         />
       )}
 
       <div className="layer-actions">
         <button className="add-effect-btn" onClick={() => void createNew()} disabled={blocked}>
-          ✚ Nuevo
+          {t('✚ Nuevo')}
         </button>
         <button
           className="add-effect-btn"
           onClick={() => void duplicateActive()}
           disabled={blocked || !active}
-          title="Duplica el proyecto abierto con todo lo que contiene"
+          title={t('Duplica el proyecto abierto con todo lo que contiene')}
         >
-          ⧉ Duplicar
+          {t('⧉ Duplicar')}
         </button>
         <button
           className="add-effect-btn"
           onClick={() => active && onDelete(active)}
           disabled={blocked || !active}
-          title="Borra el proyecto abierto (imágenes, audio y efectos)"
+          title={t('Borra el proyecto abierto (imágenes, audio y efectos)')}
         >
-          ✕ Borrar
+          {t('✕ Borrar')}
         </button>
         <button
           className="add-effect-btn"
           onClick={() => void onExportFile()}
           disabled={blocked || !active || saving}
-          title="Guarda el proyecto abierto como fichero .arproj (imágenes y audio incluidos)"
+          title={t('Guarda el proyecto abierto como fichero .arproj (imágenes y audio incluidos)')}
         >
-          ⤓ Exportar
+          {t('⤓ Exportar')}
         </button>
         <button
           className="add-effect-btn"
           onClick={() => importInput.current?.click()}
           disabled={blocked}
-          title="Abre un fichero .arproj como proyecto nuevo"
+          title={t('Abre un fichero .arproj como proyecto nuevo')}
         >
-          ⤒ Importar
+          {t('⤒ Importar')}
         </button>
       </div>
 
@@ -219,7 +220,7 @@ export function ProjectsPanel() {
               className={`project-row ${record.id === activeId ? 'active' : ''}`}
               onClick={() => void switchTo(record.id)}
               disabled={blocked || record.id === activeId}
-              title={record.id === activeId ? 'Proyecto abierto' : 'Abrir este proyecto'}
+              title={record.id === activeId ? t('Proyecto abierto') : t('Abrir este proyecto')}
             >
               <Thumb blob={record.thumbnail} />
               <span className="project-row-name">{record.name}</span>
@@ -230,8 +231,7 @@ export function ProjectsPanel() {
       )}
 
       <p className="hint no-margin">
-        Cada proyecto guarda en este navegador sus imágenes, su audio y sus
-        efectos, y se guarda solo mientras trabajas.
+        {t('Cada proyecto guarda en este navegador sus imágenes, su audio y sus efectos, y se guarda solo mientras trabajas.')}
       </p>
     </section>
   )

@@ -1,0 +1,183 @@
+/* --- Proyectos --- */
+.project-name {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+}
+.project-name:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.project-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s;
+}
+.project-row:hover:not(:disabled) {
+  border-color: #3a3a48;
+}
+.project-row.active {
+  border-color: var(--accent);
+  background: #221c33;
+  cursor: default;
+}
+.project-row:disabled:not(.active) {
+  opacity: 0.5;
+}
+.project-thumb {
+  width: 38px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 4px;
+  background: #000;
+  flex: none;
+}
+.project-thumb.empty {
+  display: inline-block;
+  background: #1a1a24;
+  border: 1px dashed var(--line);
+  box-sizing: border-box;
+}
+.project-row-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-row-date {
+  color: var(--muted);
+  font-size: 11px;
+  flex: none;
+}
+/* --- Mandos que no son números (rampa de degradado, texto) --- */
+.ramp-param {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* La tira usa el MISMO linear-gradient que describen las paradas, así que lo
+   que se ve aquí es exactamente lo que va a interpolar el shader. */
+.ramp-preview {
+  height: 18px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.ramp-stop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ramp-stop input[type='range'] {
+  flex: 1;
+  min-width: 0;
+}
+/* Los degradados de fábrica de una capa de degradado: una muestra por
+   degradado, que al pulsarla cambia solo los colores. */
+.gradient-presets {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.gradient-preset {
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  padding: 0;
+  cursor: pointer;
+}
+.gradient-preset:hover,
+.gradient-preset:focus-visible {
+  border-color: var(--accent);
+}
+.ramp-add {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.ramp-add:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.text-param {
+  width: 70px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--text);
+  padding: 3px 6px;
+  font-size: 13px;
+}
+/*
+  El cuerpo de una capa de texto: de ancho completo y en varias líneas, al revés
+  que el mando de un carácter suelto. Escribir un titular en una caja de 70 px
+  centrada sería teclear a ciegas.
+*/
+.text-area-param {
+  width: 100%;
+  text-align: left;
+  margin-top: 4px;
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.35;
+}
+
+/* --- Elegir la fuente de una capa de texto --- */
+.font-picker {
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.font-picker-actions {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0;
+}
+.font-picker-actions .add-effect-btn {
+  flex: 1;
+}
+/* El desplegable de fuentes instaladas puede traer cientos de entradas. */
+.font-picker .source-select {
+  max-width: 60%;
+}
+
+/* --- Los SVG con los que sellan las Bolas --- */
+.svg-stamp .slider-row {
+  gap: 6px;
+}
+.svg-stamp-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { audioEngine } from '../engine/audio'
 import { startRealtimeRecording, type RealtimeRecording } from '../engine/exporter'
@@ -77,13 +78,13 @@ export function RecordButton() {
       const segundos = Math.round(oculta.current.total / 1000)
       if (segundos >= 1) {
         s.setAudioError(
-          `La pestaña dejó de verse durante ${segundos} s mientras grababas: en ese tramo el ` +
-            'navegador deja de dibujar y el vídeo sale congelado. Mantén la pestaña visible al grabar.',
+          t('La pestaña dejó de verse durante {0} s mientras grababas: en ese tramo el ', segundos) +
+            t('navegador deja de dibujar y el vídeo sale congelado. Mantén la pestaña visible al grabar.'),
         )
       }
     } catch (error) {
       s.setAudioError(
-        `No se ha podido guardar la grabación${error instanceof Error ? `: ${error.message}` : '.'}`,
+        t('No se ha podido guardar la grabación{0}', error instanceof Error ? `: ${error.message}` : '.'),
       )
     } finally {
       destino.current = null
@@ -121,7 +122,7 @@ export function RecordButton() {
         ? null
         : pickRecordingFormat(true, (t) => MediaRecorder.isTypeSupported(t))
     if (!formato) {
-      s.setAudioError('Este navegador no puede grabar vídeo. Prueba con Chrome actualizado.')
+      s.setAudioError(t('Este navegador no puede grabar vídeo. Prueba con Chrome actualizado.'))
       return
     }
 
@@ -132,12 +133,12 @@ export function RecordButton() {
         baseName: `audioreactive-directo-${sello()}`,
         extension: formato.extension,
         mimeType: formato.mimeType.split(';')[0],
-        description: 'Vídeo',
+        description: t('Vídeo'),
         rememberAs: 'media',
       })
     } catch (error) {
       if (error instanceof SaveCancelled) return
-      s.setAudioError(error instanceof Error ? error.message : 'No se ha podido preparar el fichero.')
+      s.setAudioError(error instanceof Error ? error.message : t('No se ha podido preparar el fichero.'))
       return
     }
 
@@ -165,7 +166,7 @@ export function RecordButton() {
       useStore.getState().setExporting(false)
       useStore
         .getState()
-        .setAudioError(error instanceof Error ? error.message : 'No se ha podido empezar a grabar.')
+        .setAudioError(error instanceof Error ? error.message : t('No se ha podido empezar a grabar.'))
     }
   }
 
@@ -175,10 +176,10 @@ export function RecordButton() {
         className="record-btn on"
         onClick={() => void parar()}
         disabled={parando}
-        aria-label="Parar la grabación"
-        title={`Grabando en ${recording.fileName}`}
+        aria-label={t('Parar la grabación')}
+        title={t('Grabando en {0}', recording.fileName)}
       >
-        ■ <span ref={contador}>0:00 · 0 MB</span>
+        ■ <span ref={contador}>{t('0:00 · 0 MB')}</span>
       </button>
     )
   }
@@ -188,16 +189,16 @@ export function RecordButton() {
       className="record-btn"
       onClick={() => void empezar()}
       disabled={!puede || isExporting || parando}
-      aria-label="Grabar"
+      aria-label={t('Grabar')}
       title={
         puede
-          ? 'Graba lo que se ve y lo que suena hasta que pulses parar'
+          ? t('Graba lo que se ve y lo que suena hasta que pulses parar')
           : enDirecto
-            ? 'Activa la entrada en directo para poder grabar'
-            : 'Carga un audio para poder grabar'
+            ? t('Activa la entrada en directo para poder grabar')
+            : t('Carga un audio para poder grabar')
       }
     >
-      ⏺ Grabar
+      {t('⏺ Grabar')}
     </button>
   )
 }

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { ImageSource } from 'pixi.js'
 import { familyStack } from '../fonts'
 import {
@@ -106,7 +107,7 @@ export class GlyphAtlas {
     this.lienzo.width = 2
     this.lienzo.height = 2
     const ctx = this.lienzo.getContext('2d')
-    if (!ctx) throw new Error('sin contexto 2D para los glifos')
+    if (!ctx) throw new Error(t('sin contexto 2D para los glifos'))
     this.ctx = ctx
     this.source = new ImageSource({
       resource: this.lienzo,

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * The `.arproj` project file: exporting and importing whole projects (document
  * + images/videos + audio + fonts) to carry them to another computer or keep a
@@ -37,7 +38,7 @@ import {
   type ProjectRecord,
   type SavedDoc,
 } from './persist'
-import { migrateDoc } from './migrations'
+import { migrateDoc, DOC_VERSION } from './migrations'
 
 const MAGIC = 'ARPROJ1'
 
@@ -105,7 +106,7 @@ export async function importProjectFile(file: File | Blob): Promise<ProjectRecor
   const head = new Uint8Array(await file.slice(0, headerSize).arrayBuffer())
   const magic = new TextDecoder().decode(head.slice(0, MAGIC.length))
   if (magic !== MAGIC) {
-    throw new Error('Esto no parece un fichero de proyecto (.arproj)')
+    throw new Error(t('Esto no parece un fichero de proyecto (.arproj)'))
   }
   const manifestLength = new DataView(head.buffer).getUint32(MAGIC.length, true)
   const manifestBytes = await file
@@ -116,17 +117,26 @@ export async function importProjectFile(file: File | Blob): Promise<ProjectRecor
   try {
     manifest = JSON.parse(new TextDecoder().decode(manifestBytes)) as Manifest
   } catch {
-    throw new Error('El fichero de proyecto está dañado')
+    throw new Error(t('El fichero de proyecto está dañado'))
   }
   if (manifest.version !== 1 || !Array.isArray(manifest.files)) {
-    throw new Error('Versión de fichero de proyecto no reconocida')
+    throw new Error(t('Versión de fichero de proyecto no reconocida'))
+  }
+  // A truncated file would otherwise import as a project with half its files.
+  const sizes = manifest.files.map((f) => f.size)
+  const expected = headerSize + manifestLength + sizes.reduce((a, b) => a + b, 0)
+  if (!sizes.every((n) => Number.isInteger(n) && n >= 0) || expected !== file.size) {
+    throw new Error(t('El fichero de proyecto está incompleto o dañado'))
+  }
+  if ((manifest.doc?.version ?? 0) > DOC_VERSION) {
+    throw new Error(t('Este proyecto es de una versión más nueva de la aplicación.'))
   }
   // The CONTAINER is version 1, but the document inside can come from any
   // schema version: it is migrated before saving, so whatever lands in the
   // database is already up to date.
   const doc = manifest.doc ? migrateDoc<SavedDoc>(manifest.doc) : null
   if (manifest.doc && !doc) {
-    throw new Error('El fichero de proyecto está dañado')
+    throw new Error(t('El fichero de proyecto está dañado'))
   }
 
   const record = await createProject(manifest.name || 'Proyecto importado')

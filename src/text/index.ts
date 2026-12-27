@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { TextStyleOptions } from 'pixi.js'
 import {
   colorParam,
@@ -42,8 +43,8 @@ export const TEXT_ALIGNS = ['Izquierda', 'Centro', 'Derecha'] as const
 const ALIGN_CSS = ['left', 'center', 'right'] as const
 
 export const TEXT_PARAMS: ParamDef[] = [
-  textParam('content', 'Texto', 'TEXTO', true),
-  param('size', 'Tamaño', { min: 1, max: 120, step: 0.5, default: 14, amount: 40 }),
+  textParam('content', t('Texto'), 'TEXTO', true),
+  param('size', t('Tamaño'), { min: 1, max: 120, step: 0.5, default: 14, amount: 40 }),
   /*
     The weight is the control that justifies four of the five factory fonts
     being VARIABLE. With a continuous axis, fattening a headline with the kick is
@@ -54,12 +55,12 @@ export const TEXT_PARAMS: ParamDef[] = [
     this control entirely (see `EXTERNAL_WEIGHT` in `fonts/local.ts`). It is not
     a bug, it is that the typeface only has one weight.
   */
-  param('weight', 'Grosor', { min: 1, max: 1000, step: 1, default: 400, amount: 30 }),
+  param('weight', t('Grosor'), { min: 1, max: 1000, step: 1, default: 400, amount: 30 }),
   // Letter spacing as a % of the letter's size, not in pixels: that way opening
   // the spacing of a big headline and of a small one feels the same, and
   // modulating the size does not throw the spacing out.
-  param('tracking', 'Interletraje', { min: -20, max: 100, step: 0.5, default: 0, amount: 30 }),
-  param('lineHeight', 'Interlineado', { min: 0.5, max: 3, step: 0.01, default: 1.15, amount: 25 }),
+  param('tracking', t('Interletraje'), { min: -20, max: 100, step: 0.5, default: 0, amount: 30 }),
+  param('lineHeight', t('Interlineado'), { min: 0.5, max: 3, step: 0.01, default: 1.15, amount: 25 }),
   /*
     The maximum width before wrapping, as a % of the stage's width. At 0 it
     never wraps and the hand-typed line breaks rule, which is what you expect
@@ -67,12 +68,12 @@ export const TEXT_PARAMS: ParamDef[] = [
     ordinary control, it can be modulated: a paragraph narrowing with the music
     rearranges itself.
   */
-  param('wrap', 'Ancho de caja', { min: 0, max: 100, step: 0.5, default: 0, amount: 0 }),
-  optionParam('align', 'Alineación', [...TEXT_ALIGNS], 1),
-  colorParam('fill', 'Color', 0xffffff),
-  param('fillAlpha', 'Opacidad del color', { min: 0, max: 1, step: 0.01, default: 1, amount: 40 }),
-  param('stroke', 'Grosor del contorno', { min: 0, max: 20, step: 0.1, default: 0, amount: 50 }),
-  colorParam('strokeColor', 'Color del contorno', 0x000000),
+  param('wrap', t('Ancho de caja'), { min: 0, max: 100, step: 0.5, default: 0, amount: 0 }),
+  optionParam('align', t('Alineación'), [...TEXT_ALIGNS], 1),
+  colorParam('fill', t('Color'), 0xffffff),
+  param('fillAlpha', t('Opacidad del color'), { min: 0, max: 1, step: 0.01, default: 1, amount: 40 }),
+  param('stroke', t('Grosor del contorno'), { min: 0, max: 20, step: 0.1, default: 0, amount: 50 }),
+  colorParam('strokeColor', t('Color del contorno'), 0x000000),
 ]
 
 export const TEXT_PARAM_MAP: Record<string, ParamDef | undefined> = Object.fromEntries(

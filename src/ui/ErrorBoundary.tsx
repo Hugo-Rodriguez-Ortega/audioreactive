@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 
 /**
@@ -43,25 +44,21 @@ export class ErrorBoundary extends Component<Props, State> {
 
     return (
       <div className="crash">
-        <h1>Algo se ha roto en la interfaz</h1>
+        <h1>{t('Algo se ha roto en la interfaz')}</h1>
         <p>
-          Tu proyecto <strong>sigue guardado</strong>: el montaje, las imágenes y
-          el audio viven en el almacenamiento del navegador, no en esta página.
-          Al recargar deberías encontrarlo como estaba.
+          {t('Tu proyecto')} <strong>{t('sigue guardado')}</strong>{t(': el montaje, las imágenes y el audio viven en el almacenamiento del navegador, no en esta página. Al recargar deberías encontrarlo como estaba.')}
         </p>
         <pre className="crash-detail">{error.message}</pre>
         <div className="crash-actions">
           <button className="play-btn" onClick={() => location.reload()}>
-            Recargar
+            {t('Recargar')}
           </button>
           <button className="load-btn" onClick={() => this.setState({ error: null })}>
-            Intentar seguir
+            {t('Intentar seguir')}
           </button>
         </div>
         <p className="hint">
-          Si al recargar vuelve a fallar, el proyecto que se abre solo es el
-          último que tocaste: abre otro desde la lista de proyectos para seguir
-          trabajando.
+          {t('Si al recargar vuelve a fallar, el proyecto que se abre solo es el último que tocaste: abre otro desde la lista de proyectos para seguir trabajando.')}
         </p>
       </div>
     )

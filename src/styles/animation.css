@@ -1,0 +1,444 @@
+/* --- Tramo del vídeo: el clip entero como barra, con corchetes --- */
+/* Comparte el lenguaje visual de la barra de transporte pero NO sus clases: no
+   es la línea de tiempo del audio, y un selector de `.track` no debe
+   encontrársela por medio (el mismo criterio que con `.effect-card`). */
+.clip-track {
+  position: relative;
+  width: 100%;
+  height: 38px;
+  margin: 4px 0 2px;
+  cursor: pointer;
+  touch-action: none;
+}
+.clip-rail {
+  position: absolute;
+  inset: 8px 0;
+  border-radius: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+/* Lo que se repite. En compases se marca distinto: su ancho no se puede
+   arrastrar, lo manda la división. */
+.clip-region {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  background: rgba(139, 92, 246, 0.28);
+  border-left: 1px solid var(--accent);
+  border-right: 1px solid var(--accent);
+  pointer-events: none;
+}
+.clip-region.fixed {
+  background: rgba(139, 92, 246, 0.2);
+  border-style: dashed;
+}
+.clip-bracket {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  font-size: 15px;
+  pointer-events: none;
+}
+.clip-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 8px;
+}
+.clip-legend .clip-len {
+  color: #c4b5fd;
+}
+
+/* Aviso de contexto de WebGL perdido: ocupa el ancho y corta el trabajo, porque
+   a partir de ahí la previsualización ya no es de fiar. */
+.export-lock {
+  position: fixed;
+  inset: auto 0 24px 0;
+  width: min(420px, 90vw);
+  padding: 16px;
+  border: 1px solid #444;
+  border-radius: 8px;
+  background: #17171b;
+  color: inherit;
+}
+
+.export-lock::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+
+.gl-lost {
+  padding: 10px 16px;
+  background: #7a2020;
+  color: #ffe9e9;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* Aviso de audio: mismo peso visual que el de la tarjeta gráfica, con sitio
+   para el enlace al diagnóstico y para cerrarlo. */
+.audio-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: #7a4a10;
+  color: #ffeeda;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.audio-error span {
+  flex: 1;
+}
+
+.audio-error a {
+  flex: none;
+  color: #ffeeda;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+/* Renombrar una capa en su sitio: el campo ocupa exactamente el hueco del
+   nombre, para que la fila no dé un salto al entrar y salir de edición. */
+.layer-name-input {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 4px;
+  border: 1px solid #6b6bff;
+  border-radius: 3px;
+  background: #14141c;
+  color: #e8e2d0;
+  font: inherit;
+}
+
+/* Coste por efecto (medida bajo demanda). Va sobre el lienzo, junto al contador
+   de fps, porque es donde se mira cuando algo va lento. */
+.coste-lista {
+  position: absolute;
+  /* Hacia ARRIBA: el panel de calidad vive anclado al borde inferior del
+     lienzo, así que una lista que bajara se saldría de la pantalla. */
+  bottom: 34px;
+  right: 0;
+  min-width: 190px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(10, 10, 16, 0.94);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.coste-fila {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text);
+}
+.coste-fila b[data-caro='si'] {
+  color: #ffb454;
+}
+.coste-cerrar {
+  align-self: flex-end;
+  margin-top: 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+/* Cuándo aparece: valor + botón «a la cabeza» en la misma fila. */
+.span-row {
+  gap: 8px;
+}
+.span-row > span:first-child {
+  flex: 1;
+}
+
+/* Keyframes: el rombo junto al nombre del mando, con ‹ › para saltar. */
+.param-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.key-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+.key-btn {
+  padding: 0 3px;
+  border: none;
+  background: transparent;
+  color: var(--line);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.key-btn:hover:not(:disabled) {
+  color: var(--text);
+}
+.key-btn.animado,
+.key-btn.aqui {
+  color: #f5c542;
+}
+.key-btn.nav {
+  color: var(--muted);
+  font-size: 13px;
+}
+.key-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+/* Los keyframes de la capa seleccionada, sobre la barra de tiempo. */
+.track-key {
+  position: absolute;
+  top: 3px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  background: #f5c542;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.key-ease {
+  margin-left: 2px;
+  padding: 0 2px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: #f5c542;
+  font-size: 11px;
+}
+
+/* Editor de la curva de un LFO dibujado a mano. */
+.lfo-curve {
+  display: block;
+  width: 100%;
+  /* La proporción del viewBox: estirado, los puntos saldrían ovalados. */
+  aspect-ratio: 240 / 90;
+  margin: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  cursor: crosshair;
+  touch-action: none;
+}
+.lfo-curve-mid {
+  stroke: var(--line);
+  stroke-dasharray: 3 3;
+}
+.lfo-curve-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.lfo-curve-point {
+  fill: var(--text);
+  cursor: grab;
+}
+.lfo-curve-now {
+  fill: #f5c542;
+}
+
+/* Editar el texto de una capa sobre el lienzo. */
+.text-edit-overlay {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--panel-2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.text-edit-overlay textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.text-edit-overlay textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* La pluma: los puntos del trazado sobre el lienzo. */
+.path-editor {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+}
+.path-editor-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+.path-guide {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  pointer-events: none;
+}
+.path-point {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 2;
+  cursor: grab;
+}
+.path-point.primero {
+  fill: var(--accent);
+}
+/* El punto que aparecería al hacer clic sobre la línea: hueco, para que se lea
+   como una propuesta y no se confunda con los puntos que ya existen. */
+.path-point.fantasma {
+  fill: none;
+  stroke-dasharray: 3 2;
+  opacity: 0.85;
+  pointer-events: none;
+}
+/* El punto cuyos tiradores se ven. */
+.path-point.elegido {
+  fill: var(--accent);
+  stroke: var(--panel);
+}
+/* Un punto con la curva hecha a mano: cuadrado, para distinguirlo de un vistazo
+   de los que siguen a «Suavizado». No hay `shape-rendering` que convierta un
+   círculo en cuadrado, así que se marca con el grosor del trazo. */
+.path-point.manual {
+  stroke-width: 3.5;
+}
+.path-handle-line {
+  stroke: var(--accent);
+  stroke-width: 1;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.path-handle {
+  fill: var(--accent);
+  stroke: var(--panel);
+  stroke-width: 1.5;
+  cursor: grab;
+  pointer-events: all;
+}
+.path-help {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(22, 22, 29, 0.9);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Carriles de la animación: un mando por fila, encima del transporte. */
+.keyframe-lanes {
+  flex: 0 0 auto;
+  max-height: 190px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.keyframe-lanes.plegado {
+  max-height: none;
+  overflow: visible;
+}
+.lanes-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 18px;
+}
+.lanes-count {
+  font-size: 11px;
+  color: var(--muted);
+}
+.lanes-help {
+  font-size: 11px;
+}
+.lanes-body {
+  padding: 2px 18px 8px;
+}
+.lane {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 22px;
+}
+.lane-label {
+  flex: 0 0 190px;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lane-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 22px;
+  touch-action: none;
+}
+.lane-rail {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--line);
+}
+.lane-playhead {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: var(--text);
+  opacity: 0.5;
+  pointer-events: none;
+}
+.lane-key {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  background: #f5c542;
+  transform: rotate(45deg);
+  cursor: grab;
+}
+/* La curva del keyframe se lee de un vistazo: hueco = se queda, redondo = suave. */
+.lane-key.hold {
+  background: transparent;
+  border: 2px solid #f5c542;
+}
+.lane-key.smooth {
+  border-radius: 50%;
+  transform: none;
+}

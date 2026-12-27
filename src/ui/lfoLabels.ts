@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * What the LFO's parts are called in the interface.
  *
@@ -18,8 +19,8 @@ export const WAVE_LABELS: Record<LfoWave, string> = {
   ramp: 'Sube y corta',
   saw: 'Baja y salta',
   square: 'Encendido / apagado',
-  random: 'Al azar',
-  drift: 'Deriva al azar',
+  random: t('Al azar'),
+  drift: t('Deriva al azar'),
   custom: 'Dibujada a mano',
 }
 
@@ -29,12 +30,12 @@ export const WAVE_LABELS: Record<LfoWave, string> = {
  * they hook up is going to MOVE.
  */
 export const WAVE_HELP: Record<LfoWave, string> = {
-  sine: 'Va y vuelve sin tirones. Para respirar, flotar, palpitar despacio.',
-  triangle: 'Sube y baja a velocidad constante, con un pico marcado.',
-  ramp: 'Sube poco a poco y vuelve al principio de golpe.',
-  saw: 'Cae poco a poco y salta arriba de golpe. Es la anterior del revés.',
-  square: 'Solo dos valores: arriba media onda, abajo la otra media. Corta.',
-  random: 'Un valor nuevo al azar en cada ciclo, sostenido hasta el siguiente.',
-  drift: 'Como la anterior pero SIN saltos: deambula entre valor y valor. Para lo orgánico.',
-  custom: 'La que tú dibujes: arrastra en el recuadro para trazarla, mueve los puntos, doble clic quita uno. Se repite en cada ciclo.',
+  sine: t('Va y vuelve sin tirones. Para respirar, flotar, palpitar despacio.'),
+  triangle: t('Sube y baja a velocidad constante, con un pico marcado.'),
+  ramp: t('Sube poco a poco y vuelve al principio de golpe.'),
+  saw: t('Cae poco a poco y salta arriba de golpe. Es la anterior del revés.'),
+  square: t('Solo dos valores: arriba media onda, abajo la otra media. Corta.'),
+  random: t('Un valor nuevo al azar en cada ciclo, sostenido hasta el siguiente.'),
+  drift: t('Como la anterior pero SIN saltos: deambula entre valor y valor. Para lo orgánico.'),
+  custom: t('La que tú dibujes: arrastra en el recuadro para trazarla, mueve los puntos, doble clic quita uno. Se repite en cada ciclo.'),
 }

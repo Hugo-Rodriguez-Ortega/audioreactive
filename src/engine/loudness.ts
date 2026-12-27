@@ -79,20 +79,20 @@ function ponderacionK(rate: number): [Biquad, Biquad] {
   return [realce, pasoAlto]
 }
 
-/** Applies a biquad in place (direct form I). */
-function filtrar(x: Float32Array, f: Biquad) {
+/** A biquad as a sample-by-sample function (direct form I). */
+function filtro(f: Biquad) {
   let x1 = 0
   let x2 = 0
   let y1 = 0
   let y2 = 0
-  for (let i = 0; i < x.length; i++) {
-    const x0 = x[i]
+  return (x0: number) => {
     const y0 = f.b0 * x0 + f.b1 * x1 + f.b2 * x2 - f.a1 * y1 - f.a2 * y2
     x2 = x1
     x1 = x0
     y2 = y1
     y1 = y0
-    x[i] = y0
+    // Single precision between stages, as audio samples are.
+    return Math.fround(y0)
   }
 }
 
@@ -114,27 +114,24 @@ const aLufs = (potencia: number) => -0.691 + 10 * Math.log10(potencia)
 export function integratedLufs(mono: Float32Array, rate: number): number {
   if (!mono.length || !(rate > 0)) return -Infinity
 
-  // Filtering happens on a copy: the samples are shared with the rest of the
-  // analysis (the worker keeps them between calls) and the K-weighting would
-  // destroy them.
-  const x = new Float32Array(mono)
-  const [realce, pasoAlto] = ponderacionK(rate)
-  filtrar(x, realce)
-  filtrar(x, pasoAlto)
-
   const bloque = Math.round(0.4 * rate)
   const salto = Math.round(0.1 * rate) // 75 % overlap
-  if (x.length < bloque) return -Infinity
+  if (mono.length < bloque) return -Infinity
 
-  // A running sum of squares: with it each block's power is one subtraction,
-  // instead of walking 400 ms per block. On a four-minute track that is ~2400
-  // blocks and the overlap would make ten passes over each sample.
-  const acum = new Float64Array(x.length + 1)
-  for (let i = 0; i < x.length; i++) acum[i + 1] = acum[i] + x[i] * x[i]
+  const [realce, pasoAlto] = ponderacionK(rate).map(filtro)
 
+  // A running sum over the last block's squares. The samples are filtered one
+  // by one: a filtered copy plus a prefix sum of a long track took hundreds of MB.
+  const cuadrados = new Float64Array(bloque)
   const potencias: number[] = []
-  for (let inicio = 0; inicio + bloque <= x.length; inicio += salto) {
-    potencias.push((acum[inicio + bloque] - acum[inicio]) / bloque)
+  let suma = 0
+  for (let i = 0; i < mono.length; i++) {
+    const y = pasoAlto(realce(mono[i]))
+    const hueco = i % bloque
+    suma += y * y - cuadrados[hueco]
+    cuadrados[hueco] = y * y
+    const inicio = i + 1 - bloque
+    if (inicio >= 0 && inicio % salto === 0) potencias.push(Math.max(0, suma) / bloque)
   }
   if (!potencias.length) return -Infinity
 

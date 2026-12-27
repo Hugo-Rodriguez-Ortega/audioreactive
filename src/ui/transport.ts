@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { audioEngine } from '../engine/audio'
 import { useStore } from '../store/useStore'
 
@@ -38,6 +39,6 @@ export async function togglePlayback() {
     useStore.getState().setPlaying(false)
     useStore
       .getState()
-      .setAudioError(error instanceof Error ? error.message : 'No se ha podido reproducir el audio.')
+      .setAudioError(error instanceof Error ? error.message : t('No se ha podido reproducir el audio.'))
   }
 }

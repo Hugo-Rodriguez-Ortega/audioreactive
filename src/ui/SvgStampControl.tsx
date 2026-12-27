@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useRef, useState } from 'react'
 import { MAX_SVGS, decodeSvgList, encodeSvgList, sanitizeSvg } from '../shapes/svgStamp'
 
@@ -34,7 +35,7 @@ export function SvgStampControl({
     }
     const junta = [...lista, ...nuevos]
     if (junta.length > MAX_SVGS) {
-      fallos.push(`Caben ${MAX_SVGS} SVG por efecto: ${junta.length - MAX_SVGS} se quedaron fuera.`)
+      fallos.push(t('Caben {0} SVG por efecto: {1} se quedaron fuera.', MAX_SVGS, junta.length - MAX_SVGS))
     }
     setAviso(fallos.length ? fallos.join(' · ') : null)
     if (nuevos.length) onChange(encodeSvgList(junta))
@@ -49,13 +50,13 @@ export function SvgStampControl({
         <button
           className="add-effect-btn"
           onClick={() => input.current?.click()}
-          title="Importar uno o varios SVG para sellar las bolas"
+          title={t('Importar uno o varios SVG para sellar las bolas')}
         >
-          ⬡ Cargar SVG
+          {t('⬡ Cargar SVG')}
         </button>
         {lista.length > 0 && (
-          <button className="add-effect-btn" onClick={() => onChange('')} title="Quitar todos los SVG">
-            Vaciar
+          <button className="add-effect-btn" onClick={() => onChange('')} title={t('Quitar todos los SVG')}>
+            {t('Vaciar')}
           </button>
         )}
       </div>
@@ -63,8 +64,8 @@ export function SvgStampControl({
         <div className="svg-stamp-list">
           {lista.map((svg, i) => (
             <div className="svg-stamp-item" key={i}>
-              <img alt={`SVG ${i + 1}`} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} />
-              <button onClick={() => quitar(i)} title="Quitar este SVG">
+              <img alt={t('SVG {0}', i + 1)} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} />
+              <button onClick={() => quitar(i)} title={t('Quitar este SVG')}>
                 ✕
               </button>
             </div>
@@ -72,7 +73,7 @@ export function SvgStampControl({
         </div>
       )}
       {lista.length === 0 && (
-        <p className="hint no-margin">Sin SVG: con la forma «SVG» no se sella nada.</p>
+        <p className="hint no-margin">{t('Sin SVG: con la forma «SVG» no se sella nada.')}</p>
       )}
       {aviso && <p className="hint no-margin warn-hint">{aviso}</p>}
       <input

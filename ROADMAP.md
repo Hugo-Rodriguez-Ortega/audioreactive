@@ -1924,6 +1924,10 @@ dos correcciones:
 
 ### Bloque C — la limpieza profunda *(APARCADA por Hugo el 2026-09-20)*
 
+> **Actualización (2026-12-27):** Hugo levanta el aparcamiento con la auditoría
+> (`docs/auditoria/INFORME.md`): limpieza e inglés entran por oleadas en la rama
+> `auditoria`, y cada oleada la elige él.
+>
 > **Decisión de Hugo (2026-09-20), tras hacerse la mitad del punto 6:** todo este
 > bloque —traducir, limpiar, optimizar, i18n— se **aparca hasta que el software
 > esté mucho más avanzado**, y entonces se hace UNA limpieza profunda, detallada

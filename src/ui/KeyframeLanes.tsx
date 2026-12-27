@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useRef, useState } from 'react'
 import { useStore, selectedLayer, type LayerNode, type ParamTarget, type Keyframe } from '../store/useStore'
 import { isGroup } from '../store/tree'
@@ -47,7 +48,7 @@ function carriles(node: LayerNode): Carril[] {
     }
   }
   for (const { key } of TRANSFORM_PARAMS) {
-    mirar(`Colocación · ${TRANSFORM_PARAM_MAP[key].label}`, { kind: 'tr', channel: key }, node.transform[key])
+    mirar(t('Colocación · {0}', TRANSFORM_PARAM_MAP[key].label), { kind: 'tr', channel: key }, node.transform[key])
   }
   for (const fx of node.effects) {
     const def = EFFECT_MAP[fx.type]
@@ -63,7 +64,7 @@ function carriles(node: LayerNode): Carril[] {
       const def = SHAPE_MAP[node.shape.kind]
       for (const [key, p] of Object.entries(node.shape.params)) {
         const nombre = def?.params.find((d) => d.key === key)?.label ?? key
-        mirar(`${def?.label ?? 'Forma'} · ${nombre}`, { kind: 'sh', key }, p)
+        mirar(`${def?.label ?? t('Forma')} · ${nombre}`, { kind: 'sh', key }, p)
       }
     }
     if (node.text) {
@@ -161,10 +162,10 @@ export function KeyframeLanes() {
       <div className="lanes-head">
         <button className="effect-name-btn" onClick={() => setAbierto((v) => !v)}>
           <span className="chev">{abierto ? '▾' : '▸'}</span>
-          Animación · {nodo.name}
+          {t('Animación ·')} {nodo.name}
         </button>
         <span className="lanes-count">
-          {filas.length} {filas.length === 1 ? 'mando' : 'mandos'}
+          {filas.length} {filas.length === 1 ? t('mando') : t('mandos')}
         </span>
         {/* Copiar la animación entera para pegarla en otra capa: el botón de
             pegar aparece arriba del panel de la capa que se elija. */}
@@ -173,14 +174,14 @@ export function KeyframeLanes() {
           onClick={() =>
             portapapeles.set({ tipo: 'capa', nombre: nodo.name, animacion: copiarCapa(nodo) })
           }
-          title="Copiar toda la animación de esta capa, para pegarla en otra"
-          aria-label="Copiar toda la animación"
+          title={t('Copiar toda la animación de esta capa, para pegarla en otra')}
+          aria-label={t('Copiar toda la animación')}
         >
           <Icon name="copy" size={12} />
         </button>
         {abierto && (
           <span className="hint no-margin lanes-help">
-            Arrastra un rombo para moverlo (⌥ libre, ⌘ duplica) · clic para ir a él · el icono de copiar se lleva toda la animación a otra capa
+            {t('Arrastra un rombo para moverlo (⌥ libre, ⌘ duplica) · clic para ir a él · el icono de copiar se lleva toda la animación a otra capa')}
           </span>
         )}
       </div>

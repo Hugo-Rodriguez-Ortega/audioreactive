@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { create } from 'zustand'
 import { audioEngine } from '../engine/audio'
 import { engineRef } from '../engine/VisualEngine'
@@ -14,6 +15,7 @@ import {
   loadFileBlob,
   loadProject,
   migrateLegacy,
+  pruneLayerFiles,
   renameProject,
   resolveFormat,
   saveProjectDoc,
@@ -21,6 +23,7 @@ import {
   type ProjectRecord,
   type SavedDoc,
 } from './persist'
+import { allNodes } from './tree'
 import { exportProjectFile, importProjectFile, projectFileName } from './projectFile'
 import { migrateDoc, DOC_VERSION } from './migrations'
 import { setDepthMap } from '../engine/depth'
@@ -52,6 +55,8 @@ interface ProjectsState {
   list: ProjectRecord[]
   /** A project switch in progress: the UI locks so nothing is overwritten. */
   switching: boolean
+  /** Why the work on screen is not reaching disk (or a project did not open). */
+  saveError: string | null
 
   /** Restores at startup: it migrates the old if needed and opens the last one. */
   init: () => Promise<void>
@@ -60,12 +65,62 @@ interface ProjectsState {
   duplicateActive: () => Promise<void>
   removeProject: (id: string) => Promise<void>
   rename: (id: string, name: string) => Promise<void>
-  /** Saves the active project's document (the autosave calls it). */
-  saveActive: (doc: SavedDoc, withThumbnail: boolean) => Promise<void>
+  /** Keeps a synchronous copy of an edit that may not reach IndexedDB in time. */
+  stash: (doc: SavedDoc) => void
+  /** Saves the active project's document; `false` if it did not reach disk. */
+  saveActive: (doc: SavedDoc, withThumbnail: boolean) => Promise<boolean>
   /** Packs the active project as an `.arproj` ready to download. */
   exportActive: () => Promise<{ blob: Blob; fileName: string } | null>
   /** Imports an `.arproj` as a new project and opens it. It throws if it is no good. */
   importFromFile: (file: File) => Promise<void>
+}
+
+const SAVE_FAILED =
+  t('No se está guardando (¿disco lleno?). Exporta el proyecto antes de cerrar la pestaña.')
+const OPEN_ELSEWHERE =
+  t('Este proyecto está abierto en otra pestaña: lo que cambies aquí no se guarda.')
+
+export function reportSaveError(error: unknown) {
+  console.error('No se pudo guardar:', error)
+  useProjects.setState({ saveError: SAVE_FAILED })
+}
+
+// IndexedDB writes are cut off when the page goes away; localStorage is not.
+const STASH_KEY = 'audioreactive:unsaved:v1'
+
+function takeStash(id: string): SavedDoc | null {
+  try {
+    const stash = JSON.parse(localStorage.getItem(STASH_KEY) ?? 'null')
+    return stash?.id === id ? (stash.doc as SavedDoc) : null
+  } catch {
+    return null
+  }
+}
+
+function dropStash() {
+  try {
+    localStorage.removeItem(STASH_KEY)
+  } catch {
+    // Nothing stashed either.
+  }
+}
+
+let releaseLock: (() => void) | null = null
+
+/**
+ * One tab owns each project; a second one could overwrite it with stale content.
+ * Resolves to `false` if another tab holds it.
+ */
+function claimProject(id: string): Promise<boolean> {
+  releaseLock?.()
+  releaseLock = null
+  if (!navigator.locks) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    void navigator.locks.request(`audioreactive:project:${id}`, { ifAvailable: true }, (lock) => {
+      resolve(lock !== null)
+      if (lock) return new Promise<void>((release) => (releaseLock = release))
+    })
+  })
 }
 
 /** The active project's document, as it is stored, read from the store. */
@@ -126,8 +181,23 @@ function captureThumbnail(): Blob | undefined {
   }
 }
 
-/** Hydrates the main store (document + files) from a project. */
-async function openRecord(record: ProjectRecord) {
+/**
+ * Hydrates the main store (document + files) from a project. Returns the
+ * document as it was just loaded, to tell later edits apart from it.
+ */
+async function openRecord(record: ProjectRecord): Promise<string> {
+  // Saving a newer document with this build would silently drop what it does not know.
+  if ((record.doc?.version ?? 0) > DOC_VERSION) {
+    throw new Error(t('Este proyecto es de una versión más nueva de la aplicación.'))
+  }
+
+  // Copied layers point at files of the project being closed: pasting them into
+  // another one would pick up whatever file shares the id.
+  const clip = useStore.getState().clipboard
+  if (clip?.kind === 'nodes' && allNodes(clip.nodes).some((n) => n.kind === 'layer' && n.imageUrl)) {
+    useStore.setState({ clipboard: null })
+  }
+
   // No carrying on playing the previous project's audio.
   audioEngine.pause()
   useStore.setState({ isPlaying: false })
@@ -196,6 +266,9 @@ async function openRecord(record: ProjectRecord) {
     )
 
   const layers = doc ? await restoreNodes(doc.layers as LayerNode[]) : []
+  if (doc) {
+    await pruneLayerFiles(record.id, new Set(allNodes(layers).map((n) => n.id)))
+  }
   useStore.getState().hydrate({
     format: (doc && resolveFormat(FORMATS, doc)) ?? FORMATS[0],
     canvasColor: doc?.canvasColor ?? '#111118',
@@ -220,6 +293,8 @@ async function openRecord(record: ProjectRecord) {
       loopEnd: null,
       duration: 0,
     })
+    // Loading the track can take a while, with the document already editable.
+    const loaded = JSON.stringify(currentDoc())
     // A project may have been saved in a browser that COULD read its track
     // (Safari opens AIFF and ALAC) and opened in one that cannot: the project is
     // restored all the same, and what fails is only the sound, said by name.
@@ -229,9 +304,10 @@ async function openRecord(record: ProjectRecord) {
       useStore.setState({
         audioName: null,
         audioError:
-          error instanceof Error ? error.message : 'No se ha podido cargar el audio del proyecto.',
+          error instanceof Error ? error.message : t('No se ha podido cargar el audio del proyecto.'),
       })
     }
+    return loaded
   } else {
     audioEngine.clear()
     useStore.setState({
@@ -242,24 +318,61 @@ async function openRecord(record: ProjectRecord) {
       loopEnd: null,
       duration: 0,
     })
+    return JSON.stringify(currentDoc())
   }
 }
 
 export const useProjects = create<ProjectsState>((set, get) => {
-  /** Saves the active project NOW (before switching or creating another). */
+  /** Only a project whose document is in the store can be written over. */
+  const writable = () => {
+    const { activeId, loadedId } = get()
+    return activeId && activeId === loadedId ? activeId : null
+  }
+  let ownsLock = true
+
+  /**
+   * Saves the active project NOW (before switching or creating another). It
+   * throws if it cannot, so the switch does not go ahead and lose the work.
+   */
   const flush = async () => {
-    const id = get().activeId
-    if (!id) return
-    await saveProjectDoc(id, currentDoc(), captureThumbnail())
+    const id = writable()
+    if (!id || !ownsLock) return
+    try {
+      await saveProjectDoc(id, currentDoc(), captureThumbnail())
+    } catch (error) {
+      reportSaveError(error)
+      throw error
+    }
   }
 
   const refresh = async () => set({ list: await listProjects() })
 
   /** Opens a project and announces (`loadedId`) once its document is in. */
   const abrir = async (record: ProjectRecord) => {
+    const previous = get().loadedId
     set({ loadedId: null })
-    await openRecord(record)
-    set({ loadedId: record.id })
+    ownsLock = await claimProject(record.id)
+    let loaded: string
+    try {
+      loaded = await openRecord(record)
+    } catch (error) {
+      // The store still holds the previous project (or nothing): go back to it
+      // so the autosave cannot write it over the one that failed.
+      console.error('No se pudo abrir el proyecto:', error)
+      set({ saveError: t('No se ha podido abrir «{0}».', record.name) })
+      const back = previous && previous !== record.id ? await loadProject(previous) : null
+      if (back) {
+        setActiveProjectId(back.id)
+        set({ activeId: back.id })
+        await abrir(back)
+        set({ saveError: t('No se ha podido abrir «{0}».', record.name) })
+      }
+      throw error
+    }
+    set({ loadedId: record.id, saveError: ownsLock ? null : OPEN_ELSEWHERE })
+    // The autosave skips what changes while a project is opening.
+    const now = currentDoc()
+    if (JSON.stringify(now) !== loaded) await get().saveActive(now, false)
   }
 
   // `init` has side effects (it can CREATE a project): with StrictMode React's
@@ -272,6 +385,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
     loadedId: null,
     list: [],
     switching: false,
+    saveError: null,
 
     init: () =>
       (initPromise ??= (async () => {
@@ -284,8 +398,13 @@ export const useProjects = create<ProjectsState>((set, get) => {
         let record =
           list.find((r) => r.id === getActiveProjectId()) ?? list[0] ?? null
         if (!record) {
-          record = await createProject('Sin título')
+          record = await createProject(t('Sin título'))
           list = [record]
+        }
+        const unsaved = takeStash(record.id)
+        if (unsaved) {
+          record = { ...record, doc: unsaved }
+          await saveProjectDoc(record.id, unsaved).then(dropStash, reportSaveError)
         }
         setActiveProjectId(record.id)
         set({ activeId: record.id, list })
@@ -313,7 +432,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
       set({ switching: true })
       try {
         await flush()
-        const record = await createProject('Sin título')
+        const record = await createProject(t('Sin título'))
         setActiveProjectId(record.id)
         set({ activeId: record.id })
         await abrir(record)
@@ -352,7 +471,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
           // Deleting the open one: it moves to the most recent, or to a new empty one.
           const rest = await listProjects()
           let next = rest[0] ?? null
-          if (!next) next = await createProject('Sin título')
+          if (!next) next = await createProject(t('Sin título'))
           setActiveProjectId(next.id)
           set({ activeId: next.id })
           await abrir(next)
@@ -396,16 +515,35 @@ export const useProjects = create<ProjectsState>((set, get) => {
       }
     },
 
+    stash: (doc) => {
+      const id = writable()
+      if (!id || !ownsLock) return
+      try {
+        localStorage.setItem(STASH_KEY, JSON.stringify({ id, doc }))
+      } catch {
+        // Full: the normal save is still on its way.
+      }
+    },
+
     saveActive: async (doc, withThumbnail) => {
-      const id = get().activeId
-      if (!id) return
-      await saveProjectDoc(id, doc, withThumbnail ? captureThumbnail() : undefined)
+      const id = writable()
+      // Nothing to write is not a failure: retrying would not change it.
+      if (!id || !ownsLock) return true
+      try {
+        await saveProjectDoc(id, doc, withThumbnail ? captureThumbnail() : undefined)
+      } catch (error) {
+        reportSaveError(error)
+        return false
+      }
       // The list reflects the new `updatedAt` without rereading the whole database.
+      dropStash()
       set({
+        saveError: null,
         list: get().list
           .map((r) => (r.id === id ? { ...r, doc, updatedAt: Date.now() } : r))
           .sort((a, b) => b.updatedAt - a.updatedAt),
       })
+      return true
     },
   }
 })

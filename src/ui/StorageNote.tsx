@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useState } from 'react'
 import {
   ensurePersistentStorage,
@@ -34,10 +35,8 @@ export function StorageNote() {
   if (estado.kind === 'persistent') {
     return (
       <p className="hint no-margin storage-note ok">
-        ✓ Guardado en este navegador y protegido: el navegador no lo borrará por
-        falta de espacio.
-        {ocupado && ` Ocupa ${ocupado}.`} Aun así, «Exportar» te deja una copia
-        en un fichero.
+        {t('✓ Guardado en este navegador y protegido: el navegador no lo borrará por falta de espacio.')}
+        {ocupado && t(' Ocupa {0}.', ocupado)} {t('Aun así, «Exportar» te deja una copia en un fichero.')}
       </p>
     )
   }
@@ -45,19 +44,16 @@ export function StorageNote() {
   if (estado.kind === 'best-effort') {
     return (
       <p className="hint no-margin storage-note warn">
-        ⚠ El navegador <strong>no ha garantizado</strong> el almacenamiento:
-        podría borrar los proyectos si se queda sin espacio en disco.
-        {ocupado && ` Ocupan ${ocupado}.`} Guarda un <code>.arproj</code> con
-        «Exportar» de vez en cuando. Suele concederse al instalar la aplicación
-        desde el navegador.
+        {t('⚠ El navegador')} <strong>{t('no ha garantizado')}</strong> {t('el almacenamiento: podría borrar los proyectos si se queda sin espacio en disco.')}
+        {ocupado && t(' Ocupan {0}.', ocupado)} {t('Guarda un')} <code>{t('.arproj')}</code> {t('con «Exportar» de vez en cuando. Suele concederse al instalar la aplicación desde el navegador.')}
       </p>
     )
   }
 
   return (
     <p className="hint no-margin storage-note warn">
-      ⚠ Este navegador no permite proteger el almacenamiento. Guarda un{' '}
-      <code>.arproj</code> con «Exportar» para no depender de él.
+      {t('⚠ Este navegador no permite proteger el almacenamiento. Guarda un')}{' '}
+      <code>{t('.arproj')}</code> {t('con «Exportar» para no depender de él.')}
     </p>
   )
 }

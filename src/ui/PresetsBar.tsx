@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useState } from 'react'
 import { useStore, type EffectInstance } from '../store/useStore'
 import { loadPresets, savePresets, type Preset } from '../store/persist'
@@ -40,16 +41,16 @@ export function PresetsBar({ effects }: { effects: EffectInstance[] }) {
   return (
     <div className="presets">
       <div className="presets-actions">
-        <button className="add-effect-btn" onClick={rollChain} title="Cadena al azar">
-          🎲 Dado
+        <button className="add-effect-btn" onClick={rollChain} title={t('Cadena al azar')}>
+          {t('🎲 Dado')}
         </button>
         <button
           className="add-effect-btn"
           onClick={() => setNaming((v) => !v)}
           disabled={effects.length === 0}
-          title="Guardar esta cadena como preset"
+          title={t('Guardar esta cadena como preset')}
         >
-          ＋ Preset
+          {t('＋ Preset')}
         </button>
       </div>
 
@@ -58,14 +59,14 @@ export function PresetsBar({ effects }: { effects: EffectInstance[] }) {
           <input
             autoFocus
             value={name}
-            placeholder="Nombre del preset"
+            placeholder={t('Nombre del preset')}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') guardar()
               if (e.key === 'Escape') setNaming(false)
             }}
           />
-          <button className="icon-btn small" onClick={guardar} title="Guardar">
+          <button className="icon-btn small" onClick={guardar} title={t('Guardar')}>
             ✓
           </button>
         </div>
@@ -78,7 +79,7 @@ export function PresetsBar({ effects }: { effects: EffectInstance[] }) {
               <button
                 className="preset-apply"
                 onClick={() => applyChain(preset.effects as EffectSpec[])}
-                title={`Sustituir la cadena por «${preset.name}» (${preset.effects.length} efectos)`}
+                title={t('Sustituir la cadena por «{0}» ({1} efectos)', preset.name, preset.effects.length)}
               >
                 {preset.name}
                 <span className="preset-count">{preset.effects.length}</span>
@@ -86,7 +87,7 @@ export function PresetsBar({ effects }: { effects: EffectInstance[] }) {
               <button
                 className="icon-btn small"
                 onClick={() => persist(presets.filter((p) => p.id !== preset.id))}
-                title="Borrar preset"
+                title={t('Borrar preset')}
               >
                 ✕
               </button>

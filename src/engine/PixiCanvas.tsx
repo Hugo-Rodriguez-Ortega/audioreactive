@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isTyping } from '../ui/isTyping'
+import { isLocked } from '../ui/isLocked'
 import { VisualEngine, engineRef, notifyEngineChanged } from './VisualEngine'
 import { useStore } from '../store/useStore'
 import { findNode, isGroup, structuralKey } from '../store/tree'
@@ -170,16 +172,14 @@ export function PixiCanvas() {
     const TOQUE_MS = 500
     let espacio: { desde: number; usado: boolean } | null = null
 
-    const escribiendo = (el: EventTarget | null) =>
-      el instanceof HTMLElement &&
-      (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
-
     const soltarEspacio = () => {
       espacio = null
       host.classList.remove('panear')
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || escribiendo(e.target)) return
+      // Space on a checkbox is how the keyboard ticks it.
+      const casilla = e.target instanceof HTMLInputElement && /checkbox|radio/.test(e.target.type)
+      if (e.code !== 'Space' || casilla || isTyping(e.target) || isLocked()) return
       // Otherwise the browser would scroll the page or press the focused button.
       e.preventDefault()
       if (e.repeat || espacio) return
@@ -411,6 +411,8 @@ export function PixiCanvas() {
   // Reacting to format changes.
   useEffect(() => {
     localEngine.current?.resize()
+    // Masks and group pivots are sized to the format: rebuild them too.
+    localEngine.current?.syncLayers(useStore.getState().layers)
   }, [format])
 
   // Reacting to the stack's STRUCTURAL changes (additions, removals, order,

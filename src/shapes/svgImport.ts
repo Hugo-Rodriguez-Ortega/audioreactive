@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { parsePathD, simplificar, type Punto, type SubTrazado } from './svgPath'
 
 /**
@@ -155,9 +156,9 @@ export interface SvgImportado {
  */
 export function svgATrazados(texto: string): SvgImportado {
   const doc = new DOMParser().parseFromString(texto, 'image/svg+xml')
-  if (doc.querySelector('parsererror')) throw new Error('El SVG no se entiende')
+  if (doc.querySelector('parsererror')) throw new Error(t('El SVG no se entiende'))
   const raiz = doc.documentElement
-  if (!raiz || raiz.tagName.toLowerCase() !== 'svg') throw new Error('El fichero no es un SVG')
+  if (!raiz || raiz.tagName.toLowerCase() !== 'svg') throw new Error(t('El fichero no es un SVG'))
 
   const crudos: SubTrazado[] = []
   const recorrer = (el: Element, heredada: Matriz) => {
@@ -178,7 +179,7 @@ export function svgATrazados(texto: string): SvgImportado {
   }
   recorrer(raiz, IDENTIDAD)
 
-  if (crudos.length === 0) throw new Error('El SVG no tiene trazados que importar')
+  if (crudos.length === 0) throw new Error(t('El SVG no tiene trazados que importar'))
 
   // The longest first: if something has to be cut, the big shapes stay and the
   // details fall away, which is what is missed least.

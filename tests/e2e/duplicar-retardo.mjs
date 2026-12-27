@@ -60,22 +60,24 @@ try {
     lienzo.width = 160
     lienzo.height = 160
     const ctx = lienzo.getContext('2d')
-    const flujo = lienzo.captureStream(30)
-    const trozos = []
-    const rec = new MediaRecorder(flujo, { mimeType: 'video/webm' })
-    rec.ondataavailable = (e) => e.data.size && trozos.push(e.data)
-
-    const acabado = new Promise((r) => (rec.onstop = r))
-    rec.start()
-    for (const c of COLORES) {
-      ctx.fillStyle = `rgb(${c.rgb.join(',')})`
+    // Encoded frame by frame, so each colour starts exactly on its second
+    // (MediaRecorder timestamps depend on how busy the machine is).
+    const { Output, WebMOutputFormat, BufferTarget, CanvasSource, QUALITY_HIGH } = await import(
+      '/@id/mediabunny'
+    )
+    const target = new BufferTarget()
+    const output = new Output({ format: new WebMOutputFormat(), target })
+    const fuente = new CanvasSource(lienzo, { codec: 'vp8', bitrate: QUALITY_HIGH })
+    output.addVideoTrack(fuente, { frameRate: 30 })
+    await output.start()
+    for (let f = 0; f < COLORES.length * 30; f++) {
+      ctx.fillStyle = `rgb(${COLORES[Math.floor(f / 30)].rgb.join(',')})`
       ctx.fillRect(0, 0, 160, 160)
-      await new Promise((r) => setTimeout(r, 1000))
+      await fuente.add(f / 30, 1 / 30)
     }
-    rec.stop()
-    await acabado
+    await output.finalize()
 
-    const blob = new Blob(trozos, { type: 'video/webm' })
+    const blob = new Blob([target.buffer], { type: 'video/webm' })
     const url = URL.createObjectURL(blob)
 
     const store = window.__store

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * Where the exported file ends up.
  *
@@ -141,7 +142,7 @@ export async function pickSaveTarget(options: PickOptions): Promise<SaveTarget> 
         const onDisk = await handle.getFile?.()
         if (onDisk && onDisk.size !== blob.size) {
           throw new Error(
-            `El fichero quedó incompleto (${onDisk.size} de ${blob.size} bytes)`,
+            t('El fichero quedó incompleto ({0} de {1} bytes)', onDisk.size, blob.size),
           )
         }
       },
@@ -239,7 +240,7 @@ export function supportsDirectoryPicker(): boolean {
  */
 export async function pickSequenceTarget(rememberAs: string): Promise<SequenceTarget> {
   const picker = (window as DirectoryPickerWindow).showDirectoryPicker
-  if (!picker) throw new Error('Este navegador no puede elegir una carpeta de destino')
+  if (!picker) throw new Error(t('Este navegador no puede elegir una carpeta de destino'))
 
   let handle: FileSystemDirectoryHandleLike
   try {

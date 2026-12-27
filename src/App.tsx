@@ -1,3 +1,5 @@
+import { lang, setLang, type Lang } from './i18n'
+import { t } from './i18n'
 import { useRef, useEffect } from 'react'
 import { PixiCanvas } from './engine/PixiCanvas'
 import { KeyframeLanes } from './ui/KeyframeLanes'
@@ -14,13 +16,16 @@ import {
   useSession,
   rememberAudio,
   duplicateLayerImage,
-  forgetLayerImage,
 } from './store/useSession'
+import { useProjects } from './store/useProjects'
 import { ProjectsPanel } from './ui/ProjectsPanel'
 import { TempoPanel } from './ui/TempoPanel'
 import { AudioPanel } from './ui/AudioPanel'
 import { PreviewQuality } from './ui/PreviewQuality'
 import { useMaxTextureSize } from './ui/useMaxTextureSize'
+import { NumberValue } from './ui/NumberValue'
+import { isTyping } from './ui/isTyping'
+import { isLocked } from './ui/isLocked'
 import './App.css'
 
 export default function App() {
@@ -42,6 +47,7 @@ export default function App() {
   const selectEffects = useStore((s) => s.selectEffects)
 
   const glLost = useStore((s) => s.glLost)
+  const saveError = useProjects((s) => s.saveError)
   const audioError = useStore((s) => s.audioError)
   const setAudioError = useStore((s) => s.setAudioError)
   const autoGain = useStore((s) => s.autoGain)
@@ -79,12 +85,45 @@ export default function App() {
     audioEngine.onEnded(() => setPlaying(false))
   }, [setPlaying])
 
+  // Files dropped anywhere load through the same inputs as the buttons. Without
+  // this the browser opens the file and the session is gone.
+  useEffect(() => {
+    const carriesFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
+    const onDragOver = (e: DragEvent) => {
+      if (carriesFiles(e)) e.preventDefault()
+    }
+    const onDrop = (e: DragEvent) => {
+      if (isLocked()) return e.preventDefault()
+      if (!carriesFiles(e)) return
+      e.preventDefault()
+      const layers = new DataTransfer()
+      const audio = new DataTransfer()
+      for (const file of e.dataTransfer!.files) {
+        ;(file.type.startsWith('audio/') ? audio : layers).items.add(file)
+      }
+      const deliver = (input: HTMLInputElement | null, data: DataTransfer) => {
+        if (!input || data.files.length === 0) return
+        input.files = data.files
+        input.dispatchEvent(new Event('change', { bubbles: true }))
+      }
+      deliver(document.querySelector('#layer-files'), layers)
+      deliver(audioInput.current, audio)
+    }
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [])
+
   // Keyboard shortcuts: undo/redo, copy/paste/duplicate and delete.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (isLocked()) return
       // Do not hijack anything inside a form field.
+      if (isTyping(e.target)) return
       const tag = (e.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
 
       // Esc: drop the effect selection (⌘C copies layers again).
       if (e.key === 'Escape') {
@@ -94,7 +133,8 @@ export default function App() {
 
       // Arrows: nudge the selection around the stage, the same as dragging it.
       const flecha = FLECHAS[e.key]
-      if (flecha && !e.metaKey && !e.ctrlKey) {
+      // A focused slider or list keeps its arrows.
+      if (flecha && !e.metaKey && !e.ctrlKey && tag !== 'INPUT' && tag !== 'SELECT') {
         if (nudgeSelection(flecha, e.shiftKey, e.altKey)) e.preventDefault()
         return
       }
@@ -105,7 +145,7 @@ export default function App() {
         if (useStore.getState().selectedEffectIds.length > 0) {
           removeSelectedEffects()
         } else {
-          for (const id of removeSelectedNodes()) forgetLayerImage(id)
+          removeSelectedNodes()
         }
         return
       }
@@ -172,7 +212,7 @@ export default function App() {
       rememberAudio(file)
     } catch (error) {
       setAudioName(null)
-      setAudioError(error instanceof Error ? error.message : 'No se ha podido cargar el audio.')
+      setAudioError(error instanceof Error ? error.message : t('No se ha podido cargar el audio.'))
     }
   }
 
@@ -185,12 +225,15 @@ export default function App() {
         that is not done today, so the honest thing is to say so and ask for a
         reload — the project is saved, nothing is lost.
       */}
+      {saveError && (
+        <div className="gl-lost" role="alert">
+          {saveError}
+        </div>
+      )}
+
       {glLost && (
         <div className="gl-lost" role="alert">
-          La tarjeta gráfica ha reiniciado el contexto de vídeo y la
-          previsualización se ha detenido. Recarga la página para seguir: tu
-          proyecto está guardado. Si pasa al exportar, prueba con menos calidad
-          o un formato más pequeño.
+          {t('La tarjeta gráfica ha reiniciado el contexto de vídeo y la previsualización se ha detenido. Recarga la página para seguir: tu proyecto está guardado. Si pasa al exportar, prueba con menos calidad o un formato más pequeño.')}
         </div>
       )}
 
@@ -203,26 +246,26 @@ export default function App() {
         <div className="audio-error" role="alert">
           <span>{audioError}</span>
           <a href="/diagnostico.html" target="_blank" rel="noreferrer">
-            Comprobar el sonido
+            {t('Comprobar el sonido')}
           </a>
           <button
             className="icon-btn"
             onClick={() => setAudioError(null)}
-            aria-label="Cerrar el aviso"
+            aria-label={t('Cerrar el aviso')}
           >
             ✕
           </button>
         </div>
       )}
       <header className="topbar">
-        <span className="brand">audioreactive</span>
-        <span className="tag">boceto · efectos</span>
+        <span className="brand">{t('audioreactive')}</span>
+        <span className="tag">{t('boceto · efectos')}</span>
         <div className="history">
           <button
             className="icon-btn"
             onClick={undo}
             disabled={!canUndo}
-            title="Deshacer (⌘Z)"
+            title={t('Deshacer (⌘Z)')}
           >
             ↶
           </button>
@@ -230,11 +273,20 @@ export default function App() {
             className="icon-btn"
             onClick={redo}
             disabled={!canRedo}
-            title="Rehacer (⌘⇧Z)"
+            title={t('Rehacer (⌘⇧Z)')}
           >
             ↷
           </button>
         </div>
+        <select
+          className="lang-select"
+          aria-label="Language / Idioma"
+          value={lang}
+          onChange={(e) => setLang(e.target.value as Lang)}
+        >
+          <option value="en">English</option>
+          <option value="es">Español</option>
+        </select>
       </header>
 
       <div className="body">
@@ -250,7 +302,7 @@ export default function App() {
           <LayersPanel />
 
           <section className="group">
-            <h2>Formato de mesa</h2>
+            <h2>{t('Formato de mesa')}</h2>
             <div className="format-list">
               {FORMATS.map((f) => (
                 <button
@@ -262,7 +314,7 @@ export default function App() {
                   disabled={Math.max(f.width, f.height) > maxLado}
                   title={
                     Math.max(f.width, f.height) > maxLado
-                      ? `Esta tarjeta gráfica llega a ${maxLado} px por lado`
+                      ? t('Esta tarjeta gráfica llega a {0} px por lado', maxLado)
                       : undefined
                   }
                 >
@@ -275,39 +327,37 @@ export default function App() {
             </div>
 
             <div className="size-row">
-              <label className="size-field">
-                <span>Ancho</span>
-                <input
-                  type="number"
-                  min={MIN_CANVAS}
-                  max={maxLado}
-                  step={2}
+              <div className="size-field">
+                <span>{t('Ancho')}</span>
+                <NumberValue
+                  title={t('Ancho en píxeles')}
                   value={format.width}
-                  onChange={(e) => setFormatSize(Number(e.target.value), format.height)}
-                />
-              </label>
-              <span className="size-x">×</span>
-              <label className="size-field">
-                <span>Alto</span>
-                <input
-                  type="number"
                   min={MIN_CANVAS}
                   max={maxLado}
                   step={2}
-                  value={format.height}
-                  onChange={(e) => setFormatSize(format.width, Number(e.target.value))}
+                  onChange={(v) => setFormatSize(v, format.height)}
                 />
-              </label>
+              </div>
+              <span className="size-x">×</span>
+              <div className="size-field">
+                <span>{t('Alto')}</span>
+                <NumberValue
+                  title={t('Alto en píxeles')}
+                  value={format.height}
+                  min={MIN_CANVAS}
+                  max={maxLado}
+                  step={2}
+                  onChange={(v) => setFormatSize(format.width, v)}
+                />
+              </div>
             </div>
             <p className="hint no-margin size-note">
-              {megapixeles.toFixed(1)} Mpx · máximo {maxLado} px por lado en esta
-              tarjeta gráfica. Los lados van a número par: H.264 no admite
-              impares y fallaría el export de vídeo.
-              {megapixeles > 4 && ' Ojo: a este tamaño los filtros y las estelas van a pesar bastante.'}
+              {megapixeles.toFixed(1)} {t('Mpx · máximo')} {maxLado} {t('px por lado en esta tarjeta gráfica. Los lados van a número par: H.264 no admite impares y fallaría el export de vídeo.')}
+              {megapixeles > 4 && t(' Ojo: a este tamaño los filtros y las estelas van a pesar bastante.')}
             </p>
 
             <label className="field-label color-row">
-              <span>Color de mesa</span>
+              <span>{t('Color de mesa')}</span>
               <input
                 type="color"
                 value={canvasColor}

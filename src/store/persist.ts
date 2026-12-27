@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * Local persistence: PROJECTS with their files.
  *
@@ -162,22 +163,27 @@ function openDb(): Promise<IDBDatabase> {
   })
 }
 
+/**
+ * One request in its own transaction. It settles when the transaction does, not
+ * when the request does: a write can be aborted at commit time (full quota), and
+ * every failure has to reach the caller or work is lost without a word.
+ */
 async function withStore<T>(
   store: string,
   mode: IDBTransactionMode,
   fn: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T | null> {
+  const db = await openDb()
   try {
-    const db = await openDb()
     return await new Promise<T | null>((resolve, reject) => {
       const tx = db.transaction(store, mode)
       const req = fn(tx.objectStore(store))
-      req.onsuccess = () => resolve(req.result ?? null)
-      req.onerror = () => reject(req.error)
-      tx.oncomplete = () => db.close()
+      tx.oncomplete = () => resolve(req.result ?? null)
+      tx.onerror = () => reject(tx.error ?? req.error)
+      tx.onabort = () => reject(tx.error ?? req.error)
     })
-  } catch {
-    return null
+  } finally {
+    db.close()
   }
 }
 
@@ -283,25 +289,42 @@ export async function createProject(name: string): Promise<ProjectRecord> {
   return record
 }
 
+/**
+ * Changes a stored project, reading and writing in ONE transaction: with two, a
+ * rename and an autosave undid each other, and a save could bring a deleted
+ * project back.
+ */
+async function updateProject(id: string, change: (record: ProjectRecord) => ProjectRecord) {
+  const db = await openDb()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PROJECTS, 'readwrite')
+      const store = tx.objectStore(PROJECTS)
+      const req = store.get(id) as IDBRequest<ProjectRecord | undefined>
+      req.onsuccess = () => {
+        if (req.result) store.put(change(req.result), id)
+      }
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error ?? req.error)
+      tx.onabort = () => reject(tx.error ?? req.error)
+    })
+  } finally {
+    db.close()
+  }
+}
+
 /** Stores a project's document (and the thumbnail, if one comes). */
-export async function saveProjectDoc(id: string, doc: SavedDoc, thumbnail?: Blob) {
-  const record = await loadProject(id)
-  if (!record) return
-  const updated: ProjectRecord = {
+export function saveProjectDoc(id: string, doc: SavedDoc, thumbnail?: Blob) {
+  return updateProject(id, (record) => ({
     ...record,
     doc,
     updatedAt: Date.now(),
     thumbnail: thumbnail ?? record.thumbnail,
-  }
-  await withStore(PROJECTS, 'readwrite', (s) => s.put(updated, id))
+  }))
 }
 
-export async function renameProject(id: string, name: string) {
-  const record = await loadProject(id)
-  if (!record) return
-  await withStore(PROJECTS, 'readwrite', (s) =>
-    s.put({ ...record, name, updatedAt: Date.now() }, id),
-  )
+export function renameProject(id: string, name: string) {
+  return updateProject(id, (record) => ({ ...record, name, updatedAt: Date.now() }))
 }
 
 /** Deletes the project AND all its files. */
@@ -309,6 +332,20 @@ export async function deleteProject(id: string) {
   await withStore(PROJECTS, 'readwrite', (s) => s.delete(id))
   for (const key of await listProjectFileKeys(id)) {
     await deleteFileBlob(key)
+  }
+}
+
+/**
+ * Deletes the layer files whose layer is no longer in the document. It runs on
+ * open, when there is no history left that could bring a deleted layer back.
+ */
+export async function pruneLayerFiles(projectId: string, layerIds: ReadonlySet<string>) {
+  const prefix = `p:${projectId}:`
+  for (const key of await listProjectFileKeys(projectId)) {
+    const [kind, ...id] = key.slice(prefix.length).split(':')
+    if ((kind === 'layer' || kind === 'depth') && !layerIds.has(id.join(':'))) {
+      await deleteFileBlob(key)
+    }
   }
 }
 
@@ -361,7 +398,7 @@ export async function migrateLegacy(): Promise<ProjectRecord | null> {
   )
   if (!doc && legacyKeys.length === 0) return null
 
-  const record = await createProject('Sin título')
+  const record = await createProject(t('Sin título'))
   if (doc) await saveProjectDoc(record.id, doc)
 
   // The old files take on the new project's prefix: 'audio' → 'p:<id>:audio',
@@ -390,7 +427,7 @@ export function resolveFormat(formats: Format[], doc: SavedDoc): Format | null {
   if (doc.formatWidth && doc.formatHeight) {
     return {
       id: 'custom',
-      label: 'Personalizado',
+      label: t('Personalizado'),
       width: doc.formatWidth,
       height: doc.formatHeight,
     }

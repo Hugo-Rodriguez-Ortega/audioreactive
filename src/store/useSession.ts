@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react'
 import { useStore } from './useStore'
 import { allNodes } from './tree'
-import { useProjects, currentDoc } from './useProjects'
+import { useProjects, currentDoc, reportSaveError } from './useProjects'
 import {
   audioKey,
-  deleteFileBlob,
   depthKey,
   layerKey,
   loadFileBlob,
   saveFileBlob,
+  type SavedDoc,
+  type FileKey,
+  type SavedFile,
 } from './persist'
 import { onDepthComputed } from '../engine/depth'
 import { watchProjectFonts } from '../fonts/project'
 
 const SAVE_DELAY = 400 // ms of quiet before saving (dragging a slider fires many changes)
+const RETRY_DELAY = 5000 // after a failed write
 const THUMB_EVERY = 5000 // minimum ms between thumbnail captures (toBlob is not free)
 
 /**
@@ -64,25 +67,58 @@ export function useSession(): boolean {
     let timer: ReturnType<typeof setTimeout> | undefined
     let lastSaved = ''
     let lastThumb = 0
-    const unsubscribe = useStore.subscribe(() => {
-      // The store also changes for things that are not the document (audio
-      // position, export progress…): it only reacts if the doc changed.
-      const doc = currentDoc()
-      const json = JSON.stringify(doc)
-      if (json === lastSaved) return
-      lastSaved = json
+    let pending: (() => void) | null = null
+    let pendingDoc: SavedDoc | null = null
+    const schedule = (doc: SavedDoc, json: string, delay: number) => {
       clearTimeout(timer)
-      timer = setTimeout(() => {
+      pendingDoc = doc
+      pending = () => {
+        pending = null
+        clearTimeout(timer)
         // When switching project, `switchTo` saves by itself before opening the
         // other one: a save pending mid-switch must not fire.
         if (useProjects.getState().switching) return
         const withThumbnail = Date.now() - lastThumb > THUMB_EVERY
         if (withThumbnail) lastThumb = Date.now()
-        void useProjects.getState().saveActive(doc, withThumbnail)
-      }, SAVE_DELAY)
+        void useProjects
+          .getState()
+          .saveActive(doc, withThumbnail)
+          .then((saved) => {
+            // Only what reached disk counts as saved; anything else is retried.
+            if (saved) lastSaved = json
+            else if (!pending) schedule(doc, json, RETRY_DELAY)
+          })
+      }
+      timer = setTimeout(() => pending?.(), delay)
+    }
+    let seen: unknown[] = []
+    const unsubscribe = useStore.subscribe((s) => {
+      // The store also changes for things that are not the document (audio
+      // position, export progress…). References are compared first, so that
+      // those changes do not serialize the whole project.
+      const parts = [
+        s.format, s.canvasColor, s.autoGain, s.layers, s.selectedLayerId,
+        s.audioName, s.tempo, s.lfos, s.fonts,
+      ]
+      if (parts.every((part, i) => part === seen[i])) return
+      seen = parts
+      const doc = currentDoc()
+      const json = JSON.stringify(doc)
+      if (json === lastSaved) return
+      lastSaved = json
+      schedule(doc, json, SAVE_DELAY)
     })
+    // Closing or reloading inside the debounce window would drop the last edits.
+    const flushNow = () => {
+      if (pending && pendingDoc) useProjects.getState().stash(pendingDoc)
+      pending?.()
+    }
+    window.addEventListener('pagehide', flushNow)
+    document.addEventListener('visibilitychange', flushNow)
     return () => {
       clearTimeout(timer)
+      window.removeEventListener('pagehide', flushNow)
+      document.removeEventListener('visibilitychange', flushNow)
       unsubscribe()
     }
   }, [restored])
@@ -93,10 +129,13 @@ export function useSession(): boolean {
 /** The active project's id (or `null` if nothing has been restored yet). */
 const activeId = () => useProjects.getState().activeId
 
+/** Saves a user file, telling the user if it did not fit. */
+const keep = (key: FileKey, file: SavedFile) => saveFileBlob(key, file).catch(reportSaveError)
+
 /** Saves the chosen audio into the active project. */
 export function rememberAudio(file: File) {
   const id = activeId()
-  if (id) saveFileBlob(audioKey(id), { blob: file, name: file.name })
+  if (id) void keep(audioKey(id), { blob: file, name: file.name })
 }
 
 /**
@@ -114,31 +153,14 @@ onDepthComputed((url, lienzo) => {
   )
   if (!capa) return
   lienzo.toBlob((blob) => {
-    if (blob) void saveFileBlob(depthKey(id, capa.id), { blob, name: 'profundidad.png' })
+    if (blob) void keep(depthKey(id, capa.id), { blob, name: 'profundidad.png' })
   }, 'image/png')
 })
 
 /** Saves a layer's image into the active project. */
 export function rememberLayerImage(layerId: string, file: File) {
   const id = activeId()
-  if (id) saveFileBlob(layerKey(id, layerId), { blob: file, name: file.name })
-}
-
-/**
- * Forgets a deleted layer's saved file.
- *
- * CAREFUL: the `blob:` url is NOT released here. Undo brings the layer back
- * with the SAME `imageUrl` in the document, so revoking it on delete would
- * leave the restored layer with no image until a reload. The urls are all
- * released together when the project is closed (`releaseObjectUrls`), which is
- * when the history is thrown away and nobody can go back any more.
- */
-export function forgetLayerImage(layerId: string) {
-  const id = activeId()
-  if (!id) return
-  deleteFileBlob(layerKey(id, layerId))
-  // The map belongs to that photo: without it, it is of no use.
-  deleteFileBlob(depthKey(id, layerId))
+  if (id) void keep(layerKey(id, layerId), { blob: file, name: file.name })
 }
 
 /**
@@ -149,8 +171,8 @@ export async function duplicateLayerImage(oldId: string, newId: string) {
   const id = activeId()
   if (!id) return
   const file = await loadFileBlob(layerKey(id, oldId))
-  if (file) await saveFileBlob(layerKey(id, newId), file)
+  if (file) await keep(layerKey(id, newId), file)
   // And its map, if it was already computed: the copy is the same photo.
   const mapa = await loadFileBlob(depthKey(id, oldId))
-  if (mapa) await saveFileBlob(depthKey(id, newId), mapa)
+  if (mapa) await keep(depthKey(id, newId), mapa)
 }

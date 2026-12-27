@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useRef, useState } from 'react'
 import { CATEGORIES, EFFECTS, type Category } from '../effects/registry'
 import { Icon, type IconName } from './Icon'
@@ -45,7 +46,7 @@ export function EffectPicker({ onAdd }: { onAdd: (type: string) => void }) {
   const encajan = EFFECTS.filter(
     (e) =>
       (!categoria || e.category === categoria) &&
-      (!q || plano(e.label).includes(q) || plano(e.category).includes(q) || plano(e.type).includes(q)),
+      (!q || plano(e.label).includes(q) || plano(t(e.category)).includes(q) || plano(e.type).includes(q)),
   )
 
   const añadir = (type: string, label: string) => {
@@ -67,7 +68,7 @@ export function EffectPicker({ onAdd }: { onAdd: (type: string) => void }) {
         aria-expanded={abierto}
       >
         <Icon name="plus" size={14} />
-        Añadir efecto
+        {t('Añadir efecto')}
       </button>
 
       {abierto && (
@@ -78,7 +79,7 @@ export function EffectPicker({ onAdd }: { onAdd: (type: string) => void }) {
               ref={campo}
               autoFocus
               type="text"
-              placeholder="Buscar efecto…"
+              placeholder={t('Buscar efecto…')}
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
               onKeyDown={(e) => {
@@ -88,7 +89,7 @@ export function EffectPicker({ onAdd }: { onAdd: (type: string) => void }) {
                 }
               }}
             />
-            <button className="icon-btn small" onClick={cerrar} title="Cerrar (Esc)" aria-label="Cerrar">
+            <button className="icon-btn small" onClick={cerrar} title={t('Cerrar (Esc)')} aria-label={t('Cerrar')}>
               <Icon name="x" size={14} />
             </button>
           </div>
@@ -98,28 +99,28 @@ export function EffectPicker({ onAdd }: { onAdd: (type: string) => void }) {
               className={`chip${categoria === null ? ' active' : ''}`}
               onClick={() => setCategoria(null)}
             >
-              Todos
+              {t('Todos')}
             </button>
             {CATEGORIES.map((c) => (
               <button
                 key={c}
                 className={`chip${categoria === c ? ' active' : ''}`}
                 onClick={() => setCategoria(categoria === c ? null : c)}
-                title={c}
+                title={t(c)}
               >
                 <Icon name={ICONO[c]} size={12} />
-                {c}
+                {t(c)}
               </button>
             ))}
           </div>
 
-          {encajan.length === 0 && <p className="hint no-margin">Ningún efecto se llama así.</p>}
+          {encajan.length === 0 && <p className="hint no-margin">{t('Ningún efecto se llama así.')}</p>}
 
           {CATEGORIES.filter((c) => encajan.some((e) => e.category === c)).map((c) => (
             <div key={c} className="picker-group">
               <label className="field-label category-label">
                 <Icon name={ICONO[c]} size={12} />
-                {c}
+                {t(c)}
               </label>
               <div className="add-effects">
                 {encajan
@@ -134,7 +135,7 @@ export function EffectPicker({ onAdd }: { onAdd: (type: string) => void }) {
           ))}
 
           <p className="hint no-margin picker-foot" aria-live="polite">
-            {ultimo ? `Añadido «${ultimo}» arriba de la cadena.` : 'Intro añade el primero · Esc cierra.'}
+            {ultimo ? t('Añadido «{0}» arriba de la cadena.', ultimo) : t('Intro añade el primero · Esc cierra.')}
           </p>
         </div>
       )}

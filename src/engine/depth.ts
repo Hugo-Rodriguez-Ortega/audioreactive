@@ -1,8 +1,8 @@
 import { Texture } from 'pixi.js'
-// The wasm that transformers.js's own ONNX Runtime expects, from its package
+// The same ONNX Runtime build the stems use (see the override in pnpm-workspace.yaml)
 // (its `exports` do not list `dist/`, hence the relative path).
-import ortWasm from '../../node_modules/@huggingface/transformers/dist/ort-wasm-simd-threaded.jsep.wasm?url'
-import ortMjs from '../../node_modules/@huggingface/transformers/dist/ort-wasm-simd-threaded.jsep.mjs?url'
+import ortWasm from '../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url'
+import ortMjs from '../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs?url'
 
 /**
  * The DEPTH map of a photo or of a video (item 10 of the plan).

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { LayerTransform } from './tree'
 import type { ParamDef } from '../effects/types'
 
@@ -20,7 +21,7 @@ export const TRANSFORM_PARAMS: { key: keyof LayerTransform; def: ParamDef }[] = 
     key: 'scale',
     def: {
       key: 'scale',
-      label: 'Escala',
+      label: t('Escala'),
       min: 0.1,
       max: 5,
       step: 0.01,
@@ -35,7 +36,7 @@ export const TRANSFORM_PARAMS: { key: keyof LayerTransform; def: ParamDef }[] = 
     key: 'stretchX',
     def: {
       key: 'stretchX',
-      label: 'Estirar X',
+      label: t('Estirar X'),
       min: 0.1,
       max: 4,
       step: 0.01,
@@ -48,7 +49,7 @@ export const TRANSFORM_PARAMS: { key: keyof LayerTransform; def: ParamDef }[] = 
     key: 'stretchY',
     def: {
       key: 'stretchY',
-      label: 'Estirar Y',
+      label: t('Estirar Y'),
       min: 0.1,
       max: 4,
       step: 0.01,
@@ -61,7 +62,7 @@ export const TRANSFORM_PARAMS: { key: keyof LayerTransform; def: ParamDef }[] = 
     key: 'rotation',
     def: {
       key: 'rotation',
-      label: 'Rotación',
+      label: t('Rotación'),
       min: -360,
       max: 360,
       step: 1,
@@ -76,7 +77,7 @@ export const TRANSFORM_PARAMS: { key: keyof LayerTransform; def: ParamDef }[] = 
     key: 'x',
     def: {
       key: 'x',
-      label: 'Posición X',
+      label: t('Posición X'),
       min: -100,
       max: 100,
       step: 0.5,
@@ -89,7 +90,7 @@ export const TRANSFORM_PARAMS: { key: keyof LayerTransform; def: ParamDef }[] = 
     key: 'y',
     def: {
       key: 'y',
-      label: 'Posición Y',
+      label: t('Posición Y'),
       min: -100,
       max: 100,
       step: 0.5,
@@ -107,7 +108,7 @@ export const TRANSFORM_PARAMS: { key: keyof LayerTransform; def: ParamDef }[] = 
     key: 'opacity',
     def: {
       key: 'opacity',
-      label: 'Opacidad',
+      label: t('Opacidad'),
       min: 0,
       max: 100,
       step: 1,

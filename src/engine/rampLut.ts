@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { ImageSource } from 'pixi.js'
 import type { RampStop } from '../store/tree'
 
@@ -37,7 +38,7 @@ export class RampLut {
     lienzo.width = PASOS
     lienzo.height = 1
     const ctx = lienzo.getContext('2d')
-    if (!ctx) throw new Error('sin contexto 2D para la rampa')
+    if (!ctx) throw new Error(t('sin contexto 2D para la rampa'))
     this.ctx = ctx
     this.source = new ImageSource({
       resource: lienzo,

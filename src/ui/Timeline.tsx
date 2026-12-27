@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { audioEngine } from '../engine/audio'
 import { engineRef } from '../engine/VisualEngine'
@@ -58,17 +59,17 @@ function LiveStrip() {
   if (live.status === 'on') {
     return (
       <div className="live-strip on">
-        <span className="live-dot">●</span>EN DIRECTO · <span ref={tiempo}>0:00</span> · {live.label}
+        <span className="live-dot">●</span>{t('EN DIRECTO ·')} <span ref={tiempo}>0:00</span> · {live.label}
       </div>
     )
   }
   return (
     <div className={`live-strip ${live.status}`}>
       {live.status === 'requesting'
-        ? 'Abriendo la entrada en directo…'
+        ? t('Abriendo la entrada en directo…')
         : live.status === 'error'
-          ? 'Directo cortado · vuelve a activarlo en el panel Audio'
-          : 'Directo parado · actívalo en el panel Audio'}
+          ? t('Directo cortado · vuelve a activarlo en el panel Audio')
+          : t('Directo parado · actívalo en el panel Audio')}
     </div>
   )
 }
@@ -246,7 +247,7 @@ export function Timeline() {
   if (enDirecto) {
     return (
       <footer className="transport">
-        <button className="transport-play" disabled aria-label="Reproducir">
+        <button className="transport-play" disabled aria-label={t('Reproducir')}>
           ▶
         </button>
         <RecordButton />
@@ -261,7 +262,7 @@ export function Timeline() {
         className="transport-play"
         onClick={() => void togglePlayback()}
         disabled={disabled}
-        aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
+        aria-label={isPlaying ? t('Pausar') : t('Reproducir')}
       >
         {isPlaying ? '⏸' : '▶'}
       </button>
@@ -274,8 +275,8 @@ export function Timeline() {
         disabled={disabled}
         title={
           loopEnabled
-            ? 'Bucle activo · reproduce solo la región marcada'
-            : 'Reproducir en bucle la región marcada'
+            ? t('Bucle activo · reproduce solo la región marcada')
+            : t('Reproducir en bucle la región marcada')
         }
       >
         ⟲
@@ -304,7 +305,7 @@ export function Timeline() {
             <div
               className="track-span"
               style={{ left: `${pct(span.start)}%`, width: `${pct(span.end) - pct(span.start)}%` }}
-              title={`${nodo?.name ?? 'Capa'} aparece de ${fmtTime(span.start)} a ${fmtTime(span.end)}`}
+              title={t('{0} aparece de {1} a {2}', nodo?.name ?? t('Capa'), fmtTime(span.start), fmtTime(span.end))}
             />
             <div className="span-edge in" style={{ left: `${pct(span.start)}%` }} />
             <div className="span-edge out" style={{ left: `${pct(span.end)}%` }} />
@@ -327,14 +328,14 @@ export function Timeline() {
         <div
           className={`bracket in ${loopEnabled ? 'on' : ''}`}
           style={{ left: `${pct(inT)}%` }}
-          title={`Entrada del bucle · ${fmtTime(inT)}`}
+          title={t('Entrada del bucle · {0}', fmtTime(inT))}
         >
           <span>[</span>
         </div>
         <div
           className={`bracket out ${loopEnabled ? 'on' : ''}`}
           style={{ left: `${pct(outT)}%` }}
-          title={`Salida del bucle · ${fmtTime(outT)}`}
+          title={t('Salida del bucle · {0}', fmtTime(outT))}
         >
           <span>]</span>
         </div>

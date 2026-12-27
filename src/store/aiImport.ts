@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * Importing an Illustrator `.ai` (or a PDF), Hugo's note of 2026-09-19.
  *
@@ -64,7 +65,7 @@ export async function aiACapas(
     doc = await pdfjs.getDocument({ data: new Uint8Array(datos) }).promise
   } catch {
     throw new Error(
-      'Este .ai no se puede leer: guárdalo desde Illustrator con «Crear archivo PDF compatible», o expórtalo a SVG.',
+      t('Este .ai no se puede leer: guárdalo desde Illustrator con «Crear archivo PDF compatible», o expórtalo a SVG.'),
     )
   }
 
@@ -106,7 +107,7 @@ export async function aiACapas(
     for (const [id, grupo] of grupos) {
       // Only this one on: everything else off.
       for (const [otro] of grupos) config.setVisibility(otro, otro === id)
-      capas.push({ nombre: grupo?.name?.trim() || 'Capa', lienzo: await pintar(config) })
+      capas.push({ nombre: grupo?.name?.trim() || t('Capa'), lienzo: await pintar(config) })
     }
     for (const [id] of grupos) config.setVisibility(id, true)
     return { capas, porCapas: true }
