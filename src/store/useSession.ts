@@ -91,9 +91,17 @@ export function useSession(): boolean {
       }
       timer = setTimeout(() => pending?.(), delay)
     }
-    const unsubscribe = useStore.subscribe(() => {
+    let seen: unknown[] = []
+    const unsubscribe = useStore.subscribe((s) => {
       // The store also changes for things that are not the document (audio
-      // position, export progress…): it only reacts if the doc changed.
+      // position, export progress…). References are compared first, so that
+      // those changes do not serialize the whole project.
+      const parts = [
+        s.format, s.canvasColor, s.autoGain, s.layers, s.selectedLayerId,
+        s.audioName, s.tempo, s.lfos, s.fonts,
+      ]
+      if (parts.every((part, i) => part === seen[i])) return
+      seen = parts
       const doc = currentDoc()
       const json = JSON.stringify(doc)
       if (json === lastSaved) return

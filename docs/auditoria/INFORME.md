@@ -80,6 +80,21 @@ Tamaño: S pequeño, M medio, L grande.
 | AUD-7 | Memoria en canciones largas | Alta | M |
 | UI-11, 12, 13 | Menos repintados de React y menos serialización | Media | M |
 
+#### Estado de la oleada 2 (2026-12-27): primera parte hecha, sin fusionar
+
+Medido con `node scripts/bench-waste.mjs` (10 capas a 1080p, M4 Pro), antes y después:
+
+| Caso | Antes | Después |
+|---|---|---|
+| Difuminar a fuerza 0 | 24,2 ms | 8,3 ms |
+| Capas con opacidad 0 | 29,1 ms | 7,4 ms |
+| Dibujos por segundo en pausa | 43 | 10 |
+
+- Hecho: REN-4, REN-14, REN-13 (solo los vídeos con el ojo apagado), REN-3 (en reposo baja a 10 fps en vez de dejar de dibujar) y UI-13.
+- Descartado con datos: REN-2 (la calidad «Baja» sí abarata los filtros: 29,5 frente a 9,1 ms) y UI-12 (reproducir cuesta 13 ms de script por segundo, con el motor incluido).
+- Pendiente: REN-6, REN-7, AUD-7 y UI-11 (13 ms de script por cambio al arrastrar, en modo desarrollo). REN-11 (Glow) cambia el aspecto y necesita el visto bueno de Hugo.
+- Se corrige `trail-order`: su pixelado nunca se aplicaba.
+
 ### Oleada 3: peso, licencia y arranque
 
 | ID | Qué se hace | Ganancia | Tam. |
