@@ -21,6 +21,7 @@ export const STYLE_EFFECTS: EffectDef[] = [
     category: 'Textura y señal',
     kind: 'filter',
     params: [param('size', 'Tamaño', { min: 1, max: 200, step: 1, default: 1 })],
+    isNeutral: (v) => v.size <= 1,
     create: () => new PixelateFilter(),
     apply: (f, v) => {
       ;(f as PixelateFilter).size = v.size
@@ -37,6 +38,7 @@ export const STYLE_EFFECTS: EffectDef[] = [
     // The seed is fixed per effect so the grain stays still instead of boiling
     // like a detuned TV — and, being derived from the effect id, it is the same
     // on every load, which is what makes the project render identically twice.
+    isNeutral: (v) => v.amount === 0,
     create: (ctx) => {
       const f = new NoiseFilter()
       f.seed = ctx.seed
@@ -517,6 +519,7 @@ void main(void) {
     params: [
       param('strength', 'Fuerza', { min: 0, max: 30, step: 0.5, default: 4, amount: 60 }),
     ],
+    isNeutral: (v) => v.strength === 0,
     create: () => new KawaseBlurFilter(),
     apply: (f, v) => {
       ;(f as KawaseBlurFilter).strength = v.strength

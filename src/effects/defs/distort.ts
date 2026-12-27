@@ -28,6 +28,7 @@ export const DISTORT_EFFECTS: EffectDef[] = [
     category: 'Desenfoque',
     kind: 'filter',
     params: [param('strength', 'Fuerza', { min: 0, max: 100, step: 0.5, default: 0 })],
+    isNeutral: (v) => v.strength === 0,
     create: () => new BlurFilter(),
     apply: (f, v) => {
       ;(f as BlurFilter).strength = v.strength
@@ -44,6 +45,7 @@ export const DISTORT_EFFECTS: EffectDef[] = [
       // tear reads as a real glitch instead of one shape sliding sideways.
       param('slices', 'Cortes', { min: 2, max: 40, step: 1, default: 5, amount: 30 }),
     ],
+    isNeutral: (v) => v.offset === 0,
     create: () => new GlitchFilter(),
     apply: (f, v) => {
       const g = f as GlitchFilter
@@ -66,6 +68,7 @@ export const DISTORT_EFFECTS: EffectDef[] = [
       // built before this param look unchanged.
       param('angle', 'Dirección', { min: 0, max: 360, step: 1, default: 0, amount: 30 }),
     ],
+    isNeutral: (v) => v.offset === 0,
     create: () => new RGBSplitFilter(),
     apply: (f, v) => {
       const split = f as RGBSplitFilter
@@ -223,6 +226,7 @@ void main(void) {
       // everything around it streaks outwards.
       param('inner', 'Centro nítido', { min: 0, max: 800, step: 5, default: 0, amount: 30 }),
     ],
+    isNeutral: (v) => v.strength === 0,
     create: () => new ZoomBlurFilter(),
     apply: (f, v, ctx) => {
       const zoom = f as ZoomBlurFilter
@@ -444,6 +448,7 @@ void main(void) {
       param('strength', 'Fuerza', { min: 0, max: 80, step: 1, default: 20, amount: 70 }),
       param('angle', 'Ángulo', { min: 0, max: 360, step: 1, default: 0, amount: 30 }),
     ],
+    isNeutral: (v) => v.strength === 0,
     create: () => new MotionBlurFilter(),
     apply: (f, v) => {
       const s = f as MotionBlurFilter

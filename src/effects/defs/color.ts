@@ -16,6 +16,7 @@ export const COLOR_EFFECTS: EffectDef[] = [
     category: 'Color',
     kind: 'filter',
     params: [param('brightness', 'Brillo', { min: 0, max: 3, step: 0.01, default: 1 })],
+    isNeutral: (v) => v.brightness === 1,
     create: () => new AdjustmentFilter(),
     apply: (f, v) => {
       ;(f as AdjustmentFilter).brightness = v.brightness
@@ -27,6 +28,7 @@ export const COLOR_EFFECTS: EffectDef[] = [
     category: 'Color',
     kind: 'filter',
     params: [param('contrast', 'Contraste', { min: 0, max: 3, step: 0.01, default: 1 })],
+    isNeutral: (v) => v.contrast === 1,
     create: () => new AdjustmentFilter(),
     apply: (f, v) => {
       ;(f as AdjustmentFilter).contrast = v.contrast
@@ -38,6 +40,7 @@ export const COLOR_EFFECTS: EffectDef[] = [
     category: 'Color',
     kind: 'filter',
     params: [param('saturation', 'Saturación', { min: 0, max: 3, step: 0.01, default: 1 })],
+    isNeutral: (v) => v.saturation === 1,
     create: () => new AdjustmentFilter(),
     apply: (f, v) => {
       ;(f as AdjustmentFilter).saturation = v.saturation

@@ -54,7 +54,7 @@ try {
     await __t.sleep(600)
     return __t.ticks()
   })
-  check(masked > 5 && errors.length === 0, `changing the format with a mask keeps drawing (${masked} ticks)`)
+  check(masked > 2 && errors.length === 0, `changing the format with a mask keeps drawing (${masked} ticks)`)
 
   const swapped = await page.evaluate(async () => {
     const [, b, c] = await __t.layers(3)
@@ -64,7 +64,7 @@ try {
     await __t.sleep(600)
     return __t.ticks()
   })
-  check(swapped > 5 && errors.length === 0, `deleting the mask layer keeps drawing (${swapped} ticks)`)
+  check(swapped > 2 && errors.length === 0, `deleting the mask layer keeps drawing (${swapped} ticks)`)
 
   const thrown = await page.evaluate(async () => {
     await __t.layers(1)
@@ -77,7 +77,7 @@ try {
     await __t.sleep(200)
     return __t.ticks()
   })
-  check(thrown > 5, `one exception in a frame does not stop the loop (${thrown} ticks)`)
+  check(thrown > 2, `one exception in a frame does not stop the loop (${thrown} ticks)`)
 
   const maps = await page.evaluate(async () => {
     const [id] = await __t.layers(1, 'video')

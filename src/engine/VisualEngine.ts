@@ -452,6 +452,21 @@ function staticParams(fx: EffectInstance, def: EffectDef): StaticParams {
   }
 }
 
+/** 0 = no cap: one frame per screen refresh. */
+const ACTIVE_FPS = 0
+const IDLE_FPS = 10
+const ACTIVITY = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const
+
+/** Nodes switched off by the eye, their own or a parent group's. */
+function hiddenIds(nodes: LayerNode[], off = false, out = new Set<string>()): Set<string> {
+  for (const n of nodes) {
+    const hidden = off || !n.visible
+    if (hidden) out.add(n.id)
+    if (isGroup(n)) hiddenIds(n.children, hidden, out)
+  }
+  return out
+}
+
 /**
  * The visual engine.
  *
@@ -599,8 +614,10 @@ export class VisualEngine {
     // throw would freeze the canvas until reload. Both listeners are guarded.
     this.app.ticker.remove(this.app.render, this.app)
     this.app.ticker.add(this.draw, this, UPDATE_PRIORITY.LOW)
+    for (const type of ACTIVITY) window.addEventListener(type, this.wake, { capture: true, passive: true })
     // Speed tables depend on control values, which do not trigger `syncLayers`.
     this.stopTimeWatch = useStore.subscribe((now, before) => {
+      this.wake()
       if (
         now.layers === before.layers &&
         now.tempo === before.tempo &&
@@ -1950,7 +1967,32 @@ export class VisualEngine {
    * 100 % means the same thing across every effect.
    * With amount = 0 the effect stays static (pure base), reacting to nothing.
    */
-  private update = (ticker: Ticker) => this.guard(() => this.step(ticker.deltaMS / 1000))
+  private update = (ticker: Ticker) =>
+    this.guard(() => {
+      this.step(ticker.deltaMS / 1000)
+      this.app.ticker.maxFPS = this.isIdle() ? IDLE_FPS : ACTIVE_FPS
+    })
+
+  private lastActivity = 0
+  private wake = () => {
+    this.lastActivity = performance.now()
+    this.app.ticker.maxFPS = ACTIVE_FPS
+  }
+
+  /**
+   * Nothing is moving on its own. It still redraws, only slower: whatever
+   * changes without waking it (a late video frame, a font) shows within 100 ms.
+   */
+  private isIdle(): boolean {
+    return (
+      performance.now() - this.lastActivity > 500 &&
+      !useStore.getState().isPlaying &&
+      !audioEngine.liveActive &&
+      !this.exporting &&
+      !this.placeholder?.visible &&
+      ![...this.views.values()].some((v) => v.liveVideo)
+    )
+  }
 
   private draw() {
     this.guard(() => this.app.render())
@@ -2078,9 +2120,17 @@ export class VisualEngine {
   private syncVideos(time: number, playing: boolean) {
     const { loopEnabled, loopStart, tempo } = useStore.getState()
     const base = loopEnabled ? loopStart : 0
+    const hidden = hiddenIds(useStore.getState().layers)
     for (const [id, view] of this.views) {
       const video = view.video
       if (!video?.duration) continue
+      // Eye off: no decoding. Out of its span it keeps running, so that a cut
+      // never opens on a stale frame.
+      if (hidden.has(id)) {
+        video.pause()
+        view.reverso?.video?.pause()
+        continue
+      }
       // With a speed effect, the instant and the loop's origin go through the
       // time map: the position is still a function of song time, only measured
       // in "video consumed".
@@ -2776,8 +2826,19 @@ export class VisualEngine {
               this.renderContext(fx.id, format, view),
               staticParams(fx, def),
             )
+            if (def.isNeutral) entry.filter.enabled = !def.isNeutral(values)
           }
         }
+      }
+
+      // A fully transparent layer still pays for every pass of its chain. Skipped
+      // only when nothing else reads what it draws: a texture, a trail, an echo
+      // or a filter that keeps a history of its input.
+      if (view.surface) {
+        view.surface.renderable =
+          view.surface.alpha > 0 ||
+          !!(view.offscreen || view.trail || echo.steps > 0) ||
+          node.effects.some((e) => e.type === 'duplicate' || e.type === 'timeDisplace')
       }
 
       // The shape, if there is one: it is redrawn here and not when reconciling
@@ -3721,6 +3782,7 @@ export class VisualEngine {
     // Without this the camera would stay on after the canvas is unmounted.
     cameraPool.stopAll()
     this.stopTimeWatch()
+    for (const type of ACTIVITY) window.removeEventListener(type, this.wake, { capture: true })
     clearTimeout(this.timeMapTimer)
     this.app.destroy(true)
   }
