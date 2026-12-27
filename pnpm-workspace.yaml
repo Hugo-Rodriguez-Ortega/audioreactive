@@ -6,3 +6,6 @@ allowBuilds:
   onnxruntime-node: false
   protobufjs: false
   sharp: false
+# One ONNX Runtime for stems and depth: two copies were 21 MB of duplicated wasm.
+overrides:
+  onnxruntime-web: 1.22.0
