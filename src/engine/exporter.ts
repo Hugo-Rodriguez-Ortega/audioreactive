@@ -542,16 +542,17 @@ async function renderOffline(
   // Playback is stopped: offline nothing sounds, it is read from the samples.
   audioEngine.pause()
 
-  const { format } = useStore.getState()
-  const canvas = engine.beginOffline(opts.scale, start - warmFrames * dt)
-  // The destination ALWAYS receives the final size: if it is supersampled, it
-  // is drawn large and scaled down here, which is where the sharpness comes
-  // from.
-  const salida = opts.scale > 1 ? downscale(canvas, format) : canvas
-  const contexto = opts.scale > 1 ? salida.getContext('2d')! : null
-
   let terminado = false
+  // Preparing is inside too: a failure here must still hand the canvas back.
   try {
+    const { format } = useStore.getState()
+    const canvas = engine.beginOffline(opts.scale, start - warmFrames * dt)
+    // The destination ALWAYS receives the final size: if it is supersampled, it
+    // is drawn large and scaled down here, which is where the sharpness comes
+    // from.
+    const salida = opts.scale > 1 ? downscale(canvas, format) : canvas
+    const contexto = opts.scale > 1 ? salida.getContext('2d')! : null
+
     await destino.begin({
       canvas: salida,
       width: format.width,

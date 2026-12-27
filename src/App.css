@@ -1844,6 +1844,21 @@ input[type='range'] {
 
 /* Aviso de contexto de WebGL perdido: ocupa el ancho y corta el trabajo, porque
    a partir de ahí la previsualización ya no es de fiar. */
+.export-lock {
+  position: fixed;
+  inset: auto 0 24px 0;
+  width: min(420px, 90vw);
+  padding: 16px;
+  border: 1px solid #444;
+  border-radius: 8px;
+  background: #17171b;
+  color: inherit;
+}
+
+.export-lock::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+
 .gl-lost {
   padding: 10px 16px;
   background: #7a2020;

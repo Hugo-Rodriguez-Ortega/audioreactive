@@ -23,6 +23,7 @@ import { PreviewQuality } from './ui/PreviewQuality'
 import { useMaxTextureSize } from './ui/useMaxTextureSize'
 import { NumberValue } from './ui/NumberValue'
 import { isTyping } from './ui/isTyping'
+import { isLocked } from './ui/isLocked'
 import './App.css'
 
 export default function App() {
@@ -90,6 +91,7 @@ export default function App() {
       if (carriesFiles(e)) e.preventDefault()
     }
     const onDrop = (e: DragEvent) => {
+      if (isLocked()) return e.preventDefault()
       if (!carriesFiles(e)) return
       e.preventDefault()
       const layers = new DataTransfer()
@@ -116,6 +118,7 @@ export default function App() {
   // Keyboard shortcuts: undo/redo, copy/paste/duplicate and delete.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (isLocked()) return
       // Do not hijack anything inside a form field.
       if (isTyping(e.target)) return
       const tag = (e.target as HTMLElement | null)?.tagName

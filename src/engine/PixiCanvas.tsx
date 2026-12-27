@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isTyping } from '../ui/isTyping'
+import { isLocked } from '../ui/isLocked'
 import { VisualEngine, engineRef, notifyEngineChanged } from './VisualEngine'
 import { useStore } from '../store/useStore'
 import { findNode, isGroup, structuralKey } from '../store/tree'
@@ -178,7 +179,7 @@ export function PixiCanvas() {
     const onKeyDown = (e: KeyboardEvent) => {
       // Space on a checkbox is how the keyboard ticks it.
       const casilla = e.target instanceof HTMLInputElement && /checkbox|radio/.test(e.target.type)
-      if (e.code !== 'Space' || casilla || isTyping(e.target)) return
+      if (e.code !== 'Space' || casilla || isTyping(e.target) || isLocked()) return
       // Otherwise the browser would scroll the page or press the focused button.
       e.preventDefault()
       if (e.repeat || espacio) return

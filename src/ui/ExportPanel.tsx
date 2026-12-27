@@ -61,6 +61,28 @@ function fmtSecs(s: number) {
  * of the whole audio if the loop is off) or the current frame as PNG/JPEG.
  * Always at the stage format's real resolution.
  */
+/**
+ * The progress bar. While rendering frame by frame it sits in a modal dialog:
+ * an edit made half way would end up inside the file. Recording in real time
+ * stays unlocked, since moving controls is the point of it.
+ */
+function ExportProgress({ locked, children }: { locked: boolean; children: React.ReactNode }) {
+  if (!locked) return <>{children}</>
+  return (
+    <dialog
+      className="export-lock"
+      ref={(d) => {
+        if (d && !d.open) d.showModal()
+      }}
+      // Escape would unlock the editor with the render still running.
+      onCancel={(e) => e.preventDefault()}
+    >
+      <p className="hint no-margin">Exportando: la edición queda bloqueada hasta que termine.</p>
+      {children}
+    </dialog>
+  )
+}
+
 export function ExportPanel() {
   const audioName = useStore((s) => s.audioName)
   const duration = useStore((s) => s.duration)
@@ -426,7 +448,7 @@ export function ExportPanel() {
       )}
 
       {isExporting ? (
-        <>
+        <ExportProgress locked={offline || esSecuencia}>
           <div className="export-bar">
             <div className="export-bar-fill" style={{ width: `${progress * 100}%` }} />
           </div>
@@ -434,7 +456,7 @@ export function ExportPanel() {
             Cancelar · {stage ? `${stage} ` : ''}
             {Math.round(progress * 100)}%
           </button>
-        </>
+        </ExportProgress>
       ) : (
         <button className="play-btn" onClick={onExport} disabled={!canExport}>
           {isVideo ? '⏺ Exportar vídeo' : esSecuencia ? '⤓ Exportar secuencia' : '⤓ Guardar fotograma'}
