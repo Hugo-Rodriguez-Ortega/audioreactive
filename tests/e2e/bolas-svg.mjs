@@ -67,7 +67,10 @@ const dibujar = () =>
     }
   })
 
-/** El color medio de los píxeles opacos del lienzo, en 0..255. */
+/**
+ * El color medio de los píxeles opacos del lienzo, en 0..255. Los bordes
+ * suavizados lo oscurecen, así que el tono se compara por proporción.
+ */
 const colorMedio = () =>
   pagina.evaluate(async () => {
     const engine = window.__engine
@@ -213,18 +216,18 @@ try {
 
   // --- 5· Color: A elegir -----------------------------------------------------
   const deImagen = await colorMedio()
-  check('con «Imagen» las bolas son azules como la forma', deImagen.b > deImagen.r + 60, JSON.stringify(deImagen))
+  check('con «Imagen» las bolas son azules como la forma', deImagen.b > deImagen.r * 2, JSON.stringify(deImagen))
   await pagina.evaluate(() => {
     const s = window.__store.getState()
     s.setParamBase(s.layers[0].effects[0].id, 'tint', 0xff2020)
   })
   await base('colorMode', 1)
   const elegido = await colorMedio()
-  check('con «A elegir» las bolas son del color elegido (rojo)', elegido.r > elegido.b + 60, JSON.stringify(elegido))
+  check('con «A elegir» las bolas son del color elegido (rojo)', elegido.r > elegido.b * 2, JSON.stringify(elegido))
   // También vale para la esfera.
   await base('shape', 0)
   const esferaRoja = await colorMedio()
-  check('y también con la esfera', esferaRoja.r > esferaRoja.b + 60, JSON.stringify(esferaRoja))
+  check('y también con la esfera', esferaRoja.r > esferaRoja.b * 2, JSON.stringify(esferaRoja))
   await base('shape', 2)
   await base('colorMode', 0)
 
