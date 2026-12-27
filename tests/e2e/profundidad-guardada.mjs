@@ -143,8 +143,13 @@ try {
   await pagina.keyboard.press('Meta+d')
   await pagina.waitForFunction(() => window.__store.getState().layers.length === 2, null, { timeout: 5000 })
   const copiaId = await pagina.evaluate(() => window.__store.getState().selectedLayerId)
-  await pagina.waitForTimeout(800)
-  const conCopia = await clavesGuardadas()
+  // Copying the files takes from a fraction of a second to a few: wait for it.
+  let conCopia = []
+  for (let i = 0; i < 100; i++) {
+    conCopia = await clavesGuardadas()
+    if (conCopia.some((k) => k.endsWith(`:depth:${copiaId}`))) break
+    await pagina.waitForTimeout(100)
+  }
   check('la copia de la capa se lleva su mapa', conCopia.some((k) => k.endsWith(`:depth:${copiaId}`)), conCopia.join(','))
 
   // Borrar también es cosa del panel (o de ⌫), que es quien olvida los ficheros.
