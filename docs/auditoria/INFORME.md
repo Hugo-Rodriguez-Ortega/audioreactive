@@ -1,0 +1,105 @@
+# Auditoría de audioreactive (2026-12-27)
+
+## Veredicto
+
+La base es buena: tipos estrictos sin errores, lint limpio, 555 tests unitarios en verde y 62 de 63 tests de navegador. Tu amigo tiene razón en tres cosas: hay fallos que pierden trabajo o congelan el lienzo, el render hace mucho trabajo que no hace falta y dos archivos concentran demasiado.
+
+| Área | Nota | En una frase | Detalle |
+|---|---|---|---|
+| Bugs y datos | 5/10 | Se puede perder trabajo sin aviso | 12-bugs-datos.md |
+| Render y GPU | 6/10 | Va bien con pocas capas y no escala | 10-render.md |
+| Audio y export | 6/10 | El export puede salir distinto de la preview sin avisar | 11-audio-export.md |
+| Interfaz | 6/10 | Teclado, errores y accesibilidad flojos | 15-interfaz-producto.md |
+| Arquitectura | 6/10 | Ordenado por dentro, pero con dos gigantes sin tests | 14-arquitectura.md |
+| Peso y stack | 7/10 | El stack es correcto; sobran MB y falta CI | 13-peso-stack.md |
+
+Las notas son mi valoración, no una medida.
+
+## Rendimiento medido
+
+Mac M4 Pro, ms por fotograma (60 fps = 16,7 ms; 30 fps = 33 ms). Cada capa: imagen 1080p con Difuminar y RGB split. Datos en `bench-base.json`, se repite con `node scripts/bench.mjs`.
+
+| Capas | 1080p | 1080p con CPU ×4 más lenta | 4K | 4K con CPU ×4 |
+|---|---|---|---|---|
+| 1 | 3,9 | 8,4 | 17,2 | 29,3 |
+| 5 | 9,0 | 15,0 | 48,4 | 76,1 |
+| 10 | 15,5 | 27,4 | 96,6 | 138,1 |
+| 20 | 41,0 | 76,0 | 185,5 | 255,7 |
+
+- Efectos más caros (una capa, 1080p; sin efectos son 2,4 ms): Glow 21,5 · Bloom 11,2 · Tilt shift 6,8 · Zoom blur 6,5 · God ray 6,3. El resto, entre 3 y 6.
+- Difuminar cuesta 4,9 ms, no los 37 ms que dice el ROADMAP.
+- Memoria JS estable tras crear y borrar 200 capas (35 → 34 MB). La memoria de GPU no se ha medido.
+- Límites de la medida: solo se frena la CPU; la GPU de un MacBook Air es bastante más lenta que la del M4 Pro, así que en un Air irá peor. Los efectos de profundidad se midieron sin mapa.
+
+## Qué está verificado
+
+- **Reproducido en navegador por mí:** BUG-1 (tras borrar, deshacer y recargar, la capa vuelve sin imagen) y REN-1 (cambiar de formato con una máscara deja el lienzo en 0 fotogramas).
+- **Reproducido con sondas en Node por los auditores:** BUG-2, BUG-3, ARQ-1, ARQ-2, ARQ-3, AUD-4, AUD-10.
+- **Comprobado solo leyendo código:** todo lo demás. Cada arreglo llevará un test que falle antes, y ahí se confirma o se descarta.
+
+## Oleadas propuestas
+
+Tamaño: S pequeño, M medio, L grande.
+
+### Oleada 1: bugs y pérdida de trabajo
+
+| ID | Qué pasa | Gravedad | Tam. |
+|---|---|---|---|
+| BUG-1 (=UI-1) | Borrar y deshacer pierde la imagen o el vídeo al recargar | Crítica | S |
+| REN-1 | Cambiar de formato con máscara congela el lienzo | Crítica | S |
+| BUG-2 (=UI-2) | Si falla el guardado, no avisa | Crítica | M |
+| REN-9 | Una sola excepción detiene el lienzo para siempre | Alta | S |
+| REN-8 | El recorte se queda con la máscara anterior | Alta | S |
+| BUG-3 | Un proyecto que no abre se sobrescribe | Alta | S |
+| BUG-4 a BUG-9 | Dos pestañas, pegar entre proyectos, versiones nuevas, `.arproj` truncados, cierre rápido | Alta/media | M |
+| ARQ-1, 2, 3 | Velocidad de vídeo y audio en formas, textos y degradados se descuadran | Alta | S |
+| AUD-1, 6 | Se analiza la canción equivocada al cambiarla | Alta | S |
+| AUD-2, 3, 5 | Export colgado, fotogramas equivocados o sin efectos, sin aviso | Alta | M |
+| AUD-4, ARQ-5 | El export no parte de cero: dos exports pueden salir distintos | Alta | M |
+| UI-3, 4, 5 | ⌘Z y Espacio mueren tras un deslizador; no se puede teclear el tamaño; soltar un archivo | Alta | S |
+
+### Oleada 2: rendimiento
+
+| ID | Qué se hace | Gravedad | Tam. |
+|---|---|---|---|
+| REN-4, REN-14 | No pagar efectos en valor neutro ni capas invisibles | Alta | S |
+| REN-2 | Que la calidad «Baja» abarate de verdad | Alta | M |
+| REN-3 | No redibujar si nada cambia | Alta | M |
+| REN-7 | Caché de capas estáticas | Alta | L |
+| REN-6 | Fusionar ajustes de color seguidos | Alta | L |
+| REN-11 | Abaratar Glow (21,5 ms medidos) | Media | M |
+| AUD-7 | Memoria en canciones largas | Alta | M |
+| UI-11, 12, 13 | Menos repintados de React y menos serialización | Media | M |
+
+### Oleada 3: peso, licencia y arranque
+
+| ID | Qué se hace | Ganancia | Tam. |
+|---|---|---|---|
+| PES-1 | **Decidir si el repo debe ser público** (hoy lo es, con `.claude/memory` dentro) | Privacidad | S |
+| PES-2 | Meter licencia, código y avisos de terceros en el zip | Cumplir GPL | S |
+| PES-3 | Modelos de stems en fp16 (falta escucharlos) | −59 MB | M |
+| PES-5 | Un solo ONNX Runtime | −21,6 MB | M |
+| PES-4, 16 | CI y lanzador de tests que no pare al primer fallo | Fiabilidad | S |
+
+### Oleada 4: estructura
+
+`VisualEngine.ts` en 9 pasos, `useStore.ts` por dominios, `App.css` y `EffectsPanel.tsx` en piezas (ARQ-8 a 20). Antes, un registro de tipos de capa (ARQ-12), que además abarata el emisor de partículas y Secuencia.
+
+### Oleada 5: inglés
+
+Identificadores, archivos y tests en inglés, y diccionario `en`/`es` para unos 1.000 textos (ARQ-22 primero: los tests buscan texto en español).
+
+## Fallo que ya existía
+
+`tests/e2e/bolas-svg.mjs` falla antes de tocar nada: los colores «Imagen» y «A elegir» no dan lo que el test espera.
+
+## Limitaciones y escalabilidad
+
+- 4K en tiempo real no es viable hoy a partir de 2 o 3 capas con efectos; el export sí puede.
+- Los proyectos viven en el navegador (IndexedDB): un perfil o puerto distinto los «esconde» (PES-8).
+- Añadir un tipo de capa toca unos 10 archivos (ARQ-12).
+- Tauri y WebGPU no compensan antes de la entrega.
+
+## Ideas (no se implementan sin tu OK)
+
+Una pieza en varios formatos · bloquear y aislar capas · marca de «escucha al sonido» en cada mando · guías y alinear · bucle perfecto por compases y GIF · zoom en la línea de tiempo · paleta del proyecto · panel de atajos · versiones con nombre · aviso de destellos. Detalle en 15-interfaz-producto.md.
