@@ -439,6 +439,32 @@ void main(void) {
   },
 
   /**
+   * The cheap glow: the silhouette blurred, tinted and laid behind. About the
+   * look of «Resplandor» for a fraction of its cost, since that one samples
+   * hundreds of points per pixel. It is a separate effect so that existing
+   * projects keep their picture. No inner glow.
+   */
+  {
+    type: 'fastGlow',
+    label: 'Resplandor rápido',
+    category: 'Luz y sombra',
+    kind: 'filter',
+    params: [
+      param('strength', 'Intensidad', { min: 0, max: 4, step: 0.1, default: 2, amount: 70 }),
+      param('size', 'Tamaño', { min: 1, max: 60, step: 0.5, default: 12, amount: 30 }),
+      colorParam('color', 'Color', 0xffffff),
+    ],
+    isNeutral: (v) => v.strength === 0,
+    create: () => new DropShadowFilter({ offset: { x: 0, y: 0 }, quality: 4 }),
+    apply: (f, v) => {
+      const s = f as DropShadowFilter
+      s.alpha = v.strength
+      s.blur = v.size
+      s.color = v.color
+    },
+  },
+
+  /**
    * Old film: grain, scratches, sepia and vignette.
    *
    * Two things make it reproducible, and both are project rules already written
