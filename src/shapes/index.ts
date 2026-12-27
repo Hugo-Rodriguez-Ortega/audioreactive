@@ -255,6 +255,8 @@ export const SHAPES: ShapeDef[] = [
   },
 ]
 
-export const SHAPE_MAP: Record<string, ShapeDef | undefined> = Object.fromEntries(
-  SHAPES.map((s) => [s.kind, s]),
+export const SHAPE_MAP: Record<string, ShapeDef | undefined> = Object.assign(
+  // No prototype: a file asking for type "constructor" must get `undefined`.
+  Object.create(null),
+  Object.fromEntries(SHAPES.map((s) => [s.kind, s]),),
 )

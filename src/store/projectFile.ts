@@ -37,7 +37,7 @@ import {
   type ProjectRecord,
   type SavedDoc,
 } from './persist'
-import { migrateDoc } from './migrations'
+import { migrateDoc, DOC_VERSION } from './migrations'
 
 const MAGIC = 'ARPROJ1'
 
@@ -120,6 +120,15 @@ export async function importProjectFile(file: File | Blob): Promise<ProjectRecor
   }
   if (manifest.version !== 1 || !Array.isArray(manifest.files)) {
     throw new Error('Versión de fichero de proyecto no reconocida')
+  }
+  // A truncated file would otherwise import as a project with half its files.
+  const sizes = manifest.files.map((f) => f.size)
+  const expected = headerSize + manifestLength + sizes.reduce((a, b) => a + b, 0)
+  if (!sizes.every((n) => Number.isInteger(n) && n >= 0) || expected !== file.size) {
+    throw new Error('El fichero de proyecto está incompleto o dañado')
+  }
+  if ((manifest.doc?.version ?? 0) > DOC_VERSION) {
+    throw new Error('Este proyecto es de una versión más nueva de la aplicación.')
   }
   // The CONTAINER is version 1, but the document inside can come from any
   // schema version: it is migrated before saving, so whatever lands in the

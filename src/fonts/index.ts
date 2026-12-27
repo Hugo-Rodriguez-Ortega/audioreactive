@@ -127,8 +127,10 @@ export const BUNDLED_FONTS: BundledFont[] = [
   },
 ]
 
-export const BUNDLED_MAP: Record<string, BundledFont | undefined> = Object.fromEntries(
-  BUNDLED_FONTS.map((f) => [f.id, f]),
+export const BUNDLED_MAP: Record<string, BundledFont | undefined> = Object.assign(
+  // No prototype: a file asking for type "constructor" must get `undefined`.
+  Object.create(null),
+  Object.fromEntries(BUNDLED_FONTS.map((f) => [f.id, f]),),
 )
 
 /** The one used when a project names none (or when its own does not exist). */

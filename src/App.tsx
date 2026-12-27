@@ -14,8 +14,8 @@ import {
   useSession,
   rememberAudio,
   duplicateLayerImage,
-  forgetLayerImage,
 } from './store/useSession'
+import { useProjects } from './store/useProjects'
 import { ProjectsPanel } from './ui/ProjectsPanel'
 import { TempoPanel } from './ui/TempoPanel'
 import { AudioPanel } from './ui/AudioPanel'
@@ -42,6 +42,7 @@ export default function App() {
   const selectEffects = useStore((s) => s.selectEffects)
 
   const glLost = useStore((s) => s.glLost)
+  const saveError = useProjects((s) => s.saveError)
   const audioError = useStore((s) => s.audioError)
   const setAudioError = useStore((s) => s.setAudioError)
   const autoGain = useStore((s) => s.autoGain)
@@ -105,7 +106,7 @@ export default function App() {
         if (useStore.getState().selectedEffectIds.length > 0) {
           removeSelectedEffects()
         } else {
-          for (const id of removeSelectedNodes()) forgetLayerImage(id)
+          removeSelectedNodes()
         }
         return
       }
@@ -185,6 +186,12 @@ export default function App() {
         that is not done today, so the honest thing is to say so and ask for a
         reload — the project is saved, nothing is lost.
       */}
+      {saveError && (
+        <div className="gl-lost" role="alert">
+          {saveError}
+        </div>
+      )}
+
       {glLost && (
         <div className="gl-lost" role="alert">
           La tarjeta gráfica ha reiniciado el contexto de vídeo y la

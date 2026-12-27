@@ -16,7 +16,7 @@ import {
 import { SHAPES } from '../shapes'
 import { svgATrazados } from '../shapes/svgImport'
 import { psdANodos, conMascara, MAX_CAPAS_PSD, type NodoImportado } from '../store/psdImport'
-import { rememberLayerImage, forgetLayerImage } from '../store/useSession'
+import { rememberLayerImage } from '../store/useSession'
 import { adoptObjectUrl, layerUrlKey } from '../store/objectUrls'
 import { activateCamera } from '../engine/cameras'
 import { explainMediaError } from '../engine/mediaErrors'
@@ -866,7 +866,7 @@ function LayerRow({
               // `removeNode` returns ALL the layers that go, including those
               // inside a group: otherwise their images stayed in IndexedDB
               // forever with nobody to claim them.
-              for (const id of removeNode(node.id)) forgetLayerImage(id)
+              removeNode(node.id)
             }}
             title={group ? 'Quitar grupo y su contenido' : 'Quitar capa'}
           >

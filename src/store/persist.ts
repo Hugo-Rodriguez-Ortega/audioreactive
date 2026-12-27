@@ -162,22 +162,27 @@ function openDb(): Promise<IDBDatabase> {
   })
 }
 
+/**
+ * One request in its own transaction. It settles when the transaction does, not
+ * when the request does: a write can be aborted at commit time (full quota), and
+ * every failure has to reach the caller or work is lost without a word.
+ */
 async function withStore<T>(
   store: string,
   mode: IDBTransactionMode,
   fn: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T | null> {
+  const db = await openDb()
   try {
-    const db = await openDb()
     return await new Promise<T | null>((resolve, reject) => {
       const tx = db.transaction(store, mode)
       const req = fn(tx.objectStore(store))
-      req.onsuccess = () => resolve(req.result ?? null)
-      req.onerror = () => reject(req.error)
-      tx.oncomplete = () => db.close()
+      tx.oncomplete = () => resolve(req.result ?? null)
+      tx.onerror = () => reject(tx.error ?? req.error)
+      tx.onabort = () => reject(tx.error ?? req.error)
     })
-  } catch {
-    return null
+  } finally {
+    db.close()
   }
 }
 
@@ -309,6 +314,20 @@ export async function deleteProject(id: string) {
   await withStore(PROJECTS, 'readwrite', (s) => s.delete(id))
   for (const key of await listProjectFileKeys(id)) {
     await deleteFileBlob(key)
+  }
+}
+
+/**
+ * Deletes the layer files whose layer is no longer in the document. It runs on
+ * open, when there is no history left that could bring a deleted layer back.
+ */
+export async function pruneLayerFiles(projectId: string, layerIds: ReadonlySet<string>) {
+  const prefix = `p:${projectId}:`
+  for (const key of await listProjectFileKeys(projectId)) {
+    const [kind, ...id] = key.slice(prefix.length).split(':')
+    if ((kind === 'layer' || kind === 'depth') && !layerIds.has(id.join(':'))) {
+      await deleteFileBlob(key)
+    }
   }
 }
 
