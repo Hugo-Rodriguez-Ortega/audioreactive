@@ -78,6 +78,12 @@ describe('la `d` de un SVG a polilíneas', () => {
   })
 })
 
+it('reads an arc whose flags are glued to the next number', () => {
+  expect(parsePathD('M0 0a5 5 0 0110 0')).toEqual(parsePathD('M0 0a5 5 0 0 1 10 0'))
+  expect(parsePathD('M0 0a5 5 0 01.5.5-1 2')).toEqual(parsePathD('M0 0a5 5 0 0 1 .5 .5 -1 2'))
+  expect(parsePathD('M0 0a5 5 0 0110 0')).toHaveLength(1)
+})
+
 describe('simplificar', () => {
   it('una recta se queda en sus extremos', () => {
     const recta = Array.from({ length: 20 }, (_, i) => ({ x: i, y: 0 }))
