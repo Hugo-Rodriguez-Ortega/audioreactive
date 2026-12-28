@@ -2610,6 +2610,8 @@ export class VisualEngine {
           def.applyTime(values, timeFlow)
         } else if (def.kind === 'echo') {
           def.applyEcho(values, echo)
+        } else if (def.kind === 'sequence') {
+          // Choosing the child to show is done with the group's children below.
         } else {
           const entry = view.filters.get(fx.id)
           if (entry) {

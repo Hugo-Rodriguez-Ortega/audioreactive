@@ -9,6 +9,7 @@ import { PATTERN_EFFECTS } from './defs/pattern'
 import { BALL_EFFECTS } from './defs/balls'
 import { TIME_EFFECTS } from './defs/time'
 import { TIME_DISPLACE_EFFECTS } from './defs/timeDisplace'
+import { SEQUENCE_EFFECTS } from './defs/sequence'
 
 /**
  * The effect catalogue.
@@ -29,6 +30,7 @@ export const EFFECTS: EffectDef[] = [
   ...TIME_EFFECTS,
   ...TIME_DISPLACE_EFFECTS,
   ...DEPTH_EFFECTS,
+  ...SEQUENCE_EFFECTS,
 ]
 
 export const EFFECT_MAP: Record<string, EffectDef | undefined> = Object.assign(

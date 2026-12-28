@@ -26,6 +26,7 @@ const ICONO: Record<Category, IconName> = {
   'Copias y simetría': 'copy',
   'Tiempo y rastro': 'clock',
   Profundidad: 'layers',
+  Grupo: 'film',
 }
 
 /** No case, no accents: «distorsion» has to find «Distorsión». */

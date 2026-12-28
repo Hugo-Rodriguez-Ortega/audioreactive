@@ -1,6 +1,6 @@
 # Secuencia (idea-16): diseño y traspaso
 
-**Estado: sin construir.** Solo hay lectura del código y diseño. No se ha escrito código, ni pasado tests, ni consultado a Hugo.
+**Estado: en construcción** (rama `sprint/secuencia`). Ver «Progreso» al final.
 
 ## Enfoque
 
@@ -47,3 +47,20 @@ Apartado del selector: mirar antes el que define fx-orbe (`sprint/orbe`, idea-14
 - Unitarias: detección de cruces, índice por instante, orden aleatorio estable y sin repeticiones.
 - e2e: scrub directo a T igual que reproducir hasta T; fotograma exportado igual al previsualizado; guardar y reabrir.
 - `pnpm check`, `pnpm test:e2e 5203` y golden. Textos nuevos en `src/i18n/en.ts`.
+
+## Decisiones tomadas al construir (2026-12-28, Hugo las cerró)
+
+- Corte seco. Sin mando de fundido.
+- Aleatorio = barajar: cada ciclo de N cambios es una permutación nueva, así que salen todas antes de repetir.
+- Mando «Cambia cada (golpes)», por defecto 1, sin modulación.
+- Graves o agudos: dos entradas del selector que comparten código, «Secuencia · graves» (20-150 Hz) y «Secuencia · agudos» (4-20 kHz). La banda se ve en el nombre del efecto. Ambas nacen en modo Golpe (`initialMod`).
+- Categoría «Grupo»; el apartado de efectos complejos de `sprint/orbe` se unifica al integrar.
+- El cruce se mide sobre la rejilla de 50 pasos/s del mapa de tiempo. Un golpe sube el valor a 1 en su propio paso y cae bajo 0,5 en ~20 ms, así que cada golpe cuenta una vez.
+
+## Progreso
+
+- [x] Módulo puro `src/engine/sequence.ts` (cruces, conteo, orden, unidades con máscara) + tests.
+- [x] Tipo `kind: 'sequence'`, categoría «Grupo», `initialMod` en `ParamDef`, efecto en `src/effects/defs/sequence.ts`, icono, textos en `en.ts`.
+- [ ] Mapa de cortes por grupo en `TimeMaps` (sync incluye grupos).
+- [ ] Motor: mostrar solo el hijo activo, conteo en vivo, pick y aviso en el panel.
+- [ ] e2e, golden, `pnpm check`.

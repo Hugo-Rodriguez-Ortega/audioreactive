@@ -1,5 +1,13 @@
 import type { Filter, TextureSource } from 'pixi.js'
-import { DEFAULT_MODULATION, normalizeStops, type ParamState, type RampStop } from '../store/tree'
+import {
+  DEFAULT_MODULATION,
+  DEFAULT_SHAPE,
+  normalizeStops,
+  type Band,
+  type ParamState,
+  type RampStop,
+  type Shape,
+} from '../store/tree'
 import type { DepthAdjust } from '../store/depthAdjust'
 
 /**
@@ -34,6 +42,7 @@ export const CATEGORIES = [
   'Copias y simetría',
   'Tiempo y rastro',
   'Profundidad',
+  'Grupo',
 ] as const
 export type Category = (typeof CATEGORIES)[number]
 
@@ -98,6 +107,12 @@ export interface ParamDef {
    * editing: pressing Enter in the first one should not insert anything.
    */
   multiline?: boolean
+  /**
+   * Where a numeric knob starts listening and how it responds, instead of the
+   * defaults (the whole spectrum, follow). Only for knobs that must be born
+   * tuned to something, like a trigger born on the kick.
+   */
+  initialMod?: { band: Band; shape: Partial<Shape> }
 }
 
 /**
@@ -284,6 +299,18 @@ export type EffectDef =
   | TrailEffectDef
   | TimeEffectDef
   | EchoEffectDef
+  | SequenceEffectDef
+
+/**
+ * A group effect that shows ONE child at a time, changing when its trigger
+ * crosses upwards (see `engine/sequence.ts`).
+ *
+ * It has no `apply`: the engine switches the group's children on and off, and
+ * the time maps precompute where the changes fall.
+ */
+export interface SequenceEffectDef extends EffectDefBase {
+  kind: 'sequence'
+}
 
 /** Neutral starting point, before any effect contributes. */
 export const IDENTITY_TRAIL = (): TrailDelta => ({
@@ -477,11 +504,12 @@ export function defaultParamState(p: ParamDef, inert = false): ParamState {
   if (p.control === 'text' || p.control === 'font' || p.control === 'svgs') {
     return { kind: 'text', value: p.defaultText ?? '' }
   }
-  return {
-    kind: 'number',
-    base: p.default,
-    mod: DEFAULT_MODULATION(inert ? 0 : p.amount),
+  const mod = DEFAULT_MODULATION(inert ? 0 : p.amount)
+  if (p.initialMod) {
+    mod.band = { ...p.initialMod.band }
+    mod.shape = { ...DEFAULT_SHAPE, ...p.initialMod.shape }
   }
+  return { kind: 'number', base: p.default, mod }
 }
 
 /** Packed `0xRRGGBB` to the 0..1 components a shader wants. */
