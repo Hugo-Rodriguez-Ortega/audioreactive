@@ -77,7 +77,7 @@ const cycle = (count) =>
       s.getState().addLayer(url, `l${i}`, 'image')
     }
     const others = [
-      () => s.getState().addShape('circle'),
+      () => s.getState().addShape('ellipse'),
       () => s.getState().addText(),
       () => s.getState().addGradient(),
       () => s.getState().addGroup(),
@@ -89,14 +89,14 @@ const cycle = (count) =>
       s.getState().addEffect(kind === 'mixed' ? effects[i % 4] : 'blur')
       await frame()
     }
-    const created = s.getState().layers.length
+    const countAll = (nodes) => nodes.reduce((sum, l) => sum + 1 + countAll(l.children ?? []), 0)
+    if (countAll(s.getState().layers) !== n) throw new Error('some layers were not created')
     for (const node of [...s.getState().layers]) {
       s.getState().removeNode(node.id)
       await frame()
     }
     for (const url of urls) URL.revokeObjectURL(url)
     await new Promise((r) => setTimeout(r, 1000))
-    return created
   }, { n: count, kind })
 
 await show('start')
