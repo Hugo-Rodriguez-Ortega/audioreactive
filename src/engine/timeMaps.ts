@@ -1,6 +1,6 @@
 import { audioEngine, energyOf } from './audio'
 import { fluxOf } from './bands'
-import { isNumberParam } from '../store/tree'
+import { isNumberParam, type Tempo } from '../store/tree'
 import {
   useStore,
   isGroup,
@@ -14,6 +14,7 @@ import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
 import { EFFECT_MAP } from '../effects/registry'
 import {
   IDENTITY_TIME,
+  type ParamDef,
 } from '../effects/types'
 import { spectrogramClient } from './spectrogramClient'
 import { STEM_FPS, STEM_RATE, filaEn, stemFrames } from './stemFrames'
@@ -158,14 +159,77 @@ export class TimeMaps {
    * run tell the same story.
    */
   private async computeTimeMap(efectos: EffectInstance[]): Promise<Float64Array> {
-    const { tempo, lfos, duration } = useStore.getState()
+    const { tempo, duration } = useStore.getState()
     const rate = TIME_MAP_RATE
     // With no audio there is no clock advancing, but the offline render can ask
     // for any instant: 10 minutes of table cover any reasonable use.
     const seconds = duration > 0 ? duration + 1 : 600
     const steps = Math.max(2, Math.round(seconds * rate))
     const dt = 1 / rate
+    const señales = await this.signalsFor(efectos, steps, dt, seconds)
 
+    // The speed at each step: every effect evaluated as `animate` would.
+    const speedAt = (i: number): number => {
+      const delta = IDENTITY_TIME()
+      for (const fx of efectos) {
+        const def = EFFECT_MAP[fx.type]
+        if (def?.kind !== 'time') continue
+        const values = this.valuesAt(fx, def.params, i, dt, señales, tempo)
+        def.applyTime(values, delta)
+      }
+      return Math.max(1 / 16, Math.min(16, delta.speed))
+    }
+
+    return buildTimeMap(speedAt, steps, rate)
+  }
+
+  /**
+   * One effect's already modulated numeric values at step `i`, with the same
+   * maths as `animate` (`modulate`, keyframes, randomiser).
+   */
+  private valuesAt(
+    fx: EffectInstance,
+    params: readonly ParamDef[],
+    i: number,
+    dt: number,
+    señales: Map<string, Float32Array | null>,
+    tempo: Tempo,
+  ): Record<string, number> {
+    const values: Record<string, number> = {}
+    for (const p of params) {
+      const state = fx.params[p.key]
+      if (!state || !isNumberParam(state)) {
+        values[p.key] = p.default
+        continue
+      }
+      const curva = señales.get(`${fx.id}:${p.key}`)
+      const señal = curva ? curva[Math.min(i, curva.length - 1)] : 0
+      // With keyframes, the base is also read at THIS step's instant.
+      values[p.key] = modulate(baseAt(state, i * dt), señal, state.mod.amount, p.min, p.max)
+      // The randomizer moves «Velocidad» too: the map has to see it or the
+      // exported video's position would not be the preview's.
+      const azar = fx.random
+      if (azar && azar.amount !== 0 && isRandomizable(p)) {
+        const r = randomSignal(fx.id, p.key, azar, tempo, i * dt)
+        values[p.key] = withRandom(values[p.key], r, azar.amount, p.min, p.max)
+      }
+    }
+    return values
+  }
+
+  /**
+   * Every signal the given effects' controls need, step by step over `steps`
+   * instants: LFOs analytically, instruments and the mix measured on the
+   * spectrogram, then the same shaping as the live path.
+   */
+  private async signalsFor(
+    efectos: EffectInstance[],
+    steps: number,
+    dt: number,
+    seconds: number,
+  ): Promise<Map<string, Float32Array | null>> {
+    const { tempo, lfos } = useStore.getState()
+    const rate = TIME_MAP_RATE
     // Is the spectrogram needed? Only if some control hangs from the sound.
     const necesitaAudio = efectos.some((e) =>
       Object.values(e.params).some(
@@ -181,7 +245,7 @@ export class TimeMaps {
     const señales = new Map<string, Float32Array | null>()
     for (const fx of efectos) {
       const def = EFFECT_MAP[fx.type]
-      if (def?.kind !== 'time') continue
+      if (!def) continue
       for (const p of def.params) {
         const state = fx.params[p.key]
         // A control that is not a number has no signal: it is not modulated.
@@ -250,37 +314,7 @@ export class TimeMaps {
       }
     }
 
-    // The speed at each step: every effect evaluated as `animate` would.
-    const speedAt = (i: number): number => {
-      const delta = IDENTITY_TIME()
-      for (const fx of efectos) {
-        const def = EFFECT_MAP[fx.type]
-        if (def?.kind !== 'time') continue
-        const values: Record<string, number> = {}
-        for (const p of def.params) {
-          const state = fx.params[p.key]
-          if (!state || !isNumberParam(state)) {
-            values[p.key] = p.default
-            continue
-          }
-          const curva = señales.get(`${fx.id}:${p.key}`)
-          const señal = curva ? curva[Math.min(i, curva.length - 1)] : 0
-          // With keyframes, the base is also read at THIS step's instant.
-          values[p.key] = modulate(baseAt(state, i * dt), señal, state.mod.amount, p.min, p.max)
-          // The randomizer moves «Velocidad» too: the map has to see it or the
-          // exported video's position would not be the preview's.
-          const azar = fx.random
-          if (azar && azar.amount !== 0 && isRandomizable(p)) {
-            const r = randomSignal(fx.id, p.key, azar, tempo, i * dt)
-            values[p.key] = withRandom(values[p.key], r, azar.amount, p.min, p.max)
-          }
-        }
-        def.applyTime(values, delta)
-      }
-      return Math.max(1 / 16, Math.min(16, delta.speed))
-    }
-
-    return buildTimeMap(speedAt, steps, rate)
+    return señales
   }
 
   /**
