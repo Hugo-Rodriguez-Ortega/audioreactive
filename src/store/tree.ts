@@ -1016,15 +1016,15 @@ export function allLayers(nodes: LayerNode[]): Layer[] {
 // `points` (a path's) are left out too: the engine reads them every frame when
 // drawing the shape, and dragging a point must not reconcile the whole tree.
 const SIN_ESTRUCTURA = new Set(['params', 'transform', 'points'])
-const structuralKeys = new WeakMap<LayerNode[], string>()
+// Only the last tree: keyed by tree, the undo history kept 80 of these alive.
+let lastKey: { nodes: LayerNode[]; key: string } | null = null
 export function structuralKey(nodes: LayerNode[]): string {
   // Used as a store selector: it runs on every change of anything.
-  let key = structuralKeys.get(nodes)
-  if (key === undefined) {
-    key = JSON.stringify(nodes, (clave, valor) => (SIN_ESTRUCTURA.has(clave) ? 0 : valor))
-    structuralKeys.set(nodes, key)
+  if (lastKey?.nodes !== nodes) {
+    const key = JSON.stringify(nodes, (clave, valor) => (SIN_ESTRUCTURA.has(clave) ? 0 : valor))
+    lastKey = { nodes, key }
   }
-  return key
+  return lastKey.key
 }
 
 /**
