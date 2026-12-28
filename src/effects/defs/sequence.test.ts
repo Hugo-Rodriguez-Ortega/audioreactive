@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { defaultParamState } from '../types'
 import { SEQUENCE_EFFECTS } from './sequence'
 
+const modOf = (st: ReturnType<typeof defaultParamState>) =>
+  st.kind === 'number' && st.mod.kind === 'audio' ? st.mod : null
+
 describe('sequence effect', () => {
   const [graves, agudos] = SEQUENCE_EFFECTS
 
@@ -14,14 +17,14 @@ describe('sequence effect', () => {
   it('born on the kick in hit mode, and on the treble in the other entry', () => {
     const trigger = graves.params[0]
     const mod = defaultParamState(trigger)
-    expect(mod.kind === 'number' && mod.mod.band).toEqual({ low: 20, high: 150 })
-    expect(mod.kind === 'number' && mod.mod.shape.mode).toBe('trigger')
+    expect(modOf(mod)?.band).toEqual({ low: 20, high: 150 })
+    expect(modOf(mod)?.shape.mode).toBe('trigger')
     const otro = defaultParamState(agudos.params[0])
-    expect(otro.kind === 'number' && otro.mod.band.low).toBe(4000)
+    expect(modOf(otro)?.band.low).toBe(4000)
   })
 
   it('an old project completing the knob keeps it still', () => {
     const mod = defaultParamState(graves.params[0], true)
-    expect(mod.kind === 'number' && mod.mod.amount).toBe(0)
+    expect(modOf(mod)?.amount).toBe(0)
   })
 })

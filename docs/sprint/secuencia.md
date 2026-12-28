@@ -61,6 +61,6 @@ Apartado del selector: mirar antes el que define fx-orbe (`sprint/orbe`, idea-14
 
 - [x] Módulo puro `src/engine/sequence.ts` (cruces, conteo, orden, unidades con máscara) + tests.
 - [x] Tipo `kind: 'sequence'`, categoría «Grupo», `initialMod` en `ParamDef`, efecto en `src/effects/defs/sequence.ts`, icono, textos en `en.ts`.
-- [ ] Mapa de cortes por grupo en `TimeMaps` (sync incluye grupos).
+- [x] Mapa de cortes por grupo en `TimeMaps`: `syncCuts` (grupos), `changesAt`, `ready` espera a los cortes. Cálculo de señales y valores extraído de `computeTimeMap` a `signalsFor` y `valuesAt`, compartidos con los mapas de vídeo.
 - [ ] Motor: mostrar solo el hijo activo, conteo en vivo, pick y aviso en el panel.
 - [ ] e2e, golden, `pnpm check`.
