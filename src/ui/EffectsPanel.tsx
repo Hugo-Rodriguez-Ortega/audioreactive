@@ -201,6 +201,14 @@ export function EffectsPanel() {
           </p>
         )}
 
+      {/* «Secuencia» enseña a los hijos de un grupo: sobre una capa suelta no
+          hay a quién enseñar, y parecería un efecto roto. */}
+      {effects.some((e) => EFFECT_MAP[e.type]?.kind === 'sequence') && layer.kind !== 'group' && (
+        <p className="hint no-margin warn-hint">
+          {t('«Secuencia» muestra un hijo cada vez: solo funciona en un grupo.')}
+        </p>
+      )}
+
       {/* Zoom y giro transforman el rastro acumulado: sin rastro no hay nada
           que transformar, y el efecto parecería roto. */}
       {effects.some((e) => e.type === 'trailZoom' || e.type === 'trailSpin') &&

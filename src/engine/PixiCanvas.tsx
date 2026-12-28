@@ -115,7 +115,8 @@ export function PixiCanvas() {
       return { x: e.clientX - caja.left, y: e.clientY - caja.top }
     }
     const medir: Medir = (ids) => localEngine.current?.selectionQuads(ids) ?? []
-    const oculto = (id: string) => localEngine.current?.isOutOfSpan(id) ?? false
+    const oculto = (id: string) =>
+      (localEngine.current?.isOutOfSpan(id) || localEngine.current?.isHiddenBySequence(id)) ?? false
 
     /*
       Double click: on a selected group, it enters and picks the child

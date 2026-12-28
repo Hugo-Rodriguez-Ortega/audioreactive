@@ -174,6 +174,7 @@ export const EN: Record<string, string> = {
   "Desenfoque rápido": "Fast blur",
   "Repujado": "Emboss",
   "Tiempo y rastro": "Time and trails",
+  "«Secuencia» muestra un hijo cada vez: solo funciona en un grupo.": "'Sequence' shows one child at a time: it only works on a group.",
   "Grupo": "Group",
   "Secuencia · graves": "Sequence · bass",
   "Secuencia · agudos": "Sequence · treble",

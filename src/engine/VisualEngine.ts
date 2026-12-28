@@ -29,6 +29,7 @@ import {
   useStore,
   isGroup,
   type EffectInstance,
+  type Group,
   type Layer,
   type LayerNode,
   type LayerTransform,
@@ -78,6 +79,7 @@ import {
 } from './shaping'
 import { cameraPlaceholder, downscale, wrapDiff, loadVideoElement, videoTexture, loadTextureFromUrl } from './mediaElements'
 import { TimeMaps } from './timeMaps'
+import { SEQUENCE_LEVEL, childIndex, unidades } from './sequence'
 import { Signals } from './signals'
 export { downscale } from './mediaElements'
 
@@ -468,6 +470,71 @@ export class VisualEngine {
   /** Is the node outside its span at this instant? */
   isOutOfSpan(id: string): boolean {
     return this.fueraDeTramo.has(id)
+  }
+
+  /**
+   * Is the child hidden because its group's Sequence shows another one right
+   * now? Picking treats it as not visible, like a node outside its span.
+   */
+  isHiddenBySequence(id: string): boolean {
+    return this.ocultosSecuencia.has(id)
+  }
+
+  /** The children a Sequence group hides this frame, and the changes seen live. */
+  private ocultosSecuencia = new Set<string>()
+  private secuenciaVivo = new Map<string, { prev: number; cuenta: number }>()
+
+  /**
+   * The children of a group that get drawn this frame.
+   *
+   * With a Sequence effect only one unit shows (a child, or a mask with the
+   * node it clips). The others are switched off, and they do not count for the
+   * choice: hidden ones were already left out in `unidades`. Changes come from
+   * the precomputed table in song time, or are counted live with audio coming
+   * from the input, where there is no song to precompute over.
+   */
+  private hijosVisibles(
+    grupo: Group,
+    seq: { fx: EffectInstance; values: ParamValues } | null,
+  ): LayerNode[] {
+    if (!seq) return grupo.children
+    const { fx, values } = seq
+    const unidad = unidades(
+      grupo.children.map((c) => ({ id: c.id, visible: c.visible, mascara: !!c.maskMode })),
+    )
+    const cuenta = audioEngine.liveActive
+      ? this.contarVivo(fx.id, values.trigger ?? 0)
+      : this.timeMaps.changesAt(fx.id, this.songTime)
+    const idx = childIndex(cuenta, values.every ?? 1, unidad.length, values.order === 1, seedFromId(fx.id))
+    const mostrar = new Set(idx >= 0 ? unidad[idx] : [])
+    const salida: LayerNode[] = []
+    for (const hijo of grupo.children) {
+      if (!hijo.visible) continue
+      if (mostrar.has(hijo.id)) {
+        this.ocultosSecuencia.delete(hijo.id)
+        salida.push(hijo)
+        continue
+      }
+      // Hidden here, but still in the tree: its surface stays out of the
+      // render until it is its turn again.
+      this.ocultosSecuencia.add(hijo.id)
+      const view = this.views.get(hijo.id)
+      if (view?.surface) view.surface.renderable = false
+    }
+    return salida
+  }
+
+  /**
+   * Counts the changes of a Sequence trigger live: a rise across the level is
+   * one change. Shortcut: the live counter starts at zero when the effect
+   * first runs and is never released for deleted effects (a few numbers).
+   */
+  private contarVivo(id: string, valor: number): number {
+    const previo = this.secuenciaVivo.get(id) ?? { prev: valor, cuenta: 0 }
+    if (previo.prev < SEQUENCE_LEVEL && valor >= SEQUENCE_LEVEL) previo.cuenta++
+    previo.prev = valor
+    this.secuenciaVivo.set(id, previo)
+    return previo.cuenta
   }
 
   /**
@@ -2589,6 +2656,7 @@ export class VisualEngine {
       const trail = IDENTITY_TRAIL()
       const echo = IDENTITY_ECHO()
       const timeFlow = IDENTITY_TIME()
+      let seq: { fx: EffectInstance; values: ParamValues } | null = null
 
       // The depth map, if any effect on the layer reads it.
       this.ensureDepth(view, node, format)
@@ -2611,7 +2679,8 @@ export class VisualEngine {
         } else if (def.kind === 'echo') {
           def.applyEcho(values, echo)
         } else if (def.kind === 'sequence') {
-          // Choosing the child to show is done with the group's children below.
+          // The choice of child is made with the group's children below.
+          seq = { fx, values }
         } else {
           const entry = view.filters.get(fx.id)
           if (entry) {
@@ -2673,7 +2742,7 @@ export class VisualEngine {
         view.container.scale.set(sx, sy)
         view.container.rotation = radians
         view.container.position.set(format.width / 2 + dx, format.height / 2 + dy)
-        this.animate(node.children, dt, format, frozen)
+        this.animate(this.hijosVisibles(node, seq), dt, format, frozen)
       } else {
         /*
           El contenido de la capa: la imagen cargada, la forma dibujada o el
