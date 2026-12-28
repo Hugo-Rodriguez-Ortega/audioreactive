@@ -1,5 +1,13 @@
 import type { Filter, TextureSource } from 'pixi.js'
-import { DEFAULT_MODULATION, normalizeStops, type ParamState, type RampStop } from '../store/tree'
+import {
+  DEFAULT_MODULATION,
+  DEFAULT_SHAPE,
+  normalizeStops,
+  type Band,
+  type ParamState,
+  type RampStop,
+  type Shape,
+} from '../store/tree'
 import type { DepthAdjust } from '../store/depthAdjust'
 
 /**
@@ -34,6 +42,7 @@ export const CATEGORIES = [
   'Copias y simetría',
   'Tiempo y rastro',
   'Profundidad',
+  'Grupo',
 ] as const
 export type Category = (typeof CATEGORIES)[number]
 
@@ -74,7 +83,7 @@ export interface ParamDef {
    * numbers in disguise, and they are why `ParamState` became a discriminated
    * union in v10.
    */
-  control?: 'color' | 'ramp' | 'text' | 'options' | 'font' | 'svgs'
+  control?: 'color' | 'ramp' | 'text' | 'options' | 'font' | 'svgs' | 'weights'
   /**
    * Labels for an `'options'` knob. The stored value is the INDEX.
    *
@@ -98,6 +107,12 @@ export interface ParamDef {
    * editing: pressing Enter in the first one should not insert anything.
    */
   multiline?: boolean
+  /**
+   * Where a numeric knob starts listening and how it responds, instead of the
+   * defaults (the whole spectrum, follow). Only for knobs that must be born
+   * tuned to something, like a trigger born on the kick.
+   */
+  initialMod?: { band: Band; shape: Partial<Shape> }
 }
 
 /**
@@ -272,7 +287,89 @@ export interface TimeEffectDef extends EffectDefBase {
 }
 
 /**
- * Four kinds. Scale, rotation and position used to be another one, but they
+ * How a control's samples over the song become events.
+ *
+ * `'integral'`: one event each time its running total reaches a whole number (a
+ * control in «per second» gives that many). `'rise'`: one event each time it
+ * crosses 0.5 upwards.
+ */
+export type GroupEventRule = 'integral' | 'rise'
+
+/** A group effect's controls over the song (see `engine/groupHistory.ts`). */
+export interface GroupPast {
+  /** The events' instants, in order. */
+  readonly events: ArrayLike<number>
+  /** The value a control had at an instant. */
+  at(key: string, t: number): number
+  /** A control's running total up to an instant. */
+  integral(key: string, t: number): number
+}
+
+/** One of the contents a group effect draws: a child, or one with its mask. */
+export interface GroupChild {
+  id: string
+  /** Half the diagonal of what it shows, in stage pixels at its own size. */
+  radius: number
+}
+
+export interface GroupContext {
+  width: number
+  height: number
+  seed: number
+  songTime: number
+  past: GroupPast
+  children: readonly GroupChild[]
+}
+
+/** One copy of a child, in stage pixels from the group's centre. */
+export interface GroupCopy {
+  /** Index into `GroupContext.children`. */
+  child: number
+  x: number
+  y: number
+  /** 1 = the size the child has on its own. */
+  scaleX: number
+  scaleY: number
+  /** Radians. */
+  rotation: number
+  alpha: number
+}
+
+/**
+ * Decides WHERE a group's children are drawn, and how many times.
+ *
+ * The children stop being drawn on their own: each is painted to a texture and
+ * what shows is the copies. One per group (see `fitGroupEffects`).
+ */
+export interface GroupEffectDef extends EffectDefBase {
+  kind: 'group'
+  /** The control that decides the events, and how. */
+  events: { param: string; rule: GroupEventRule }
+  /** The other controls `place` reads from `past`. */
+  past: string[]
+  /** Seconds the effect has already been running at second 0. */
+  lead?: number
+  /** The copies at this instant, from back to front. Pure: no state, no `Math.random()`. */
+  place(values: ParamValues, ctx: GroupContext, statics: StaticParams): GroupCopy[]
+}
+
+/**
+ * Leaves a node with the group effects it can have: none on a layer, and only
+ * the first one on a group. Returns the SAME list if there is nothing to drop.
+ */
+export function fitGroupEffects<T extends { type: string }>(
+  effects: T[],
+  inGroup: boolean,
+  isGroupEffect: (type: string) => boolean,
+): T[] {
+  const first = inGroup ? effects.find((e) => isGroupEffect(e.type)) : undefined
+  return effects.some((e) => e !== first && isGroupEffect(e.type))
+    ? effects.filter((e) => e === first || !isGroupEffect(e.type))
+    : effects
+}
+
+/**
+ * Five kinds. Scale, rotation and position used to be another one, but they
  * are a property of the node now (see `store/transform.ts`): reordering them in
  * the chain never changed anything, because they accumulate commutatively.
  * What is left in the chain is exactly what the order DOES affect — plus the
@@ -284,6 +381,7 @@ export type EffectDef =
   | TrailEffectDef
   | TimeEffectDef
   | EchoEffectDef
+  | GroupEffectDef
 
 /** Neutral starting point, before any effect contributes. */
 export const IDENTITY_TRAIL = (): TrailDelta => ({
@@ -461,6 +559,45 @@ export function svgListParam(key: string, label: string): ParamDef {
 }
 
 /**
+ * How often each of a group's children is picked, as `{ childId: weight }`.
+ *
+ * A TEXT state holding JSON, like `svgListParam`. A child that is not listed
+ * weighs 1, so a group nobody has touched shares out evenly. The ids belong to
+ * ONE group: `cloneNode` translates them and a preset drops them.
+ */
+export function weightsParam(key: string, label: string): ParamDef {
+  return {
+    key,
+    label,
+    min: 0,
+    max: 1,
+    step: 1,
+    default: 0,
+    amount: 0,
+    amountMax: 100,
+    control: 'weights',
+    defaultText: '',
+  }
+}
+
+/** Reads a `weightsParam`. Whatever does not make sense is left out. */
+export function decodeWeights(text: string): Record<string, number> {
+  try {
+    const raw: unknown = JSON.parse(text || '{}')
+    if (!raw || typeof raw !== 'object') return {}
+    return Object.fromEntries(
+      Object.entries(raw).filter(([, w]) => typeof w === 'number' && w >= 0 && Number.isFinite(w)),
+    )
+  } catch {
+    return {}
+  }
+}
+
+/** Knobs whose value is stored as a text, whatever the panel draws for them. */
+const isTextControl = (p: ParamDef) =>
+  p.control === 'text' || p.control === 'font' || p.control === 'svgs' || p.control === 'weights'
+
+/**
  * The starting state of ONE knob, according to the kind of value it declares.
  *
  * The single place that translates from the effect contract (`ParamDef`) to the
@@ -474,14 +611,15 @@ export function svgListParam(key: string, label: string): ParamDef {
  */
 export function defaultParamState(p: ParamDef, inert = false): ParamState {
   if (p.control === 'ramp') return { kind: 'ramp', stops: normalizeStops(p.defaultStops) }
-  if (p.control === 'text' || p.control === 'font' || p.control === 'svgs') {
+  if (isTextControl(p)) {
     return { kind: 'text', value: p.defaultText ?? '' }
   }
-  return {
-    kind: 'number',
-    base: p.default,
-    mod: DEFAULT_MODULATION(inert ? 0 : p.amount),
+  const mod = DEFAULT_MODULATION(inert ? 0 : p.amount)
+  if (p.initialMod) {
+    mod.band = { ...p.initialMod.band }
+    mod.shape = { ...DEFAULT_SHAPE, ...p.initialMod.shape }
   }
+  return { kind: 'number', base: p.default, mod }
 }
 
 /** Packed `0xRRGGBB` to the 0..1 components a shader wants. */

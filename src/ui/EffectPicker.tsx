@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import { useRef, useState } from 'react'
-import { CATEGORIES, EFFECTS, type Category } from '../effects/registry'
+import { CATEGORIES as TODAS, EFFECTS as CATALOGO, isGroupEffect, type Category } from '../effects/registry'
 import { Icon, type IconName } from './Icon'
 
 /**
@@ -26,7 +26,12 @@ const ICONO: Record<Category, IconName> = {
   'Copias y simetría': 'copy',
   'Tiempo y rastro': 'clock',
   Profundidad: 'layers',
+  Grupo: 'film',
 }
+
+// Group effects are not part of the chain: they have their own section above it.
+const EFFECTS = CATALOGO.filter((e) => !isGroupEffect(e.type))
+const CATEGORIES = TODAS.filter((c) => EFFECTS.some((e) => e.category === c))
 
 /** No case, no accents: «distorsion» has to find «Distorsión». */
 const plano = (s: string) =>

@@ -3,6 +3,7 @@ import { TextureSource, UPDATE_PRIORITY, Application, CanvasTextMetrics, Contain
 import { audioEngine, } from './audio'
 import {
   ancestorsOf,
+  allNodes,
   findNode as findNodeIn,
   isNumberParam,
   mapNode,
@@ -29,6 +30,7 @@ import {
   useStore,
   isGroup,
   type EffectInstance,
+  type Group,
   type Layer,
   type LayerNode,
   type LayerTransform,
@@ -61,6 +63,7 @@ import {
   IDENTITY_TRAIL,
   type EchoDelta,
   type EffectDef,
+  type GroupEffectDef,
   type ParamValues,
   type RenderContext,
   type StaticParams,
@@ -78,6 +81,7 @@ import {
 } from './shaping'
 import { cameraPlaceholder, downscale, wrapDiff, loadVideoElement, videoTexture, loadTextureFromUrl } from './mediaElements'
 import { TimeMaps } from './timeMaps'
+import { GroupHistory, LIVE_HISTORY_RATE } from './groupHistory'
 import { Signals } from './signals'
 export { downscale } from './mediaElements'
 
@@ -235,6 +239,28 @@ interface GradientView {
   key: string
 }
 
+/**
+ * A child of a group with a group effect: painted to a texture, never on stage.
+ */
+interface SwarmChild {
+  /** Stands in for the group as the child's parent. Out of PixiJS's tree. */
+  stash: Container
+  rt: RenderTexture
+  /** The part of `rt` with something in it: what the copies draw. */
+  crop: Texture
+}
+
+/** What a group effect draws with. */
+interface SwarmView {
+  /** Hangs from the group's container: its placement and its chain apply to it. */
+  holder: Container
+  children: Map<string, SwarmChild>
+  sprites: Sprite[]
+  size: string
+  /** Live input has no song to analyse beforehand: the history is written as it goes. */
+  live: { fxId: string; history: GroupHistory } | null
+}
+
 /** The PixiJS objects that bring a document node to life (layer or group). */
 interface LayerView {
   container: Container
@@ -279,6 +305,8 @@ interface LayerView {
   chainKey: string // a signature of the active chain, so it is not rebuilt every frame
   trail: TrailState | null
   echo: EchoState | null
+  /** Only on groups with a group effect. */
+  swarm: SwarmView | null
   /**
    * The node's output to a stable texture. It is needed when the node is a mask
    * or is masked: the clipping filter needs a texture that does NOT change
@@ -644,6 +672,7 @@ export class VisualEngine {
         this.dropDepth(view)
         this.dropTrail(view)
         this.dropEcho(view)
+        this.dropSwarm(view)
         this.dropOffscreen(view)
         view.present?.destroy()
         view.matte?.destroy()
@@ -693,10 +722,11 @@ export class VisualEngine {
   }
 
   /** Reconciles one level of the tree inside its parent container. */
-  private syncLevel(nodes: LayerNode[], parent: Container) {
+  private syncLevel(nodes: LayerNode[], level: Container, swarm: SwarmView | null = null) {
     const { format } = useStore.getState()
 
     nodes.forEach((node, i) => {
+      const parent = swarm?.children.get(node.id)?.stash ?? level
       const view = this.views.get(node.id) ?? this.createView(node.id)
 
       // A hidden mask does not clip: it behaves as if it were not there.
@@ -740,7 +770,9 @@ export class VisualEngine {
       // nothing. To keep it from being drawn it is enough that it is out of the
       // tree, which `present()` already takes care of.
       surface.visible = node.visible
-      surface.blendMode = node.blend
+      // Under a group effect the blend belongs to the copies: over the empty
+      // texture the child is painted to, «multiply» would give black.
+      surface.blendMode = swarm ? 'normal' : node.blend
       // Index 0 of the document is drawn on TOP: in PixiJS, a higher zIndex.
       surface.zIndex = nodes.length - i
 
@@ -764,7 +796,7 @@ export class VisualEngine {
         // turn around the centre, not the top-left corner.
         view.container.pivot.set(format.width / 2, format.height / 2)
         view.container.sortableChildren = true
-        this.syncLevel(node.children, view.container)
+        this.syncLevel(node.children, view.container, this.syncSwarm(view, node, format))
       } else {
         view.clip = node.clip
         view.pingPong = node.pingPong
@@ -907,6 +939,7 @@ export class VisualEngine {
       chainKey: '',
       trail: null,
       echo: null,
+      swarm: null,
       offscreen: null,
       offscreenSize: '',
       video: null,
@@ -1144,6 +1177,202 @@ export class VisualEngine {
     }
     walk(useStore.getState().layers)
     return max
+  }
+
+  /** A group's effect in charge, if it has one. */
+  private groupEffect(node: Group): { fx: EffectInstance; def: GroupEffectDef } | null {
+    for (const fx of node.effects) {
+      const def = fx.enabled ? EFFECT_MAP[fx.type] : undefined
+      if (def?.kind === 'group') return { fx, def }
+    }
+    return null
+  }
+
+  /** Prepares (or releases) what a group effect draws with. */
+  private syncSwarm(
+    view: LayerView,
+    node: Group,
+    format: { width: number; height: number },
+  ): SwarmView | null {
+    if (!this.groupEffect(node)) {
+      this.dropSwarm(view)
+      return null
+    }
+    const size = `${format.width}x${format.height}@${this.exportScale}`
+    const swarm = (view.swarm ??= {
+      holder: new Container(),
+      children: new Map(),
+      sprites: [],
+      size,
+      live: null,
+    })
+    if (swarm.holder.parent !== view.container) view.container.addChild(swarm.holder)
+
+    const ids = new Set(node.children.map((c) => c.id))
+    for (const [id, child] of swarm.children) {
+      if (ids.has(id) && swarm.size === size) continue
+      this.dropSwarmChild(swarm, child)
+      swarm.children.delete(id)
+    }
+    swarm.size = size
+    for (const id of ids) {
+      if (swarm.children.has(id)) continue
+      const rt = RenderTexture.create({
+        width: format.width,
+        height: format.height,
+        resolution: this.exportScale,
+        // A copy is usually much smaller than the stage: without them, its
+        // edges shimmer as it moves.
+        autoGenerateMipmaps: true,
+      })
+      const stash = new Container()
+      stash.sortableChildren = true
+      const crop = new Texture({ source: rt.source, frame: new Rectangle(0, 0, format.width, format.height) })
+      swarm.children.set(id, { stash, rt, crop })
+    }
+    return swarm
+  }
+
+  private dropSwarmChild(swarm: SwarmView, child: SwarmChild) {
+    for (const s of swarm.sprites) if (s.texture === child.crop) s.texture = Texture.EMPTY
+    // What hangs from the stash belongs to the child's own view.
+    child.stash.removeChildren()
+    child.stash.destroy()
+    child.crop.destroy()
+    child.rt.destroy(true)
+  }
+
+  private dropSwarm(view: LayerView) {
+    const swarm = view.swarm
+    if (!swarm) return
+    for (const child of swarm.children.values()) this.dropSwarmChild(swarm, child)
+    swarm.holder.destroy({ children: true })
+    view.swarm = null
+  }
+
+  /** Is it painted for a group effect to copy, and not where it says it is? */
+  private isSwarmed(object: Container): boolean {
+    let top = object
+    while (top.parent) top = top.parent
+    return [...this.views.values()].some(
+      (v) => v.swarm && [...v.swarm.children.values()].some((c) => c.stash === top),
+    )
+  }
+
+  /**
+   * Paints each child to its texture and places the copies the effect asks for.
+   *
+   * It goes after animating the children, so the copies carry whatever they are
+   * doing on this frame.
+   */
+  private drawSwarm(
+    view: LayerView,
+    node: Group,
+    { fx, def }: { fx: EffectInstance; def: GroupEffectDef },
+    values: ParamValues,
+    format: { width: number; height: number },
+  ) {
+    const swarm = view.swarm
+    if (!swarm) return
+    const past = audioEngine.liveActive
+      ? this.liveHistory(swarm, fx, def, values)
+      : this.timeMaps.historyOf(fx.id)
+    if (!past) return
+
+    const drawn: { child: SwarmChild; radius: number; id: string; blend: LayerNode['blend']; ax: number; ay: number }[] = []
+    for (const hijo of node.children) {
+      const child = swarm.children.get(hijo.id)
+      const own = this.views.get(hijo.id)
+      // A mask is not one of the contents: it already clips the one below.
+      if (!child || !own || !hijo.visible || child.stash.children.length === 0) continue
+      const box = own.container.getLocalBounds().clone()
+      own.container.updateLocalTransform()
+      box.applyMatrix(own.container.localTransform)
+      if (!(box.maxX > box.minX) || !(box.maxY > box.minY)) continue
+
+      this.app.renderer.render({ container: child.stash, target: child.rt, clear: true })
+      child.rt.source.updateMipmaps()
+
+      // An effect can spill out of the content's box; without any, only the box
+      // is worth drawing.
+      const limpio = allNodes([hijo]).every((n) => n.maskMode === null && !n.effects.some((e) => e.enabled))
+      const x0 = limpio ? Math.max(0, Math.floor(box.minX) - 1) : 0
+      const y0 = limpio ? Math.max(0, Math.floor(box.minY) - 1) : 0
+      const x1 = limpio ? Math.min(format.width, Math.ceil(box.maxX) + 1) : format.width
+      const y1 = limpio ? Math.min(format.height, Math.ceil(box.maxY) + 1) : format.height
+      if (x1 <= x0 || y1 <= y0) continue
+      const { frame } = child.crop
+      if (frame.x !== x0 || frame.y !== y0 || frame.width !== x1 - x0 || frame.height !== y1 - y0) {
+        frame.x = x0
+        frame.y = y0
+        frame.width = x1 - x0
+        frame.height = y1 - y0
+        child.crop.orig.width = frame.width
+        child.crop.orig.height = frame.height
+        child.crop.update()
+      }
+      drawn.push({
+        child,
+        id: hijo.id,
+        blend: hijo.blend,
+        radius: Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 2,
+        // It turns around the middle of what it shows, not of the stage.
+        ax: ((box.minX + box.maxX) / 2 - x0) / (x1 - x0),
+        ay: ((box.minY + box.maxY) / 2 - y0) / (y1 - y0),
+      })
+    }
+
+    const copies = def.place(
+      values,
+      {
+        width: format.width,
+        height: format.height,
+        seed: seedFromId(fx.id),
+        songTime: this.songTime,
+        past,
+        children: drawn,
+      },
+      staticParams(fx, def),
+    )
+    while (swarm.sprites.length < copies.length) {
+      const s = new Sprite()
+      swarm.holder.addChild(s)
+      swarm.sprites.push(s)
+    }
+    for (const [i, s] of swarm.sprites.entries()) {
+      const c = copies[i]
+      s.visible = !!c
+      if (!c) continue
+      const { child, ax, ay, blend } = drawn[c.child]
+      if (s.texture !== child.crop) s.texture = child.crop
+      if (s.blendMode !== blend) s.blendMode = blend
+      s.anchor.set(ax, ay)
+      s.position.set(format.width / 2 + c.x, format.height / 2 + c.y)
+      s.scale.set(c.scaleX, c.scaleY)
+      s.rotation = c.rotation
+      s.alpha = c.alpha
+    }
+  }
+
+  /** The history with live input, brought up to this frame. */
+  private liveHistory(
+    swarm: SwarmView,
+    fx: EffectInstance,
+    def: GroupEffectDef,
+    values: ParamValues,
+  ): GroupHistory {
+    const dt = 1 / LIVE_HISTORY_RATE
+    const now = this.songTime
+    // Another effect, or the input was switched off and on: the clock restarts.
+    if (swarm.live?.fxId !== fx.id || now < swarm.live.history.end - dt) {
+      swarm.live = { fxId: fx.id, history: new GroupHistory(def.events, dt, def.lead, now) }
+    }
+    const { history } = swarm.live
+    const kept: Record<string, number> = { [def.events.param]: values[def.events.param] }
+    for (const key of def.past) kept[key] = values[key]
+    // shortcut: it grows ~14 MB per hour of live input, trim it if sessions get that long.
+    while (history.end + dt <= now + 1e-9) history.push(kept)
+    return history
   }
 
   private dropTrail(view: LayerView) {
@@ -2617,6 +2846,8 @@ export class VisualEngine {
       const trail = IDENTITY_TRAIL()
       const echo = IDENTITY_ECHO()
       const timeFlow = IDENTITY_TIME()
+      const enGrupo = isGroup(node) ? this.groupEffect(node) : null
+      let valoresDeGrupo: ParamValues | null = null
 
       // The depth map, if any effect on the layer reads it.
       this.ensureDepth(view, node, format)
@@ -2638,6 +2869,8 @@ export class VisualEngine {
           def.applyTime(values, timeFlow)
         } else if (def.kind === 'echo') {
           def.applyEcho(values, echo)
+        } else if (def.kind === 'group') {
+          if (fx === enGrupo?.fx) valoresDeGrupo = values
         } else {
           const entry = view.filters.get(fx.id)
           if (entry) {
@@ -2700,6 +2933,7 @@ export class VisualEngine {
         view.container.rotation = radians
         view.container.position.set(format.width / 2 + dx, format.height / 2 + dy)
         this.animate(node.children, dt, format, frozen)
+        if (enGrupo && valoresDeGrupo) this.drawSwarm(view, node, enGrupo, valoresDeGrupo, format)
       } else {
         /*
           El contenido de la capa: la imagen cargada, la forma dibujada o el
@@ -3242,7 +3476,8 @@ export class VisualEngine {
       */
       const nodo = findNodeIn(useStore.getState().layers, id)
       const obj = nodo && isGroup(nodo) ? view.container : (view.sprite ?? view.graphics ?? view.text ?? view.gradient?.sprite ?? null)
-      if (!obj) continue
+      // Its copies are elsewhere: a frame at its own place would surround nothing.
+      if (!obj || this.isSwarmed(obj)) continue
       const b = obj.getLocalBounds()
       // A node with nothing inside (a freshly created, empty group) has no box
       // to show; returning a zero-sized one would put four handles together.

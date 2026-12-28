@@ -9,6 +9,7 @@ import { PATTERN_EFFECTS } from './defs/pattern'
 import { BALL_EFFECTS } from './defs/balls'
 import { TIME_EFFECTS } from './defs/time'
 import { TIME_DISPLACE_EFFECTS } from './defs/timeDisplace'
+import { EMITTER_EFFECTS } from './defs/emitter'
 
 /**
  * The effect catalogue.
@@ -29,6 +30,7 @@ export const EFFECTS: EffectDef[] = [
   ...TIME_EFFECTS,
   ...TIME_DISPLACE_EFFECTS,
   ...DEPTH_EFFECTS,
+  ...EMITTER_EFFECTS,
 ]
 
 export const EFFECT_MAP: Record<string, EffectDef | undefined> = Object.assign(
@@ -36,6 +38,9 @@ export const EFFECT_MAP: Record<string, EffectDef | undefined> = Object.assign(
   Object.create(null),
   Object.fromEntries(EFFECTS.map((e) => [e.type, e]),),
 )
+
+/** Effects that go in the group's own section and not in the chain. */
+export const isGroupEffect = (type: string): boolean => EFFECT_MAP[type]?.kind === 'group'
 
 /** Definition of a single param, or `undefined` if either is unknown. */
 export function paramDef(type: string, key: string): ParamDef | undefined {

@@ -14,8 +14,10 @@ import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
 import { EFFECT_MAP } from '../effects/registry'
 import {
   IDENTITY_TIME,
+  type GroupEffectDef,
   type ParamDef,
 } from '../effects/types'
+import { GroupHistory } from './groupHistory'
 import { spectrogramClient } from './spectrogramClient'
 import { STEM_FPS, STEM_RATE, filaEn, stemFrames } from './stemFrames'
 import {
@@ -49,6 +51,11 @@ interface TimeMapState {
 /** The time maps of every node with speed effects. */
 export class TimeMaps {
   private maps = new Map<string, TimeMapState>()
+  /** The same for each group effect's controls, keyed by the effect's id. */
+  private histories = new Map<
+    string,
+    { key: string; history: GroupHistory; promise: Promise<void> | null }
+  >()
   /**
    * The offline spectrogram, cached for the time maps.
    *
@@ -78,12 +85,14 @@ export class TimeMaps {
     const { tempo, lfos, duration } = useStore.getState()
     const audioUrl = audioEngine.sourceUrl ?? ''
     const vivos = new Set<string>()
+    const historiasVivas = new Set<string>()
 
     const walk = (list: LayerNode[]) => {
       for (const node of list) {
         if (isGroup(node)) {
           // A speed effect on a group does nothing: the group has no video of
           // its own. The panel already says so.
+          this.syncHistory(node, historiasVivas)
           walk(node.children)
           continue
         }
@@ -147,6 +156,84 @@ export class TimeMaps {
     for (const id of [...this.maps.keys()]) {
       if (!vivos.has(id)) this.maps.delete(id)
     }
+    for (const id of [...this.histories.keys()]) {
+      if (!historiasVivas.has(id)) this.histories.delete(id)
+    }
+  }
+
+  /**
+   * Keeps the history of a group's effect up to date (see `groupHistory.ts`).
+   *
+   * Only the controls it reads from the past count: size or opacity are read
+   * live, so dragging them rebuilds nothing.
+   */
+  private syncHistory(grupo: LayerNode, vivas: Set<string>) {
+    const fx = grupo.effects.find((e) => e.enabled && EFFECT_MAP[e.type]?.kind === 'group')
+    const def = fx && EFFECT_MAP[fx.type]
+    if (!fx || def?.kind !== 'group') return
+    vivas.add(fx.id)
+
+    const { tempo, lfos, duration } = useStore.getState()
+    const usados = def.params.filter((p) => p.key === def.events.param || def.past.includes(p.key))
+    const mandos = Object.fromEntries(usados.map((p) => [p.key, fx.params[p.key]]))
+    const recortado: EffectInstance = { ...fx, params: mandos }
+    const key = JSON.stringify([
+      fx.type,
+      mandos,
+      fx.random,
+      tempo,
+      lfos.filter((l) =>
+        Object.values(mandos).some(
+          (p) => p && isNumberParam(p) && p.mod.kind === 'lfo' && p.mod.lfoId === l.id,
+        ),
+      ),
+      audioEngine.sourceUrl ?? '',
+      Math.round(duration * 100),
+      audioEngine.autoGainDb.toFixed(2),
+    ])
+    const previo = this.histories.get(fx.id)
+    if (previo?.key === key) return
+
+    const seconds = duration > 0 ? duration + 1 : 600
+    const steps = Math.max(2, Math.round(seconds * TIME_MAP_RATE))
+    const dt = 1 / TIME_MAP_RATE
+    const state = {
+      key,
+      // Until the sound is analysed (seconds, the first time) the controls are
+      // at their base: better than an empty group.
+      history: previo?.history ?? this.buildHistory(recortado, def, usados, steps, dt, new Map()),
+      promise: null as Promise<void> | null,
+    }
+    state.promise = this.signalsFor([recortado], steps, dt, seconds)
+      .then((señales) => {
+        if (this.histories.get(fx.id) !== state) return
+        state.history = this.buildHistory(recortado, def, usados, steps, dt, señales)
+        state.promise = null
+      })
+      .catch((error) => {
+        console.error('No se pudo calcular el efecto de grupo:', error)
+        if (this.histories.get(fx.id) === state) state.promise = null
+      })
+    this.histories.set(fx.id, state)
+  }
+
+  private buildHistory(
+    fx: EffectInstance,
+    def: GroupEffectDef,
+    params: readonly ParamDef[],
+    steps: number,
+    dt: number,
+    señales: Map<string, Float32Array | null>,
+  ): GroupHistory {
+    const { tempo } = useStore.getState()
+    const history = new GroupHistory(def.events, dt, def.lead)
+    for (let i = 0; i < steps; i++) history.push(this.valuesAt(fx, params, i, dt, señales, tempo))
+    return history
+  }
+
+  /** The history of a group's effect, or nothing if the engine has not seen it yet. */
+  historyOf(effectId: string): GroupHistory | undefined {
+    return this.histories.get(effectId)?.history
   }
 
   /**
@@ -368,7 +455,7 @@ export class TimeMaps {
     // An edit may still be waiting for the debounce.
     this.sync(useStore.getState().layers)
     for (let ronda = 0; ronda < 10; ronda++) {
-      const pendientes = [...this.maps.values()]
+      const pendientes = [...this.maps.values(), ...this.histories.values()]
         .map((s) => s.promise)
         .filter((p): p is Promise<void> => p !== null)
       if (pendientes.length === 0) return
