@@ -1,0 +1,43 @@
+# Secuencia (idea-16): diseño y traspaso
+
+**Estado: sin construir.** Solo hay lectura del código y diseño. No se ha escrito código, ni pasado tests, ni consultado a Hugo.
+
+## Enfoque
+
+Las imágenes son las capas hijas del grupo. No hace falta guardar archivos nuevos: el proyecto, el `.arproj`, duplicar y deshacer ya las cubren. Esto descarta la vía de recursos propios del punto 6.4 de `docs/auditoria/14-arquitectura.md`.
+
+- Efecto nuevo `sequence`, con `kind: 'sequence'`, en `src/effects/defs/sequence.ts`. Categoría nueva «Grupo» en `CATEGORIES` (`src/effects/types.ts`) y su icono en `EffectPicker.tsx`.
+- Mandos: «Disparo» (numérico, base 0, sensibilidad 100: hereda banda, instrumento, LFO y keyframes) y «Orden» (`optionParam`: en orden o aleatorio).
+- «Disparo» debe nacer en modo Golpe y en graves. `defaultParamState` no lo permite hoy: siempre usa `DEFAULT_MODULATION` (20-20000 Hz). Haría falta un campo opcional en `ParamDef` con banda y forma iniciales.
+- Hay cambio cuando el valor modulado cruza 0,5 hacia arriba.
+
+## Determinismo
+
+El número de cambios hasta el instante T es historia acumulada, igual que la posición de un vídeo con «Velocidad». Contarlos en vivo rompería el scrub y el export.
+
+1. Sacar de `TimeMaps.computeTimeMap` (`src/engine/timeMaps.ts`) el cálculo de valores por paso, para que sirva a cualquier efecto. Ahí ya están resueltos mezcla, instrumentos, LFO, keyframes y aleatorio.
+2. Con esos valores, guardar por grupo la lista ordenada de instantes de cambio. El índice en T es cuántos son `<= T`.
+3. `TimeMaps.sync` hoy se salta los grupos y todo lo que no sea vídeo: hay que incluirlos. La clave de caché ya contempla lo necesario.
+4. `timeMapsReady()` ya espera a las tablas antes de exportar.
+5. Aleatorio: función pura de `seedFromId(fx.id)` y del índice, nunca `Math.random()`.
+6. Entrada en directo: no hay canción que analizar. Contar los cruces en vivo.
+
+## Dibujo
+
+En `VisualEngine.animate`, la rama final trata todo `kind` desconocido como filtro: añadir la rama nueva antes. Mostrar solo el hijo activo. No usar `alpha` del hijo, que lo reescribe la opacidad. `surface.visible` lo pone `syncLevel` y `surface.renderable` lo escribe `animate` en cada fotograma.
+
+- Los hijos ocultos no cuentan. Una máscara y la capa que recorta cuentan como una sola imagen.
+- `isOutOfSpan` y la selección en el lienzo (`canvasPick.ts`) deberían ignorar los hijos no mostrados.
+- Aviso en `EffectsPanel.tsx` si el efecto está en una capa suelta, como el de «Velocidad».
+
+## Decisiones para Hugo
+
+1. **Cambio:** corte seco con un mando «Fundido» que nace en 0 (recomendado), solo corte seco, o siempre fundido.
+2. **Aleatorio:** barajar y que salgan todas antes de repetir (recomendado), o sortear sin dos iguales seguidas.
+3. **Ritmo:** añadir «Cambia cada N golpes» (recomendado con canciones muy rápidas), o cambiar en todos.
+
+## Pruebas por hacer
+
+- Unitarias: detección de cruces, índice por instante, orden aleatorio estable y sin repeticiones.
+- e2e: scrub directo a T igual que reproducir hasta T; fotograma exportado igual al previsualizado; guardar y reabrir.
+- `pnpm check`, `pnpm test:e2e 5203` y golden. Textos nuevos en `src/i18n/en.ts`.
