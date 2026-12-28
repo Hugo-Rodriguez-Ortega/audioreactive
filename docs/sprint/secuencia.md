@@ -30,11 +30,17 @@ En `VisualEngine.animate`, la rama final trata todo `kind` desconocido como filt
 - `isOutOfSpan` y la selección en el lienzo (`canvasPick.ts`) deberían ignorar los hijos no mostrados.
 - Aviso en `EffectsPanel.tsx` si el efecto está en una capa suelta, como el de «Velocidad».
 
-## Decisiones para Hugo
+## Decidido por Hugo (nota de voz del 2026-12-28)
+
+Es un efecto de grupo, tipo galería o carrusel. Las fotos del grupo cambian cuando suenan los graves o los agudos, a elegir con un parámetro. Vale con 2 o con 50, y con muchos bajos cambia continuamente. Por eso el cambio en cada golpe es lo normal, y «cada N golpes» sería solo una opción. Elegir graves o agudos debe verse a simple vista, no solo ajustando la banda.
+
+Apartado del selector: mirar antes el que define fx-orbe (`sprint/orbe`, idea-14), para no crear dos.
+
+## Decisiones pendientes para Hugo
 
 1. **Cambio:** corte seco con un mando «Fundido» que nace en 0 (recomendado), solo corte seco, o siempre fundido.
 2. **Aleatorio:** barajar y que salgan todas antes de repetir (recomendado), o sortear sin dos iguales seguidas.
-3. **Ritmo:** añadir «Cambia cada N golpes» (recomendado con canciones muy rápidas), o cambiar en todos.
+3. **Ritmo:** añadir «Cambia cada N golpes» (opcional), o cambiar en todos (lo que describe la nota de voz).
 
 ## Pruebas por hacer
 
