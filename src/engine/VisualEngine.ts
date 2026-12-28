@@ -1279,7 +1279,7 @@ export class VisualEngine {
       : this.timeMaps.historyOf(fx.id)
     if (!past) return
 
-    const drawn: { child: SwarmChild; radius: number; id: string; blend: LayerNode['blend']; ax: number; ay: number }[] = []
+    const drawn: { child: SwarmChild; radius: number; x: number; y: number; id: string; blend: LayerNode['blend']; ax: number; ay: number }[] = []
     for (const hijo of node.children) {
       const child = swarm.children.get(hijo.id)
       const own = this.views.get(hijo.id)
@@ -1316,6 +1316,8 @@ export class VisualEngine {
         id: hijo.id,
         blend: hijo.blend,
         radius: Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 2,
+        x: (box.minX + box.maxX) / 2 - format.width / 2,
+        y: (box.minY + box.maxY) / 2 - format.height / 2,
         // It turns around the middle of what it shows, not of the stage.
         ax: ((box.minX + box.maxX) / 2 - x0) / (x1 - x0),
         ay: ((box.minY + box.maxY) / 2 - y0) / (y1 - y0),

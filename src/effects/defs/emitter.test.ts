@@ -27,7 +27,7 @@ function particles(
           seed: extra.seed ?? 0.4,
           songTime,
           past,
-          children: Array.from({ length: extra.children ?? 1 }, (_, i) => ({ id: `ly${i}`, radius: 100 })),
+          children: Array.from({ length: extra.children ?? 1 }, (_, i) => ({ id: `ly${i}`, radius: 100, x: 0, y: 0 })),
         },
         { ramp: () => [], text: () => extra.weights ?? '' },
       )

@@ -288,6 +288,10 @@ try {
   check('tras deshacer sigue emitiendo', (await offline(4.3)).length > 20)
 
   // --- Quitarlo devuelve las capas ----------------------------------------
+  // Con lo anterior ya guardado: volver al estado que se está guardando justo
+  // en ese momento deja en disco el intermedio (carrera de `useSession`, ajena
+  // al emisor, apuntada en docs/sprint/emisor.md).
+  await pagina.waitForTimeout(2500)
   const quitado = await pagina.evaluate(async () => {
     const s = () => window.__store.getState()
     const g = () => s().layers.find((n) => n.kind === 'group')

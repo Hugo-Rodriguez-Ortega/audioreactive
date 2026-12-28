@@ -310,6 +310,9 @@ export interface GroupChild {
   id: string
   /** Half the diagonal of what it shows, in stage pixels at its own size. */
   radius: number
+  /** Where its middle is when it is not moved, from the stage's centre. */
+  x: number
+  y: number
 }
 
 export interface GroupContext {

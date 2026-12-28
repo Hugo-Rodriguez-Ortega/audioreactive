@@ -145,7 +145,7 @@ export const EMITTER_EFFECTS: EffectDef[] = [
         // Born on the kick: each hit is a burst.
         initialMod: { band: { low: 20, high: 150 }, shape: { mode: 'trigger', release: 400 } },
       },
-      param('life', t('Duración (s)'), { min: 0.2, max: MAX_LIFE, step: 0.1, default: 5, amount: 0 }),
+      param('life', t('Duración (s)'), { min: 0.2, max: MAX_LIFE, step: 0.1, default: 6, amount: 0 }),
       param('size', t('Tamaño (%)'), { min: 0, max: 200, step: 1, default: 20, amount: 0 }),
       param('sizeVar', t('Variación de tamaño (%)'), { min: 0, max: 100, step: 1, default: 50, amount: 0 }),
       param('opacity', t('Opacidad (%)'), { min: 0, max: 100, step: 1, default: 100, amount: 0 }),
