@@ -180,6 +180,34 @@
   font-size: 11px;
 }
 
+/* Efecto de grupo: encima de la cadena, y aparte de ella. */
+.group-effect {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0;
+}
+.group-effect h2,
+.group-effect-options .hint {
+  margin: 0;
+}
+.group-effect-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.weight-row {
+  margin-top: 8px;
+}
+.weight-row input {
+  width: 100%;
+}
+.weight-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .effect-list {
   display: flex;
   flex-direction: column;

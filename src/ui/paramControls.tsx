@@ -28,6 +28,7 @@ import { Icon } from './Icon'
 import { STEM_LABEL } from '../engine/stemModels'
 import { AUDIO_STEMS } from '../store/tree'
 import { FontPicker } from './FontPicker'
+import { WeightsControl } from './WeightsControl'
 import { SvgStampControl } from './SvgStampControl'
 import { RANDOM_DIVISIONS } from '../engine/randomizer'
 import { baseAt,keyIndexAt,neighbourKey } from '../store/keyframes'
@@ -476,6 +477,15 @@ export function ParamControls({
       <div className={showName ? 'param-block' : undefined}>
         <div className="effect-param">
           <SvgStampControl label={def.label} value={state.value} onChange={(v) => onText?.(v)} />
+        </div>
+      </div>
+    )
+  }
+  if (state.kind === 'text' && def.control === 'weights') {
+    return (
+      <div className={showName ? 'param-block' : undefined}>
+        <div className="effect-param">
+          <WeightsControl effectId={effectId} label={def.label} value={state.value} onChange={(v) => onText?.(v)} />
         </div>
       </div>
     )
