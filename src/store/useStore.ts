@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import { create } from 'zustand'
-import { EFFECT_MAP } from '../effects/registry'
+import { EFFECT_MAP, isGroupEffect } from '../effects/registry'
+import { fitGroupEffects } from '../effects/types'
 import { defaultParamState } from '../effects/types'
 import { SHAPE_MAP } from '../shapes'
 import { randomChain, } from '../effects/random'
@@ -184,7 +185,8 @@ export const useStore = create<AppState>((set, get) => {
     if (!id) return
     const node = findNodeIn(get().layers, id)
     if (!node) return
-    commit({ layers: patchNode(id, { effects: fn(node.effects) }) }, coalesceKey)
+    const effects = fitGroupEffects(fn(node.effects), isGroup(node), isGroupEffect)
+    commit({ layers: patchNode(id, { effects }) }, coalesceKey)
   }
 
   return {
@@ -763,13 +765,27 @@ export const useStore = create<AppState>((set, get) => {
           // application down. Controls the preset does not carry come in static:
           // a preset must sound as it was saved, not debut reactions its author
           // never put in.
-          params: { ...defaultParams(spec.type, true), ...cloneParams(spec.params ?? {}) },
+          params: {
+            ...defaultParams(spec.type, true),
+            ...cloneParams(spec.params ?? {}),
+            // Weights name the children of the group the preset was saved from.
+            ...Object.fromEntries(
+              EFFECT_MAP[spec.type]!.params
+                .filter((p) => p.control === 'weights')
+                .map((p) => [p.key, defaultParamState(p)]),
+            ),
+          },
           // The randomizer travels with the preset, put through the same sieve
           // as when opening a project: an old or foreign preset cannot slip
           // rubbish in.
           random: normalizeEffectRandom(spec.random),
         }))
-      patchSelectedEffects(() => effects)
+      // The group's effect is not part of the chain being replaced, unless the
+      // preset brings its own.
+      patchSelectedEffects((current) => [
+        ...effects,
+        ...current.filter((e) => isGroupEffect(e.type)),
+      ])
     },
     rollChain: () => {
       const { effects, transform } = randomChain()
@@ -830,7 +846,8 @@ export const useStore = create<AppState>((set, get) => {
               id: nextEffectId(),
               params: cloneParams(e.params),
             }))
-            return { ...walked, effects: [...clones, ...walked.effects] }
+            const effects = [...clones, ...walked.effects]
+            return { ...walked, effects: fitGroupEffects(effects, isGroup(node), isGroupEffect) }
           })
         commit({ layers: pasteInto(get().layers) })
         return []

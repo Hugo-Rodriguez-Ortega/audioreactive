@@ -1,6 +1,6 @@
 /** Ids, cloning and the registry defaults that fill in a loaded node. */
 import { EFFECT_MAP } from '../effects/registry'
-import { defaultParamState } from '../effects/types'
+import { decodeWeights, defaultParamState } from '../effects/types'
 import { SHAPE_MAP } from '../shapes'
 import { cloneParams, cloneTransform, allNodes, isGroup, type LayerNode, type ParamState, type ProjectFont } from './tree'
 import { TEXT_PARAMS } from '../text'
@@ -29,13 +29,20 @@ export const cloneNode = (node: LayerNode, pairs: [string, string][]): LayerNode
   }))
   const transform = cloneTransform(node.transform)
   if (isGroup(node)) {
-    return {
-      ...node,
-      id,
-      effects,
-      transform,
-      children: node.children.map((c) => cloneNode(c, pairs)),
+    const children = node.children.map((c) => cloneNode(c, pairs))
+    // Weights are kept by child id, and the children have just changed theirs.
+    for (const e of effects) {
+      for (const p of EFFECT_MAP[e.type]?.params ?? []) {
+        const state = e.params[p.key]
+        if (p.control !== 'weights' || state?.kind !== 'text' || !state.value) continue
+        const pesos = decodeWeights(state.value)
+        const nuevos = node.children.flatMap((c, i) =>
+          c.id in pesos ? [[children[i].id, pesos[c.id]] as const] : [],
+        )
+        e.params[p.key] = { kind: 'text', value: JSON.stringify(Object.fromEntries(nuevos)) }
+      }
     }
+    return { ...node, id, effects, transform, children }
   }
   pairs.push([node.id, id])
   return { ...node, id, effects, transform }
