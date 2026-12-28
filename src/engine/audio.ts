@@ -1,3 +1,4 @@
+import { readWave, type Wave } from '../shapes/orb'
 import { t } from '../i18n'
 import { FFT_SIZE, MIN_DB, MAX_DB } from './fft'
 import { energyOf, fluxOf } from './bands'
@@ -182,6 +183,7 @@ class AudioEngine {
   private frozenRate = 0
   private decoded: AudioBuffer | null = null
   private decodedFor: string | null = null
+  private waveAsked: string | null = null
   // Is `this.freq`'s spectrum already THIS frame's? See `beginFrame`.
   private freqFresh = false
   /**
@@ -273,6 +275,36 @@ class AudioEngine {
     this.decoded = await this.ctx.decodeAudioData(bytes)
     this.decodedFor = src
     return this.decoded
+  }
+
+  /** Changes when `waveform` would return something else for the same instant. */
+  get waveSource(): string {
+    return this.liveActive ? 'live' : this.decoded ? `${this.decodedFor}@${this.autoGain}` : ''
+  }
+
+  /**
+   * The sound's waveform from second `time` on, with the auto-gain applied.
+   *
+   * It comes from the decoded song and not from the analyser, so the preview,
+   * a paused scrub and the export read the same samples. Until the song is
+   * decoded there is none. Live there is no song: it is what is being heard.
+   */
+  waveform(time: number, seconds: number, smooth: number): Wave | null {
+    if (this.liveActive) {
+      const buf = new Float32Array(this.analyser.fftSize)
+      this.analyser.getFloatTimeDomainData(buf)
+      return readWave(buf, buf, this.ctx.sampleRate, 0, seconds, 10 ** (this.liveTrim / 20), smooth)
+    }
+    if (!this.decoded || this.decodedFor !== this.el.src) {
+      if (this.el.src && this.waveAsked !== this.el.src) {
+        this.waveAsked = this.el.src
+        this.decode().catch(() => {}) // unreadable: the figure stays without a wave
+      }
+      return null
+    }
+    const left = this.decoded.getChannelData(0)
+    const right = this.decoded.numberOfChannels > 1 ? this.decoded.getChannelData(1) : left
+    return readWave(left, right, this.decoded.sampleRate, time, seconds, 10 ** (this.autoGain / 20), smooth)
   }
 
   /**

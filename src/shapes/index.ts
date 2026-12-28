@@ -1,8 +1,11 @@
 import { t } from '../i18n'
 import type { Graphics } from 'pixi.js'
-import { colorParam, optionParam, param, type ParamDef, type ParamValues } from '../effects/types'
+import { colorParam, optionParam, param, svgListParam, type ParamDef, type ParamValues } from '../effects/types'
 import type { PathPoint, ShapeKind } from '../store/tree'
 import { distortPath, samplePath, trimPath } from './path'
+import { orbLines, type FlatLine, type OrbPoint, type Wave } from './orb'
+import { decodeSvgList } from './svgStamp'
+import { svgATrazados } from './svgImport'
 
 /**
  * The SHAPE registry: the layers that are drawn instead of loaded.
@@ -25,12 +28,20 @@ export interface ShapeContext {
   height: number
   /** The path's points (only the `path` shape uses them). */
   points?: readonly PathPoint[]
+  /** Bars since the song's first beat. */
+  bars: number
+  /** The sound's own waveform from this instant on, or `null` with no sound. */
+  wave(seconds: number, smooth: number): Wave | null
+  /** The value of a control that is not a number. */
+  text(key: string): string
 }
 
 export interface ShapeDef {
   kind: ShapeKind
   label: string
   params: ParamDef[]
+  /** It moves with the song on its own: it is redrawn at every instant. */
+  live?: boolean
   /**
    * Draws the shape with this frame's ALREADY modulated values.
    *
@@ -102,6 +113,72 @@ function pintar(g: Graphics, v: ParamValues, ctx: ShapeContext) {
       // from a version with more options: it falls back to centre, which is the
       // usual behaviour.
       alignment: ALINEACION[Math.round(v.strokeAlign)] ?? 0.5,
+    })
+  }
+}
+
+/** The last SVG list turned into lines: parsing it on every frame would sink the fps. */
+const drawingsCache = new Map<string, FlatLine[][]>()
+function drawingsOf(list: string): FlatLine[][] {
+  if (!list) return []
+  let out = drawingsCache.get(list)
+  if (!out) {
+    out = decodeSvgList(list).flatMap((svg) => {
+      try {
+        const { paths } = svgATrazados(svg)
+        const max = Math.max(1e-6, ...paths.flatMap((s) => s.points.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y)))))
+        return [
+          paths.map((s) =>
+            (s.closed ? [...s.points, s.points[0]] : s.points).map((p) => ({ x: p.x / max, y: p.y / max })),
+          ),
+        ]
+      } catch {
+        return [] // nothing drawable in it (only text, for instance)
+      }
+    })
+    if (drawingsCache.size >= 8) drawingsCache.clear()
+    drawingsCache.set(list, out)
+  }
+  return out
+}
+
+/** Bars per lap of each «Giro automático» option. */
+const SPIN_BARS = [0, 16, 8, 4, 2, 1]
+/** How many shades the line has from the back to the front. */
+const SHADES = 12
+
+const mixColor = (a: number, b: number, k: number) =>
+  [16, 8, 0].reduce((out, sh) => {
+    const x = (a >> sh) & 0xff
+    return out | (Math.round(x + (((b >> sh) & 0xff) - x) * k) << sh)
+  }, 0)
+
+/** Strokes the lines from the back to the front, each stretch in its shade. */
+function strokeByDepth(g: Graphics, lines: OrbPoint[][], v: ParamValues, radius: number, width: number) {
+  const shade = (a: OrbPoint, b: OrbPoint) =>
+    Math.min(SHADES - 1, Math.floor(((a.depth + b.depth) / 2) * SHADES))
+  for (let s = 0; s < SHADES; s++) {
+    let any = false
+    for (const line of lines) {
+      let drawing = false
+      for (let i = 1; i < line.length; i++) {
+        if (shade(line[i - 1], line[i]) !== s) {
+          drawing = false
+          continue
+        }
+        if (!drawing) g.moveTo(line[i - 1].x * radius, line[i - 1].y * radius)
+        g.lineTo(line[i].x * radius, line[i].y * radius)
+        drawing = any = true
+      }
+    }
+    if (!any) continue
+    const k = s / (SHADES - 1)
+    g.stroke({
+      color: mixColor(v.backColor, v.strokeColor, k),
+      alpha: v.backAlpha + (1 - v.backAlpha) * k,
+      width,
+      cap: 'round',
+      join: 'round',
     })
   }
 }
@@ -252,6 +329,76 @@ export const SHAPES: ShapeDef[] = [
           g.stroke({ color: v.strokeColor, width: v.stroke * u, cap: 'round', join: 'round' })
         }
       }
+    },
+  },
+  {
+    /**
+     * Orb: an XY oscilloscope figure around a sphere (2026-12-28, idea-13).
+     *
+     * The only shape that hears the sound WITHOUT any control hooked to it: the
+     * line carries the song's own waveform. Everything else is modulated like
+     * any other control.
+     */
+    kind: 'orb',
+    label: t('Orbe'),
+    live: true,
+    params: [
+      optionParam('figure', t('Figura'), [t('Órbita'), t('Anillos'), t('Vectorscopio'), 'SVG'], 0),
+      svgListParam('svgs', t('SVG de base')),
+      param('radius', t('Tamaño'), { min: 0, max: 120, step: 0.5, default: 32, amount: 40 }),
+      param('freqX', t('Repetición X'), { min: 1, max: 12, step: 1, default: 7, amount: 40 }),
+      param('freqY', t('Repetición Y'), { min: 1, max: 12, step: 1, default: 4, amount: 40 }),
+      param('phase', t('Fase'), { min: 0, max: 100, step: 0.5, default: 10, amount: 50 }),
+      param('wave', t('Onda del sonido'), { min: 0, max: 200, step: 1, default: 40, amount: 50 }),
+      param('window', t('Tramo de onda (ms)'), { min: 2, max: 100, step: 1, default: 20, amount: 30 }),
+      param('smooth', t('Suavizado'), { min: 0, max: 100, step: 1, default: 30, amount: 30 }),
+      param('distort', t('Distorsión'), { min: 0, max: 100, step: 0.5, default: 0, amount: 60 }),
+      param('distortDetail', t('Detalle'), { min: 1, max: 12, step: 0.5, default: 3, amount: 40 }),
+      param('distortPhase', t('Fase de la distorsión'), { min: 0, max: 100, step: 0.5, default: 0, amount: 50 }),
+      param('distortSeed', t('Semilla'), { min: 0, max: 99, step: 1, default: 0 }),
+      // In bars per lap and as a choice, not as a speed: a modulated speed
+      // multiplied by the song's time would jump whole laps with every kick.
+      optionParam(
+        'spin',
+        t('Giro automático'),
+        [t('No'), t('16 compases'), t('8 compases'), t('4 compases'), t('2 compases'), t('1 compás')],
+        2,
+      ),
+      param('rotY', t('Giro'), { min: -180, max: 180, step: 1, default: 0, amount: 50 }),
+      param('rotX', t('Inclinación'), { min: -180, max: 180, step: 1, default: 25, amount: 30 }),
+      param('rotZ', t('Ladeo'), { min: -180, max: 180, step: 1, default: 0, amount: 30 }),
+      param('perspective', t('Perspectiva'), { min: 0, max: 100, step: 1, default: 40, amount: 40 }),
+      param('stroke', t('Grosor'), { min: 0, max: 10, step: 0.05, default: 0.4, amount: 40 }),
+      colorParam('strokeColor', t('Color de la línea'), 0xffffff),
+      colorParam('backColor', t('Color del fondo del orbe'), 0xffffff),
+      param('backAlpha', t('Opacidad del fondo del orbe'), { min: 0, max: 1, step: 0.01, default: 0.2, amount: 40 }),
+    ],
+    draw: (g, v, ctx) => {
+      if (v.stroke <= 0 || v.radius <= 0) return
+      const rad = Math.PI / 180
+      const bars = SPIN_BARS[Math.round(v.spin)] ?? 0
+      const figure = Math.round(v.figure)
+      const lines = orbLines(
+        {
+          figure,
+          freqX: v.freqX,
+          freqY: v.freqY,
+          phase: v.phase / 100,
+          wave: v.wave / 100,
+          distort: v.distort / 100,
+          detail: v.distortDetail,
+          distortPhase: v.distortPhase / 100,
+          seed: Math.round(v.distortSeed),
+          rotX: v.rotX * rad,
+          rotY: v.rotY * rad + (bars > 0 ? (ctx.bars / bars) * Math.PI * 2 : 0),
+          rotZ: v.rotZ * rad,
+          perspective: v.perspective / 100,
+        },
+        v.wave > 0 ? ctx.wave(v.window / 1000, v.smooth / 100) : null,
+        figure === 3 ? drawingsOf(ctx.text('svgs')) : [],
+      )
+      const u = unidad(ctx)
+      strokeByDepth(g, lines, v, v.radius * u, v.stroke * u)
     },
   },
 ]

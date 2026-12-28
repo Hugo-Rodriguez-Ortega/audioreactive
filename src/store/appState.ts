@@ -145,6 +145,7 @@ export interface AppState extends Doc {
   setShapeBand: (key: string, band: Band, coalesce?: boolean) => void
   setShapeShape: (key: string, patch: Partial<Shape>, coalesce?: boolean) => void
   setShapeSource: (key: string, source: ModSource) => void
+  setShapeText: (key: string, value: string) => void
   /**
    * Creates a TEXT layer with the given font (or the first factory one). It
    * returns its id.

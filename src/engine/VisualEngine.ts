@@ -1292,14 +1292,28 @@ export class VisualEngine {
       values[p.key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, p.min, p.max)
     }
 
+    const text = (k: string) => {
+      const state = estado.params[k]
+      return state?.kind === 'text' ? state.value : ''
+    }
     const key = `${estado.kind}|${format.width}x${format.height}|${def.params
       .map((p) => values[p.key].toFixed(3))
-      .join(',')}|${estado.points ? JSON.stringify(estado.points) : ''}`
+      .join(',')}|${estado.points ? JSON.stringify(estado.points) : ''}${
+      def.live ? `|${this.songTime}|${audioEngine.waveSource}|${text('svgs')}` : ''
+    }`
     if (key === view.shapeKey) return
     view.shapeKey = key
 
     g.clear()
-    def.draw(g, values, { width: format.width, height: format.height, points: estado.points })
+    const { bpm, offset, beatsPerBar } = this.tempo
+    def.draw(g, values, {
+      width: format.width,
+      height: format.height,
+      points: estado.points,
+      bars: ((this.songTime - offset) * bpm) / 60 / Math.max(1, beatsPerBar),
+      wave: (seconds, smooth) => audioEngine.waveform(this.songTime, seconds, smooth),
+      text,
+    })
   }
 
   /** Releases a shape's drawing (the layer has stopped being one). */

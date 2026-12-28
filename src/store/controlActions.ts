@@ -380,6 +380,13 @@ export function controlActions(set: Set, get: Get, helpers: StoreHelpers) {
         coalesce ? `sh:${key}:shape` : null,
       ),
     setShapeSource: (key, source) => patchShape(key, (p) => withSourceNum(p, source), null),
+    setShapeText: (key, value) => {
+      const id = get().selectedLayerId
+      const node = id ? findNodeIn(get().layers, id) : null
+      if (!id || !node || isGroup(node) || !node.shape) return
+      const params = { ...node.shape.params, [key]: { kind: 'text' as const, value } }
+      commit({ layers: patchNode(id, { shape: { ...node.shape, params } }) })
+    },
     setTextBase: (key, base) =>
       patchTextNum(key, (p) => writeValue(p, playhead(), base) as NumberParam, `tx:${key}:base`),
     setTextAmount: (key, amount) =>
