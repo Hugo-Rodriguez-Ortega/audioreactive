@@ -15,7 +15,7 @@ Para continuar en otra sesión o cuenta: leer este archivo y seguir por «Siguie
 
 | Rama | Commit | Estado |
 |---|---|---|
-| `main` | `50a8485` | Incluye los 15 bugs y rendimiento. 557 unitarios, 70/70 e2e, dos golden idénticos. Sin push |
+| `main` | `sprint/bugs` | Incluye los 15 bugs, rendimiento y el arreglo del autoguardado. 557 unitarios, 70/70 e2e, dos golden idénticos. Sin push |
 | `sprint/emisor` | `40972db` | Emisor y apartado «Efecto de grupo» construidos. 582 unitarios, 70/71 e2e (`reloj-central`, intermitente). Falta que Hugo lo pruebe |
 | `sprint/secuencia` | `ab690d0` | Efecto «Secuencia» construido. Por el código, su disparo no recibe el audio: adaptarlo al contrato del emisor antes de que Hugo lo pruebe |
 | `sprint/orbe` | `6221d9c` | Orbe XY construido. Falta que Hugo lo pruebe |
@@ -30,7 +30,7 @@ Para continuar en otra sesión o cuenta: leer este archivo y seguir por «Siguie
 
 1. Hugo prueba el emisor (pasos en `docs/sprint/emisor.md` de su rama). Con su visto bueno, fusionarlo.
 2. Adaptar `sprint/secuencia` al emisor con la receta de ese mismo documento y repetir su batería.
-3. Arreglar el autoguardado (`useSession.ts`): si se cambia algo y se vuelve atrás mientras guarda, queda en disco la versión intermedia.
+3. Hecho: autoguardado arreglado. `reloj-central` fallaba con la máquina cargada; el test ya espera a que se abran las tarjetas.
 4. Segunda tanda: las 10 ideas de uso de la auditoría (idea-17 del Hub).
 5. Decide Hugo (REN-5): «Brillo» más rápido en capas pequeñas, con diferencias al exportar a ×2 y ×3. Ver `docs/sprint/rendimiento.md`.
 
