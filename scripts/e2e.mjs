@@ -24,7 +24,9 @@ for (const name of tests) {
   if (run.status !== 0) {
     failed.push(name)
     const output = `${run.stdout}${run.stderr}`
-    console.log(output.split('\n').filter((l) => l.includes('FAIL') || l.includes('Error')).join('\n') || output.slice(-600))
+    console.log(output.split('\n').filter((l) => l.includes('FAIL')).join('\n'))
+    // The tail keeps the stack of a thrown error, which a line filter loses.
+    console.log(output.slice(-2000))
   }
 }
 console.log(`\n${tests.length - failed.length}/${tests.length}${failed.length ? ` · failed: ${failed.join(', ')}` : ''}`)

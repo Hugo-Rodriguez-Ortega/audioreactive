@@ -30,8 +30,8 @@ export default defineConfig({
   preview: { headers: AISLAMIENTO },
   optimizeDeps: {
     /*
-      Las tres librerías pesadas que se cargan A DEMANDA: el mapa de
-      profundidad, leer PSD y leer PDF/AI.
+      Las librerías pesadas que se cargan A DEMANDA: el mapa de profundidad,
+      leer PSD, leer PDF/AI y separar stems (esta, solo desde un worker).
 
       Sin esto, Vite las descubre la PRIMERA vez que alguien importa un fichero
       de esos, las optimiza en ese momento y RECARGA la página — o sea, justo
@@ -39,6 +39,6 @@ export default defineConfig({
       por adelantado cuesta un par de segundos al arrancar el servidor y ahorra
       ese fallo (solo pasa en desarrollo; compilado no existe).
     */
-    include: ['@huggingface/transformers', 'ag-psd', 'pdfjs-dist'],
+    include: ['@huggingface/transformers', 'ag-psd', 'pdfjs-dist', 'onnxruntime-web'],
   },
 })

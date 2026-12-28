@@ -149,7 +149,10 @@ Identificadores, archivos y tests en inglés, y diccionario `en`/`es` para unos 
 - 46 proyectos `.arproj`, 4 s de vídeo en la versión anterior y en la fusionada: 33 idénticos y 9 con una diferencia media de 1 sobre 255 como mucho.
 - En el proyecto con más diferencia que se repitió, la versión anterior contra sí misma ya da 1,4 a 1,5; la nueva contra sí misma da 0.
 - Fallo anterior a la auditoría, corregido: exportar antes de que se midiera el volumen de la canción daba otro vídeo (`tests/e2e/export-loudness.mjs`).
-- Sin cerrar: `P3_unificado` difiere 3,8 en una pasada, sin medir su ruido; `P3_unificado_oscuro` no se pudo comparar; la batería completa no se repitió tras el último arreglo.
+- `P3_unificado` y `P3_unificado_oscuro`, dos exports por versión: la anterior contra sí misma da 0,53 y 0,78; la nueva contra sí misma, 0; entre versiones, 1,05 y 1,32. A simple vista son iguales. El 3,8 de la primera pasada no se repite.
+- `directo1` y `directo2` solo tienen capas de cámara: el export por fotogramas está desactivado a propósito y sin cámaras no queda nada que comparar.
+- Corregido: la primera separación de stems en desarrollo recargaba la página (Vite optimizaba `onnxruntime-web` al vuelo). Era el fallo intermitente de `stems-modulacion`.
+- Batería desde caché vacía: 557 unitarios, 68 de 68 de navegador y los dos golden idénticos.
 
 ## Limitaciones y escalabilidad
 
