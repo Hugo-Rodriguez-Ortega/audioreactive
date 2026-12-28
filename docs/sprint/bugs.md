@@ -26,3 +26,33 @@ Rama `sprint/bugs`. «Antes» es el resultado del test con el código anterior.
 - Al terminar un export, la preview en pausa se quedaba con los valores del último fotograma exportado.
 - El tramo previo del export no esperaba al mapa de profundidad del vídeo; y si ese mapa falla, el export ahora se detiene con un mensaje.
 - «CRT» y «Onda expansiva» usan el tiempo de la canción, así que la preview y el vídeo coinciden. En pausa se quedan quietos.
+
+## Límites de lo arreglado
+
+- Al tomar el control se descartan los cambios hechos en la segunda pestaña, y los de la primera que aún no se hubieran guardado (menos de medio segundo).
+- El orden de los fotogramas se ha probado con MP4 (VP9) a 30 fps en Chromium. Falta probarlo con vídeos H.264 reales y a 24, 25 y 29,97 fps.
+
+## Pendiente (visto al leer el código, sin reproducir)
+
+| ID | Qué falta |
+|---|---|
+| REN-15 | El supermuestreo no llega a las capas con filtros: se procesan a ×1. Cambia el aspecto, conviene decidirlo con imágenes delante |
+| REN-16 | Las fotos grandes se reducen sin mipmaps: parpadeo en el detalle fino |
+| REN-12 | «Duplicar» con retardo y columnas moduladas pierde su historia en cada cambio de número |
+| Eco modulado | Si la separación del eco cambia con el sonido, el eco se vacía en cada cambio |
+| Ritmo del eco | La separación se redondea a fotogramas: varía entre la preview a 60 fps y un export a 24 o 30 |
+| AUD-9 | El modo golpe depende de los fps del export |
+| AUD-12, AUD-14 | Un fallo al empezar a grabar no limpia el motor ni el archivo; el export en tiempo real no vigila la pestaña oculta |
+| AUD-15 | Si el modelo de profundidad falla una vez, no se reintenta hasta recargar |
+| AUD-16 | Los códecs se comprueban a 1080p30, no con la configuración elegida |
+| AUD-20, 21, 24 | Archivo de 0 bytes al cancelar, espacio en disco sin comprobar y «0:60» en el resumen |
+| BUG-11 | Importar un SVG o PSD llena el historial de deshacer |
+| BUG-12, 14, 15 | Campos sin validar en `.arproj`, migración antigua que borra antes de confirmar y PSD/PDF sin límite de memoria |
+| BUG-19, 20, 21 | Ids enormes, SVG gigantes y presets perdidos con el almacenamiento lleno |
+
+## Comprobación
+
+- 558 tests unitarios y los dos golden idénticos.
+- Batería de navegador: 65 de 70 a la primera, con otros agentes trabajando a la vez.
+  - `secuencia-png` copiaba el bucle del export sin el nuevo reinicio tras el calentamiento; se añade ese paso al test y pasa.
+  - `camara`, `canvas-robust`, `profundidad-guardada` y `psd-import` fallaron en la batería y pasaron al repetirlos solos. No se ha buscado la causa; hay que repetirlos con el Mac sin carga antes de fusionar.
