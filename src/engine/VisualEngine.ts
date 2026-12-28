@@ -39,7 +39,7 @@ import {
 } from '../store/useStore'
 import { clipRange, isPingPongReturn, pingPongAt, positiveMod, videoTimeAt } from './videoTime'
 import { isRandomizable, randomSignal, withRandom } from './randomizer'
-import { MAX_PASOS as MAX_DELAY_STEPS } from './delayRing'
+import { DelayRingFilter, MAX_PASOS as MAX_DELAY_STEPS } from './delayRing'
 import { REVERSE_MAX_SECONDS, buildReverseProxy } from './reverseProxy'
 import { VideoDepth, depthTexture, requestDepth } from './depth'
 import type { DepthAdjust } from '../store/depthAdjust'
@@ -984,7 +984,7 @@ export class VisualEngine {
     if (state && state.width === format.width && state.height === format.height) {
       while (state.slots.length < quiere) {
         state.slots.push({
-          texture: RenderTexture.create({ width: format.width, height: format.height }),
+          texture: RenderTexture.create({ width: format.width, height: format.height, resolution: this.exportScale }),
           songTime: Number.NaN,
         })
       }
@@ -1003,7 +1003,7 @@ export class VisualEngine {
     const copies: Sprite[] = []
     for (let i = 0; i < quiere; i++) {
       slots.push({
-        texture: RenderTexture.create({ width: format.width, height: format.height }),
+        texture: RenderTexture.create({ width: format.width, height: format.height, resolution: this.exportScale }),
         songTime: Number.NaN,
       })
     }
@@ -1155,6 +1155,8 @@ export class VisualEngine {
     t.a.destroy(true)
     t.b.destroy(true)
     view.trail = null
+    // The filters above the trail hung from that sprite: hang them again.
+    view.chainKey = ''
   }
 
   /**
@@ -1703,11 +1705,16 @@ export class VisualEngine {
     g.filter.destroy()
   }
 
+  private loadMedia(view: LayerView, url: string | null, mediaType: 'image' | 'video' = 'image') {
+    const work = this.replaceMedia(view, url, mediaType).finally(() => this.loading.delete(work))
+    this.loading.add(work)
+  }
+
   /** Loads (or removes) a layer's media. Asynchronous: the texture takes time. */
-  private async loadMedia(
+  private async replaceMedia(
     view: LayerView,
     url: string | null,
-    mediaType: 'image' | 'video' = 'image',
+    mediaType: 'image' | 'video',
   ) {
     view.loadedUrl = url
     // The reversed copy belonged to THIS video; with another one it is no good.
@@ -2252,6 +2259,9 @@ export class VisualEngine {
       if (view.depthVideo && view.video) esperas.push(view.depthVideo.frame(view.video))
     }
     await Promise.all(esperas)
+    if ([...this.views.values()].some((v) => v.depthVideo?.status === 'error')) {
+      throw new Error(t('No se ha podido calcular el mapa de profundidad.'))
+    }
   }
 
   async seekVideos(time: number): Promise<void> {
@@ -2267,8 +2277,13 @@ export class VisualEngine {
       view.reverso?.video?.pause()
       this.mostrarVideo(view, 'original')
       const { t: mt, b: mb } = this.timeMaps.times(id, time, base)
-      const esperado = videoTimeAt(mt, mb, view.clip, tempo, video.duration, view.pingPong)
-      if (Math.abs(video.currentTime - esperado) < 0.001 && !video.seeking) continue
+      // A hair past the frame's start: files round their timestamps, and landing
+      // just short of one shows the previous frame.
+      const esperado = Math.min(
+        video.duration,
+        videoTimeAt(mt, mb, view.clip, tempo, video.duration, view.pingPong) + 0.001,
+      )
+      if (Math.abs(video.currentTime - esperado) < 0.0005 && !video.seeking) continue
       esperas.push(
         new Promise<void>((resolve) => {
           const listo = () => {
@@ -2342,6 +2357,8 @@ export class VisualEngine {
         for (let i = 0; i < spectra.length; i++) {
           audioEngine.setFrozenSpectrum(spectra[i], rate)
           this.stemClock = from + i * dt
+          // Beat mode counts the time since the last beat on this clock.
+          this.t += dt
           this.signals.warm(layers, dt)
         }
       }
@@ -2476,8 +2493,13 @@ export class VisualEngine {
       view.depthVideo = new VideoDepth(node.id)
     }
     const size = `${format.width}x${format.height}@${this.exportScale}`
-    if (view.depth && view.depth.size === size) return
-    this.dropDepth(view)
+    if (view.depth) {
+      // Resized in place: the filters stay bound to it, and destroying a bound
+      // texture breaks them.
+      if (view.depth.size !== size) view.depth.rt.resize(format.width, format.height, this.exportScale)
+      view.depth.size = size
+      return
+    }
     const sprite = new Sprite()
     sprite.anchor.set(0.5)
     // Inside a container: the transform passed to `render` REPLACES the local
@@ -2499,6 +2521,12 @@ export class VisualEngine {
     view.depthVideo?.destroy()
     view.depthVideo = null
     if (!view.depth) return
+    // A filter still bound to a destroyed texture throws the next time it is used.
+    for (const { filter } of view.filters.values()) {
+      if (!filter.resources.uDepth) continue
+      filter.resources.uDepth = Texture.WHITE.source
+      filter.resources.uDepthSampler = Texture.WHITE.source.style
+    }
     view.depth.holder.destroy({ children: true })
     view.depth.rt.destroy(true)
     view.depth = null
@@ -2879,14 +2907,34 @@ export class VisualEngine {
     this.app.ticker.stop()
     // Nothing of what was being previewed may reach the file: two exports of
     // the same project have to match.
-    this.t = startTime
+    this.forgetHistory(startTime)
+    this.useExportResolution(scale)
+    return this.app.canvas
+  }
+
+  private forgetHistory(time: number) {
+    this.t = time
     this.signals.clear()
     for (const view of this.views.values()) {
       this.dropTrail(view)
       this.dropEcho(view)
+      for (const { filter } of view.filters.values()) {
+        if (filter instanceof DelayRingFilter) filter.reiniciar()
+      }
     }
-    this.useExportResolution(scale)
-    return this.app.canvas
+  }
+
+  /** After `warmUp`, whose frames would otherwise show in the file's trails and echoes. */
+  rewindOffline(time: number) {
+    this.forgetHistory(time)
+    this.syncLayers(useStore.getState().layers)
+  }
+
+  private loading = new Set<Promise<void>>()
+
+  /** Waits for the images and videos still loading: the file cannot start without them. */
+  async mediaReady(): Promise<void> {
+    while (this.loading.size) await Promise.all(this.loading)
   }
 
   /**

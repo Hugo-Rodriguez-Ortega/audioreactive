@@ -173,7 +173,8 @@ export class DelayRingFilter<K extends string = string> extends ShaderFilter<K |
     this.ultima = Number.NaN
   }
 
-  private reiniciar() {
+  /** Forgets what is stored. */
+  reiniciar() {
     for (let i = 0; i < this.tiempos.length; i++) this.tiempos[i] = Number.NaN
     this.siguiente = 0
     this.ultima = Number.NaN

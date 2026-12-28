@@ -13,7 +13,7 @@ import {
 import { findLfo, lfoSignal } from './lfo'
 import { TRANSFORM_PARAMS } from '../store/transform'
 import { STEM_FPS, STEM_RATE, stemFrames } from './stemFrames'
-import { effectLevels, effectRaw, signalKey } from './levels'
+import { effectLevels, effectRaw, gradientOwner, shapeOwner, signalKey, textOwner } from './levels'
 import {
   decayStep,
   envelopeStep,
@@ -79,7 +79,22 @@ export class Signals {
           }
         }
       }
-      if (isGroup(node)) this.warm(node.children, dt)
+      if (isGroup(node)) {
+        this.warm(node.children, dt)
+        continue
+      }
+      // What the layer itself is made of reacts too.
+      for (const [owner, own] of [
+        [shapeOwner(node.id), node.shape],
+        [textOwner(node.id), node.text],
+        [gradientOwner(node.id), node.gradient],
+      ] as const) {
+        for (const [key, state] of Object.entries(own?.params ?? {})) {
+          if (isNumberParam(state) && state.mod.kind === 'audio' && state.mod.amount !== 0) {
+            this.shapedSignal(signalKey(owner, key), state.mod, dt)
+          }
+        }
+      }
     }
   }
 

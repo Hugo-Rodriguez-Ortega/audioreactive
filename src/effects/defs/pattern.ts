@@ -429,8 +429,8 @@ void main(void) {
       crt.noise = v.noise
       // The noise has to boil over time, or it sits there like a texture stuck
       // on top.
-      crt.seed = ctx.time
-      crt.time = ctx.time
+      crt.seed = ctx.songTime
+      crt.time = ctx.songTime
     },
   },
   {
@@ -482,7 +482,7 @@ void main(void) {
       // canvas in half a second: for the rest of the cycle nothing was visible
       // and the effect looked broken. This way there is always a wave on
       // screen.
-      wave.time = ctx.time % (alcance / Math.max(1, v.speed))
+      wave.time = ctx.songTime % (alcance / Math.max(1, v.speed))
     },
   },
 ]
