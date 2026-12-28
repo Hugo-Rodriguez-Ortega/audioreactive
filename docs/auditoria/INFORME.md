@@ -144,6 +144,13 @@ Identificadores, archivos y tests en inglés, y diccionario `en`/`es` para unos 
 - AUD-7 en parte: el análisis no retiene canciones anteriores, exportar la canción entera no la duplica y medir la sonoridad no crea dos copias temporales. Siguen las pistas separadas en memoria.
 - `duplicar-retardo` y `bolas-svg` fallaban por los propios tests, ya corregidos. Última batería: 67 de 67 y los dos golden idénticos.
 
+## Comprobación con proyectos reales (2026-12-28)
+
+- 46 proyectos `.arproj`, 4 s de vídeo en la versión anterior y en la fusionada: 33 idénticos y 9 con una diferencia media de 1 sobre 255 como mucho.
+- En el proyecto con más diferencia que se repitió, la versión anterior contra sí misma ya da 1,4 a 1,5; la nueva contra sí misma da 0.
+- Fallo anterior a la auditoría, corregido: exportar antes de que se midiera el volumen de la canción daba otro vídeo (`tests/e2e/export-loudness.mjs`).
+- Sin cerrar: `P3_unificado` difiere 3,8 en una pasada, sin medir su ruido; `P3_unificado_oscuro` no se pudo comparar; la batería completa no se repitió tras el último arreglo.
+
 ## Limitaciones y escalabilidad
 
 - 4K en tiempo real no es viable hoy a partir de 2 o 3 capas con efectos; el export sí puede.
