@@ -8,18 +8,15 @@ import { t } from '../i18n'
  * eighty seconds, so nobody may ask for it twice, and the model was trained at
  * 44.1 kHz, which is NOT the rate the decoded audio comes back at.
  *
- * Once the four tracks are here they are handed to the spectrogram worker under
- * their own key, and from then on the engine asks for rows exactly as it does
- * for the mix. Nothing downstream learns what a stem is.
+ * Once the four tracks are here the spectrogram worker analyses them exactly as
+ * it does the mix. Nothing downstream learns what a stem is.
  */
 
 import { audioEngine } from './audio'
 import { spectrogramClient } from './spectrogramClient'
-import { RATE_MODELO, STEMS, claveStem, fraccionHecha, type Stem } from './stemModels'
-import { cuantizar, guardarPistas, huellaDe, leerPistas } from './stemCache'
+import { RATE_MODELO, STEMS, fraccionHecha, type Stem } from './stemModels'
+import { aInt16, deInt16, guardarPistas, huellaDe, leerPistas, type Pistas } from './stemCache'
 import type { PeticionStems, RespuestaStems } from './stems.worker'
-
-export type Pistas = Record<Stem, Float32Array>
 
 /**
  * Where the current song's separation stands, for anyone who wants to show it.
@@ -48,8 +45,6 @@ class StemsClient {
   private pistas = new Map<string, Pistas>()
   /** Separations in flight, so two clicks do not run the models twice. */
   private enCurso = new Map<string, Promise<Pistas | null>>()
-  /** Stem keys the spectrogram worker already holds. */
-  private entregadas = new Set<string>()
 
   private _estado: EstadoStems = { fase: 'nada', progreso: 0, error: null }
   private oyentes = new Set<() => void>()
@@ -185,6 +180,13 @@ class StemsClient {
           ])
         })
 
+        // The four models stay loaded in the worker, close to a gigabyte, and a
+        // song is only separated once. The next one loads them again.
+        if (this.pendientes.size === 0) {
+          this.worker?.terminate()
+          this.worker = null
+        }
+
         if (respuesta.type === 'error') {
           throw new Error(/404|fetch|load/i.test(respuesta.mensaje) ? FALTAN_MODELOS : respuesta.mensaje)
         }
@@ -193,7 +195,7 @@ class StemsClient {
         // Rounded to 16 bits exactly as the disk copy is, so a fresh separation
         // and a cached one give the same rows — and the same export.
         const pistas = Object.fromEntries(
-          STEMS.map((st) => [st, cuantizar(respuesta.pistas[st])]),
+          STEMS.map((st) => [st, aInt16(respuesta.pistas[st])]),
         ) as Pistas
         if (hash) void guardarPistas(hash, pistas)
         this.pistas.set(key, pistas)
@@ -216,55 +218,23 @@ class StemsClient {
   }
 
   /**
-   * Hands one stem's track to the spectrogram worker and returns its key.
-   *
-   * Whoever holds that key asks for rows exactly as it does for the mix. The
-   * handover happens once per stem: the worker keeps several tracks at a time
-   * precisely so that alternating between the mix and a stem — which is what a
-   * project with layers on different stems does every frame — does not resend
-   * megabytes of samples.
-   */
-  async usarStem(stem: Stem): Promise<string | null> {
-    const key = audioEngine.sourceUrl
-    if (!key) return null
-    const clave = claveStem(key, stem)
-    if (this.entregadas.has(clave)) return clave
-
-    const pistas = this.pistas.get(key) ?? (await this.separar())
-    if (!pistas || audioEngine.sourceUrl !== key) return null
-
-    // A copy, because the worker takes ownership of what it is sent and this
-    // track has to stay here for the next stem that asks for it.
-    await spectrogramClient.cargarPista(clave, pistas[stem].slice(), RATE_MODELO)
-    this.entregadas.add(clave)
-    return clave
-  }
-
-  /**
    * One stem's spectrogram over a range, the same shape `spectrogramClient.rows`
-   * returns for the mix.
-   *
-   * If the worker has dropped that track — it only holds so many — it is handed
-   * over again and the request is retried ONCE. Without the cap, two evictions
-   * in a row would leave this spinning.
+   * returns for the mix. The samples travel with each request: the worker keeping
+   * its own copy cost 200 MB in a five-minute song.
    */
   async filas(stem: Stem, start: number, end: number, fps: number): Promise<Uint8Array[]> {
-    const clave = await this.usarStem(stem)
-    if (!clave) return []
-
-    const filas = await spectrogramClient.rowsDeClave(clave, start, end, fps)
-    if (filas) return filas
-
-    this.entregadas.delete(clave)
-    const otra = await this.usarStem(stem)
-    if (!otra) return []
-    return (await spectrogramClient.rowsDeClave(otra, start, end, fps)) ?? []
+    const key = audioEngine.sourceUrl
+    if (!key) return []
+    const pistas = this.pistas.get(key) ?? (await this.separar())
+    if (!pistas || audioEngine.sourceUrl !== key) return []
+    return spectrogramClient.filasDePista(deInt16(pistas[stem]), RATE_MODELO, start, end, fps)
   }
 
   /** The separated track, for anyone who needs the samples themselves (listening, saving). */
   pistaDe(stem: Stem): Float32Array | null {
     const key = audioEngine.sourceUrl
-    return key ? (this.pistas.get(key)?.[stem] ?? null) : null
+    const pista = key ? this.pistas.get(key)?.[stem] : null
+    return pista ? deInt16(pista) : null
   }
 
   /** Stops the worker and answers whoever was waiting on it. */
@@ -283,7 +253,6 @@ class StemsClient {
     if (this.pendientes.size > 0) this.cortar({ type: 'listo', id: 0, key: '', pistas: {} } as never)
     this.enCurso.clear()
     this.pistas.clear()
-    this.entregadas.clear()
     this.publicar({ fase: 'nada', progreso: 0, error: null })
   }
 }

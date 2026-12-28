@@ -42,9 +42,6 @@ export const STEM_LABEL: Record<Stem, string> = {
  */
 export const RATE_MODELO = 44100
 
-/** The key a stem's track is known by, next to the mix's own. */
-export const claveStem = (key: string, stem: Stem) => `${key}#${stem}`
-
 /**
  * How much of the whole separation is done, from one stem's progress.
  *

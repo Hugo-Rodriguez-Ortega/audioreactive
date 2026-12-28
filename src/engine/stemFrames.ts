@@ -61,6 +61,10 @@ class StemFrames {
         const filas = await stemsClient.filas(stem, 0, duracion, STEM_FPS)
         // The song or the correction may have changed while it was separating.
         if (this.clave(stem) !== clave || filas.length === 0) return null
+        // One table per stem: the ones for another correction are ~40 MB each.
+        for (const otra of this.tablas.keys()) {
+          if (otra.startsWith(`${audioEngine.sourceUrl}#${stem}|`)) this.tablas.delete(otra)
+        }
         this.tablas.set(clave, filas)
         this.error = null
         return filas

@@ -3,7 +3,6 @@ import {
   MODELOS,
   RATE_MODELO,
   STEMS,
-  claveStem,
   entradaDelTrozo,
   fraccionHecha,
   salidaDelTrozo,
@@ -124,13 +123,6 @@ describe('el progreso y las claves', () => {
     expect(fraccionHecha(STEMS[0], 99, 10)).toBeCloseTo(0.25, 6)
     expect(fraccionHecha(STEMS[0], -3, 10)).toBe(0)
     expect(fraccionHecha(STEMS[0], 1, 0)).toBe(0)
-  })
-
-  it('cada stem tiene una clave propia colgando de la del tema', () => {
-    const claves = new Set(STEMS.map((s) => claveStem('blob:abc', s)))
-    expect(claves.size).toBe(STEMS.length)
-    expect(claves.has('blob:abc')).toBe(false)
-    expect(claveStem('blob:abc', 'drums')).toBe('blob:abc#drums')
   })
 
   it('la tasa del modelo es la del entrenamiento y no la del equipo', () => {
