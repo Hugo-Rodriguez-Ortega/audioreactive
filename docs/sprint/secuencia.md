@@ -63,4 +63,22 @@ Apartado del selector: mirar antes el que define fx-orbe (`sprint/orbe`, idea-14
 - [x] Tipo `kind: 'sequence'`, categoría «Grupo», `initialMod` en `ParamDef`, efecto en `src/effects/defs/sequence.ts`, icono, textos en `en.ts`.
 - [x] Mapa de cortes por grupo en `TimeMaps`: `syncCuts` (grupos), `changesAt`, `ready` espera a los cortes. Cálculo de señales y valores extraído de `computeTimeMap` a `signalsFor` y `valuesAt`, compartidos con los mapas de vídeo.
 - [x] Motor (`VisualEngine.hijosVisibles`): solo la unidad activa se dibuja; mapa en reproducción, conteo en vivo con `contarVivo` (atajo: contador sin liberar en efectos borrados); `isHiddenBySequence` en el pick (`PixiCanvas.tsx`); aviso en `EffectsPanel.tsx` para capa suelta.
-- [ ] e2e, golden, `pnpm check`.
+- [x] e2e `tests/e2e/efecto-secuencia.mjs` (render offline = scrub, cada 2, aleatorio, nacimiento del disparo).
+- [x] `pnpm check` en verde (574 tests).
+- [x] `pnpm test:e2e 5203`: 68/69. `psd-import` falla en la batería completa y pasa 17/17 aislado (en el base también); tratarlo como inestable, no como de esta rama.
+- [ ] Golden `tests/visual/*.mjs 5203`: FALLAN, pero también en el commit base `f2a36ff` cuando se enlazan los modelos ignorados de `public/modelos` (mismo hash `2094fe…`). Fallo previo de entorno. No se ha usado `--update`: el hash guardado no se toca.
+
+## Pendiente o no cubierto
+
+- Guardar y reabrir el proyecto con el efecto: no hay e2e propio; el estado es el de siempre (`params`, `keys`).
+- Export de fichero (vídeo o PNG) con el efecto: el e2e compara el render offline con la vista previa, no el archivo.
+- Entrada en directo (`contarVivo`): sin test; el conteo por flanco es la única parte sin verificar.
+- Dos entradas (graves y agudos) en el selector en vez de un mando de banda: interpretación de «se ve a simple vista». Hugo puede pedir otra forma.
+- `sprint/orbe`: la categoría «Grupo» y el apartado del selector se unifican al integrar.
+
+## Cómo probarlo
+
+- `node_modules/.bin/vitest run src/engine/sequence.test.ts src/effects/defs/sequence.test.ts`
+- Dev server propio: `NODE_ENV=development VITE_DEFAULT_LANG=es node node_modules/vite/bin/vite.js --port 5203 --strictPort`
+- `node tests/e2e/efecto-secuencia.mjs 5203`
+- En la app: capas, seleccionar tres y agrupar; en el grupo «Añadir efecto» → Grupo → «Secuencia · graves».
