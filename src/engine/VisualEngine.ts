@@ -254,6 +254,8 @@ interface LayerView {
    * it is redrawn, which is exactly when it is needed.
    */
   shapeKey: string
+  /** The points of the last drawing: the store never mutates them. */
+  shapePoints: unknown
   /**
    * A written layer's rasterised text. Mutually exclusive with `sprite` and with
    * `graphics`, for the same reason: a layer is of one kind.
@@ -898,6 +900,7 @@ export class VisualEngine {
       sprite: null,
       graphics: null,
       shapeKey: '',
+      shapePoints: null,
       text: null,
       textKey: '',
       gradient: null,
@@ -1296,9 +1299,10 @@ export class VisualEngine {
 
     const key = `${estado.kind}|${format.width}x${format.height}|${def.params
       .map((p) => values[p.key].toFixed(3))
-      .join(',')}|${estado.points ? JSON.stringify(estado.points) : ''}`
-    if (key === view.shapeKey) return
+      .join(',')}`
+    if (key === view.shapeKey && estado.points === view.shapePoints) return
     view.shapeKey = key
+    view.shapePoints = estado.points
 
     g.clear()
     def.draw(g, values, { width: format.width, height: format.height, points: estado.points })
