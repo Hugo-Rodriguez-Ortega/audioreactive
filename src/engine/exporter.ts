@@ -9,6 +9,7 @@ import type { FrameSink } from './frameSink'
 import { depthReady, depthStatus } from './depth'
 import { allNodes } from '../store/tree'
 import { svgStampsReady } from './glyphAtlas'
+import { autoGainDb } from './loudness'
 import { pickRecordingFormat, type RecordingFormat } from './recordingFormat'
 
 /**
@@ -524,6 +525,13 @@ async function renderOffline(
 
   opts.onStage('analizando')
   const buffer = await audioEngine.decode()
+  // The loudness correction shifts every row, and right after opening a project
+  // it may not be measured yet: exporting without it gives a different video.
+  const { autoGain, trackLufs } = useStore.getState()
+  if (autoGain && trackLufs === null) {
+    const lufs = await unlessCancelled(spectrogramClient.medirSonoridad())
+    if (lufs !== null) audioEngine.setAutoGainDb(autoGainDb(lufs))
+  }
   // The analysis starts before the range so envelopes, beats, trails and echoes
   // arrive at the first frame already running, as they do in the preview.
   const lead = Math.min(start, Math.max(PRE_ROLL_SECONDS, engine.echoPreRoll()))
