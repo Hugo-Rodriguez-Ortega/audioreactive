@@ -15,22 +15,26 @@ Para continuar en otra sesión o cuenta: leer este archivo y seguir por «Siguie
 
 | Rama | Commit | Estado |
 |---|---|---|
-| `main` | `355796f` | Incluye los 15 bugs. Batería desde caché fría: 558 unitarios, 70/70 e2e, dos golden idénticos. Sin push |
-| `sprint/secuencia` | `ab690d0` | Efecto «Secuencia» construido. Falta que Hugo lo pruebe |
+| `main` | `50a8485` | Incluye los 15 bugs y rendimiento. 557 unitarios, 70/70 e2e, dos golden idénticos. Sin push |
+| `sprint/emisor` | `40972db` | Emisor y apartado «Efecto de grupo» construidos. 582 unitarios, 70/71 e2e (`reloj-central`, intermitente). Falta que Hugo lo pruebe |
+| `sprint/secuencia` | `ab690d0` | Efecto «Secuencia» construido. Por el código, su disparo no recibe el audio: adaptarlo al contrato del emisor antes de que Hugo lo pruebe |
 | `sprint/orbe` | `6221d9c` | Orbe XY construido. Falta que Hugo lo pruebe |
 | `sprint/grupos` | `8783036` | Solo diseño: apartado de efectos complejos (orden: Emisor, Secuencia, Clonador) |
 | `sprint/particulas` | `4f54ced` | Solo diseño del emisor |
 | `sprint/escritorio` | `d1228c4` | Informe: recomienda Electron. Decide Hugo |
-| `sprint/rendimiento` | `dc1ff20` | Solo línea base; `scripts/bench-memory.mjs` sin commit |
+| `sprint/rendimiento` | `50a8485` | Fusionada en `main`. No había fuga de memoria: era retención del historial de deshacer |
 
 `secuencia` y `orbe` se fusionan sin conflicto con `main` (cada una por separado).
 
 ## Siguiente
 
-1. **Relanzar rendimiento** (Hugo dijo que sí). Mirar primero la memoria: el heap pasa de 119 a 728 MB tras crear y borrar 100 capas (sin verificar).
-2. **Construir el emisor de partículas** junto con su apartado del panel. Leer `docs/sprint/particulas.md` y `docs/sprint/grupos.md` de sus ramas. Partir de `main`.
-3. Poner `sprint/secuencia` al día con `main` y repetir sus golden: su agente dijo que fallaban también en la base, pero la batería de `main` los dio idénticos.
+1. Hugo prueba el emisor (pasos en `docs/sprint/emisor.md` de su rama). Con su visto bueno, fusionarlo.
+2. Adaptar `sprint/secuencia` al emisor con la receta de ese mismo documento y repetir su batería.
+3. Arreglar el autoguardado (`useSession.ts`): si se cambia algo y se vuelve atrás mientras guarda, queda en disco la versión intermedia.
 4. Segunda tanda: las 10 ideas de uso de la auditoría (idea-17 del Hub).
+5. Decide Hugo (REN-5): «Brillo» más rápido en capas pequeñas, con diferencias al exportar a ×2 y ×3. Ver `docs/sprint/rendimiento.md`.
+
+Al lanzar pruebas desde Tower, arrancar vite con `NODE_ENV=development`: Tower exporta `production` y los e2e no encuentran `window.__store`.
 
 ## Decisiones del emisor (Hugo, 2026-12-28)
 
