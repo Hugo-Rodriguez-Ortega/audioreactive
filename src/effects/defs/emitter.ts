@@ -84,7 +84,7 @@ function place(
     const scale = (values.size / 100) * (1 - (past.at('sizeVar', born) / 100) * r(1))
     const fin = age / life
     const alpha =
-      (values.opacity / 100) * Math.min(1, fin / 0.06) * Math.min(1, (1 - fin) / 0.2)
+      (values.opacity / 100) * Math.min(1, age / 0.1) * Math.min(1, (1 - fin) / 0.2)
     if (scale <= 0 || alpha <= 0) continue
 
     const spread = past.at('spread', born) / 100
@@ -141,9 +141,9 @@ export const EMITTER_EFFECTS: EffectDef[] = [
       ]),
       weightsParam('weights', t('Reparto')),
       {
-        ...param('rate', t('Partículas por segundo'), { min: 0, max: 200, step: 1, default: 8, amount: 40 }),
+        ...param('rate', t('Partículas por segundo'), { min: 0, max: 200, step: 1, default: 8, amount: 100 }),
         // Born on the kick: each hit is a burst.
-        initialMod: { band: { low: 20, high: 150 }, shape: { mode: 'trigger' } },
+        initialMod: { band: { low: 20, high: 150 }, shape: { mode: 'trigger', release: 400 } },
       },
       param('life', t('Duración (s)'), { min: 0.2, max: MAX_LIFE, step: 0.1, default: 5, amount: 0 }),
       param('size', t('Tamaño (%)'), { min: 0, max: 200, step: 1, default: 20, amount: 0 }),
