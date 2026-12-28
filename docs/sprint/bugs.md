@@ -16,6 +16,7 @@ Rama `sprint/bugs`. «Antes» es el resultado del test con el código anterior.
 | B2-8 | Cancelar mientras se medía la sonoridad salía como error | `export-fidelity` | sin medir → cancelado |
 | B2-9 | Mover el cabezal en pausa no actualizaba formas, textos ni degradados que siguen al sonido | `export-fidelity` | sin medir → bien |
 | BUG-16 | Los arcos compactos de SVG desaparecían al importar | `svgPath.test.ts` | falla → pasa |
+| BUG-4 | La segunda pestaña no podía tomar el control del proyecto; ahora tiene un botón, abre lo último guardado y la primera deja de guardar | `two-tabs` | sin botón → bien |
 
 «Sin medir»: con el código anterior el test se detenía en B2-5, antes de llegar a ese caso.
 

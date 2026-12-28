@@ -788,6 +788,7 @@ export const EN: Record<string, string> = {
   "Sin título": "Untitled",
   "No se está guardando (¿disco lleno?). Exporta el proyecto antes de cerrar la pestaña.": "Not saving (disk full?). Export the project before closing the tab.",
   "Este proyecto está abierto en otra pestaña: lo que cambies aquí no se guarda.": "This project is open in another tab: what you change here is not saved.",
+  "Editar aquí (se abre lo último guardado)": "Edit here (opens the last saved version)",
   "No se ha podido cargar el audio del proyecto.": "The project's audio could not be loaded.",
   "No se ha podido abrir «{0}».": "Could not open “{0}”.",
   "Alineación": "Alignment",
