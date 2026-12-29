@@ -1,6 +1,6 @@
 # Emisor de partículas y «Efecto de grupo» (idea-14 e idea-15)
 
-**Estado: construido en `sprint/emisor`, sin fusionar.** Falta que Hugo lo pruebe.
+**Estado: el emisor está en `sprint/emisor` (`40972db`); Secuencia, Clonador y las capas enlazadas, en `sprint/grupos-cierre`, que parte de él con `main` fusionado. Nada está en `main`.**
 
 ## Cómo probarlo
 
@@ -16,6 +16,9 @@ cd ~/Projects/clients/ar-sprint/emisor && NODE_ENV=development VITE_DEFAULT_LANG
 6. En «Reparto», subir una capa y dejar otra a 0.
 7. Subir la «Sensibilidad» de «Velocidad» o de «Tamaño» para ver las otras reacciones.
 8. Exportar un trozo y compararlo con la vista previa.
+
+9. **Capas de fuera:** con otra capa fuera del grupo, elegirla en «Capas de fuera» → «Enlazar…». Pasa a ser partícula.
+10. **Secuencia y Clonador:** en el mismo apartado, «Cambiar por».
 
 El puerto tiene su propio almacén en el navegador: no aparecen los proyectos de otros puertos.
 
@@ -39,6 +42,31 @@ Todos los mandos numéricos reaccionan al audio, al LFO, a keyframes y al aleato
 
 No se han añadido más formas. Un chorro o una fuente ya salen con «Dirección» y «Dispersión» sobre Punto y Confeti.
 
+## Secuencia
+
+- Enseña una capa del grupo cada vez y cambia con el golpe. Hay dos entradas: graves y agudos.
+- Adaptada al contrato de efecto de grupo. Las capas se dibujan directamente, sin pasar por una textura.
+- **Fallo corregido:** en su rama original el disparo no recibía la señal de la canción. Comprobado al ejecutarla: con un bombo real se quedaba siempre en la misma capa. `secuencia-audio.mjs` falla si se quita el arreglo.
+
+## Clonador
+
+- Repite el contenido del grupo en rejilla, radial o línea. Con varias capas, las reparte entre las copias.
+- «Retraso por copia» hace que cada una reaccione más tarde que la anterior: en la rejilla, del centro hacia fuera; en radial y línea, por orden.
+- El retraso lee el pasado de la canción, no lo simula: saltar y exportar dan lo mismo.
+- «Teñir» mezcla cada copia con un degradado. Nace a 0.
+
+## Capas de fuera del grupo (emisor)
+
+- Una capa o un grupo enlazado es una pieza más: tiene su peso en «Reparto» y deja de verse en su sitio mientras el emisor esté encendido.
+- Conserva su colocación, efectos y máscara propios, pero no los del grupo en el que esté, si está en otro.
+- Oculta, o dentro de un grupo oculto: no se emite. Con el grupo del emisor oculto tampoco se ve, igual que las de dentro.
+- Borrada: se ignora, y deshacer la devuelve enlazada. Una capa nueva nunca hereda su id.
+- Metida en el grupo: cuenta una vez, como una de dentro.
+- Duplicar o pegar solo el grupo: los dos emiten la misma capa. Grupo y capa juntos: la copia emite su copia. Solo la capa: sale una capa normal.
+- Prohibido enlazar el propio grupo, uno que lo contenga, un círculo entre emisores, una máscara o una capa que ya use otro efecto de grupo. El panel no los ofrece y el motor los ignora.
+- Los presets no guardan enlaces.
+- Solo lo tiene el emisor. Código: `src/store/groupLinks.ts`, `src/ui/LinksControl.tsx`, y `syncLinked` y `animateLinked` en el motor.
+
 ## Decisiones tomadas al construir
 
 - **Reparto:** se elige al azar con un peso por capa (la nota de voz pedía proporción elegible). Por defecto todas pesan igual. Los pesos se traducen al duplicar el grupo y no viajan en los presets, porque son de unas capas concretas.
@@ -59,7 +87,6 @@ El contrato cambia respecto a `grupos.md`: `GroupCopy` lleva `scaleX` y `scaleY`
 
 ## Límites
 
-- **Capas de fuera del grupo: no hecho.** Solo emite lo que hay dentro.
 - Máximo 200 partículas por segundo y 12 s de vida: 2400 a la vez por grupo.
 - Una textura del tamaño de la mesa por capa hija, a la escala del export: unos 11 MB cada una a 1080×1920, y cuatro veces más a escala 2. Con 50 fotos son unos 550 MB (calculado, no medido).
 - Lo que una capa tenga fuera de la mesa no sale en sus partículas. Por encima de «Tamaño» 100 % se ven borrosas.
@@ -86,34 +113,14 @@ Recalcular la historia al soltar un mando: 22-37 ms con una canción de 4 minuto
 
 ## Pruebas
 
-- `tests/e2e/efecto-emisor.mjs`: apartado del panel, scrub = export, reproducción = export, PNG exportado = vista previa, escala 2, las cuatro formas, duplicar con pesos, uno por grupo, deshacer, apagar, guardar y reabrir, entrada en directo.
-- Unitarias: `groupHistory.test.ts` y `emitter.test.ts`.
-- Aparte, a ojo: máscara, fusión, desenfoque, estela y grupo con emisor dentro de otro.
+- `efecto-emisor.mjs`: panel, scrub = reproducción = export, PNG = vista previa, escala 2, formas, duplicar, deshacer, reabrir y directo.
+- `emisor-enlaces.mjs`: enlazar desde el panel, saltar = exportar, ocultar, borrar y deshacer, duplicar, pegar, máscara, emisor dentro de otro, prohibidos, reabrir y desenlazar.
+- `efecto-secuencia.mjs`, `secuencia-audio.mjs` (bombo real) y `efecto-clonador.mjs`.
+- Unitarias: `groupHistory`, `emitter`, `sequence` (dos), `cloner` y `groupLinks`.
+- No probado: enlaces con entrada en directo, ni el rendimiento con muchas capas enlazadas.
 
-Resultado con el código final:
+Resultado con el código final de `sprint/grupos-cierre` (`8dbf1a7`), con otros agentes cargando la máquina (carga media de 40 a 160):
 
-- `pnpm check`: 582 tests en verde.
-- Batería e2e: 70 de 71. Falló `reloj-central` («solo 11 medidores»: no se abrieron las tarjetas del test). Repetido, falló 1 de 9 veces aquí y 0 de 6 en `main` limpio; parece cuestión de carga, pero no está demostrado.
-- En una batería anterior falló `psd-import`. Es inestable también en `main` limpio: alternando 6 veces, falla 3 en `main` y 3 aquí.
-- `golden-shaders`: idéntico. `golden-frame`: idéntico unas veces y otras no, igual que `main` (ver abajo). No se ha regenerado ningún golden.
-
-**Dos hallazgos que ya estaban en `main` (no se han tocado):**
-
-- `golden-frame` da dos resultados distintos al azar con la máquina cargada: `511a…` (el guardado) y `2094…`. Alternando 8 veces `main` limpio y esta rama, `main` acertó 1 y esta rama 3, siempre con esos dos mismos hashes. Es lo que vio también el agente de Secuencia.
-- Autoguardado (`useSession.ts`): si se cambia algo y se vuelve al estado que se está guardando en ese momento, se queda en disco el intermedio. Al terminar, el guardado pone `lastSaved` a su JSON aunque haya otro pendiente, y el regreso se descarta como «ya guardado». Reproducido encendiendo y apagando el emisor.
-
-## Qué debe adaptar Secuencia
-
-Conviene fusionar primero esta rama y luego `sprint/secuencia`. La prueba en seco da conflicto en `registry.ts`, `effects/types.ts`, `VisualEngine.ts`, `timeMaps.ts` y `en.ts`; `sprint/orbe` y `sprint/rendimiento` entran sin conflicto.
-
-⚠️ **Fallo en Secuencia, visto leyendo el código (sin ejecutarlo):** en su `timeMaps.ts`, `signalsFor` conserva `if (def?.kind !== 'time') continue`. El disparo de Secuencia nunca recibe señal, así que con una canción no cambiaría de capa. Su e2e no lo detecta porque mueve el disparo con keyframes. Aquí ya está corregido (`if (!def) continue`).
-
-1. Quedarse con la versión de esta rama de `timeMaps.ts` y `VisualEngine.ts`. Sobran `syncCuts`, `changesAt`, `computeCuts`, `hijosVisibles` y `contarVivo`.
-2. En `sequence.ts` (defs), pasar a `kind: 'group'`, `events: { param: 'trigger', rule: 'rise' }`, `past: []` y un `place` que devuelva una sola copia:
-   `const n = childIndex(countAt(past.events, songTime), every, children.length, order === 1, seed)`
-   y la copia con `child: n`, `x: children[n].x`, `y: children[n].y`, escala 1, rotación 0 y alfa 1. Si `n` es −1, lista vacía.
-3. `countAt` está en `engine/groupHistory.ts`. Del `sequence.ts` del motor solo hacen falta `barajada` y `childIndex`: las máscaras ya se agrupan en el motor.
-4. Quitar `SequenceEffectDef`, `isHiddenBySequence` y el aviso de capa suelta: un efecto de grupo no entra en una capa.
-5. `initialMod`, la categoría «Grupo» y el icono `film` son idénticos en las dos ramas.
-6. Las dos entradas (graves y agudos) aparecerán solas en el apartado, con «Cambiar por».
-7. Su e2e mira `surface.renderable`: ahora debe mirar los sprites visibles de `views.get(grupo).swarm`.
+- `pnpm check`: 606 de 606. Con la carga más alta fallaron antes entre 1 y 4 pruebas de cálculo de audio, todas por el límite de 5 s.
+- Batería e2e: 73 de 75. Fallaron `video-clip` y `data-safety`, que son inestables también en `main` limpio. Alternando 5 veces: `video-clip` falla 3 en `main` y 1 aquí; `data-safety`, 2 en `main` y 1 aquí.
+- `golden-shaders`: idéntico. `golden-frame`: idéntico 4 de 4 veces aquí y 4 de 4 en `main`. No se ha regenerado ninguno.
