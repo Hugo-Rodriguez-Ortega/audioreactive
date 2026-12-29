@@ -148,36 +148,26 @@ class SpectrogramClient {
   }
 
   /**
-   * Hands the worker a track that is NOT the loaded song — today, a stem.
-   *
-   * The samples are transferred, so whoever calls this gives them up. The
-   * worker holds several tracks at once, so the mix does not have to be resent
-   * every time a stem is asked about.
+   * The same analysis as `rows`, for a track that is NOT the loaded song — today,
+   * a stem. The samples are transferred, so whoever calls this gives them up.
    */
-  async cargarPista(key: string, mono: Float32Array, rate: number): Promise<void> {
-    await this.pedir({ type: 'load', key, mono, rate }, [mono.buffer])
-  }
-
-  /**
-   * The same analysis as `rows`, for a track loaded by key with `cargarPista`.
-   *
-   * It returns `null` — and not an empty array — when the worker no longer has
-   * that track, because the two cases need different handling: no rows is a
-   * silence, a missing track has to be sent again by whoever owns it. This does
-   * not reload on its own, since the samples do not belong to it.
-   */
-  async rowsDeClave(
-    key: string,
+  async filasDePista(
+    mono: Float32Array<ArrayBuffer>,
+    rate: number,
     start: number,
     end: number,
     fps: number,
-  ): Promise<Uint8Array[] | null> {
+  ): Promise<Uint8Array[]> {
     // The same loudness correction as the mix: the stem is a part of that song,
     // and measuring it on its own would make a quiet instrument react as if it
     // were the whole track.
     const offsetDb = audioEngine.autoGainDb
-    const listas = filasDe(await this.pedir({ type: 'rows', key, start, end, fps, offsetDb }))
-    return listas ? desempaquetar(listas) : null
+    const listas = filasDe(
+      await this.pedir({ type: 'rows', key: '', track: { mono, rate }, start, end, fps, offsetDb }, [
+        mono.buffer,
+      ]),
+    )
+    return listas ? desempaquetar(listas) : []
   }
 
   /**

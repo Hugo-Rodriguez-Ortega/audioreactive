@@ -84,9 +84,8 @@ export function useSession(): boolean {
           .getState()
           .saveActive(doc, withThumbnail)
           .then((saved) => {
-            // Only what reached disk counts as saved; anything else is retried.
-            if (saved) lastSaved = json
-            else if (!pending) schedule(doc, json, RETRY_DELAY)
+            // `lastSaved` is already the newest edit queued: never move it back.
+            if (!saved && json === lastSaved) schedule(doc, json, RETRY_DELAY)
           })
       }
       timer = setTimeout(() => pending?.(), delay)

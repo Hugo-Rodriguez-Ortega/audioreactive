@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import {
   useStore,
   BLEND_MODES,
@@ -40,6 +40,15 @@ const BLEND_LABELS: Record<BlendMode, string> = {
  * the latter translating the cursor's horizontal position into a tree level.
  */
 const SANGRIA = 14
+
+/** What a row can ask of the panel, by node id. */
+interface RowActions {
+  select: (e: React.MouseEvent, id: string) => void
+  dragStart: (id: string) => void
+  dragOver: (id: string, position: DropPosition, level: number) => void
+  drop: () => void
+  dragEnd: () => void
+}
 
 interface DropTarget {
   /**
@@ -377,8 +386,9 @@ export function LayersPanel() {
    * position chooses between them. Upwards and inwards there is nothing to
    * resolve.
    */
-  function onDragOverRow(index: number, position: DropPosition, level: number) {
-    if (!dragId) return
+  function onDragOverRow(rowId: string, position: DropPosition, level: number) {
+    const index = rows.findIndex((r) => r.node.id === rowId)
+    if (!dragId || index < 0) return
     const row = rows[index]
     const id = position === 'after' ? resolveDropLevel(rows, index, level) : row.node.id
     // It is discarded by the RESOLVED destination, not by the row. Passing the
@@ -401,6 +411,25 @@ export function LayersPanel() {
     if (!dragId || !raizId || dragBlock.has(raizId)) return
     setDrop({ id: raizId, position: 'after', rowId: null, shift: 0 })
   }
+
+  // A slider's drag repaints this panel 60 times a second. The rows are memoized
+  // and reach the current handlers through a ref, so only the edited one repaints.
+  const actions: RowActions = {
+    select: onRowClick,
+    dragStart: (id) => {
+      // Dragging a row from outside the selection selects it alone (the
+      // standard behaviour); one from inside drags the whole block.
+      if (!selectedLayerIds.includes(id)) selectLayer(id)
+      setDragId(id)
+    },
+    dragOver: onDragOverRow,
+    drop: onDrop,
+    dragEnd: endDrag,
+  }
+  const rowActions = useRef(actions)
+  useLayoutEffect(() => {
+    rowActions.current = actions
+  })
 
   return (
     <section className="group">
@@ -509,7 +538,7 @@ export function LayersPanel() {
       )}
 
       <div className="layer-list">
-        {rows.map(({ node, depth }, index) => (
+        {rows.map(({ node, depth }) => (
           <LayerRow
             key={node.id}
             node={node}
@@ -521,16 +550,7 @@ export function LayersPanel() {
             dragging={dragBlock.has(node.id)}
             drop={drop?.rowId === node.id ? drop.position : null}
             dropShift={drop?.rowId === node.id ? drop.shift : 0}
-            onSelect={(e) => onRowClick(e, node.id)}
-            onDragStart={() => {
-              // Dragging a row from outside the selection selects it alone (the
-              // standard behaviour); one from inside drags the whole block.
-              if (!selectedLayerIds.includes(node.id)) selectLayer(node.id)
-              setDragId(node.id)
-            }}
-            onDragOverRow={(position, level) => onDragOverRow(index, position, level)}
-            onDrop={onDrop}
-            onDragEnd={endDrag}
+            actions={rowActions}
           />
         ))}
         {/* Solo existe mientras se arrastra: el resto del tiempo sería un hueco
@@ -619,7 +639,7 @@ export function LayersPanel() {
   )
 }
 
-function LayerRow({
+const LayerRow = memo(function LayerRow({
   node,
   depth,
   selected,
@@ -627,11 +647,7 @@ function LayerRow({
   dragging,
   drop,
   dropShift,
-  onSelect,
-  onDragStart,
-  onDragOverRow,
-  onDrop,
-  onDragEnd,
+  actions,
 }: {
   node: LayerNode
   depth: number
@@ -640,11 +656,7 @@ function LayerRow({
   dragging: boolean
   drop: DropPosition | null
   dropShift: number
-  onSelect: (e: React.MouseEvent) => void
-  onDragStart: () => void
-  onDragOverRow: (position: DropPosition, level: number) => void
-  onDrop: () => void
-  onDragEnd: () => void
+  actions: RefObject<RowActions>
 }) {
   const removeNode = useStore((s) => s.removeNode)
   const renameLayer = useStore((s) => s.renameLayer)
@@ -701,15 +713,16 @@ function LayerRow({
         // On a group, the central strip means "inside", and within it the top
         // half puts it above its children and the bottom half below.
         if (group) {
-          onDragOverRow(
+          actions.current.dragOver(
+            node.id,
             y < 0.25 ? 'before' : y > 0.75 ? 'after' : y < 0.5 ? 'inside-top' : 'inside-bottom',
             level,
           )
-        } else onDragOverRow(y < 0.5 ? 'before' : 'after', level)
+        } else actions.current.dragOver(node.id, y < 0.5 ? 'before' : 'after', level)
       }}
       onDrop={(e) => {
         e.preventDefault()
-        onDrop()
+        actions.current.drop()
       }}
     >
       <div
@@ -723,14 +736,14 @@ function LayerRow({
           } as React.CSSProperties
         }
         draggable={armed}
-        onClick={onSelect}
+        onClick={(e) => actions.current.select(e, node.id)}
         onDragStart={(e) => {
           e.dataTransfer.effectAllowed = 'move'
-          onDragStart()
+          actions.current.dragStart(node.id)
         }}
         onDragEnd={() => {
           setArmed(false)
-          onDragEnd()
+          actions.current.dragEnd()
         }}
       >
         <div className="layer-head">
@@ -928,4 +941,4 @@ function LayerRow({
       </div>
     </div>
   )
-}
+})
