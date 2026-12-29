@@ -97,7 +97,7 @@ export function useSession(): boolean {
       // those changes do not serialize the whole project.
       const parts = [
         s.format, s.canvasColor, s.autoGain, s.layers, s.selectedLayerId,
-        s.audioName, s.tempo, s.lfos, s.fonts,
+        s.audioName, s.tempo, s.lfos, s.fonts, s.guides,
       ]
       if (parts.every((part, i) => part === seen[i])) return
       seen = parts

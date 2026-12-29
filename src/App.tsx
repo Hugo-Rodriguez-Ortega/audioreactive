@@ -2,6 +2,7 @@ import { lang, setLang, type Lang } from './i18n'
 import { t } from './i18n'
 import { useRef, useEffect } from 'react'
 import { PixiCanvas } from './engine/PixiCanvas'
+import { CompositionBar } from './ui/CompositionBar'
 import { KeyframeLanes } from './ui/KeyframeLanes'
 import { Timeline } from './ui/Timeline'
 import { EffectsPanel } from './ui/EffectsPanel'
@@ -383,6 +384,7 @@ export default function App() {
         <main className="stage-area">
           <PixiCanvas />
           <PreviewQuality />
+          <CompositionBar />
         </main>
 
         <EffectsPanel />

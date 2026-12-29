@@ -46,6 +46,7 @@ import { REVERSE_MAX_SECONDS, buildReverseProxy } from './reverseProxy'
 import { VideoDepth, depthTexture, requestDepth } from './depth'
 import type { DepthAdjust } from '../store/depthAdjust'
 import { applySpans, inSpan, spanSignature } from '../store/nodeSpan'
+import { applySolo, soloHiddenIds } from '../store/lockSolo'
 import { baseAt } from '../store/keyframes'
 import { EFFECT_MAP, seedFromId } from '../effects/registry'
 import { SHAPE_MAP } from '../shapes'
@@ -522,11 +523,18 @@ export class VisualEngine {
    * it is switched on, so a cut at second 30 would mean nothing.
    */
   private conTramos(nodes: LayerNode[]): LayerNode[] {
-    return audioEngine.liveActive ? nodes : applySpans(nodes, this.songTime)
+    const table = audioEngine.liveActive ? nodes : applySpans(nodes, this.songTime)
+    return applySolo(table, this.aislado())
   }
 
   private firmaTramos(nodes: LayerNode[]): string {
-    return audioEngine.liveActive ? '' : spanSignature(nodes, this.songTime)
+    const spans = audioEngine.liveActive ? '' : spanSignature(nodes, this.songTime)
+    return `${spans}|${this.aislado() ?? ''}`
+  }
+
+  /** Solo is a way of looking while working: exports, stills and recordings ignore it. */
+  private aislado(): string | null {
+    return this.exporting ? null : useStore.getState().soloId
   }
   private lfos: readonly Lfo[] = []
   /** The last font generation seen, to know when to throw the metrics away. */
@@ -647,7 +655,7 @@ export class VisualEngine {
     // `step` knows when it is needed again.
     this.spanFirma = this.firmaTramos(nodes)
     const conTramos = this.conTramos(nodes)
-    this.fueraDeTramo = new Set()
+    this.fueraDeTramo = soloHiddenIds(nodes, this.aislado())
     if (conTramos !== nodes) {
       const walk = (list: LayerNode[]) => {
         for (const n of list) {
@@ -3595,6 +3603,16 @@ export class VisualEngine {
       x: (m.a * x + m.c * y + m.tx) * escala + cajaLienzo.left - cajaHost.left,
       y: (m.b * x + m.d * y + m.ty) * escala + cajaLienzo.top - cajaHost.top,
     }
+  }
+
+  /** Where the stage sits in the canvas's viewport, and screen px per stage px. */
+  stageRect(): { x: number; y: number; k: number } | null {
+    const lienzo = this.app.canvas as HTMLCanvasElement
+    const host = lienzo.parentElement
+    if (!host) return null
+    const a = lienzo.getBoundingClientRect()
+    const b = host.getBoundingClientRect()
+    return { x: a.left - b.left, y: a.top - b.top, k: this.viewScale() }
   }
 
   selectionQuads(ids: readonly string[]): { id: string; points: { x: number; y: number }[] }[] {

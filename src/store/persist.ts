@@ -17,6 +17,7 @@ import { t } from '../i18n'
 
 import type { Format, LayerNode, Lfo, ProjectFont, Tempo } from './useStore'
 import { migrateEffectChain } from './migrations'
+import type { Guides } from './guides'
 
 const DB_NAME = 'audioreactive'
 const DB_VERSION = 2
@@ -70,6 +71,8 @@ export interface SavedDoc {
    * layer's image lives outside the document and not inside it.
    */
   fonts?: ProjectFont[]
+  /** Composition aids (since v24). */
+  guides?: Guides
 }
 
 export interface ProjectMeta {

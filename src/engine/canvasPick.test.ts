@@ -190,3 +190,13 @@ describe('entrarEn — doble clic', () => {
     expect(entrarEn(null, medir, { x: 5, y: 5 })).toBeNull()
   })
 })
+
+describe('a locked layer', () => {
+  it('lets the click through to the one below', () => {
+    const top = { id: 'a', visible: true, locked: true, maskMode: null } as unknown as LayerNode
+    const below = { id: 'b', visible: true, maskMode: null } as unknown as LayerNode
+    const square = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }]
+    const measure = (ids: string[]) => ids.map((id) => ({ id, points: square }))
+    expect(elegirEn([top, below], null, measure, { x: 5, y: 5 })).toBe('b')
+  })
+})

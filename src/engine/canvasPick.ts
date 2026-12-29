@@ -43,7 +43,7 @@ export function dentro(p: Punto, poligono: readonly Punto[]): boolean {
  * A mask is not drawn — it clips the one below — so it cannot keep the clicks
  * aimed at what is visible; and what is hidden is not visible.
  */
-const elegible = (n: LayerNode) => n.visible && n.maskMode === null
+const elegible = (n: LayerNode) => n.visible && !n.locked && n.maskMode === null
 
 /**
  * What the engine is hiding on its own even though the document says it is
@@ -88,7 +88,7 @@ export function elegirEn(
   // From the deepest level up to the root.
   const niveles: (readonly LayerNode[])[] = [layers]
   for (const g of padres) {
-    if (!g.visible || oculto(g.id)) break
+    if (!g.visible || g.locked || oculto(g.id)) break
     niveles.push(g.children)
   }
   for (let i = niveles.length - 1; i >= 0; i--) {
@@ -111,7 +111,7 @@ export function entrarEn(
   p: Punto,
   oculto: Oculto = nadaOculto,
 ): string | null {
-  if (!grupo || !isGroup(grupo) || !grupo.visible || oculto(grupo.id)) return null
+  if (!grupo || !isGroup(grupo) || !grupo.visible || grupo.locked || oculto(grupo.id)) return null
   const caja = medir([grupo.id])[0]
   if (!caja || !dentro(p, caja.points)) return null
   return primeroEn(grupo.children, medir, p, oculto)

@@ -155,6 +155,7 @@ export function currentDoc(): SavedDoc {
     tempo: s.tempo,
     lfos: s.lfos,
     fonts: s.fonts,
+    guides: s.guides,
   }
 }
 
@@ -167,6 +168,8 @@ export function currentDoc(): SavedDoc {
  * left the project unsaved.
  */
 function captureThumbnail(): Blob | undefined {
+  // With a layer isolated the canvas is not the piece: the previous one stays.
+  if (useStore.getState().soloId) return undefined
   const canvas = engineRef.current?.app.canvas
   if (!canvas || canvas.width === 0) return undefined
   const w = 320
@@ -290,6 +293,7 @@ async function openRecord(record: ProjectRecord): Promise<string> {
     lfos: doc?.lfos,
     // No fonts if the project is older than v12; `hydrate` sanitises them.
     fonts: doc?.fonts,
+    guides: doc?.guides,
   })
 
   if (audio) {

@@ -5,6 +5,7 @@ import { type LiveEvent, type LiveState } from '../ui/liveAudioState'
 
 import type { Format } from './preferences'
 import type { ModSource, ParamTarget } from './modSource'
+import type { Guides } from './guides'
 
 /**
  * The "document": the part of the state that belongs to the undo/redo history.
@@ -50,6 +51,8 @@ export interface Doc {
    * (`fontKey`), like a layer's image.
    */
   fonts: ProjectFont[]
+  /** Magnet, margin and grid. Never part of what is exported. */
+  guides: Guides
 }
 
 /**
@@ -218,6 +221,11 @@ export interface AppState extends Doc {
   clearSelection: () => void
   toggleLayerVisible: (id: string) => void
   toggleGroupCollapsed: (id: string) => void
+  toggleLayerLocked: (id: string) => void
+  /** The isolated node («only this one»). Screen state: not saved, not exported. */
+  soloId: string | null
+  toggleSolo: (id: string) => void
+  setGuides: (patch: Partial<Guides>) => void
   // Opacity has NO action of its own: it is the placement's `opacity` channel
   // and is edited with `setTransformBase` like the scale or the position.
   setLayerBlend: (id: string, blend: BlendMode) => void

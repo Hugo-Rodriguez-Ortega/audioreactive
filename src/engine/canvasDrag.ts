@@ -1,6 +1,8 @@
 import { engineRef } from './VisualEngine'
 import { useStore } from '../store/useStore'
-import { topLevelIds } from '../store/tree'
+import { findNode, isGroup, topLevelIds, type LayerNode } from '../store/tree'
+import { alignMoves, boxLines, boxOf, distributeMoves, gridLines, unionBox, type AlignOp, type Axis, type Box, type Lines, type Move } from './snap'
+import { lockedIds, soloHiddenIds } from '../store/lockSolo'
 import { TRANSFORM_PARAM_MAP } from '../store/transform'
 
 /**
@@ -20,8 +22,12 @@ import { TRANSFORM_PARAM_MAP } from '../store/transform'
  * asked for a conversion that will be thrown away.
  */
 export const seleccionMovible = () => {
-  const { layers, selectedLayerIds } = useStore.getState()
-  return topLevelIds(layers, new Set(selectedLayerIds))
+  const { layers, selectedLayerIds, soloId } = useStore.getState()
+  const locked = lockedIds(layers)
+  const unseen = soloHiddenIds(layers, soloId)
+  return topLevelIds(layers, new Set(selectedLayerIds)).filter(
+    (id) => !locked.has(id) && !unseen.has(id),
+  )
 }
 
 /** Which way each arrow nudges, in step units. */
@@ -80,4 +86,90 @@ export function nudgeSelection(
   }))
   useStore.getState().moveNodes(deltas, `tr:nudge:${rafaga}`)
   return true
+}
+
+/** The guide lines the drag in progress is stuck to, in viewport px (the overlay reads them). */
+export const snapLines: { x: number | null; y: number | null } = { x: null, y: null }
+
+/** Magnet reach, in screen pixels: the same at any zoom. */
+export const SNAP_PX = 6
+
+const itemsOf = (ids: string[]) =>
+  (engineRef.current?.selectionQuads(ids) ?? []).map((q) => ({ id: q.id, box: boxOf(q.points) }))
+
+/** The stage in viewport px, shrunk by `inset` stage px. */
+function stageBox(inset = 0): Box | null {
+  const r = engineRef.current?.stageRect()
+  if (!r) return null
+  const { width, height } = useStore.getState().format
+  return {
+    x0: r.x + inset * r.k,
+    y0: r.y + inset * r.k,
+    x1: r.x + (width - inset) * r.k,
+    y1: r.y + (height - inset) * r.k,
+  }
+}
+
+/**
+ * What a drag can stick to: the stage, the other visible layers and, if shown,
+ * the margin and grid. Taken once, before the gesture writes anything.
+ */
+export function snapContext(): { box: Box; targets: Lines } | null {
+  const engine = engineRef.current
+  const r = engine?.stageRect()
+  const stage = stageBox()
+  const moving = new Set(seleccionMovible())
+  const own = itemsOf([...moving])
+  if (!engine || !r || !stage || own.length === 0) return null
+
+  const { layers, soloId, guides, format } = useStore.getState()
+  const unseen = soloHiddenIds(layers, soloId)
+  const others: string[] = []
+  const walk = (list: LayerNode[]) => {
+    for (const n of list) {
+      if (moving.has(n.id) || !n.visible || unseen.has(n.id) || engine.isOutOfSpan(n.id)) continue
+      // A group being edited from inside is not a target; its other children are.
+      const holdsMoving = isGroup(n) && [...moving].some((id) => findNode(n.children, id))
+      if (n.maskMode === null && !holdsMoving) others.push(n.id)
+      if (isGroup(n)) walk(n.children)
+    }
+  }
+  walk(layers)
+
+  const targets = boxLines(stage)
+  for (const { box } of itemsOf(others)) {
+    const l = boxLines(box)
+    targets.x.push(...l.x)
+    targets.y.push(...l.y)
+  }
+  if (guides.grid) {
+    const g = gridLines(format.width, format.height, guides)
+    targets.x.push(...g.x.map((v) => r.x + v * r.k))
+    targets.y.push(...g.y.map((v) => r.y + v * r.k))
+  }
+  return { box: unionBox(own.map((i) => i.box)), targets }
+}
+
+function applyMoves(moves: Move[]) {
+  const engine = engineRef.current
+  if (!engine) return
+  const deltas = moves
+    .filter((m) => Math.abs(m.dx) > 0.01 || Math.abs(m.dy) > 0.01)
+    .map((m) => ({ id: m.id, ...engine.dragDelta(m.id, m.dx, m.dy) }))
+  useStore.getState().moveNodes(deltas)
+}
+
+/** One layer aligns to the stage (to the margin if it is shown); several, among themselves. */
+export function alignSelection(op: AlignOp) {
+  const items = itemsOf(seleccionMovible())
+  const { guides } = useStore.getState()
+  const ref =
+    items.length > 1
+      ? unionBox(items.map((i) => i.box))
+      : stageBox(guides.grid ? guides.margin : 0)
+  if (ref) applyMoves(alignMoves(items, op, ref))
+}
+
+export function distributeSelection(axis: Axis) {
+  applyMoves(distributeMoves(itemsOf(seleccionMovible()), axis))
 }

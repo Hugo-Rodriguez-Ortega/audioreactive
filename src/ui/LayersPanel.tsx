@@ -15,6 +15,7 @@ import {
   type ShapeKind,
 } from '../store/useStore'
 import { SHAPES } from '../shapes'
+import { Icon } from './Icon'
 import { svgATrazados } from '../shapes/svgImport'
 import { psdANodos, conMascara, MAX_CAPAS_PSD, type NodoImportado } from '../store/psdImport'
 import { rememberLayerImage } from '../store/useSession'
@@ -682,6 +683,7 @@ const LayerRow = memo(function LayerRow({
 
   // As with the effects: draggable only while the handle is held, so as not to
   // hijack the opacity slider's drag.
+  const aislada = useStore((s) => s.soloId === node.id)
   const [armed, setArmed] = useState(false)
   // Renaming: the name becomes a text field in place.
   const [editando, setEditando] = useState(false)
@@ -774,6 +776,38 @@ const LayerRow = memo(function LayerRow({
             aria-pressed={node.visible}
             title={node.visible ? t('Visible · pulsa para ocultar') : t('Oculta · pulsa para ver')}
           />
+          <button
+            className={`layer-aid lock-btn ${node.locked ? 'active' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              useStore.getState().toggleLayerLocked(node.id)
+            }}
+            aria-pressed={node.locked === true}
+            aria-label={t('Bloquear en el lienzo')}
+            title={
+              node.locked
+                ? t('Bloqueada · pulsa para desbloquear')
+                : t('Bloquear en el lienzo')
+            }
+          >
+            <Icon name="lock" size={12} />
+          </button>
+          <button
+            className={`layer-aid solo-btn ${aislada ? 'active' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              useStore.getState().toggleSolo(node.id)
+            }}
+            aria-pressed={aislada}
+            aria-label={t('Solo esta')}
+            title={
+              aislada
+                ? t('Viendo solo esta · pulsa para ver todas')
+                : t('Solo esta (no cambia lo que se exporta)')
+            }
+          >
+            <Icon name="crosshair" size={12} />
+          </button>
           {group && (
             <button
               className="chev-btn"
