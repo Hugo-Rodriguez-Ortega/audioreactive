@@ -4,7 +4,10 @@ import { isLocked } from '../ui/isLocked'
 import { VisualEngine, engineRef, notifyEngineChanged } from './VisualEngine'
 import { useStore } from '../store/useStore'
 import { findNode, isGroup, structuralKey } from '../store/tree'
-import { seleccionMovible } from './canvasDrag'
+import { seleccionMovible, SNAP_PX, snapContext, snapLines } from './canvasDrag'
+import { snapBox } from './snap'
+import { lockedIds } from '../store/lockSolo'
+import { GuidesOverlay } from '../ui/GuidesOverlay'
 import { dentro, elegirEn, entrarEn, type Medir } from './canvasPick'
 import { SelectionFrame } from '../ui/SelectionFrame'
 import { TextEditOverlay } from '../ui/TextEditOverlay'
@@ -33,6 +36,9 @@ export function PixiCanvas() {
   const cerrarEdicion = useCallback(() => setEditando(null), [])
   /** The path being drawn or edited with the pen. */
   const pathEditing = useStore((s) => s.pathEditing)
+  const penLocked = useStore(
+    (s) => s.pathEditing !== null && lockedIds(s.layers).has(s.pathEditing.id),
+  )
 
   // Creating the engine once only.
   useEffect(() => {
@@ -129,7 +135,11 @@ export function PixiCanvas() {
       if (e.target instanceof Element && e.target.closest('.selection-frame, .text-edit-overlay, .path-editor')) return
       const p = enHueco(e)
       const s = useStore.getState()
-      const activo = s.selectedLayerId ? findNode(s.layers, s.selectedLayerId) : null
+      // A locked node is neither entered nor edited on the canvas.
+      const activo =
+        s.selectedLayerId && !lockedIds(s.layers).has(s.selectedLayerId)
+          ? findNode(s.layers, s.selectedLayerId)
+          : null
       // Double click on a PATH: its points are edited.
       if (
         activo &&
@@ -244,6 +254,8 @@ export function PixiCanvas() {
       clave: string
       /** There was real movement (a still click is not a drag). */
       movido: boolean
+      /** What the magnet works against; taken on the first move. */
+      iman?: ReturnType<typeof snapContext>
       /** What to do if it is released without moving (a click, not a drag). */
       alSoltarQuieto: (() => void) | null
     } | null = null
@@ -355,6 +367,31 @@ export function PixiCanvas() {
         else objetivoX = 0
       }
 
+      // The magnet corrects the asked-for travel; ⌘ holds it off.
+      snapLines.x = snapLines.y = null
+      if (useStore.getState().guides.snap) {
+        if (gesto.iman === undefined) gesto.iman = snapContext()
+        if (gesto.iman && !e.metaKey) {
+          const { box, targets } = gesto.iman
+          const moved = {
+            x0: box.x0 + objetivoX,
+            x1: box.x1 + objetivoX,
+            y0: box.y0 + objetivoY,
+            y1: box.y1 + objetivoY,
+          }
+          const pegado = snapBox(moved, targets, SNAP_PX)
+          // An axis locked with ⇧ stays where it is.
+          if (!e.shiftKey || objetivoX !== 0) {
+            objetivoX += pegado.x.delta
+            snapLines.x = pegado.x.line
+          }
+          if (!e.shiftKey || objetivoY !== 0) {
+            objetivoY += pegado.y.delta
+            snapLines.y = pegado.y.line
+          }
+        }
+      }
+
       const incX = objetivoX - gesto.escritoX
       const incY = objetivoY - gesto.escritoY
       if (incX === 0 && incY === 0) return
@@ -379,6 +416,7 @@ export function PixiCanvas() {
       if (host.hasPointerCapture(e.pointerId)) host.releasePointerCapture(e.pointerId)
       if (!gesto.movido) gesto.alSoltarQuieto?.()
       gesto = null
+      snapLines.x = snapLines.y = null
       host.classList.remove('arrastrando')
     }
 
@@ -436,9 +474,10 @@ export function PixiCanvas() {
     <div className="pixi-host" ref={hostRef}>
       {/* El marco va DENTRO del hueco del lienzo para poder situarse en sus
           coordenadas, pero fuera del render: nunca entra en un export. */}
+      <GuidesOverlay />
       <SelectionFrame />
       {editando && <TextEditOverlay nodeId={editando} onClose={cerrarEdicion} />}
-      {pathEditing && <PathEditor key={pathEditing.id} id={pathEditing.id} mode={pathEditing.mode} />}
+      {pathEditing && !penLocked && <PathEditor key={pathEditing.id} id={pathEditing.id} mode={pathEditing.mode} />}
     </div>
   )
 }

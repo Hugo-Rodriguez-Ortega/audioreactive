@@ -3605,6 +3605,16 @@ export class VisualEngine {
     }
   }
 
+  /** Where the stage sits in the canvas's viewport, and screen px per stage px. */
+  stageRect(): { x: number; y: number; k: number } | null {
+    const lienzo = this.app.canvas as HTMLCanvasElement
+    const host = lienzo.parentElement
+    if (!host) return null
+    const a = lienzo.getBoundingClientRect()
+    const b = host.getBoundingClientRect()
+    return { x: a.left - b.left, y: a.top - b.top, k: this.viewScale() }
+  }
+
   selectionQuads(ids: readonly string[]): { id: string; points: { x: number; y: number }[] }[] {
     const escala = this.viewScale()
     const lienzo = this.app.canvas as HTMLCanvasElement
