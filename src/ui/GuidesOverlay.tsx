@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useTick } from './clock'
 import { engineRef } from '../engine/VisualEngine'
 import { snapLines } from '../engine/canvasDrag'
 import { tracks } from '../engine/snap'
@@ -14,16 +15,12 @@ export function GuidesOverlay() {
   const format = useStore((s) => s.format)
   const [view, setView] = useState('')
 
-  // The view (zoom, pan, resize) and the magnet's lines, read once per frame;
-  // React only repaints when something moved.
-  useEffect(() => {
-    let id = requestAnimationFrame(function tick() {
-      id = requestAnimationFrame(tick)
-      const r = engineRef.current?.stageRect()
-      setView(r ? JSON.stringify([r.x, r.y, r.k, snapLines.x, snapLines.y]) : '')
-    })
-    return () => cancelAnimationFrame(id)
-  }, [])
+  // The view (zoom, pan, resize) and the magnet's lines, read once per frame on
+  // the central clock; React only repaints when something moved.
+  useTick(() => {
+    const r = engineRef.current?.stageRect()
+    setView(r ? JSON.stringify([r.x, r.y, r.k, snapLines.x, snapLines.y]) : '')
+  })
 
   if (!view) return null
   const [x, y, k, lineX, lineY] = JSON.parse(view) as [number, number, number, number | null, number | null]
