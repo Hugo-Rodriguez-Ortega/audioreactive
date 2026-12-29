@@ -1398,6 +1398,7 @@ export class VisualEngine {
       s.scale.set(c.scaleX, c.scaleY)
       s.rotation = c.rotation
       s.alpha = c.alpha
+      s.tint = c.tint ?? 0xffffff
     }
   }
 
@@ -1412,11 +1413,11 @@ export class VisualEngine {
     const now = this.songTime
     // Another effect, or the input was switched off and on: the clock restarts.
     if (swarm.live?.fxId !== fx.id || now < swarm.live.history.end - dt) {
-      swarm.live = { fxId: fx.id, history: new GroupHistory(def.events, dt, def.lead, now) }
+      swarm.live = { fxId: fx.id, history: new GroupHistory(def.events ?? null, dt, def.lead, now) }
     }
     const { history } = swarm.live
-    const kept: Record<string, number> = { [def.events.param]: values[def.events.param] }
-    for (const key of def.past) kept[key] = values[key]
+    const kept: Record<string, number> = {}
+    for (const key of def.events ? [def.events.param, ...def.past] : def.past) kept[key] = values[key]
     // shortcut: it grows ~14 MB per hour of live input, trim it if sessions get that long.
     while (history.end + dt <= now + 1e-9) history.push(kept)
     return history

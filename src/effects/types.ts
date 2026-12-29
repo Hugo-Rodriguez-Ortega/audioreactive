@@ -336,6 +336,8 @@ export interface GroupCopy {
   /** Radians. */
   rotation: number
   alpha: number
+  /** Packed `0xRRGGBB` its colours are multiplied by. */
+  tint?: number
 }
 
 /**
@@ -346,8 +348,8 @@ export interface GroupCopy {
  */
 export interface GroupEffectDef extends EffectDefBase {
   kind: 'group'
-  /** The control that decides the events, and how. */
-  events: { param: string; rule: GroupEventRule }
+  /** The control that decides the events, and how, if the effect counts any. */
+  events?: { param: string; rule: GroupEventRule }
   /** The other controls `place` reads from `past`. */
   past: string[]
   /** Seconds the effect has already been running at second 0. */

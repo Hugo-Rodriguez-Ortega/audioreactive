@@ -16,7 +16,7 @@ function particles(
   extra: { weights?: string; children?: number; seed?: number; valuesAt?: (i: number) => Record<string, number> } = {},
 ): GroupCopy[] {
   const values = { ...base, ...patch }
-  const past = new GroupHistory(def.kind === 'group' ? def.events : { param: '', rule: 'rise' }, 0.02, 12)
+  const past = new GroupHistory(def.kind === 'group' && def.events ? def.events : null, 0.02, 12)
   for (let i = 0; i < 1000; i++) past.push({ ...values, ...extra.valuesAt?.(i) })
   return def.kind === 'group'
     ? def.place(
@@ -148,7 +148,7 @@ describe('determinism', () => {
 describe('contract', () => {
   it('every control the past needs exists', () => {
     const keys = def.params.map((p) => p.key)
-    if (def.kind === 'group') for (const k of [def.events.param, ...def.past]) expect(keys).toContain(k)
+    if (def.kind === 'group') for (const k of [def.events!.param, ...def.past]) expect(keys).toContain(k)
   })
 
   it('the number is born on the kick', () => {

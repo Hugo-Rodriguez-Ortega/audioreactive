@@ -40,7 +40,7 @@ export class GroupHistory implements GroupPast {
   private sums = new Map<string, number[]>()
   private steps = 0
   private emitted = 0
-  private readonly source: { param: string; rule: GroupEventRule }
+  private readonly source: { param: string; rule: GroupEventRule } | null
   private readonly dt: number
   private readonly start: number
   private readonly lead: number
@@ -51,7 +51,7 @@ export class GroupHistory implements GroupPast {
    * instead of an empty frame.
    */
   constructor(
-    events: { param: string; rule: GroupEventRule },
+    events: { param: string; rule: GroupEventRule } | null,
     dt: number,
     lead = 0,
     start = 0,
@@ -70,7 +70,7 @@ export class GroupHistory implements GroupPast {
   /** The next step's values. The first call decides which controls are kept. */
   push(values: Readonly<Record<string, number>>) {
     const i = this.steps++
-    const { param, rule } = this.source
+    const { param, rule } = this.source ?? { param: '', rule: null }
     const t = this.start + i * this.dt
     if (i === 0) {
       for (const key of Object.keys(values)) {
@@ -84,14 +84,15 @@ export class GroupHistory implements GroupPast {
       }
       return
     }
-    const before = this.samples.get(param)![i - 1]
     for (const [key, list] of this.samples) {
       const sum = this.sums.get(key)!
       // By trapezoid, for the same reason as `buildTimeMap`.
       sum.push(sum[i - 1] + ((list[i - 1] + values[key]) / 2) * this.dt)
       list.push(values[key])
     }
+    if (!rule) return
     if (rule === 'rise') {
+      const before = this.samples.get(param)![i - 1]
       if (before < RISE_LEVEL && values[param] >= RISE_LEVEL) this.events.push(t)
       return
     }

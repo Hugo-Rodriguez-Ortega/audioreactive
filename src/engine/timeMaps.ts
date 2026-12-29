@@ -174,7 +174,7 @@ export class TimeMaps {
     vivas.add(fx.id)
 
     const { tempo, lfos, duration } = useStore.getState()
-    const usados = def.params.filter((p) => p.key === def.events.param || def.past.includes(p.key))
+    const usados = def.params.filter((p) => p.key === def.events?.param || def.past.includes(p.key))
     const mandos = Object.fromEntries(usados.map((p) => [p.key, fx.params[p.key]]))
     const recortado: EffectInstance = { ...fx, params: mandos }
     const key = JSON.stringify([
@@ -226,7 +226,7 @@ export class TimeMaps {
     señales: Map<string, Float32Array | null>,
   ): GroupHistory {
     const { tempo } = useStore.getState()
-    const history = new GroupHistory(def.events, dt, def.lead)
+    const history = new GroupHistory(def.events ?? null, dt, def.lead)
     for (let i = 0; i < steps; i++) history.push(this.valuesAt(fx, params, i, dt, señales, tempo))
     return history
   }
