@@ -46,6 +46,8 @@ try {
     JSON.stringify({ name: 'audio-reactive', productName: 'Audio Reactive', version, main: test ? 'hidden.cjs' : 'main.cjs' }),
   )
   mkdirSync(out, { recursive: true })
+  // The benchmark serves the very same build to Chrome.
+  if (dev) cpSync(join(stage, 'app'), join(out, 'web'), { recursive: true })
   const [folder] = await packager({
     dir: stage,
     out,
