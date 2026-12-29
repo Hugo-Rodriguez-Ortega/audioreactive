@@ -934,4 +934,5 @@ export const EN: Record<string, string> = {
   "Audio completo": "Whole audio",
   "numerados": "numbered",
   "libre": "free",
+  "No se ha podido leer «{0}»: puede estar dañado o en un formato que el navegador no abre. Su capa se queda vacía.": "“{0}” could not be read: it may be damaged or in a format the browser does not open. Its layer stays empty.",
 }
