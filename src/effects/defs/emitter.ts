@@ -1,6 +1,7 @@
 import { t } from '../../i18n'
 import {
   decodeWeights,
+  linksParam,
   optionParam,
   param,
   weightsParam,
@@ -139,6 +140,7 @@ export const EMITTER_EFFECTS: EffectDef[] = [
         t('De abajo a arriba'),
         t('Confeti'),
       ]),
+      linksParam('links', t('Capas de fuera')),
       weightsParam('weights', t('Reparto')),
       {
         ...param('rate', t('Partículas por segundo'), { min: 0, max: 200, step: 1, default: 8, amount: 100 }),

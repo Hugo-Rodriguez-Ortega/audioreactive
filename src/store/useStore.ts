@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { create } from 'zustand'
 import { EFFECT_MAP, isGroupEffect } from '../effects/registry'
-import { fitGroupEffects } from '../effects/types'
+import { fitGroupEffects, isIdsControl } from '../effects/types'
 import { defaultParamState } from '../effects/types'
 import { SHAPE_MAP } from '../shapes'
 import { randomChain, } from '../effects/random'
@@ -88,7 +88,7 @@ export {
   lastRootId,
   allLayers,
 } from './tree'
-import { nextEffectId, nextLayerId, cloneNode, bumpUids, defaultParams, withEffectFonts, withRegistryDefaults } from './nodeFactory'
+import { nextEffectId, nextLayerId, cloneNodes, bumpUids, defaultParams, withEffectFonts, withRegistryDefaults } from './nodeFactory'
 import { MIN_CANVAS, MAX_CANVAS, MAX_HISTORY, QUALITY_KEY, DEVICE_LATENCY_KEY, loadDeviceLatency, saveAudioInputPrefs, audioInputPrefs, loadPreviewQuality, FORMATS } from './preferences'
 export { MIN_CANVAS, MAX_CANVAS, MAX_HISTORY, PREVIEW_QUALITIES, FORMATS } from './preferences'
 export type { Format } from './preferences'
@@ -471,7 +471,7 @@ export const useStore = create<AppState>((set, get) => {
       const picked = topLevelIds(get().layers, new Set(get().selectedLayerIds))
       if (picked.length === 0) return []
       const pairs: [string, string][] = []
-      const clones = picked.map((id) => cloneNode(findNodeIn(get().layers, id)!, pairs))
+      const clones = cloneNodes(picked.map((id) => findNodeIn(get().layers, id)!), pairs)
       // The copies enter right ABOVE the highest node in the selection.
       const layers = insertNodes(get().layers, clones, picked[0], 'before')
       commit({
@@ -768,10 +768,10 @@ export const useStore = create<AppState>((set, get) => {
           params: {
             ...defaultParams(spec.type, true),
             ...cloneParams(spec.params ?? {}),
-            // Weights name the children of the group the preset was saved from.
+            // These name layers of the project the preset was saved from.
             ...Object.fromEntries(
               EFFECT_MAP[spec.type]!.params
-                .filter((p) => p.control === 'weights')
+                .filter(isIdsControl)
                 .map((p) => [p.key, defaultParamState(p)]),
             ),
           },
@@ -856,7 +856,7 @@ export const useStore = create<AppState>((set, get) => {
       // Layers/groups: the clones enter at the TOP of the stack and end up
       // selected (ready to be dragged into place).
       const pairs: [string, string][] = []
-      const clones = clip.nodes.map((node) => cloneNode(node, pairs))
+      const clones = cloneNodes(clip.nodes, pairs)
       commit({
         layers: [...clones, ...get().layers],
         selectedLayerId: clones[0].id,

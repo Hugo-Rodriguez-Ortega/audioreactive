@@ -1,6 +1,6 @@
 /** Ids, cloning and the registry defaults that fill in a loaded node. */
 import { EFFECT_MAP } from '../effects/registry'
-import { decodeWeights, defaultParamState } from '../effects/types'
+import { decodeLinks, decodeWeights, defaultParamState, isIdsControl } from '../effects/types'
 import { SHAPE_MAP } from '../shapes'
 import { cloneParams, cloneTransform, allNodes, isGroup, type LayerNode, type ParamState, type ProjectFont } from './tree'
 import { TEXT_PARAMS } from '../text'
@@ -20,7 +20,7 @@ export const nextLayerId = () => `ly${++layerUid}`
  * IndexedDB under its layer's key, and whoever pastes/duplicates has to
  * duplicate the file too or the copy would lose its image on reload.
  */
-export const cloneNode = (node: LayerNode, pairs: [string, string][]): LayerNode => {
+const cloneNode = (node: LayerNode, pairs: [string, string][]): LayerNode => {
   const id = nextLayerId()
   const effects = node.effects.map((e) => ({
     ...e,
@@ -30,22 +30,39 @@ export const cloneNode = (node: LayerNode, pairs: [string, string][]): LayerNode
   const transform = cloneTransform(node.transform)
   if (isGroup(node)) {
     const children = node.children.map((c) => cloneNode(c, pairs))
-    // Weights are kept by child id, and the children have just changed theirs.
-    for (const e of effects) {
-      for (const p of EFFECT_MAP[e.type]?.params ?? []) {
-        const state = e.params[p.key]
-        if (p.control !== 'weights' || state?.kind !== 'text' || !state.value) continue
-        const pesos = decodeWeights(state.value)
-        const nuevos = node.children.flatMap((c, i) =>
-          c.id in pesos ? [[children[i].id, pesos[c.id]] as const] : [],
-        )
-        e.params[p.key] = { kind: 'text', value: JSON.stringify(Object.fromEntries(nuevos)) }
-      }
-    }
     return { ...node, id, effects, transform, children }
   }
   pairs.push([node.id, id])
   return { ...node, id, effects, transform }
+}
+
+/**
+ * Copies of several nodes made in one go.
+ *
+ * Whatever names a layer by id (weights, links) is translated here, once every
+ * copy has its own: a link to something copied along points to its copy, and one
+ * to a layer that stayed behind keeps pointing to it.
+ */
+export const cloneNodes = (nodes: LayerNode[], pairs: [string, string][]): LayerNode[] => {
+  const clones = nodes.map((n) => cloneNode(n, pairs))
+  const copies = allNodes(clones)
+  // The same tree in the same order, so they line up.
+  const nuevo = new Map(allNodes(nodes).map((n, i) => [n.id, copies[i].id]))
+  const pasar = (id: string) => nuevo.get(id) ?? id
+  for (const e of copies.flatMap((n) => n.effects)) {
+    for (const p of EFFECT_MAP[e.type]?.params ?? []) {
+      const state = e.params[p.key]
+      if (!isIdsControl(p) || state?.kind !== 'text' || !state.value) continue
+      const value =
+        p.control === 'links'
+          ? decodeLinks(state.value).map(pasar)
+          : Object.fromEntries(
+              Object.entries(decodeWeights(state.value)).map(([id, w]) => [pasar(id), w]),
+            )
+      e.params[p.key] = { kind: 'text', value: JSON.stringify(value) }
+    }
+  }
+  return clones
 }
 
 /**
@@ -54,10 +71,19 @@ export const cloneNode = (node: LayerNode, pairs: [string, string][]): LayerNode
  * would mix up two different cards.
  */
 export const bumpUids = (nodes: LayerNode[]) => {
-  for (const node of allNodes(nodes)) {
-    const ln = Number(node.id.replace(/^ly/, ''))
+  const usado = (id: string) => {
+    const ln = Number(id.replace(/^ly/, ''))
     if (Number.isFinite(ln) && ln > layerUid) layerUid = ln
+  }
+  for (const node of allNodes(nodes)) {
+    usado(node.id)
     for (const e of node.effects) {
+      // A deleted layer's id may still be linked: a new one must not inherit it.
+      for (const p of EFFECT_MAP[e.type]?.params ?? []) {
+        const state = e.params[p.key]
+        if (!isIdsControl(p) || state?.kind !== 'text') continue
+        for (const id of [...decodeLinks(state.value), ...Object.keys(decodeWeights(state.value))]) usado(id)
+      }
       const n = Number(e.id.replace(/^fx/, ''))
       if (Number.isFinite(n) && n > effectUid) effectUid = n
     }

@@ -83,7 +83,7 @@ export interface ParamDef {
    * numbers in disguise, and they are why `ParamState` became a discriminated
    * union in v10.
    */
-  control?: 'color' | 'ramp' | 'text' | 'options' | 'font' | 'svgs' | 'weights'
+  control?: 'color' | 'ramp' | 'text' | 'options' | 'font' | 'svgs' | 'weights' | 'links'
   /**
    * Labels for an `'options'` knob. The stored value is the INDEX.
    *
@@ -573,7 +573,7 @@ export function svgListParam(key: string, label: string): ParamDef {
  *
  * A TEXT state holding JSON, like `svgListParam`. A child that is not listed
  * weighs 1, so a group nobody has touched shares out evenly. The ids belong to
- * ONE group: `cloneNode` translates them and a preset drops them.
+ * ONE group: `cloneNodes` translates them and a preset drops them.
  */
 export function weightsParam(key: string, label: string): ParamDef {
   return {
@@ -587,6 +587,21 @@ export function weightsParam(key: string, label: string): ParamDef {
     amountMax: 100,
     control: 'weights',
     defaultText: '',
+  }
+}
+
+/** Layers from outside the group the effect also uses, as a JSON list of ids. */
+export function linksParam(key: string, label: string): ParamDef {
+  return { ...weightsParam(key, label), control: 'links' }
+}
+
+/** Reads a `linksParam`. Whatever does not make sense is left out. */
+export function decodeLinks(text: string): string[] {
+  try {
+    const raw: unknown = JSON.parse(text || '[]')
+    return Array.isArray(raw) ? [...new Set(raw.filter((id) => typeof id === 'string'))] : []
+  } catch {
+    return []
   }
 }
 
@@ -605,7 +620,10 @@ export function decodeWeights(text: string): Record<string, number> {
 
 /** Knobs whose value is stored as a text, whatever the panel draws for them. */
 const isTextControl = (p: ParamDef) =>
-  p.control === 'text' || p.control === 'font' || p.control === 'svgs' || p.control === 'weights'
+  p.control === 'text' || p.control === 'font' || p.control === 'svgs' || isIdsControl(p)
+
+/** Knobs that name layers by id: a copy translates them and a preset drops them. */
+export const isIdsControl = (p: ParamDef) => p.control === 'weights' || p.control === 'links'
 
 /**
  * The starting state of ONE knob, according to the kind of value it declares.

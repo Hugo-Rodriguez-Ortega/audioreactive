@@ -1,5 +1,6 @@
 import { t } from '../i18n'
 import { decodeWeights } from '../effects/types'
+import { resolveLinks } from '../store/groupLinks'
 import { allNodes, isGroup } from '../store/tree'
 import { useStore } from '../store/useStore'
 
@@ -15,12 +16,16 @@ export function WeightsControl({
   value: string
   onChange: (value: string) => void
 }) {
-  const grupo = useStore((s) =>
-    allNodes(s.layers).find((n) => n.effects.some((e) => e.id === effectId)),
-  )
+  const layers = useStore((s) => s.layers)
+  const grupo = allNodes(layers).find((n) => n.effects.some((e) => e.id === effectId))
   if (!grupo || !isGroup(grupo)) return null
   // A mask is not a content of its own: it clips the one below.
-  const hijos = grupo.children.filter((c) => c.visible && !c.maskMode)
+  const enlaces = resolveLinks(layers).ofGroup.get(grupo.id) ?? []
+  const todos = [...grupo.children, ...enlaces.map((l) => l.node)]
+  const hijos = [
+    ...grupo.children.filter((c) => c.visible && !c.maskMode),
+    ...enlaces.filter((l) => l.shown).map((l) => l.node),
+  ]
   const pesos = decodeWeights(value)
   const peso = (id: string) => pesos[id] ?? 1
   const total = hijos.reduce((suma, c) => suma + peso(c.id), 0)
@@ -45,11 +50,11 @@ export function WeightsControl({
             value={peso(c.id)}
             aria-label={`${label}: ${c.name}`}
             onChange={(e) =>
-              // Only this group's children are kept: the ones deleted go here.
+              // Only this group's pieces are kept: the ones deleted go here.
               onChange(
                 JSON.stringify({
                   ...Object.fromEntries(
-                    grupo.children.filter((x) => x.id in pesos).map((x) => [x.id, pesos[x.id]]),
+                    todos.filter((x) => x.id in pesos).map((x) => [x.id, pesos[x.id]]),
                   ),
                   [c.id]: Number(e.target.value),
                 }),

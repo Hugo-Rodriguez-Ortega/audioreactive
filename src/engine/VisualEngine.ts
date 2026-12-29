@@ -80,6 +80,7 @@ import {
   trailDecay,
 } from './shaping'
 import { cameraPlaceholder, downscale, wrapDiff, loadVideoElement, videoTexture, loadTextureFromUrl } from './mediaElements'
+import { resolveLinks, type Link, type Links } from '../store/groupLinks'
 import { TimeMaps } from './timeMaps'
 import { GroupHistory, LIVE_HISTORY_RATE } from './groupHistory'
 import { Signals } from './signals'
@@ -438,6 +439,9 @@ function staticParams(fx: EffectInstance, def: EffectDef): StaticParams {
   }
 }
 
+/** Which layers are linked: what decides where each one hangs from. */
+const linksKey = (links: Links) => [...links.byId.keys()].join()
+
 /** 0 = no cap: one frame per screen refresh. */
 const ACTIVE_FPS = 0
 const IDLE_FPS = 10
@@ -497,6 +501,13 @@ export class VisualEngine {
   private spanFirma = ''
   /** The ones currently outside their span (not visible: a click does not pick them). */
   private fueraDeTramo = new Set<string>()
+
+  /** Layers a group effect links: painted apart from the tree, before it. */
+  private linked = new Map<string, SwarmChild>()
+  /** What `animateLinked` has already dealt with on this frame. */
+  private linkedDone = new Set<string>()
+  private linksFirma = ''
+  private links: Links = resolveLinks([])
 
   /** Is the node outside its span at this instant? */
   isOutOfSpan(id: string): boolean {
@@ -693,6 +704,8 @@ export class VisualEngine {
       }
     }
 
+    this.syncLinked(resolveLinks(nodes))
+
     // 2. Registering or updating the rest, level by level.
     this.syncLevel(nodes, this.root)
     // Once, over the whole tree: it drops the maps of whatever it does not see.
@@ -731,7 +744,8 @@ export class VisualEngine {
     const { format } = useStore.getState()
 
     nodes.forEach((node, i) => {
-      const parent = swarm?.children.get(node.id)?.stash ?? level
+      const linked = this.linked.get(node.id)
+      const parent = linked?.stash ?? swarm?.children.get(node.id)?.stash ?? level
       const view = this.views.get(node.id) ?? this.createView(node.id)
 
       // A hidden mask does not clip: it behaves as if it were not there.
@@ -777,7 +791,7 @@ export class VisualEngine {
       surface.visible = node.visible
       // Under a group effect the blend belongs to the copies: over the empty
       // texture the child is painted to, «multiply» would give black.
-      surface.blendMode = swarm ? 'normal' : node.blend
+      surface.blendMode = swarm || linked ? 'normal' : node.blend
       // Index 0 of the document is drawn on TOP: in PixiJS, a higher zIndex.
       surface.zIndex = nodes.length - i
 
@@ -1219,7 +1233,7 @@ export class VisualEngine {
     const ids = new Set(node.children.map((c) => c.id))
     for (const [id, child] of swarm.children) {
       if (ids.has(id) && swarm.size === size) continue
-      this.dropSwarmChild(swarm, child)
+      this.dropSwarmChild(swarm.sprites, child)
       swarm.children.delete(id)
     }
     if (single) {
@@ -1235,22 +1249,74 @@ export class VisualEngine {
         swarm.children.set(id, { stash, copy: null })
         continue
       }
-      const rt = RenderTexture.create({
-        width: format.width,
-        height: format.height,
-        resolution: this.exportScale,
-        // A copy is usually much smaller than the stage: without them, its
-        // edges shimmer as it moves.
-        autoGenerateMipmaps: true,
-      })
-      const crop = new Texture({ source: rt.source, frame: new Rectangle(0, 0, format.width, format.height) })
-      swarm.children.set(id, { stash, copy: { rt, crop } })
+      swarm.children.set(id, { stash, copy: this.createCopy(format) })
     }
     return swarm
   }
 
-  private dropSwarmChild(swarm: SwarmView, child: SwarmChild) {
-    for (const s of swarm.sprites) if (child.copy && s.texture === child.copy.crop) s.texture = Texture.EMPTY
+  private createCopy(format: { width: number; height: number }) {
+    const rt = RenderTexture.create({
+      width: format.width,
+      height: format.height,
+      resolution: this.exportScale,
+      // A copy is usually much smaller than the stage: without them, its edges
+      // shimmer as it moves.
+      autoGenerateMipmaps: true,
+    })
+    const frame = new Rectangle(0, 0, format.width, format.height)
+    return { rt, crop: new Texture({ source: rt.source, frame }) }
+  }
+
+  private linkedSize = ''
+
+  /** Prepares what the linked layers are painted to, and lets go of the rest. */
+  private syncLinked(links: Links) {
+    this.linksFirma = linksKey(links)
+    const { format } = useStore.getState()
+    const size = `${format.width}x${format.height}@${this.exportScale}`
+    for (const [id, child] of this.linked) {
+      if (links.byId.has(id) && this.linkedSize === size) continue
+      const sprites = [...this.views.values()].flatMap((v) => v.swarm?.sprites ?? [])
+      this.dropSwarmChild(sprites, child)
+      this.linked.delete(id)
+    }
+    this.linkedSize = size
+    for (const id of links.byId.keys()) {
+      if (this.linked.has(id)) continue
+      const stash = new Container()
+      stash.sortableChildren = true
+      this.linked.set(id, { stash, copy: this.createCopy(format) })
+    }
+  }
+
+  /**
+   * Animates the linked layers ahead of the tree.
+   *
+   * Whoever copies them may come before them in the stack: drawn in the tree's
+   * order, those copies would carry the previous frame, and an export would not
+   * match. For the same reason, what a linked group links goes before it.
+   */
+  private animateLinked(links: Links, dt: number, format: { width: number; height: number }, frozen: boolean) {
+    this.linkedDone.clear()
+    const visit = (node: LayerNode) => {
+      for (const n of allNodes([node])) {
+        for (const link of links.ofGroup.get(n.id) ?? []) paint(link)
+      }
+    }
+    const paint = (link: Link) => {
+      if (this.linkedDone.has(link.node.id)) return
+      visit(link.node)
+      if (link.shown) {
+        this.animate(link.mask ? [link.mask, link.node] : [link.node], dt, format, frozen, link.node.id)
+      }
+      if (link.mask) this.linkedDone.add(link.mask.id)
+      this.linkedDone.add(link.node.id)
+    }
+    for (const link of links.byId.values()) paint(link)
+  }
+
+  private dropSwarmChild(sprites: Sprite[], child: SwarmChild) {
+    for (const s of sprites) if (child.copy && s.texture === child.copy.crop) s.texture = Texture.EMPTY
     // What hangs from the stash belongs to the child's own view.
     child.stash.removeChildren()
     child.stash.destroy()
@@ -1261,7 +1327,7 @@ export class VisualEngine {
   private dropSwarm(view: LayerView) {
     const swarm = view.swarm
     if (!swarm) return
-    for (const child of swarm.children.values()) this.dropSwarmChild(swarm, child)
+    for (const child of swarm.children.values()) this.dropSwarmChild(swarm.sprites, child)
     swarm.holder.destroy({ children: true })
     view.swarm = null
   }
@@ -1270,6 +1336,7 @@ export class VisualEngine {
   private isSwarmed(object: Container): boolean {
     let top = object
     while (top.parent) top = top.parent
+    if ([...this.linked.values()].some((c) => c.stash === top)) return true
     return [...this.views.values()].some(
       (v) => v.swarm && [...v.swarm.children.values()].some((c) => c.stash === top),
     )
@@ -1296,8 +1363,9 @@ export class VisualEngine {
     if (!past) return
 
     const drawn: { child: SwarmChild; radius: number; x: number; y: number; id: string; blend: LayerNode['blend']; ax: number; ay: number }[] = []
-    for (const hijo of node.children) {
-      const child = swarm.children.get(hijo.id)
+    const enlazadas = (this.links.ofGroup.get(node.id) ?? []).filter((l) => l.shown)
+    for (const hijo of [...node.children, ...enlazadas.map((l) => l.node)]) {
+      const child = this.linked.get(hijo.id) ?? swarm.children.get(hijo.id)
       const own = this.views.get(hijo.id)
       // A mask is not one of the contents: it already clips the one below.
       if (!child || !own || !hijo.visible || child.stash.children.length === 0) continue
@@ -2296,7 +2364,11 @@ export class VisualEngine {
     // A layer has just entered or left its span: it is reconciled, which is what
     // the panel's eye does. It only happens when crossing an edge, not every
     // frame.
-    if (this.firmaTramos(layers) !== this.spanFirma) this.syncLayers(layers)
+    const mesa = this.conTramos(layers)
+    this.links = resolveLinks(mesa)
+    // Links live in a control, and those do not reconcile the tree by themselves.
+    if (this.firmaTramos(layers) !== this.spanFirma || linksKey(this.links) !== this.linksFirma)
+      this.syncLayers(layers)
 
     /*
       Una fuente que acaba de cargar obliga a tirar las MÉTRICAS cacheadas.
@@ -2320,7 +2392,8 @@ export class VisualEngine {
       CanvasTextMetrics.clearMetrics()
     }
 
-    this.animate(this.conTramos(layers), dt, format, frozen)
+    this.animateLinked(this.links, dt, format, frozen)
+    this.animate(mesa, dt, format, frozen)
     this.updateDepthMaps()
 
     if (this.placeholder?.visible) {
@@ -2871,8 +2944,12 @@ export class VisualEngine {
     dt: number,
     format: { width: number; height: number },
     frozen = false,
+    /** The linked layer being painted ahead of the tree, if that is the case. */
+    ahead: string | null = null,
   ) {
     for (const node of nodes) {
+      if (this.linkedDone.has(node.id)) continue
+      if (this.linked.has(node.id) && node.id !== ahead) continue
       const view = this.views.get(node.id)
       if (!view || !node.visible) continue
 
