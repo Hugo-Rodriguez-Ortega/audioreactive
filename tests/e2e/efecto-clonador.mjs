@@ -8,7 +8,6 @@
  *   node tests/e2e/efecto-clonador.mjs [puerto] [--capturas=carpeta]
  */
 import { chromium } from 'playwright'
-import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const puerto = process.argv.slice(2).find((a) => /^\d+$/.test(a)) ?? '5199'
