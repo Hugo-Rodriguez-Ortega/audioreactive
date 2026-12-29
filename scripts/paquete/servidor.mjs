@@ -23,7 +23,12 @@ const TIPOS = {
 }
 
 const servidor = createServer((req, res) => {
-  let ruta = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+  let ruta
+  try {
+    ruta = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+  } catch {
+    return res.writeHead(404).end()
+  }
   if (ruta.endsWith('/')) ruta += 'index.html'
   const fichero = normalize(join(RAIZ, ruta))
   if (!fichero.startsWith(RAIZ)) return res.writeHead(403).end()

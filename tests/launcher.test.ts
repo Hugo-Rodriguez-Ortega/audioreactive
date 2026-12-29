@@ -81,4 +81,11 @@ describe.each([
     expect(output).toContain(`port ${port}`)
     expect(output).not.toMatch(/^http/m)
   })
+
+  it('survives a malformed address', async () => {
+    const port = await freePort()
+    await start(command, file, port)
+    expect((await fetch(`http://127.0.0.1:${port}/%ZZ`)).status).toBe(404)
+    expect((await fetch(`http://127.0.0.1:${port}/`)).status).toBe(200)
+  })
 })
