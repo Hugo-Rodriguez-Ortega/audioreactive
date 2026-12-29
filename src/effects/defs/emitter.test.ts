@@ -8,7 +8,11 @@ if (def.kind !== 'group') throw new Error('the emitter is a group effect')
 
 const W = 1080
 const H = 1920
-const base = Object.fromEntries(def.params.map((p) => [p.key, p.default]))
+const base = {
+  ...Object.fromEntries(def.params.map((p) => [p.key, p.default])),
+  // Of its own: the paths do not depend on what it is born with.
+  ...{ rate: 8, life: 6, size: 20, speed: 35, spin: 40 },
+}
 
 function particles(
   patch: Record<string, number>,
@@ -89,7 +93,7 @@ describe('reacting without jumping', () => {
       expect(Math.hypot(p.x - despues[i].x, p.y - despues[i].y)).toBeLessThan(110)
   })
 
-  it('size is read live and shared by all', () => {
+  it('size is the current one, shared by all', () => {
     const a = particles({ size: 20 }, 6)
     const b = particles({ size: 40 }, 6)
     a.forEach((p, i) => expect(b[i].scaleY).toBeCloseTo(p.scaleY * 2))
@@ -151,9 +155,12 @@ describe('contract', () => {
     if (def.kind === 'group') for (const k of [def.events!.param, ...def.past]) expect(keys).toContain(k)
   })
 
-  it('the number is born on the kick', () => {
-    const rate = defaultParamState(def.params.find((p) => p.key === 'rate')!)
-    expect(rate.kind === 'number' && rate.mod.kind === 'audio' && rate.mod.shape.mode).toBe('trigger')
+  it('what shows a hit is born on the kick', () => {
+    for (const key of ['rate', 'size', 'speed', 'spin']) {
+      const { mod } = defaultParamState(def.params.find((p) => p.key === key)!) as { mod: { amount: number; shape: { mode: string } } }
+      expect(mod.shape.mode).toBe('trigger')
+      expect(mod.amount).toBeGreaterThan(0)
+    }
   })
 
   it('one per group, the first; none on a layer', () => {

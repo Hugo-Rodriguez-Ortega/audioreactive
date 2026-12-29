@@ -8,6 +8,7 @@ import {
   type EffectDef,
   type GroupContext,
   type GroupCopy,
+  type ParamDef,
   type ParamValues,
 } from '../types'
 
@@ -24,7 +25,7 @@ import {
  *  - speed and spin, through theirs: a hit pushes everything in flight;
  *  - life, direction, spread, origin, gravity and size variation, as they were
  *    when the particle was BORN;
- *  - size and opacity, as they are now: the whole cloud pulses.
+ *  - size and opacity, as they are at T: the whole cloud pulses.
  */
 
 export const FORMA = { punto: 0, bajar: 1, subir: 2, confeti: 3 } as const
@@ -70,6 +71,9 @@ function place(
   const unidad = (vertical ? height : corto) / 100
   const recorrido = past.integral('speed', now)
   const giro = past.integral('spin', now)
+  // From the history too: the live value depends on how this instant was reached.
+  const tamano = past.at('size', now) / 100
+  const opacidad = past.at('opacity', now) / 100
 
   // Newest first: births are sorted, so it stops at the first one too old.
   for (let i = past.events.length - 1; i >= 0; i--) {
@@ -82,10 +86,10 @@ function place(
 
     const r = (use: number) => azar(seed, i, use)
     const child = elegirHijo(weights, r(0))
-    const scale = (values.size / 100) * (1 - (past.at('sizeVar', born) / 100) * r(1))
+    const scale = tamano * (1 - (past.at('sizeVar', born) / 100) * r(1))
     const fin = age / life
     const alpha =
-      (values.opacity / 100) * Math.min(1, age / 0.1) * Math.min(1, (1 - fin) / 0.2)
+      opacidad * Math.min(1, age / 0.1) * Math.min(1, (1 - fin) / 0.2)
     if (scale <= 0 || alpha <= 0) continue
 
     const spread = past.at('spread', born) / 100
@@ -124,6 +128,15 @@ function place(
   return out.reverse()
 }
 
+/**
+ * Born on the kick. With the number alone, a whole song reads as a steady cloud:
+ * what shows a hit is everything already in flight growing and being pushed.
+ */
+const kick = (p: ParamDef, release: number): ParamDef => ({
+  ...p,
+  initialMod: { band: { low: 20, high: 150 }, shape: { mode: 'trigger', release } },
+})
+
 export const EMITTER_EFFECTS: EffectDef[] = [
   {
     type: 'emitter',
@@ -131,7 +144,7 @@ export const EMITTER_EFFECTS: EffectDef[] = [
     category: 'Grupo',
     kind: 'group',
     events: { param: 'rate', rule: 'integral' },
-    past: ['life', 'size', 'sizeVar', 'speed', 'spread', 'direction', 'gravity', 'spin', 'x', 'y'],
+    past: ['life', 'size', 'sizeVar', 'opacity', 'speed', 'spread', 'direction', 'gravity', 'spin', 'x', 'y'],
     lead: MAX_LIFE,
     params: [
       optionParam('shape', t('Forma'), [
@@ -142,20 +155,16 @@ export const EMITTER_EFFECTS: EffectDef[] = [
       ]),
       linksParam('links', t('Capas de fuera')),
       weightsParam('weights', t('Reparto')),
-      {
-        ...param('rate', t('Partículas por segundo'), { min: 0, max: 200, step: 1, default: 8, amount: 100 }),
-        // Born on the kick: each hit is a burst.
-        initialMod: { band: { low: 20, high: 150 }, shape: { mode: 'trigger', release: 400 } },
-      },
-      param('life', t('Duración (s)'), { min: 0.2, max: MAX_LIFE, step: 0.1, default: 6, amount: 0 }),
-      param('size', t('Tamaño (%)'), { min: 0, max: 200, step: 1, default: 20, amount: 0 }),
+      kick(param('rate', t('Partículas por segundo'), { min: 0, max: 200, step: 1, default: 4, amount: 100 }), 250),
+      param('life', t('Duración (s)'), { min: 0.2, max: MAX_LIFE, step: 0.1, default: 2.5, amount: 0 }),
+      kick(param('size', t('Tamaño (%)'), { min: 0, max: 200, step: 1, default: 14, amount: 16 }), 300),
       param('sizeVar', t('Variación de tamaño (%)'), { min: 0, max: 100, step: 1, default: 50, amount: 0 }),
       param('opacity', t('Opacidad (%)'), { min: 0, max: 100, step: 1, default: 100, amount: 0 }),
-      param('speed', t('Velocidad'), { min: 0, max: 300, step: 1, default: 35, amount: 0 }),
+      kick(param('speed', t('Velocidad'), { min: 0, max: 300, step: 1, default: 15, amount: 130 }), 300),
       param('direction', t('Dirección (°)'), { min: -180, max: 180, step: 1, default: 0, amount: 0 }),
       param('spread', t('Dispersión (%)'), { min: 0, max: 100, step: 1, default: 100, amount: 0 }),
       param('gravity', t('Gravedad del confeti (%/s²)'), { min: 0, max: 400, step: 1, default: 100, amount: 0 }),
-      param('spin', t('Giro (°/s)'), { min: 0, max: 720, step: 1, default: 40, amount: 0 }),
+      kick(param('spin', t('Giro (°/s)'), { min: 0, max: 720, step: 1, default: 20, amount: 300 }), 300),
       param('x', t('Origen X (%)'), { min: -50, max: 50, step: 0.5, default: 0, amount: 0 }),
       param('y', t('Origen Y (%)'), { min: -50, max: 50, step: 0.5, default: 0, amount: 0 }),
     ],

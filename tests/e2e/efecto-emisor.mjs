@@ -164,7 +164,7 @@ try {
   check('hay partículas', a.length > 20, `${a.length}`)
   await offline(9)
   check('volver al mismo instante da lo mismo', iguales(a, await offline(4.3)))
-  check('en el segundo 0 ya hay flujo', (await offline(0)).length > 10)
+  check('en el segundo 0 ya hay flujo', (await offline(0)).length > 5)
 
   const s1 = await scrub(4.3)
   check('scrub = export', iguales(s1.p, await offline(s1.t)), `${s1.p.length} en ${s1.t}`)
