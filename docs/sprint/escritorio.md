@@ -1,6 +1,7 @@
 # App de escritorio: decisión, medidas y plan
 
-Fecha: 2026-12-28 · rama `sprint/escritorio` · spike en `scripts/spike-escritorio/`
+Fecha: 2026-12-28 · rama `sprint/escritorio` · spike en `scripts/spike-escritorio/` (solo en esa rama)
+Actualizado el 2026-12-29 en `sprint/app-mac`: ver «Estado de la app»
 
 ## Recomendación
 
@@ -11,6 +12,47 @@ La app arranca y exporta en Electron sin tocar `src/`: conserva las carpetas, la
 Tauri es viable y pesa mucho menos. El motivo para no elegirlo no es WebCodecs ni WebGL, que en este Mac van bien. Es que obliga a rehacer cuatro piezas (diálogos, carpeta, fuentes y aislamiento), a añadir Rust al proyecto y a depender de la versión de WebKit de cada Mac.
 
 **Cambiaría la decisión** que el tamaño de la descarga fuera un requisito. Esto corrige el ROADMAP (fila 12), que daba Tauri por hecho; no lo he editado, a la espera de que Hugo decida.
+
+## Estado de la app (2026-12-29, rama `sprint/app-mac`)
+
+**Fase 1 construida y probada con la ventana oculta. Fase 0 sin medir**: el Mac no bajó de carga 6. Sin tocar `src/`.
+
+```bash
+pnpm app:mac                          # release/Audio Reactive-darwin-arm64/Audio Reactive.app
+pnpm app:mac --test && pnpm test:app  # la prueba automática, sin ventanas
+pnpm app:mac --test --dev && node scripts/bench-app-mac.mjs --wait 60   # fase 0
+```
+
+- **Piezas:** `desktop/main.cjs` (toda la app de escritorio), `scripts/app-mac.mjs` (empaquetado), `tests/app/app-mac.mjs` (prueba) y `scripts/bench-app-mac.mjs` (medidas). `desktop/hidden.cjs` solo entra en la compilación de prueba.
+- **Empaquetador:** `@electron/packager`, porque solo hace falta un `.app`; electron-builder añade instaladores y actualizaciones que nadie ha pedido.
+- **Tamaño:** 476 MB; 304 MB en zip. Unos 190 MB son los modelos.
+- **No se puede cambiar:** el origen `app://localhost` y el nombre «Audio Reactive», que decide la carpeta de datos (`~/Library/Application Support/Audio Reactive`). Cambiar cualquiera deja los proyectos inaccesibles.
+- **Seguridad:** sandbox y contextIsolation activos, sin Node en la página y sin preload. El protocolo responde 403 fuera de su carpeta. Solo se concede micrófono, cámara, sonido del equipo, guardar en disco, fuentes instaladas, almacenamiento persistente y pantalla completa. La única ventana extra permitida es la comprobación de sonido.
+- **Sonido del equipo:** la app se da a sí misma como imagen y pide solo el audio, para no necesitar el permiso de grabar la pantalla. Captura todo el sonido del Mac, sin elegir pestaña o ventana.
+
+### Cierre
+
+- **Los 18 minutos del spike no se han reproducido** y su causa sigue sin saberse. El mismo spike, con stems y ProRes, se cerró en 0,1 s; la app, tras exportar y separar stems, también.
+- **Se encontró y arregló otro fallo de cierre:** Electron da a la página unos 650 ms y luego la mata. Si estaba ocupada, se perdía la última edición (4 de 4 veces al forzarlo). Ahora la app guarda antes de cerrar, con un máximo de 10 s. La prueba lo cubre.
+- Si se cierra mientras se escribe un `.arproj`, pregunta. Electron, por defecto, ignora ⌘Q sin decir nada.
+- Límite conocido: al apagar el Mac con la app abierta, macOS puede decir que la app ha interrumpido el apagado; basta con repetirlo.
+
+### Medidas de la fase 0
+
+Una pasada de comprobación del script, con el Mac cargado (12,9 y 24,5). **No sirve para comparar.**
+
+| | Electron (Chromium 156) | Chrome 159 |
+|---|---:|---:|
+| H.264, 8 s a 1080p30 | 32 fps | 52 fps |
+| Stems de 8 s | 49,0 s | 37,1 s |
+
+Va en la misma dirección que el spike: Electron por detrás. Si se confirma con el Mac tranquilo, puede cambiar la decisión. Los dos tienen hilos, GPU por Metal y H.264 por hardware disponible. El Chrome del script va sin ventana y con la GPU real, y la versión de Chromium es distinta.
+
+### Sin probar
+
+- Micrófono, cámara y sonido del equipo: exigen aceptar un permiso de macOS.
+- La app normal tras el arreglo del cierre, con ventana. El diálogo real de guardado sí se probó antes de ese cambio, con `.arproj` y MP4.
+- Abrir con doble clic, el diálogo de apertura al importar, el mapa de profundidad y otro Mac.
 
 ## Qué se ha probado
 
