@@ -22,7 +22,7 @@ Canción real, tramo de 12 s, 1080×1350. Vídeos y capturas fuera del repo, en 
 | Control: otro instante | 30 % | 9 % |
 
 - Emisor: las cuatro formas, una por cuadrante (grupo recortado con una máscara). Aceptado por Hugo antes de esta pasada; el vídeo queda como prueba.
-- Orbe: Órbita, Anillos, Vectorscopio y SVG. Observación: con un SVG de 1 copia y giro automático, la figura queda casi invisible mientras pasa por la cara de atrás.
+- Orbe: Órbita, Anillos, Vectorscopio y SVG. **Aceptado por Hugo (2026-12-29)**, sin fusionar. Observación: con un SVG de 1 copia y giro automático, la figura queda casi invisible mientras pasa por la cara de atrás.
 - No probado: modulación manual de los mandos, audio en directo.
 
 ## 2. Versión compilada
