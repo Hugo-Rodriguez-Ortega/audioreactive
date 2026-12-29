@@ -27,6 +27,12 @@ Para continuar en otra sesión o cuenta: leer este archivo y seguir por «Siguie
 | `sprint/rendimiento` | `50a8485` | Fusionada en `main`. No había fuga de memoria: era retención del historial de deshacer |
 
 
+## Segunda tanda (decidida por Hugo el 2026-12-29)
+
+- En marcha: ProRes (`sprint/prores`), guías con imán, margen y retícula más candado y aislar (`sprint/guias`), texto sobre trazado y SVG (`sprint/texto-trazado`). Todas esperan la aceptación de Hugo.
+- En cola, al acabar las anteriores: «Escucha al sonido» en cada mando; versiones con nombre (guardar solo el documento y compartir los archivos pesados; no borrar un archivo que use una versión); varios formatos en un proyecto (lo último, toca casi todo).
+- Descartado por ahora: bucle por compases y GIF.
+
 ## Siguiente
 
 1. App de Mac, fase 2 (ProRes), cuando Hugo diga. Sin probar: permisos de micrófono, cámara y sonido del Mac. H.264 medido frente a Chrome `headless`: repetir con Chrome visible si la decisión depende de ello.
