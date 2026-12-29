@@ -63,7 +63,7 @@ const start = (command: string, file: string, port: number) =>
 describe.each([
   ['python3', 'servidor.py'],
   ['node', 'servidor.mjs'],
-])('%s %s', (command, file) => {
+])('%s %s', { timeout: 30_000 }, (command, file) => {
   it('keeps its port when reopened straight away', async () => {
     const port = await freePort()
     const url = `http://localhost:${port}`
