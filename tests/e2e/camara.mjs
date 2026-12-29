@@ -99,6 +99,23 @@ try {
   await pagina.waitForTimeout(250)
   check('quitar el espejo la endereza y se queda así', ((await escalaX(nueva.id)) ?? 0) > 0 && (await capa()).camera.mirror === false)
 
+  // A phone that is rotated: the layer has to take the new shape.
+  const rotated = await pagina.evaluate((id) => {
+    const { liveVideo: v, sprite } = window.__engine.views.get(id)
+    const shape = () => sprite.getLocalBounds().width / sprite.getLocalBounds().height
+    const [w, h] = [v.videoWidth, v.videoHeight]
+    const before = shape()
+    Object.defineProperty(v, 'videoWidth', { value: h, configurable: true })
+    Object.defineProperty(v, 'videoHeight', { value: w, configurable: true })
+    v.dispatchEvent(new Event('resize'))
+    const after = shape()
+    delete v.videoWidth
+    delete v.videoHeight
+    v.dispatchEvent(new Event('resize'))
+    return { before, after, expected: h / w }
+  }, nueva.id)
+  check('al girar la cámara, la capa toma la nueva forma', Math.abs(rotated.after - rotated.expected) < 0.01, JSON.stringify(rotated))
+
   // --- 4· El tramo de vídeo no sondea con la cámara seleccionada -------
   const sondeos = await pagina.evaluate(async () => {
     const engine = window.__engine

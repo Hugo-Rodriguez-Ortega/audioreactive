@@ -306,6 +306,9 @@ export class VideoDepth {
         aLienzo(depth, this.salida)
         if (!this.texture) {
           this.texture = Texture.from(this.salida)
+          // The map changes size between the preview and the export: without
+          // this, the sprite painting it keeps the first one's geometry.
+          this.texture.dynamic = true
         } else {
           this.texture.source.resize(this.salida.width, this.salida.height)
           this.texture.source.update()

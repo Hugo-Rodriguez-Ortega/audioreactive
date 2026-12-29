@@ -88,7 +88,10 @@ export function loadVideoElement(url: string): Promise<HTMLVideoElement> {
   })
 }
 
-/** The video's live texture. `updateFPS: 0` refreshes it on every render. */
+/**
+ * The video's live texture. `updateFPS: 0` refreshes it on every render.
+ * `dynamic` lets its sprite follow a camera that changes resolution.
+ */
 export function videoTexture(video: HTMLVideoElement): Texture {
   return new Texture({
     source: new VideoSource({
@@ -98,6 +101,7 @@ export function videoTexture(video: HTMLVideoElement): Texture {
       muted: true,
       updateFPS: 0,
     }),
+    dynamic: true,
   })
 }
 
