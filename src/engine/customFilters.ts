@@ -1,4 +1,4 @@
-import { Filter, GlProgram, type TextureSource } from 'pixi.js'
+import { Filter, GlProgram, type BLEND_MODES, type TextureSource } from 'pixi.js'
 
 /**
  * Our own filters that do NOT fit the `shader.ts` factory.
@@ -65,6 +65,8 @@ uniform sampler2D uTexture;
 uniform sampler2D uMatteTexture;
 uniform float uLuma;
 uniform float uInvert;
+uniform float uOverlay;
+uniform sampler2D uBackTexture;
 
 // PixiJS does not hand the whole canvas to the filter, but a piece of a pooled
 // texture that is usually LARGER: vTextureCoord does not run from 0 to 1 over
@@ -87,6 +89,14 @@ void main(void) {
     float k = mix(porAlfa, porLuz, uLuma);
     k = mix(k, 1.0 - k, uInvert);
     finalColor = c * clamp(k, 0.0, 1.0);
+    // «Overlay» has no GPU blend function: it is composed here with what is underneath.
+    if (uOverlay > 0.5 && finalColor.a > 0.0) {
+        vec4 back = texture(uBackTexture, vTextureCoord);
+        vec3 b = back.a > 0.0 ? back.rgb / back.a : vec3(0.0);
+        vec3 s = finalColor.rgb / finalColor.a;
+        vec3 o = mix(2.0 * b * s, 1.0 - 2.0 * (1.0 - b) * (1.0 - s), step(0.5, b));
+        finalColor.rgb = mix(finalColor.rgb, o * finalColor.a, back.a);
+    }
 }`,
         name: 'matte-filter',
       }),
@@ -94,6 +104,7 @@ void main(void) {
         matteUniforms: {
           uLuma: { value: luma ? 1 : 0, type: 'f32' },
           uInvert: { value: invert ? 1 : 0, type: 'f32' },
+          uOverlay: { value: 0, type: 'f32' },
         },
         uMatteTexture: matte,
         uMatteSampler: matte.style,
@@ -102,6 +113,8 @@ void main(void) {
       // lining up pixel for pixel.
       padding: 0,
     })
+    // What is underneath, in the slot Pixi fills when `blendRequired` is on.
+    this.addResource('uBackTexture', 0, 3)
   }
 
   set luma(value: boolean) {
@@ -110,5 +123,16 @@ void main(void) {
 
   set invert(value: boolean) {
     this.resources.matteUniforms.uniforms.uInvert = value ? 1 : 0
+  }
+
+  /**
+   * The clipped layer's blend mode. It has to live on the filter: set on the
+   * sprite, Pixi applies it inside the filter's empty texture.
+   */
+  set blend(mode: BLEND_MODES) {
+    const overlay = mode === 'overlay'
+    this.blendMode = overlay ? 'normal' : mode
+    this.blendRequired = overlay
+    this.resources.matteUniforms.uniforms.uOverlay = overlay ? 1 : 0
   }
 }

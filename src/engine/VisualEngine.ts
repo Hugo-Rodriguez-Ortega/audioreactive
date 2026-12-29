@@ -1,5 +1,7 @@
 import { t } from '../i18n'
-import { TextureSource, UPDATE_PRIORITY, Application, CanvasTextMetrics, Container, Sprite, Graphics, Point, Rectangle, Text, RenderTexture, Texture, ImageSource, type Filter, type Ticker } from 'pixi.js'
+// Registers «overlay»: without it Pixi draws it as «normal», with no error.
+import 'pixi.js/advanced-blend-modes'
+import { TextureSource, UPDATE_PRIORITY, Application, CanvasTextMetrics, Container, Sprite, Graphics, Point, Rectangle, Text, RenderTexture, Texture, ImageSource, type Filter, type Ticker, type WebGLRenderer } from 'pixi.js'
 import { audioEngine, } from './audio'
 import {
   ancestorsOf,
@@ -57,7 +59,7 @@ import { songClock } from './songClock'
 import { cameraPermissionGeneration, cameraPool, setCameraStatus, type CameraStatus } from './cameras'
 import { listDevices, permissionState } from './mediaDevices'
 import { pickDevice } from './devicePick'
-import type { CameraState, ParamState } from '../store/tree'
+import type { BlendMode, CameraState, ParamState } from '../store/tree'
 import {
   IDENTITY_ECHO,
   IDENTITY_TIME,
@@ -650,6 +652,12 @@ export class VisualEngine {
    * everything expensive is guarded by a "did it change?" check.
    */
   syncLayers(nodes: LayerNode[]) {
+    // «Overlay» reads what is underneath, which the canvas itself cannot give.
+    // Only then: going through a back buffer moves the grain and the edges, and
+    // a project without it has to keep coming out as before.
+    ;(this.app.renderer as WebGLRenderer).backBuffer.useBackBuffer = allNodes(nodes).some(
+      (n) => n.blend === 'overlay',
+    )
     // 0. The spans within the song: whatever is outside its own at this instant
     // is reconciled as hidden (see `nodeSpan`). The fingerprint is noted so
     // `step` knows when it is needed again.
@@ -800,7 +808,7 @@ export class VisualEngine {
       surface.visible = node.visible
       // Under a group effect the blend belongs to the copies: over the empty
       // texture the child is painted to, «multiply» would give black.
-      surface.blendMode = swarm || linked ? 'normal' : node.blend
+      this.setBlend(view, surface, swarm || linked ? 'normal' : node.blend)
       // Index 0 of the document is drawn on TOP: in PixiJS, a higher zIndex.
       surface.zIndex = nodes.length - i
 
@@ -889,6 +897,12 @@ export class VisualEngine {
       }
     }
     if (surface && surface.parent !== parent) parent.addChild(surface)
+  }
+
+  private setBlend(view: LayerView, surface: Container, blend: BlendMode) {
+    const clipped = surface === view.present && !!view.matte
+    surface.blendMode = clipped ? 'normal' : blend
+    if (clipped) view.matte!.blend = blend
   }
 
   /** The stable texture the node is rendered into every frame. */
@@ -1449,7 +1463,7 @@ export class VisualEngine {
         }
         if (stash.parent !== swarm.holder) swarm.holder.addChild(stash)
         const surface = this.views.get(drawn[i].id)?.surface
-        if (surface) surface.blendMode = blend
+        if (surface) this.setBlend(this.views.get(drawn[i].id)!, surface, blend)
         stash.pivot.set(format.width / 2 + x, format.height / 2 + y)
         stash.position.set(format.width / 2 + c.x, format.height / 2 + c.y)
         stash.scale.set(c.scaleX, c.scaleY)
