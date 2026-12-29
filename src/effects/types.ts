@@ -352,6 +352,11 @@ export interface GroupEffectDef extends EffectDefBase {
   past: string[]
   /** Seconds the effect has already been running at second 0. */
   lead?: number
+  /**
+   * It never asks for the same child twice. The children are then drawn as they
+   * are, instead of copied from a texture: sharper, and it costs no memory.
+   */
+  single?: boolean
   /** The copies at this instant, from back to front. Pure: no state, no `Math.random()`. */
   place(values: ParamValues, ctx: GroupContext, statics: StaticParams): GroupCopy[]
 }

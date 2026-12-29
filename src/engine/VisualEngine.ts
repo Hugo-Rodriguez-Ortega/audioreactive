@@ -245,9 +245,12 @@ interface GradientView {
 interface SwarmChild {
   /** Stands in for the group as the child's parent. Out of PixiJS's tree. */
   stash: Container
-  rt: RenderTexture
-  /** The part of `rt` with something in it: what the copies draw. */
-  crop: Texture
+  /** Without it (`single` effects), the stash itself is what gets placed. */
+  copy: {
+    rt: RenderTexture
+    /** The part of `rt` with something in it: what the copies draw. */
+    crop: Texture
+  } | null
 }
 
 /** What a group effect draws with. */
@@ -1197,11 +1200,13 @@ export class VisualEngine {
     node: Group,
     format: { width: number; height: number },
   ): SwarmView | null {
-    if (!this.groupEffect(node)) {
+    const enGrupo = this.groupEffect(node)
+    if (!enGrupo) {
       this.dropSwarm(view)
       return null
     }
-    const size = `${format.width}x${format.height}@${this.exportScale}`
+    const single = !!enGrupo.def.single
+    const size = `${format.width}x${format.height}@${this.exportScale}${single ? '!' : ''}`
     const swarm = (view.swarm ??= {
       holder: new Container(),
       children: new Map(),
@@ -1217,9 +1222,19 @@ export class VisualEngine {
       this.dropSwarmChild(swarm, child)
       swarm.children.delete(id)
     }
+    if (single) {
+      for (const s of swarm.sprites) s.destroy()
+      swarm.sprites = []
+    }
     swarm.size = size
     for (const id of ids) {
       if (swarm.children.has(id)) continue
+      const stash = new Container()
+      stash.sortableChildren = true
+      if (single) {
+        swarm.children.set(id, { stash, copy: null })
+        continue
+      }
       const rt = RenderTexture.create({
         width: format.width,
         height: format.height,
@@ -1228,21 +1243,19 @@ export class VisualEngine {
         // edges shimmer as it moves.
         autoGenerateMipmaps: true,
       })
-      const stash = new Container()
-      stash.sortableChildren = true
       const crop = new Texture({ source: rt.source, frame: new Rectangle(0, 0, format.width, format.height) })
-      swarm.children.set(id, { stash, rt, crop })
+      swarm.children.set(id, { stash, copy: { rt, crop } })
     }
     return swarm
   }
 
   private dropSwarmChild(swarm: SwarmView, child: SwarmChild) {
-    for (const s of swarm.sprites) if (s.texture === child.crop) s.texture = Texture.EMPTY
+    for (const s of swarm.sprites) if (child.copy && s.texture === child.copy.crop) s.texture = Texture.EMPTY
     // What hangs from the stash belongs to the child's own view.
     child.stash.removeChildren()
     child.stash.destroy()
-    child.crop.destroy()
-    child.rt.destroy(true)
+    child.copy?.crop.destroy()
+    child.copy?.rt.destroy(true)
   }
 
   private dropSwarm(view: LayerView) {
@@ -1293,8 +1306,22 @@ export class VisualEngine {
       box.applyMatrix(own.container.localTransform)
       if (!(box.maxX > box.minX) || !(box.maxY > box.minY)) continue
 
-      this.app.renderer.render({ container: child.stash, target: child.rt, clear: true })
-      child.rt.source.updateMipmaps()
+      const piece = {
+        child,
+        id: hijo.id,
+        blend: hijo.blend,
+        radius: Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 2,
+        x: (box.minX + box.maxX) / 2 - format.width / 2,
+        y: (box.minY + box.maxY) / 2 - format.height / 2,
+      }
+      if (!child.copy) {
+        drawn.push({ ...piece, ax: 0, ay: 0 })
+        continue
+      }
+
+      const { rt, crop } = child.copy
+      this.app.renderer.render({ container: child.stash, target: rt, clear: true })
+      rt.source.updateMipmaps()
 
       // An effect can spill out of the content's box; without any, only the box
       // is worth drawing.
@@ -1304,23 +1331,18 @@ export class VisualEngine {
       const x1 = limpio ? Math.min(format.width, Math.ceil(box.maxX) + 1) : format.width
       const y1 = limpio ? Math.min(format.height, Math.ceil(box.maxY) + 1) : format.height
       if (x1 <= x0 || y1 <= y0) continue
-      const { frame } = child.crop
+      const { frame } = crop
       if (frame.x !== x0 || frame.y !== y0 || frame.width !== x1 - x0 || frame.height !== y1 - y0) {
         frame.x = x0
         frame.y = y0
         frame.width = x1 - x0
         frame.height = y1 - y0
-        child.crop.orig.width = frame.width
-        child.crop.orig.height = frame.height
-        child.crop.update()
+        crop.orig.width = frame.width
+        crop.orig.height = frame.height
+        crop.update()
       }
       drawn.push({
-        child,
-        id: hijo.id,
-        blend: hijo.blend,
-        radius: Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 2,
-        x: (box.minX + box.maxX) / 2 - format.width / 2,
-        y: (box.minY + box.maxY) / 2 - format.height / 2,
+        ...piece,
         // It turns around the middle of what it shows, not of the stage.
         ax: ((box.minX + box.maxX) / 2 - x0) / (x1 - x0),
         ay: ((box.minY + box.maxY) / 2 - y0) / (y1 - y0),
@@ -1339,6 +1361,25 @@ export class VisualEngine {
       },
       staticParams(fx, def),
     )
+    if (def.single) {
+      for (const [i, { child, x, y, blend }] of drawn.entries()) {
+        const { stash } = child
+        const c = copies.find((copy) => copy.child === i)
+        if (!c) {
+          stash.removeFromParent()
+          continue
+        }
+        if (stash.parent !== swarm.holder) swarm.holder.addChild(stash)
+        const surface = this.views.get(drawn[i].id)?.surface
+        if (surface) surface.blendMode = blend
+        stash.pivot.set(format.width / 2 + x, format.height / 2 + y)
+        stash.position.set(format.width / 2 + c.x, format.height / 2 + c.y)
+        stash.scale.set(c.scaleX, c.scaleY)
+        stash.rotation = c.rotation
+        stash.alpha = c.alpha
+      }
+      return
+    }
     while (swarm.sprites.length < copies.length) {
       const s = new Sprite()
       swarm.holder.addChild(s)
@@ -1349,7 +1390,8 @@ export class VisualEngine {
       s.visible = !!c
       if (!c) continue
       const { child, ax, ay, blend } = drawn[c.child]
-      if (s.texture !== child.crop) s.texture = child.crop
+      if (!child.copy) continue
+      if (s.texture !== child.copy.crop) s.texture = child.copy.crop
       if (s.blendMode !== blend) s.blendMode = blend
       s.anchor.set(ax, ay)
       s.position.set(format.width / 2 + c.x, format.height / 2 + c.y)
