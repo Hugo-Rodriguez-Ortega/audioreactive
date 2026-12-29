@@ -177,6 +177,7 @@ try {
       window.__audio.setFrozenSpectrum(filas[0], rate)
       await engine.timeMapsReady()
       engine.warmUp()
+      engine.rewindOffline(0)
       const salida = []
       for (let i = 0; i < filas.length; i++) {
         window.__audio.setFrozenSpectrum(filas[i], rate)

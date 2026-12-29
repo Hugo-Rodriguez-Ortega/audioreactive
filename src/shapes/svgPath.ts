@@ -33,6 +33,13 @@ function numeros(texto: string): number[] {
   return out
 }
 
+/** An arc's numbers: its two flags may come glued to what follows (`a5 5 0 0110 0`). */
+function numerosDeArco(texto: string): number[] {
+  const n = '[\\s,]*([-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?)'
+  const re = new RegExp(`${n}${n}${n}[\\s,]*([01])[\\s,]*([01])${n}${n}`, 'g')
+  return [...texto.matchAll(re)].flatMap((m) => m.slice(1).map(Number))
+}
+
 function cubica(p0: Punto, p1: Punto, p2: Punto, p3: Punto, t: number): Punto {
   const u = 1 - t
   const a = u * u * u
@@ -157,7 +164,7 @@ export function parsePathD(d: string): SubTrazado[] {
   for (const trozo of trozos) {
     const cmd = trozo[0]
     const rel = cmd === cmd.toLowerCase()
-    const n = numeros(trozo.slice(1))
+    const n = /a/i.test(trozo[0]) ? numerosDeArco(trozo.slice(1)) : numeros(trozo.slice(1))
     const px = (v: number) => (rel ? pos.x + v : v)
     const py = (v: number) => (rel ? pos.y + v : v)
 

@@ -1,6 +1,6 @@
 import { audioEngine, energyOf } from './audio'
 import { fluxOf } from './bands'
-import { isNumberParam } from '../store/tree'
+import { isNumberParam, type Tempo } from '../store/tree'
 import {
   useStore,
   isGroup,
@@ -14,7 +14,10 @@ import { buildTimeMap, mapLookup, shapedCurve } from './timeMap'
 import { EFFECT_MAP } from '../effects/registry'
 import {
   IDENTITY_TIME,
+  type GroupEffectDef,
+  type ParamDef,
 } from '../effects/types'
+import { GroupHistory } from './groupHistory'
 import { spectrogramClient } from './spectrogramClient'
 import { STEM_FPS, STEM_RATE, filaEn, stemFrames } from './stemFrames'
 import {
@@ -48,6 +51,11 @@ interface TimeMapState {
 /** The time maps of every node with speed effects. */
 export class TimeMaps {
   private maps = new Map<string, TimeMapState>()
+  /** The same for each group effect's controls, keyed by the effect's id. */
+  private histories = new Map<
+    string,
+    { key: string; history: GroupHistory; promise: Promise<void> | null }
+  >()
   /**
    * The offline spectrogram, cached for the time maps.
    *
@@ -77,12 +85,14 @@ export class TimeMaps {
     const { tempo, lfos, duration } = useStore.getState()
     const audioUrl = audioEngine.sourceUrl ?? ''
     const vivos = new Set<string>()
+    const historiasVivas = new Set<string>()
 
     const walk = (list: LayerNode[]) => {
       for (const node of list) {
         if (isGroup(node)) {
           // A speed effect on a group does nothing: the group has no video of
           // its own. The panel already says so.
+          this.syncHistory(node, historiasVivas)
           walk(node.children)
           continue
         }
@@ -146,6 +156,84 @@ export class TimeMaps {
     for (const id of [...this.maps.keys()]) {
       if (!vivos.has(id)) this.maps.delete(id)
     }
+    for (const id of [...this.histories.keys()]) {
+      if (!historiasVivas.has(id)) this.histories.delete(id)
+    }
+  }
+
+  /**
+   * Keeps the history of a group's effect up to date (see `groupHistory.ts`).
+   *
+   * Only the controls it reads from the past count: size or opacity are read
+   * live, so dragging them rebuilds nothing.
+   */
+  private syncHistory(grupo: LayerNode, vivas: Set<string>) {
+    const fx = grupo.effects.find((e) => e.enabled && EFFECT_MAP[e.type]?.kind === 'group')
+    const def = fx && EFFECT_MAP[fx.type]
+    if (!fx || def?.kind !== 'group') return
+    vivas.add(fx.id)
+
+    const { tempo, lfos, duration } = useStore.getState()
+    const usados = def.params.filter((p) => p.key === def.events?.param || def.past.includes(p.key))
+    const mandos = Object.fromEntries(usados.map((p) => [p.key, fx.params[p.key]]))
+    const recortado: EffectInstance = { ...fx, params: mandos }
+    const key = JSON.stringify([
+      fx.type,
+      mandos,
+      fx.random,
+      tempo,
+      lfos.filter((l) =>
+        Object.values(mandos).some(
+          (p) => p && isNumberParam(p) && p.mod.kind === 'lfo' && p.mod.lfoId === l.id,
+        ),
+      ),
+      audioEngine.sourceUrl ?? '',
+      Math.round(duration * 100),
+      audioEngine.autoGainDb.toFixed(2),
+    ])
+    const previo = this.histories.get(fx.id)
+    if (previo?.key === key) return
+
+    const seconds = duration > 0 ? duration + 1 : 600
+    const steps = Math.max(2, Math.round(seconds * TIME_MAP_RATE))
+    const dt = 1 / TIME_MAP_RATE
+    const state = {
+      key,
+      // Until the sound is analysed (seconds, the first time) the controls are
+      // at their base: better than an empty group.
+      history: previo?.history ?? this.buildHistory(recortado, def, usados, steps, dt, new Map()),
+      promise: null as Promise<void> | null,
+    }
+    state.promise = this.signalsFor([recortado], steps, dt, seconds)
+      .then((señales) => {
+        if (this.histories.get(fx.id) !== state) return
+        state.history = this.buildHistory(recortado, def, usados, steps, dt, señales)
+        state.promise = null
+      })
+      .catch((error) => {
+        console.error('No se pudo calcular el efecto de grupo:', error)
+        if (this.histories.get(fx.id) === state) state.promise = null
+      })
+    this.histories.set(fx.id, state)
+  }
+
+  private buildHistory(
+    fx: EffectInstance,
+    def: GroupEffectDef,
+    params: readonly ParamDef[],
+    steps: number,
+    dt: number,
+    señales: Map<string, Float32Array | null>,
+  ): GroupHistory {
+    const { tempo } = useStore.getState()
+    const history = new GroupHistory(def.events ?? null, dt, def.lead)
+    for (let i = 0; i < steps; i++) history.push(this.valuesAt(fx, params, i, dt, señales, tempo))
+    return history
+  }
+
+  /** The history of a group's effect, or nothing if the engine has not seen it yet. */
+  historyOf(effectId: string): GroupHistory | undefined {
+    return this.histories.get(effectId)?.history
   }
 
   /**
@@ -158,14 +246,77 @@ export class TimeMaps {
    * run tell the same story.
    */
   private async computeTimeMap(efectos: EffectInstance[]): Promise<Float64Array> {
-    const { tempo, lfos, duration } = useStore.getState()
+    const { tempo, duration } = useStore.getState()
     const rate = TIME_MAP_RATE
     // With no audio there is no clock advancing, but the offline render can ask
     // for any instant: 10 minutes of table cover any reasonable use.
     const seconds = duration > 0 ? duration + 1 : 600
     const steps = Math.max(2, Math.round(seconds * rate))
     const dt = 1 / rate
+    const señales = await this.signalsFor(efectos, steps, dt, seconds)
 
+    // The speed at each step: every effect evaluated as `animate` would.
+    const speedAt = (i: number): number => {
+      const delta = IDENTITY_TIME()
+      for (const fx of efectos) {
+        const def = EFFECT_MAP[fx.type]
+        if (def?.kind !== 'time') continue
+        const values = this.valuesAt(fx, def.params, i, dt, señales, tempo)
+        def.applyTime(values, delta)
+      }
+      return Math.max(1 / 16, Math.min(16, delta.speed))
+    }
+
+    return buildTimeMap(speedAt, steps, rate)
+  }
+
+  /**
+   * One effect's already modulated numeric values at step `i`, with the same
+   * maths as `animate` (`modulate`, keyframes, randomiser).
+   */
+  private valuesAt(
+    fx: EffectInstance,
+    params: readonly ParamDef[],
+    i: number,
+    dt: number,
+    señales: Map<string, Float32Array | null>,
+    tempo: Tempo,
+  ): Record<string, number> {
+    const values: Record<string, number> = {}
+    for (const p of params) {
+      const state = fx.params[p.key]
+      if (!state || !isNumberParam(state)) {
+        values[p.key] = p.default
+        continue
+      }
+      const curva = señales.get(`${fx.id}:${p.key}`)
+      const señal = curva ? curva[Math.min(i, curva.length - 1)] : 0
+      // With keyframes, the base is also read at THIS step's instant.
+      values[p.key] = modulate(baseAt(state, i * dt), señal, state.mod.amount, p.min, p.max)
+      // The randomizer moves «Velocidad» too: the map has to see it or the
+      // exported video's position would not be the preview's.
+      const azar = fx.random
+      if (azar && azar.amount !== 0 && isRandomizable(p)) {
+        const r = randomSignal(fx.id, p.key, azar, tempo, i * dt)
+        values[p.key] = withRandom(values[p.key], r, azar.amount, p.min, p.max)
+      }
+    }
+    return values
+  }
+
+  /**
+   * Every signal the given effects' controls need, step by step over `steps`
+   * instants: LFOs analytically, instruments and the mix measured on the
+   * spectrogram, then the same shaping as the live path.
+   */
+  private async signalsFor(
+    efectos: EffectInstance[],
+    steps: number,
+    dt: number,
+    seconds: number,
+  ): Promise<Map<string, Float32Array | null>> {
+    const { tempo, lfos } = useStore.getState()
+    const rate = TIME_MAP_RATE
     // Is the spectrogram needed? Only if some control hangs from the sound.
     const necesitaAudio = efectos.some((e) =>
       Object.values(e.params).some(
@@ -181,7 +332,7 @@ export class TimeMaps {
     const señales = new Map<string, Float32Array | null>()
     for (const fx of efectos) {
       const def = EFFECT_MAP[fx.type]
-      if (def?.kind !== 'time') continue
+      if (!def) continue
       for (const p of def.params) {
         const state = fx.params[p.key]
         // A control that is not a number has no signal: it is not modulated.
@@ -250,37 +401,7 @@ export class TimeMaps {
       }
     }
 
-    // The speed at each step: every effect evaluated as `animate` would.
-    const speedAt = (i: number): number => {
-      const delta = IDENTITY_TIME()
-      for (const fx of efectos) {
-        const def = EFFECT_MAP[fx.type]
-        if (def?.kind !== 'time') continue
-        const values: Record<string, number> = {}
-        for (const p of def.params) {
-          const state = fx.params[p.key]
-          if (!state || !isNumberParam(state)) {
-            values[p.key] = p.default
-            continue
-          }
-          const curva = señales.get(`${fx.id}:${p.key}`)
-          const señal = curva ? curva[Math.min(i, curva.length - 1)] : 0
-          // With keyframes, the base is also read at THIS step's instant.
-          values[p.key] = modulate(baseAt(state, i * dt), señal, state.mod.amount, p.min, p.max)
-          // The randomizer moves «Velocidad» too: the map has to see it or the
-          // exported video's position would not be the preview's.
-          const azar = fx.random
-          if (azar && azar.amount !== 0 && isRandomizable(p)) {
-            const r = randomSignal(fx.id, p.key, azar, tempo, i * dt)
-            values[p.key] = withRandom(values[p.key], r, azar.amount, p.min, p.max)
-          }
-        }
-        def.applyTime(values, delta)
-      }
-      return Math.max(1 / 16, Math.min(16, delta.speed))
-    }
-
-    return buildTimeMap(speedAt, steps, rate)
+    return señales
   }
 
   /**
@@ -334,7 +455,7 @@ export class TimeMaps {
     // An edit may still be waiting for the debounce.
     this.sync(useStore.getState().layers)
     for (let ronda = 0; ronda < 10; ronda++) {
-      const pendientes = [...this.maps.values()]
+      const pendientes = [...this.maps.values(), ...this.histories.values()]
         .map((s) => s.promise)
         .filter((p): p is Promise<void> => p !== null)
       if (pendientes.length === 0) return

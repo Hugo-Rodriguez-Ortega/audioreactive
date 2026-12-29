@@ -8,11 +8,10 @@
  * song in two projects is separated once, and a different edit of it is not
  * mistaken for the same one.
  *
- * They are stored as 16-bit integers, half the size of the floats (~16 MB per
- * stem and three minutes). To keep the result identical whether the tracks come
- * fresh from the model or from here, `cuantizar` is applied to the fresh ones
- * too: otherwise the first session and the second would export slightly
- * different videos, which this project does not allow.
+ * They are 16-bit integers, half the size of the floats (~16 MB per stem and
+ * three minutes), here and in memory. The fresh ones are rounded too: otherwise
+ * the first session and the second would export slightly different videos, which
+ * this project does not allow.
  *
  * Only the last `MAX_TEMAS` songs are kept; the oldest is dropped first. Any
  * failure — private mode, a full disk — is swallowed: without the cache the
@@ -25,7 +24,7 @@ const DB = 'audioreactive-stems'
 const ALMACEN = 'pistas'
 const MAX_TEMAS = 4
 
-type Pistas = Record<Stem, Float32Array>
+export type Pistas = Record<Stem, Int16Array<ArrayBuffer>>
 
 interface Registro {
   hash: string
@@ -33,24 +32,14 @@ interface Registro {
   pistas: Record<Stem, ArrayBuffer>
 }
 
-/** Rounds each sample to 16 bits and back: what the cache stores, applied to every track. */
-export function cuantizar(x: Float32Array): Float32Array {
-  const out = new Float32Array(x.length)
-  for (let i = 0; i < x.length; i++) {
-    const v = Math.max(-1, Math.min(1, x[i]))
-    out[i] = Math.round(v * 32767) / 32767
-  }
+/** Rounds each sample to 16 bits: how a track is kept, in memory and on disk. */
+export const aInt16 = (x: Float32Array): Int16Array<ArrayBuffer> => {
+  const out = new Int16Array(x.length)
+  for (let i = 0; i < x.length; i++) out[i] = Math.round(Math.max(-1, Math.min(1, x[i])) * 32767)
   return out
 }
 
-const aInt16 = (x: Float32Array): ArrayBuffer => {
-  const out = new Int16Array(x.length)
-  for (let i = 0; i < x.length; i++) out[i] = Math.round(Math.max(-1, Math.min(1, x[i])) * 32767)
-  return out.buffer
-}
-
-const deInt16 = (b: ArrayBuffer): Float32Array => {
-  const x = new Int16Array(b)
+export const deInt16 = (x: Int16Array): Float32Array<ArrayBuffer> => {
   const out = new Float32Array(x.length)
   for (let i = 0; i < x.length; i++) out[i] = x[i] / 32767
   return out
@@ -95,7 +84,7 @@ export async function leerPistas(hash: string): Promise<Pistas | null> {
       const pistas = {} as Pistas
       for (const s of STEMS) {
         if (!r.pistas[s]) return null
-        pistas[s] = deInt16(r.pistas[s])
+        pistas[s] = new Int16Array(r.pistas[s])
       }
       return pistas
     } finally {
@@ -113,7 +102,7 @@ export async function guardarPistas(hash: string, pistas: Pistas): Promise<void>
       const registro: Registro = {
         hash,
         usado: Date.now(),
-        pistas: Object.fromEntries(STEMS.map((s) => [s, aInt16(pistas[s])])) as Record<Stem, ArrayBuffer>,
+        pistas: Object.fromEntries(STEMS.map((s) => [s, pistas[s].buffer])) as Record<Stem, ArrayBuffer>,
       }
       const tx = db.transaction(ALMACEN, 'readwrite')
       const almacen = tx.objectStore(ALMACEN)

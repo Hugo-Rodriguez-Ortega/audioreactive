@@ -6,6 +6,8 @@ import {
 } from '../store/useStore'
 import {
   EFFECT_MAP,
+  EFFECTS,
+  isGroupEffect,
   type EffectDef
 } from '../effects/registry'
 import { PresetsBar } from './PresetsBar'
@@ -65,6 +67,48 @@ function PasteLayerAnimation({ node }: { node: LayerNode }) {
   )
 }
 
+/**
+ * «Efecto de grupo»: what a group does with its children, above the chain.
+ *
+ * It is stored in `node.effects` like any other, so everything effects already
+ * do works on it, but it is not a link of the chain: there is only one and its
+ * order means nothing.
+ */
+function GroupEffectSection({
+  fx,
+  open,
+  onToggleOpen,
+}: {
+  fx: EffectInstance | undefined
+  open: boolean
+  onToggleOpen: () => void
+}) {
+  const addEffect = useStore((s) => s.addEffect)
+  const otros = EFFECTS.filter((e) => e.kind === 'group' && e.type !== fx?.type)
+  return (
+    <section className="group-effect">
+      <h2>{t('Efecto de grupo')}</h2>
+      {fx ? (
+        <EffectCard fx={fx} open={open} onToggleOpen={onToggleOpen} />
+      ) : (
+        <p className="hint no-margin">
+          {t('Usa las capas del grupo como piezas: dejan de verse por su cuenta y es el efecto quien las coloca.')}
+        </p>
+      )}
+      {otros.length > 0 && (
+        <div className="group-effect-options">
+          {fx && <span className="hint no-margin">{t('Cambiar por')}</span>}
+          {otros.map((e) => (
+            <button key={e.type} className="add-effect-btn" onClick={() => addEffect(e.type)}>
+              + {e.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
 /** Where the dragged card would land: before or after card `id`. */
 interface DropTarget {
   id: string
@@ -79,7 +123,9 @@ interface DropTarget {
  */
 export function EffectsPanel() {
   const layer = useStore(selectedLayer)
-  const effects = layer?.effects ?? []
+  const todos = layer?.effects ?? []
+  const effects = todos.filter((e) => !isGroupEffect(e.type))
+  const deGrupo = todos.find((e) => isGroupEffect(e.type))
   const addEffect = useStore((s) => s.addEffect)
   const moveEffects = useStore((s) => s.moveEffects)
   const selectEffects = useStore((s) => s.selectEffects)
@@ -159,7 +205,7 @@ export function EffectsPanel() {
         {t('Cadena de efectos')} <span className="panel-subject">· {layer.name}</span>
       </h2>
 
-      <PresetsBar effects={effects} />
+      <PresetsBar effects={todos} />
 
       <PasteLayerAnimation node={layer} />
 
@@ -183,6 +229,14 @@ export function EffectsPanel() {
 
       {/* Solo aparece en capas de vídeo: dice qué trozo del material se usa. */}
       {layer.kind === 'layer' && <ClipSection node={layer} />}
+
+      {layer.kind === 'group' && (
+        <GroupEffectSection
+          fx={deGrupo}
+          open={!!deGrupo && openIds.has(deGrupo.id)}
+          onToggleOpen={() => deGrupo && toggleOpen(deGrupo.id)}
+        />
+      )}
 
       <EffectPicker onAdd={addEffect} />
 
@@ -269,11 +323,11 @@ export function EffectsPanel() {
 function EffectCard({
   fx,
   open,
-  selected,
+  selected = false,
   onSelect,
   onToggleOpen,
-  dragging,
-  dropSide,
+  dragging = false,
+  dropSide = null,
   onDragStart,
   onDragOverCard,
   onDrop,
@@ -281,15 +335,17 @@ function EffectCard({
 }: {
   fx: EffectInstance
   open: boolean
-  selected: boolean
-  onSelect: (e: React.MouseEvent) => void
   onToggleOpen: () => void
-  dragging: boolean
-  dropSide: 'before' | 'after' | null
-  onDragStart: () => void
-  onDragOverCard: (before: boolean) => void
-  onDrop: () => void
-  onDragEnd: () => void
+  // The rest is for a card of the chain. A group effect's has no order to
+  // change and nothing to be selected with.
+  selected?: boolean
+  onSelect?: (e: React.MouseEvent) => void
+  dragging?: boolean
+  dropSide?: 'before' | 'after' | null
+  onDragStart?: () => void
+  onDragOverCard?: (before: boolean) => void
+  onDrop?: () => void
+  onDragEnd?: () => void
 }) {
   const meta: EffectDef | undefined = EFFECT_MAP[fx.type]
   const removeEffect = useStore((s) => s.removeEffect)
@@ -352,35 +408,37 @@ function EffectCard({
       draggable={armed}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move'
-        onDragStart()
+        onDragStart?.()
       }}
       onDragOver={(e) => {
+        if (!onDragOverCard) return
         e.preventDefault()
         e.dataTransfer.dropEffect = 'move'
         const rect = e.currentTarget.getBoundingClientRect()
         onDragOverCard(e.clientY < rect.top + rect.height / 2)
       }}
       onDrop={(e) => {
+        if (!onDrop) return
         e.preventDefault()
         onDrop()
       }}
       onDragEnd={() => {
         setArmed(false)
-        onDragEnd()
+        onDragEnd?.()
       }}
     >
       {/* Clic en la cabecera: selecciona (⇧ rango, ⌘ suelto). Los botones de
           dentro hacen además lo suyo; los deslizadores del cuerpo no
           seleccionan. */}
       <div className="effect-head" onClick={onSelect}>
-        <span
+        {onDragStart && <span
           className="grip"
           title={t('Arrastrar para reordenar (con varios seleccionados, mueve el bloque)')}
           onPointerDown={() => setArmed(true)}
           onPointerUp={() => setArmed(false)}
         >
           ⠿
-        </span>
+        </span>}
         <button
           className={`toggle ${fx.enabled ? 'on' : 'off'}`}
           onClick={() => toggleEffect(fx.id)}

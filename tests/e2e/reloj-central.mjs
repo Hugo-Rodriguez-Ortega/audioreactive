@@ -113,14 +113,12 @@ try {
   })
   await pagina.waitForTimeout(700)
 
-  for (const chevron of await pagina.$$('.chev')) {
-    try {
-      await chevron.click({ timeout: 1500 })
-    } catch {
-      // Alguno puede quedar tapado por otro panel; con los que abran basta.
-    }
-  }
-  await pagina.waitForTimeout(700)
+  // Clic directo: el de Playwright espera a que el botón esté quieto y, con la
+  // máquina cargada, caducaba y la tarjeta se quedaba plegada.
+  await pagina.$$eval('.chev', (botones) => botones.forEach((b) => b.click()))
+  await pagina
+    .waitForFunction(() => window.__tickCount() >= 15, null, { timeout: 15000 })
+    .catch(() => {}) // lo cuenta la comprobación de abajo
 
   const dibujantes = await pagina.evaluate(() => window.__tickCount())
   check(

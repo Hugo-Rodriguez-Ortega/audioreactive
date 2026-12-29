@@ -124,7 +124,7 @@ try {
   // el fotograma salga con lo que hubiera guardado (o con el círculo de "no hay
   // capas"). Se nota solo cuando el proyecto activo trae algo, así que aparece y
   // desaparece según lo que hubiera hecho el test anterior.
-  await pagina.waitForFunction(() => !!window.__projects?.getState().activeId, null, {
+  await pagina.waitForFunction(() => !!window.__projects?.getState().loadedId, null, {
     timeout: 15000,
   })
 

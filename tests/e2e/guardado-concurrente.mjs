@@ -1,7 +1,8 @@
 /**
- * Two ways of losing work without a message (audit BUG-9 and BUG-10):
+ * Ways of losing work without a message (audit BUG-9 and BUG-10):
  *  - an edit made while a project's audio is still loading was never saved;
- *  - renaming or deleting raced the autosave: one write undid the other.
+ *  - renaming or deleting raced the autosave: one write undid the other;
+ *  - going back to the state being written left the in-between one on disk.
  *
  *   node tests/e2e/guardado-concurrente.mjs 5199
  */
@@ -71,6 +72,36 @@ try {
     return (await db.loadProject(id)).doc.layers[0].name
   }, id)
   check('an edit made while the audio loads is saved', name === 'edited while loading', name)
+
+  // Red is held mid-write; blue is queued; then back to red once red is written.
+  const color = await page.evaluate(async () => {
+    const db = await import('/src/store/persist.ts')
+    const projects = window.__projects
+    const paint = (canvasColor) => window.__store.setState({ canvasColor })
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+    const save = projects.getState().saveActive
+    let release
+    const held = new Promise((r) => (release = r))
+    const started = new Promise((r) => {
+      projects.setState({
+        saveActive: async (...args) => {
+          projects.setState({ saveActive: save })
+          r()
+          await held
+          return save(...args)
+        },
+      })
+    })
+    paint('#ff0000')
+    await started
+    paint('#0000ff')
+    release()
+    await wait(150)
+    paint('#ff0000')
+    await wait(1500)
+    return (await db.loadProject(projects.getState().activeId)).doc.canvasColor
+  })
+  check('going back to the state being saved is saved too', color === '#ff0000', color)
 } finally {
   await browser.close()
 }

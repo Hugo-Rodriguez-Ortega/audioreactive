@@ -48,6 +48,7 @@ export default function App() {
 
   const glLost = useStore((s) => s.glLost)
   const saveError = useProjects((s) => s.saveError)
+  const openElsewhere = useProjects((s) => s.openElsewhere)
   const audioError = useStore((s) => s.audioError)
   const setAudioError = useStore((s) => s.setAudioError)
   const autoGain = useStore((s) => s.autoGain)
@@ -228,6 +229,14 @@ export default function App() {
       {saveError && (
         <div className="gl-lost" role="alert">
           {saveError}
+          {openElsewhere && (
+            <>
+              {' '}
+              <button onClick={() => void useProjects.getState().takeControl()}>
+                {t('Editar aquí (se abre lo último guardado)')}
+              </button>
+            </>
+          )}
         </div>
       )}
 

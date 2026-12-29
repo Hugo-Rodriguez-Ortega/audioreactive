@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import { create } from 'zustand'
-import { EFFECT_MAP } from '../effects/registry'
+import { EFFECT_MAP, isGroupEffect } from '../effects/registry'
+import { fitGroupEffects, isIdsControl } from '../effects/types'
 import { defaultParamState } from '../effects/types'
 import { SHAPE_MAP } from '../shapes'
 import { randomChain, } from '../effects/random'
@@ -87,7 +88,7 @@ export {
   lastRootId,
   allLayers,
 } from './tree'
-import { nextEffectId, nextLayerId, cloneNode, bumpUids, defaultParams, withEffectFonts, withRegistryDefaults } from './nodeFactory'
+import { nextEffectId, nextLayerId, cloneNodes, bumpUids, defaultParams, withEffectFonts, withRegistryDefaults } from './nodeFactory'
 import { MIN_CANVAS, MAX_CANVAS, MAX_HISTORY, QUALITY_KEY, DEVICE_LATENCY_KEY, loadDeviceLatency, saveAudioInputPrefs, audioInputPrefs, loadPreviewQuality, FORMATS } from './preferences'
 export { MIN_CANVAS, MAX_CANVAS, MAX_HISTORY, PREVIEW_QUALITIES, FORMATS } from './preferences'
 export type { Format } from './preferences'
@@ -184,7 +185,8 @@ export const useStore = create<AppState>((set, get) => {
     if (!id) return
     const node = findNodeIn(get().layers, id)
     if (!node) return
-    commit({ layers: patchNode(id, { effects: fn(node.effects) }) }, coalesceKey)
+    const effects = fitGroupEffects(fn(node.effects), isGroup(node), isGroupEffect)
+    commit({ layers: patchNode(id, { effects }) }, coalesceKey)
   }
 
   return {
@@ -469,7 +471,7 @@ export const useStore = create<AppState>((set, get) => {
       const picked = topLevelIds(get().layers, new Set(get().selectedLayerIds))
       if (picked.length === 0) return []
       const pairs: [string, string][] = []
-      const clones = picked.map((id) => cloneNode(findNodeIn(get().layers, id)!, pairs))
+      const clones = cloneNodes(picked.map((id) => findNodeIn(get().layers, id)!), pairs)
       // The copies enter right ABOVE the highest node in the selection.
       const layers = insertNodes(get().layers, clones, picked[0], 'before')
       commit({
@@ -763,13 +765,27 @@ export const useStore = create<AppState>((set, get) => {
           // application down. Controls the preset does not carry come in static:
           // a preset must sound as it was saved, not debut reactions its author
           // never put in.
-          params: { ...defaultParams(spec.type, true), ...cloneParams(spec.params ?? {}) },
+          params: {
+            ...defaultParams(spec.type, true),
+            ...cloneParams(spec.params ?? {}),
+            // These name layers of the project the preset was saved from.
+            ...Object.fromEntries(
+              EFFECT_MAP[spec.type]!.params
+                .filter(isIdsControl)
+                .map((p) => [p.key, defaultParamState(p)]),
+            ),
+          },
           // The randomizer travels with the preset, put through the same sieve
           // as when opening a project: an old or foreign preset cannot slip
           // rubbish in.
           random: normalizeEffectRandom(spec.random),
         }))
-      patchSelectedEffects(() => effects)
+      // The group's effect is not part of the chain being replaced, unless the
+      // preset brings its own.
+      patchSelectedEffects((current) => [
+        ...effects,
+        ...current.filter((e) => isGroupEffect(e.type)),
+      ])
     },
     rollChain: () => {
       const { effects, transform } = randomChain()
@@ -830,7 +846,8 @@ export const useStore = create<AppState>((set, get) => {
               id: nextEffectId(),
               params: cloneParams(e.params),
             }))
-            return { ...walked, effects: [...clones, ...walked.effects] }
+            const effects = [...clones, ...walked.effects]
+            return { ...walked, effects: fitGroupEffects(effects, isGroup(node), isGroupEffect) }
           })
         commit({ layers: pasteInto(get().layers) })
         return []
@@ -839,7 +856,7 @@ export const useStore = create<AppState>((set, get) => {
       // Layers/groups: the clones enter at the TOP of the stack and end up
       // selected (ready to be dragged into place).
       const pairs: [string, string][] = []
-      const clones = clip.nodes.map((node) => cloneNode(node, pairs))
+      const clones = cloneNodes(clip.nodes, pairs)
       commit({
         layers: [...clones, ...get().layers],
         selectedLayerId: clones[0].id,

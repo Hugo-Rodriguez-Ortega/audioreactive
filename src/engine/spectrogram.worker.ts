@@ -26,36 +26,8 @@ interface Cargadas {
   rate: number
 }
 
-/**
- * The tracks it is holding, by key.
- *
- * There used to be exactly one, because there was exactly one song. Stems broke
- * that: a project with one layer on the drums and another on the mix asks for
- * both within the same frame, and with a single slot each request would evict
- * the other one and resend tens of megabytes. Five fit without thinking — the
- * mix and its four instruments — and the oldest one is dropped past that, so a
- * long session does not keep every song it has opened.
- */
-const TOPE = 6
-const cargadas = new Map<string, Cargadas>()
-
-const guardar = (key: string, pista: Cargadas) => {
-  cargadas.set(key, pista)
-  while (cargadas.size > TOPE) {
-    const vieja = cargadas.keys().next().value
-    if (vieja === undefined) break
-    cargadas.delete(vieja)
-  }
-}
-
-/** Reading one counts as using it, so the mix is not evicted by its own stems. */
-const leer = (key: string): Cargadas | null => {
-  const pista = cargadas.get(key)
-  if (!pista) return null
-  cargadas.delete(key)
-  cargadas.set(key, pista)
-  return pista
-}
+/** The song it is holding. Stems are not kept: they come with their request. */
+let cargada: ({ key: string } & Cargadas) | null = null
 
 export type PeticionWorker =
   | { type: 'load'; id: number; key: string; mono: Float32Array; rate: number }
@@ -63,6 +35,8 @@ export type PeticionWorker =
       type: 'rows'
       id: number
       key: string
+      /** Another track to analyse instead of the song it holds. */
+      track?: Cargadas
       start: number
       end: number
       fps: number
@@ -87,13 +61,13 @@ self.onmessage = (e: MessageEvent<PeticionWorker>) => {
   const msg = e.data
 
   if (msg.type === 'clear') {
-    cargadas.clear()
+    cargada = null
     responder({ type: 'loaded', id: msg.id })
     return
   }
 
   if (msg.type === 'load') {
-    guardar(msg.key, { mono: msg.mono, rate: msg.rate })
+    cargada = { key: msg.key, mono: msg.mono, rate: msg.rate }
     responder({ type: 'loaded', id: msg.id })
     return
   }
@@ -101,7 +75,8 @@ self.onmessage = (e: MessageEvent<PeticionWorker>) => {
   // Switching track while a request was in flight: the answer is that they are
   // missing, and the client loads them again. Analysing with ANOTHER song's
   // samples would give a plausible and silently wrong result.
-  const pista = leer(msg.key)
+  const pista =
+    (msg.type === 'rows' && msg.track) || (cargada?.key === msg.key ? cargada : null)
   if (!pista) {
     responder({ type: 'rows', id: msg.id, missing: true })
     return

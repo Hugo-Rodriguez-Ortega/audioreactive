@@ -3,6 +3,7 @@ import { TextureSource, UPDATE_PRIORITY, Application, CanvasTextMetrics, Contain
 import { audioEngine, } from './audio'
 import {
   ancestorsOf,
+  allNodes,
   findNode as findNodeIn,
   isNumberParam,
   mapNode,
@@ -29,6 +30,7 @@ import {
   useStore,
   isGroup,
   type EffectInstance,
+  type Group,
   type Layer,
   type LayerNode,
   type LayerTransform,
@@ -39,7 +41,7 @@ import {
 } from '../store/useStore'
 import { clipRange, isPingPongReturn, pingPongAt, positiveMod, videoTimeAt } from './videoTime'
 import { isRandomizable, randomSignal, withRandom } from './randomizer'
-import { MAX_PASOS as MAX_DELAY_STEPS } from './delayRing'
+import { DelayRingFilter, MAX_PASOS as MAX_DELAY_STEPS } from './delayRing'
 import { REVERSE_MAX_SECONDS, buildReverseProxy } from './reverseProxy'
 import { VideoDepth, depthTexture, requestDepth } from './depth'
 import type { DepthAdjust } from '../store/depthAdjust'
@@ -61,6 +63,7 @@ import {
   IDENTITY_TRAIL,
   type EchoDelta,
   type EffectDef,
+  type GroupEffectDef,
   type ParamValues,
   type RenderContext,
   type StaticParams,
@@ -77,7 +80,9 @@ import {
   trailDecay,
 } from './shaping'
 import { cameraPlaceholder, downscale, wrapDiff, loadVideoElement, videoTexture, loadTextureFromUrl } from './mediaElements'
+import { resolveLinks, type Link, type Links } from '../store/groupLinks'
 import { TimeMaps } from './timeMaps'
+import { GroupHistory, LIVE_HISTORY_RATE } from './groupHistory'
 import { Signals } from './signals'
 export { downscale } from './mediaElements'
 
@@ -235,6 +240,31 @@ interface GradientView {
   key: string
 }
 
+/**
+ * A child of a group with a group effect: painted to a texture, never on stage.
+ */
+interface SwarmChild {
+  /** Stands in for the group as the child's parent. Out of PixiJS's tree. */
+  stash: Container
+  /** Without it (`single` effects), the stash itself is what gets placed. */
+  copy: {
+    rt: RenderTexture
+    /** The part of `rt` with something in it: what the copies draw. */
+    crop: Texture
+  } | null
+}
+
+/** What a group effect draws with. */
+interface SwarmView {
+  /** Hangs from the group's container: its placement and its chain apply to it. */
+  holder: Container
+  children: Map<string, SwarmChild>
+  sprites: Sprite[]
+  size: string
+  /** Live input has no song to analyse beforehand: the history is written as it goes. */
+  live: { fxId: string; history: GroupHistory } | null
+}
+
 /** The PixiJS objects that bring a document node to life (layer or group). */
 interface LayerView {
   container: Container
@@ -254,6 +284,8 @@ interface LayerView {
    * it is redrawn, which is exactly when it is needed.
    */
   shapeKey: string
+  /** The points of the last drawing: the store never mutates them. */
+  shapePoints: unknown
   /**
    * A written layer's rasterised text. Mutually exclusive with `sprite` and with
    * `graphics`, for the same reason: a layer is of one kind.
@@ -279,6 +311,8 @@ interface LayerView {
   chainKey: string // a signature of the active chain, so it is not rebuilt every frame
   trail: TrailState | null
   echo: EchoState | null
+  /** Only on groups with a group effect. */
+  swarm: SwarmView | null
   /**
    * The node's output to a stable texture. It is needed when the node is a mask
    * or is masked: the clipping filter needs a texture that does NOT change
@@ -405,6 +439,9 @@ function staticParams(fx: EffectInstance, def: EffectDef): StaticParams {
   }
 }
 
+/** Which layers are linked: what decides where each one hangs from. */
+const linksKey = (links: Links) => [...links.byId.keys()].join()
+
 /** 0 = no cap: one frame per screen refresh. */
 const ACTIVE_FPS = 0
 const IDLE_FPS = 10
@@ -464,6 +501,13 @@ export class VisualEngine {
   private spanFirma = ''
   /** The ones currently outside their span (not visible: a click does not pick them). */
   private fueraDeTramo = new Set<string>()
+
+  /** Layers a group effect links: painted apart from the tree, before it. */
+  private linked = new Map<string, SwarmChild>()
+  /** What `animateLinked` has already dealt with on this frame. */
+  private linkedDone = new Set<string>()
+  private linksFirma = ''
+  private links: Links = resolveLinks([])
 
   /** Is the node outside its span at this instant? */
   isOutOfSpan(id: string): boolean {
@@ -644,6 +688,7 @@ export class VisualEngine {
         this.dropDepth(view)
         this.dropTrail(view)
         this.dropEcho(view)
+        this.dropSwarm(view)
         this.dropOffscreen(view)
         view.present?.destroy()
         view.matte?.destroy()
@@ -658,6 +703,8 @@ export class VisualEngine {
         this.views.delete(id)
       }
     }
+
+    this.syncLinked(resolveLinks(nodes))
 
     // 2. Registering or updating the rest, level by level.
     this.syncLevel(nodes, this.root)
@@ -693,10 +740,12 @@ export class VisualEngine {
   }
 
   /** Reconciles one level of the tree inside its parent container. */
-  private syncLevel(nodes: LayerNode[], parent: Container) {
+  private syncLevel(nodes: LayerNode[], level: Container, swarm: SwarmView | null = null) {
     const { format } = useStore.getState()
 
     nodes.forEach((node, i) => {
+      const linked = this.linked.get(node.id)
+      const parent = linked?.stash ?? swarm?.children.get(node.id)?.stash ?? level
       const view = this.views.get(node.id) ?? this.createView(node.id)
 
       // A hidden mask does not clip: it behaves as if it were not there.
@@ -740,7 +789,9 @@ export class VisualEngine {
       // nothing. To keep it from being drawn it is enough that it is out of the
       // tree, which `present()` already takes care of.
       surface.visible = node.visible
-      surface.blendMode = node.blend
+      // Under a group effect the blend belongs to the copies: over the empty
+      // texture the child is painted to, «multiply» would give black.
+      surface.blendMode = swarm || linked ? 'normal' : node.blend
       // Index 0 of the document is drawn on TOP: in PixiJS, a higher zIndex.
       surface.zIndex = nodes.length - i
 
@@ -764,7 +815,7 @@ export class VisualEngine {
         // turn around the centre, not the top-left corner.
         view.container.pivot.set(format.width / 2, format.height / 2)
         view.container.sortableChildren = true
-        this.syncLevel(node.children, view.container)
+        this.syncLevel(node.children, view.container, this.syncSwarm(view, node, format))
       } else {
         view.clip = node.clip
         view.pingPong = node.pingPong
@@ -898,6 +949,7 @@ export class VisualEngine {
       sprite: null,
       graphics: null,
       shapeKey: '',
+      shapePoints: null,
       text: null,
       textKey: '',
       gradient: null,
@@ -907,6 +959,7 @@ export class VisualEngine {
       chainKey: '',
       trail: null,
       echo: null,
+      swarm: null,
       offscreen: null,
       offscreenSize: '',
       video: null,
@@ -984,7 +1037,7 @@ export class VisualEngine {
     if (state && state.width === format.width && state.height === format.height) {
       while (state.slots.length < quiere) {
         state.slots.push({
-          texture: RenderTexture.create({ width: format.width, height: format.height }),
+          texture: RenderTexture.create({ width: format.width, height: format.height, resolution: this.exportScale }),
           songTime: Number.NaN,
         })
       }
@@ -1003,7 +1056,7 @@ export class VisualEngine {
     const copies: Sprite[] = []
     for (let i = 0; i < quiere; i++) {
       slots.push({
-        texture: RenderTexture.create({ width: format.width, height: format.height }),
+        texture: RenderTexture.create({ width: format.width, height: format.height, resolution: this.exportScale }),
         songTime: Number.NaN,
       })
     }
@@ -1146,6 +1199,298 @@ export class VisualEngine {
     return max
   }
 
+  /** A group's effect in charge, if it has one. */
+  private groupEffect(node: Group): { fx: EffectInstance; def: GroupEffectDef } | null {
+    for (const fx of node.effects) {
+      const def = fx.enabled ? EFFECT_MAP[fx.type] : undefined
+      if (def?.kind === 'group') return { fx, def }
+    }
+    return null
+  }
+
+  /** Prepares (or releases) what a group effect draws with. */
+  private syncSwarm(
+    view: LayerView,
+    node: Group,
+    format: { width: number; height: number },
+  ): SwarmView | null {
+    const enGrupo = this.groupEffect(node)
+    if (!enGrupo) {
+      this.dropSwarm(view)
+      return null
+    }
+    const single = !!enGrupo.def.single
+    const size = `${format.width}x${format.height}@${this.exportScale}${single ? '!' : ''}`
+    const swarm = (view.swarm ??= {
+      holder: new Container(),
+      children: new Map(),
+      sprites: [],
+      size,
+      live: null,
+    })
+    if (swarm.holder.parent !== view.container) view.container.addChild(swarm.holder)
+
+    const ids = new Set(node.children.map((c) => c.id))
+    for (const [id, child] of swarm.children) {
+      if (ids.has(id) && swarm.size === size) continue
+      this.dropSwarmChild(swarm.sprites, child)
+      swarm.children.delete(id)
+    }
+    if (single) {
+      for (const s of swarm.sprites) s.destroy()
+      swarm.sprites = []
+    }
+    swarm.size = size
+    for (const id of ids) {
+      if (swarm.children.has(id)) continue
+      const stash = new Container()
+      stash.sortableChildren = true
+      if (single) {
+        swarm.children.set(id, { stash, copy: null })
+        continue
+      }
+      swarm.children.set(id, { stash, copy: this.createCopy(format) })
+    }
+    return swarm
+  }
+
+  private createCopy(format: { width: number; height: number }) {
+    const rt = RenderTexture.create({
+      width: format.width,
+      height: format.height,
+      resolution: this.exportScale,
+      // A copy is usually much smaller than the stage: without them, its edges
+      // shimmer as it moves.
+      autoGenerateMipmaps: true,
+    })
+    const frame = new Rectangle(0, 0, format.width, format.height)
+    return { rt, crop: new Texture({ source: rt.source, frame }) }
+  }
+
+  private linkedSize = ''
+
+  /** Prepares what the linked layers are painted to, and lets go of the rest. */
+  private syncLinked(links: Links) {
+    this.linksFirma = linksKey(links)
+    const { format } = useStore.getState()
+    const size = `${format.width}x${format.height}@${this.exportScale}`
+    for (const [id, child] of this.linked) {
+      if (links.byId.has(id) && this.linkedSize === size) continue
+      const sprites = [...this.views.values()].flatMap((v) => v.swarm?.sprites ?? [])
+      this.dropSwarmChild(sprites, child)
+      this.linked.delete(id)
+    }
+    this.linkedSize = size
+    for (const id of links.byId.keys()) {
+      if (this.linked.has(id)) continue
+      const stash = new Container()
+      stash.sortableChildren = true
+      this.linked.set(id, { stash, copy: this.createCopy(format) })
+    }
+  }
+
+  /**
+   * Animates the linked layers ahead of the tree.
+   *
+   * Whoever copies them may come before them in the stack: drawn in the tree's
+   * order, those copies would carry the previous frame, and an export would not
+   * match. For the same reason, what a linked group links goes before it.
+   */
+  private animateLinked(links: Links, dt: number, format: { width: number; height: number }, frozen: boolean) {
+    this.linkedDone.clear()
+    const visit = (node: LayerNode) => {
+      for (const n of allNodes([node])) {
+        for (const link of links.ofGroup.get(n.id) ?? []) paint(link)
+      }
+    }
+    const paint = (link: Link) => {
+      if (this.linkedDone.has(link.node.id)) return
+      visit(link.node)
+      if (link.shown) {
+        this.animate(link.mask ? [link.mask, link.node] : [link.node], dt, format, frozen, link.node.id)
+      }
+      if (link.mask) this.linkedDone.add(link.mask.id)
+      this.linkedDone.add(link.node.id)
+    }
+    for (const link of links.byId.values()) paint(link)
+  }
+
+  private dropSwarmChild(sprites: Sprite[], child: SwarmChild) {
+    for (const s of sprites) if (child.copy && s.texture === child.copy.crop) s.texture = Texture.EMPTY
+    // What hangs from the stash belongs to the child's own view.
+    child.stash.removeChildren()
+    child.stash.destroy()
+    child.copy?.crop.destroy()
+    child.copy?.rt.destroy(true)
+  }
+
+  private dropSwarm(view: LayerView) {
+    const swarm = view.swarm
+    if (!swarm) return
+    for (const child of swarm.children.values()) this.dropSwarmChild(swarm.sprites, child)
+    swarm.holder.destroy({ children: true })
+    view.swarm = null
+  }
+
+  /** Is it painted for a group effect to copy, and not where it says it is? */
+  private isSwarmed(object: Container): boolean {
+    let top = object
+    while (top.parent) top = top.parent
+    if ([...this.linked.values()].some((c) => c.stash === top)) return true
+    return [...this.views.values()].some(
+      (v) => v.swarm && [...v.swarm.children.values()].some((c) => c.stash === top),
+    )
+  }
+
+  /**
+   * Paints each child to its texture and places the copies the effect asks for.
+   *
+   * It goes after animating the children, so the copies carry whatever they are
+   * doing on this frame.
+   */
+  private drawSwarm(
+    view: LayerView,
+    node: Group,
+    { fx, def }: { fx: EffectInstance; def: GroupEffectDef },
+    values: ParamValues,
+    format: { width: number; height: number },
+  ) {
+    const swarm = view.swarm
+    if (!swarm) return
+    const past = audioEngine.liveActive
+      ? this.liveHistory(swarm, fx, def, values)
+      : this.timeMaps.historyOf(fx.id)
+    if (!past) return
+
+    const drawn: { child: SwarmChild; radius: number; x: number; y: number; id: string; blend: LayerNode['blend']; ax: number; ay: number }[] = []
+    const enlazadas = (this.links.ofGroup.get(node.id) ?? []).filter((l) => l.shown)
+    for (const hijo of [...node.children, ...enlazadas.map((l) => l.node)]) {
+      const child = this.linked.get(hijo.id) ?? swarm.children.get(hijo.id)
+      const own = this.views.get(hijo.id)
+      // A mask is not one of the contents: it already clips the one below.
+      if (!child || !own || !hijo.visible || child.stash.children.length === 0) continue
+      const box = own.container.getLocalBounds().clone()
+      own.container.updateLocalTransform()
+      box.applyMatrix(own.container.localTransform)
+      if (!(box.maxX > box.minX) || !(box.maxY > box.minY)) continue
+
+      const piece = {
+        child,
+        id: hijo.id,
+        blend: hijo.blend,
+        radius: Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 2,
+        x: (box.minX + box.maxX) / 2 - format.width / 2,
+        y: (box.minY + box.maxY) / 2 - format.height / 2,
+      }
+      if (!child.copy) {
+        drawn.push({ ...piece, ax: 0, ay: 0 })
+        continue
+      }
+
+      const { rt, crop } = child.copy
+      this.app.renderer.render({ container: child.stash, target: rt, clear: true })
+      rt.source.updateMipmaps()
+
+      // An effect can spill out of the content's box; without any, only the box
+      // is worth drawing.
+      const limpio = allNodes([hijo]).every((n) => n.maskMode === null && !n.effects.some((e) => e.enabled))
+      const x0 = limpio ? Math.max(0, Math.floor(box.minX) - 1) : 0
+      const y0 = limpio ? Math.max(0, Math.floor(box.minY) - 1) : 0
+      const x1 = limpio ? Math.min(format.width, Math.ceil(box.maxX) + 1) : format.width
+      const y1 = limpio ? Math.min(format.height, Math.ceil(box.maxY) + 1) : format.height
+      if (x1 <= x0 || y1 <= y0) continue
+      const { frame } = crop
+      if (frame.x !== x0 || frame.y !== y0 || frame.width !== x1 - x0 || frame.height !== y1 - y0) {
+        frame.x = x0
+        frame.y = y0
+        frame.width = x1 - x0
+        frame.height = y1 - y0
+        crop.orig.width = frame.width
+        crop.orig.height = frame.height
+        crop.update()
+      }
+      drawn.push({
+        ...piece,
+        // It turns around the middle of what it shows, not of the stage.
+        ax: ((box.minX + box.maxX) / 2 - x0) / (x1 - x0),
+        ay: ((box.minY + box.maxY) / 2 - y0) / (y1 - y0),
+      })
+    }
+
+    const copies = def.place(
+      values,
+      {
+        width: format.width,
+        height: format.height,
+        seed: seedFromId(fx.id),
+        songTime: this.songTime,
+        past,
+        children: drawn,
+      },
+      staticParams(fx, def),
+    )
+    if (def.single) {
+      for (const [i, { child, x, y, blend }] of drawn.entries()) {
+        const { stash } = child
+        const c = copies.find((copy) => copy.child === i)
+        if (!c) {
+          stash.removeFromParent()
+          continue
+        }
+        if (stash.parent !== swarm.holder) swarm.holder.addChild(stash)
+        const surface = this.views.get(drawn[i].id)?.surface
+        if (surface) surface.blendMode = blend
+        stash.pivot.set(format.width / 2 + x, format.height / 2 + y)
+        stash.position.set(format.width / 2 + c.x, format.height / 2 + c.y)
+        stash.scale.set(c.scaleX, c.scaleY)
+        stash.rotation = c.rotation
+        stash.alpha = c.alpha
+      }
+      return
+    }
+    while (swarm.sprites.length < copies.length) {
+      const s = new Sprite()
+      swarm.holder.addChild(s)
+      swarm.sprites.push(s)
+    }
+    for (const [i, s] of swarm.sprites.entries()) {
+      const c = copies[i]
+      s.visible = !!c
+      if (!c) continue
+      const { child, ax, ay, blend } = drawn[c.child]
+      if (!child.copy) continue
+      if (s.texture !== child.copy.crop) s.texture = child.copy.crop
+      if (s.blendMode !== blend) s.blendMode = blend
+      s.anchor.set(ax, ay)
+      s.position.set(format.width / 2 + c.x, format.height / 2 + c.y)
+      s.scale.set(c.scaleX, c.scaleY)
+      s.rotation = c.rotation
+      s.alpha = c.alpha
+      s.tint = c.tint ?? 0xffffff
+    }
+  }
+
+  /** The history with live input, brought up to this frame. */
+  private liveHistory(
+    swarm: SwarmView,
+    fx: EffectInstance,
+    def: GroupEffectDef,
+    values: ParamValues,
+  ): GroupHistory {
+    const dt = 1 / LIVE_HISTORY_RATE
+    const now = this.songTime
+    // Another effect, or the input was switched off and on: the clock restarts.
+    if (swarm.live?.fxId !== fx.id || now < swarm.live.history.end - dt) {
+      swarm.live = { fxId: fx.id, history: new GroupHistory(def.events ?? null, dt, def.lead, now) }
+    }
+    const { history } = swarm.live
+    const kept: Record<string, number> = {}
+    for (const key of def.events ? [def.events.param, ...def.past] : def.past) kept[key] = values[key]
+    // shortcut: it grows ~14 MB per hour of live input, trim it if sessions get that long.
+    while (history.end + dt <= now + 1e-9) history.push(kept)
+    return history
+  }
+
   private dropTrail(view: LayerView) {
     const t = view.trail
     if (!t) return
@@ -1155,6 +1500,8 @@ export class VisualEngine {
     t.a.destroy(true)
     t.b.destroy(true)
     view.trail = null
+    // The filters above the trail hung from that sprite: hang them again.
+    view.chainKey = ''
   }
 
   /**
@@ -1298,11 +1645,12 @@ export class VisualEngine {
     }
     const key = `${estado.kind}|${format.width}x${format.height}|${def.params
       .map((p) => values[p.key].toFixed(3))
-      .join(',')}|${estado.points ? JSON.stringify(estado.points) : ''}${
+      .join(',')}${
       def.live ? `|${this.songTime}|${audioEngine.waveSource}|${text('svgs')}` : ''
     }`
-    if (key === view.shapeKey) return
+    if (key === view.shapeKey && estado.points === view.shapePoints) return
     view.shapeKey = key
+    view.shapePoints = estado.points
 
     g.clear()
     const { bpm, offset, beatsPerBar } = this.tempo
@@ -1717,11 +2065,16 @@ export class VisualEngine {
     g.filter.destroy()
   }
 
+  private loadMedia(view: LayerView, url: string | null, mediaType: 'image' | 'video' = 'image') {
+    const work = this.replaceMedia(view, url, mediaType).finally(() => this.loading.delete(work))
+    this.loading.add(work)
+  }
+
   /** Loads (or removes) a layer's media. Asynchronous: the texture takes time. */
-  private async loadMedia(
+  private async replaceMedia(
     view: LayerView,
     url: string | null,
-    mediaType: 'image' | 'video' = 'image',
+    mediaType: 'image' | 'video',
   ) {
     view.loadedUrl = url
     // The reversed copy belonged to THIS video; with another one it is no good.
@@ -2025,7 +2378,11 @@ export class VisualEngine {
     // A layer has just entered or left its span: it is reconciled, which is what
     // the panel's eye does. It only happens when crossing an edge, not every
     // frame.
-    if (this.firmaTramos(layers) !== this.spanFirma) this.syncLayers(layers)
+    const mesa = this.conTramos(layers)
+    this.links = resolveLinks(mesa)
+    // Links live in a control, and those do not reconcile the tree by themselves.
+    if (this.firmaTramos(layers) !== this.spanFirma || linksKey(this.links) !== this.linksFirma)
+      this.syncLayers(layers)
 
     /*
       Una fuente que acaba de cargar obliga a tirar las MÉTRICAS cacheadas.
@@ -2049,7 +2406,8 @@ export class VisualEngine {
       CanvasTextMetrics.clearMetrics()
     }
 
-    this.animate(this.conTramos(layers), dt, format, frozen)
+    this.animateLinked(this.links, dt, format, frozen)
+    this.animate(mesa, dt, format, frozen)
     this.updateDepthMaps()
 
     if (this.placeholder?.visible) {
@@ -2266,6 +2624,9 @@ export class VisualEngine {
       if (view.depthVideo && view.video) esperas.push(view.depthVideo.frame(view.video))
     }
     await Promise.all(esperas)
+    if ([...this.views.values()].some((v) => v.depthVideo?.status === 'error')) {
+      throw new Error(t('No se ha podido calcular el mapa de profundidad.'))
+    }
   }
 
   async seekVideos(time: number): Promise<void> {
@@ -2281,8 +2642,13 @@ export class VisualEngine {
       view.reverso?.video?.pause()
       this.mostrarVideo(view, 'original')
       const { t: mt, b: mb } = this.timeMaps.times(id, time, base)
-      const esperado = videoTimeAt(mt, mb, view.clip, tempo, video.duration, view.pingPong)
-      if (Math.abs(video.currentTime - esperado) < 0.001 && !video.seeking) continue
+      // A hair past the frame's start: files round their timestamps, and landing
+      // just short of one shows the previous frame.
+      const esperado = Math.min(
+        video.duration,
+        videoTimeAt(mt, mb, view.clip, tempo, video.duration, view.pingPong) + 0.001,
+      )
+      if (Math.abs(video.currentTime - esperado) < 0.0005 && !video.seeking) continue
       esperas.push(
         new Promise<void>((resolve) => {
           const listo = () => {
@@ -2356,6 +2722,8 @@ export class VisualEngine {
         for (let i = 0; i < spectra.length; i++) {
           audioEngine.setFrozenSpectrum(spectra[i], rate)
           this.stemClock = from + i * dt
+          // Beat mode counts the time since the last beat on this clock.
+          this.t += dt
           this.signals.warm(layers, dt)
         }
       }
@@ -2490,8 +2858,13 @@ export class VisualEngine {
       view.depthVideo = new VideoDepth(node.id)
     }
     const size = `${format.width}x${format.height}@${this.exportScale}`
-    if (view.depth && view.depth.size === size) return
-    this.dropDepth(view)
+    if (view.depth) {
+      // Resized in place: the filters stay bound to it, and destroying a bound
+      // texture breaks them.
+      if (view.depth.size !== size) view.depth.rt.resize(format.width, format.height, this.exportScale)
+      view.depth.size = size
+      return
+    }
     const sprite = new Sprite()
     sprite.anchor.set(0.5)
     // Inside a container: the transform passed to `render` REPLACES the local
@@ -2513,6 +2886,12 @@ export class VisualEngine {
     view.depthVideo?.destroy()
     view.depthVideo = null
     if (!view.depth) return
+    // A filter still bound to a destroyed texture throws the next time it is used.
+    for (const { filter } of view.filters.values()) {
+      if (!filter.resources.uDepth) continue
+      filter.resources.uDepth = Texture.WHITE.source
+      filter.resources.uDepthSampler = Texture.WHITE.source.style
+    }
     view.depth.holder.destroy({ children: true })
     view.depth.rt.destroy(true)
     view.depth = null
@@ -2579,8 +2958,12 @@ export class VisualEngine {
     dt: number,
     format: { width: number; height: number },
     frozen = false,
+    /** The linked layer being painted ahead of the tree, if that is the case. */
+    ahead: string | null = null,
   ) {
     for (const node of nodes) {
+      if (this.linkedDone.has(node.id)) continue
+      if (this.linked.has(node.id) && node.id !== ahead) continue
       const view = this.views.get(node.id)
       if (!view || !node.visible) continue
 
@@ -2603,6 +2986,8 @@ export class VisualEngine {
       const trail = IDENTITY_TRAIL()
       const echo = IDENTITY_ECHO()
       const timeFlow = IDENTITY_TIME()
+      const enGrupo = isGroup(node) ? this.groupEffect(node) : null
+      let valoresDeGrupo: ParamValues | null = null
 
       // The depth map, if any effect on the layer reads it.
       this.ensureDepth(view, node, format)
@@ -2624,6 +3009,8 @@ export class VisualEngine {
           def.applyTime(values, timeFlow)
         } else if (def.kind === 'echo') {
           def.applyEcho(values, echo)
+        } else if (def.kind === 'group') {
+          if (fx === enGrupo?.fx) valoresDeGrupo = values
         } else {
           const entry = view.filters.get(fx.id)
           if (entry) {
@@ -2686,6 +3073,7 @@ export class VisualEngine {
         view.container.rotation = radians
         view.container.position.set(format.width / 2 + dx, format.height / 2 + dy)
         this.animate(node.children, dt, format, frozen)
+        if (enGrupo && valoresDeGrupo) this.drawSwarm(view, node, enGrupo, valoresDeGrupo, format)
       } else {
         /*
           El contenido de la capa: la imagen cargada, la forma dibujada o el
@@ -2893,14 +3281,34 @@ export class VisualEngine {
     this.app.ticker.stop()
     // Nothing of what was being previewed may reach the file: two exports of
     // the same project have to match.
-    this.t = startTime
+    this.forgetHistory(startTime)
+    this.useExportResolution(scale)
+    return this.app.canvas
+  }
+
+  private forgetHistory(time: number) {
+    this.t = time
     this.signals.clear()
     for (const view of this.views.values()) {
       this.dropTrail(view)
       this.dropEcho(view)
+      for (const { filter } of view.filters.values()) {
+        if (filter instanceof DelayRingFilter) filter.reiniciar()
+      }
     }
-    this.useExportResolution(scale)
-    return this.app.canvas
+  }
+
+  /** After `warmUp`, whose frames would otherwise show in the file's trails and echoes. */
+  rewindOffline(time: number) {
+    this.forgetHistory(time)
+    this.syncLayers(useStore.getState().layers)
+  }
+
+  private loading = new Set<Promise<void>>()
+
+  /** Waits for the images and videos still loading: the file cannot start without them. */
+  async mediaReady(): Promise<void> {
+    while (this.loading.size) await Promise.all(this.loading)
   }
 
   /**
@@ -3208,7 +3616,8 @@ export class VisualEngine {
       */
       const nodo = findNodeIn(useStore.getState().layers, id)
       const obj = nodo && isGroup(nodo) ? view.container : (view.sprite ?? view.graphics ?? view.text ?? view.gradient?.sprite ?? null)
-      if (!obj) continue
+      // Its copies are elsewhere: a frame at its own place would surround nothing.
+      if (!obj || this.isSwarmed(obj)) continue
       const b = obj.getLocalBounds()
       // A node with nothing inside (a freshly created, empty group) has no box
       // to show; returning a zero-sized one would put four handles together.

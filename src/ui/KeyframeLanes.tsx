@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { useStore, selectedLayer, type LayerNode, type ParamTarget, type Keyframe } from '../store/useStore'
 import { isGroup } from '../store/tree'
 import { snapToBeat } from '../store/nodeSpan'
@@ -83,6 +83,20 @@ function carriles(node: LayerNode): Carril[] {
   return out
 }
 
+const percent = (t: number, duration: number) => Math.max(0, Math.min(100, (t / duration) * 100))
+
+/** Memoized: the lanes repaint with the playhead and with every slider, the diamonds do not. */
+const LaneKeys = memo(function LaneKeys({ keys, duration }: { keys: Keyframe[]; duration: number }) {
+  return keys.map((k) => (
+    <div
+      key={k.t}
+      className={`lane-key${k.ease === 'hold' ? ' hold' : k.ease === 'smooth' ? ' smooth' : ''}`}
+      style={{ left: `${percent(k.t, duration)}%` }}
+      title={`${k.t.toFixed(2)} s · ${k.v.toFixed(2)}`}
+    />
+  ))
+})
+
 export function KeyframeLanes() {
   const nodo = useStore(selectedLayer)
   const duration = useStore((s) => s.duration)
@@ -108,7 +122,7 @@ export function KeyframeLanes() {
   const filas = nodo ? carriles(nodo) : []
   if (!nodo || filas.length === 0 || !(duration > 0)) return null
 
-  const pct = (t: number) => Math.max(0, Math.min(100, (t / duration) * 100))
+  const pct = (t: number) => percent(t, duration)
 
   const saltar = (t: number) => {
     audioEngine.seek(t)
@@ -202,14 +216,7 @@ export function KeyframeLanes() {
               >
                 <div className="lane-rail" />
                 <div className="lane-playhead" style={{ left: `${pct(cabeza)}%` }} />
-                {fila.keys.map((k) => (
-                  <div
-                    key={k.t}
-                    className={`lane-key${k.ease === 'hold' ? ' hold' : k.ease === 'smooth' ? ' smooth' : ''}`}
-                    style={{ left: `${pct(k.t)}%` }}
-                    title={`${k.t.toFixed(2)} s · ${k.v.toFixed(2)}`}
-                  />
-                ))}
+                <LaneKeys keys={fila.keys} duration={duration} />
               </div>
             </div>
           ))}

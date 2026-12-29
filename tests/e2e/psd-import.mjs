@@ -107,7 +107,7 @@ try {
     mimeType: 'image/vnd.adobe.photoshop',
     buffer: Buffer.from(bytes),
   })
-  await pagina.waitForFunction(() => window.__store.getState().layers.length === 1, null, { timeout: 15000 })
+  await pagina.waitForFunction(() => window.__store.getState().layers[0]?.children?.length > 0, null, { timeout: 15000 })
   await pagina.waitForTimeout(600)
 
   const arbol = await pagina.evaluate(() => {

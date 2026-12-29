@@ -61,6 +61,10 @@ interface ProjectsState {
   /** Restores at startup: it migrates the old if needed and opens the last one. */
   init: () => Promise<void>
   switchTo: (id: string) => Promise<void>
+  /** The active project is being edited in another tab, so this one does not save. */
+  openElsewhere: boolean
+  /** Takes the project from the other tab, reopening it as last saved. */
+  takeControl: () => Promise<void>
   createNew: () => Promise<void>
   duplicateActive: () => Promise<void>
   removeProject: (id: string) => Promise<void>
@@ -109,17 +113,21 @@ let releaseLock: (() => void) | null = null
 
 /**
  * One tab owns each project; a second one could overwrite it with stale content.
- * Resolves to `false` if another tab holds it.
+ * Resolves to `false` if another tab holds it, unless it is taken by `force`;
+ * `onLost` is called if another tab takes it from this one.
  */
-function claimProject(id: string): Promise<boolean> {
+function claimProject(id: string, onLost: () => void, force = false): Promise<boolean> {
   releaseLock?.()
   releaseLock = null
   if (!navigator.locks) return Promise.resolve(true)
   return new Promise((resolve) => {
-    void navigator.locks.request(`audioreactive:project:${id}`, { ifAvailable: true }, (lock) => {
-      resolve(lock !== null)
-      if (lock) return new Promise<void>((release) => (releaseLock = release))
-    })
+    const options = force ? { steal: true } : { ifAvailable: true }
+    navigator.locks
+      .request(`audioreactive:project:${id}`, options, (lock) => {
+        resolve(lock !== null)
+        if (lock) return new Promise<void>((release) => (releaseLock = release))
+      })
+      .catch(onLost)
   })
 }
 
@@ -348,10 +356,15 @@ export const useProjects = create<ProjectsState>((set, get) => {
   const refresh = async () => set({ list: await listProjects() })
 
   /** Opens a project and announces (`loadedId`) once its document is in. */
-  const abrir = async (record: ProjectRecord) => {
+  const abrir = async (record: ProjectRecord, force = false) => {
     const previous = get().loadedId
     set({ loadedId: null })
-    ownsLock = await claimProject(record.id)
+    const lost = () => {
+      if (get().loadedId !== record.id) return
+      ownsLock = false
+      set({ saveError: OPEN_ELSEWHERE, openElsewhere: true })
+    }
+    ownsLock = await claimProject(record.id, lost, force)
     let loaded: string
     try {
       loaded = await openRecord(record)
@@ -369,7 +382,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
       }
       throw error
     }
-    set({ loadedId: record.id, saveError: ownsLock ? null : OPEN_ELSEWHERE })
+    set({ loadedId: record.id, saveError: ownsLock ? null : OPEN_ELSEWHERE, openElsewhere: !ownsLock })
     // The autosave skips what changes while a project is opening.
     const now = currentDoc()
     if (JSON.stringify(now) !== loaded) await get().saveActive(now, false)
@@ -386,6 +399,20 @@ export const useProjects = create<ProjectsState>((set, get) => {
     list: [],
     switching: false,
     saveError: null,
+    openElsewhere: false,
+
+    takeControl: async () => {
+      const id = get().activeId
+      if (!id || get().switching) return
+      set({ switching: true })
+      try {
+        // From disk: this tab may hold an older copy than the other one saved.
+        const record = await loadProject(id)
+        if (record) await abrir(record, true)
+      } finally {
+        set({ switching: false })
+      }
+    },
 
     init: () =>
       (initPromise ??= (async () => {

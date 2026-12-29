@@ -529,8 +529,13 @@ async function renderOffline(
   // it may not be measured yet: exporting without it gives a different video.
   const { autoGain, trackLufs } = useStore.getState()
   if (autoGain && trackLufs === null) {
-    const lufs = await unlessCancelled(spectrogramClient.medirSonoridad())
-    if (lufs !== null) audioEngine.setAutoGainDb(autoGainDb(lufs))
+    try {
+      const lufs = await unlessCancelled(spectrogramClient.medirSonoridad())
+      if (lufs !== null) audioEngine.setAutoGainDb(autoGainDb(lufs))
+    } catch (error) {
+      if (error instanceof Cancelled) return false
+      throw error
+    }
   }
   // The analysis starts before the range so envelopes, beats, trails and echoes
   // arrive at the first frame already running, as they do in the preview.
@@ -575,6 +580,7 @@ async function renderOffline(
     // The shaders compile on first use: if that falls inside the video it shows
     // as a freeze. It is done before frames start being counted.
     audioEngine.setFrozenSpectrum(rows[0], buffer.sampleRate)
+    await unlessCancelled(engine.mediaReady())
     // And the time maps of the videos with a speed effect have to be finished
     // BEFORE the first frame: otherwise the first ones would come out with the
     // old table (or at natural speed) and the rest with the new one, and that
@@ -598,12 +604,14 @@ async function renderOffline(
     // separated, so it can take a while — but never inside the video.
     await unlessCancelled(engine.stemsReady())
     engine.warmUp()
+    engine.rewindOffline(start - warmFrames * dt)
     // Drawn and thrown away: the run-up to the first frame.
     for (let i = 0; i < warmFrames; i++) {
       if (opts.isCancelled()) return false
       const instant = start - (warmFrames - i) * dt
       audioEngine.setFrozenSpectrum(rows[i], buffer.sampleRate)
       await engine.seekVideos(instant)
+      await engine.depthFramesReady()
       engine.renderFrame(dt, instant)
     }
     for (let i = 0; i < spectrogram.length; i++) {
@@ -636,6 +644,8 @@ async function renderOffline(
   } finally {
     audioEngine.setFrozenSpectrum(null)
     engine.endOffline()
+    // The controls were left as in the last exported frame.
+    void engine.previewAt(audioEngine.currentTime)
     if (!terminado) await destino.cancel()
   }
 }
