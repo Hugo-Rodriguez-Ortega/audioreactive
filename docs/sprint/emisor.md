@@ -1,6 +1,6 @@
 # Emisor de partículas y «Efecto de grupo» (idea-14 e idea-15)
 
-**Estado: el emisor está en `sprint/emisor` (`40972db`); Secuencia, Clonador y las capas enlazadas, en `sprint/grupos-cierre`, que parte de él con `main` fusionado. Nada está en `main`.**
+**Estado: el emisor está en `sprint/emisor` (`40972db`); Secuencia, Clonador y las capas enlazadas, en `sprint/grupos-cierre`, que parte de él con `main` fusionado. Hugo aceptó las tres piezas el 2026-12-29. Nada está en `main`.**
 
 ## Cómo probarlo
 
@@ -11,7 +11,7 @@ cd ~/Projects/clients/ar-sprint/emisor && NODE_ENV=development VITE_DEFAULT_LANG
 1. Abrir http://localhost:5213 y cargar una canción con bombo.
 2. Añadir dos o más capas (fotos, formas, texto), seleccionarlas todas y agruparlas.
 3. Con el grupo seleccionado, en el panel derecho: «Efecto de grupo» → «+ Emisor de partículas».
-4. Dar al play. Cada bombo suelta una ráfaga.
+4. Dar al play. Cada bombo suelta una ráfaga, agranda las partículas y las empuja.
 5. Abrir la tarjeta y cambiar «Forma»: Punto, De arriba a abajo, De abajo a arriba, Confeti.
 6. En «Reparto», subir una capa y dejar otra a 0.
 7. Subir la «Sensibilidad» de «Velocidad» o de «Tamaño» para ver las otras reacciones.
@@ -34,8 +34,8 @@ Todos los mandos numéricos reaccionan al audio, al LFO, a keyframes y al aleato
 | Mando | Cómo reacciona |
 |---|---|
 | Partículas por segundo | Un golpe es una ráfaga. Nace enganchado al bombo (20-150 Hz, modo Golpe) |
-| Velocidad, giro | Un golpe empuja a todas las que están en vuelo |
-| Tamaño, opacidad | Toda la nube late a la vez |
+| Velocidad, giro | Un golpe empuja a todas las que están en vuelo. Nacen enganchados al bombo |
+| Tamaño, opacidad | Toda la nube late a la vez. El tamaño nace enganchado al bombo |
 | Duración, dirección, dispersión, origen, gravedad, variación de tamaño | Se fijan al nacer cada partícula |
 
 «Forma» y «Reparto» no se modulan: son elecciones, no recorridos.
@@ -68,6 +68,9 @@ No se han añadido más formas. Un chorro o una fuente ya salen con «Dirección
 - Solo lo tiene el emisor. Código: `src/store/groupLinks.ts`, `src/ui/LinksControl.tsx`, y `syncLinked` y `animateLinked` en el motor.
 
 ## Decisiones tomadas al construir
+
+- **Reacción de fábrica (pedido por Hugo el 2026-12-29):** antes solo reaccionaba la cantidad y, con una canción entera, la nube quedaba constante. Ahora también tamaño, velocidad y giro, con 2,5 s de vida. Con una canción real, el tamaño pasa de 14 a 46 % en el golpe. Un emisor ya puesto conserva sus valores: hay que quitarlo y volver a añadirlo.
+- Tamaño y opacidad salen de la historia, no del valor en vivo: parado sobre un golpe, la vista no coincidía con el export.
 
 - **Reparto:** se elige al azar con un peso por capa (la nota de voz pedía proporción elegible). Por defecto todas pesan igual. Los pesos se traducen al duplicar el grupo y no viajan en los presets, porque son de unas capas concretas.
 - **Segundo 0:** el flujo ya está en marcha, para no empezar con la mesa vacía. Para empezar de cero, un keyframe con 0 en «Partículas por segundo» en el segundo 0.
@@ -119,8 +122,9 @@ Recalcular la historia al soltar un mando: 22-37 ms con una canción de 4 minuto
 - Unitarias: `groupHistory`, `emitter`, `sequence` (dos), `cloner` y `groupLinks`.
 - No probado: enlaces con entrada en directo, ni el rendimiento con muchas capas enlazadas.
 
-Resultado con el código final de `sprint/grupos-cierre` (`8dbf1a7`), con otros agentes cargando la máquina (carga media de 40 a 160):
+Resultado con el código final de `sprint/grupos-cierre` (`6027412`), con otros agentes usando la máquina:
 
-- `pnpm check`: 606 de 606. Con la carga más alta fallaron antes entre 1 y 4 pruebas de cálculo de audio, todas por el límite de 5 s.
-- Batería e2e: 73 de 75. Fallaron `video-clip` y `data-safety`, que son inestables también en `main` limpio. Alternando 5 veces: `video-clip` falla 3 en `main` y 1 aquí; `data-safety`, 2 en `main` y 1 aquí.
-- `golden-shaders`: idéntico. `golden-frame`: idéntico 4 de 4 veces aquí y 4 de 4 en `main`. No se ha regenerado ninguno.
+- `pnpm check`: 606 de 606, al quinto intento. En los otros cuatro falló solo `stft.test.ts` (6144 muestras) por el límite de 5 s; en `main` limpio falla igual 1 de 3 veces.
+- Batería e2e: 73 de 75. Fallaron `video-clip` y `profundidad-guardada`. Inestables también en `main`, alternando: `video-clip` 3 de 5 en `main` y 1 de 5 aquí; `profundidad-guardada` 1 de 6 en cada uno. En una batería anterior falló `data-safety`: 2 de 5 en `main` y 1 de 5 aquí.
+- `golden-shaders`: idéntico.
+- `golden-frame`: no es estable. En la última alternancia acertó 2 de 6 en `main` y 0 de 6 aquí; después, 2 de 8 aquí; en la anterior, 4 de 4 en los dos. Solo salen los dos hashes ya vistos en `main` (`511a…`, el guardado, y `2094…`). No se ha regenerado ninguno.
