@@ -24,6 +24,7 @@ import { TEXT_PARAMS } from '../text'
 import { bundledProjectFont, DEFAULT_BUNDLED_ID } from '../fonts'
 import { INITIAL_LIVE, liveReducer, } from '../ui/liveAudioState'
 
+import { DEFAULT_GUIDES, normalizeGuides } from './guides'
 import type { AppState, Doc } from './appState'
 import { controlActions } from './controlActions'
 import type { NodePatch } from './appState'
@@ -113,12 +114,12 @@ export const useStore = create<AppState>((set, get) => {
   }
 
   const snapshot = (): Doc => {
-    const { format, canvasColor, autoGain, layers, selectedLayerId, selectedLayerIds, tempo, lfos, fonts } =
+    const { format, canvasColor, autoGain, layers, selectedLayerId, selectedLayerIds, tempo, lfos, fonts, guides } =
       get()
     // The beat and the LFOs enter the history like everything else: changing an
     // LFO's division moves the whole piece, and not being able to undo it would
     // make it the only edit to the document with no way back.
-    return { format, canvasColor, autoGain, layers, selectedLayerId, selectedLayerIds, tempo, lfos, fonts }
+    return { format, canvasColor, autoGain, layers, selectedLayerId, selectedLayerIds, tempo, lfos, fonts, guides }
   }
 
   /**
@@ -205,6 +206,8 @@ export const useStore = create<AppState>((set, get) => {
     // Empty: a project with no text drags no font along. The first one arrives
     // by itself when the first text layer is created.
     fonts: [],
+    guides: DEFAULT_GUIDES(),
+    soloId: null,
 
     past: [],
     future: [],
@@ -517,6 +520,27 @@ export const useStore = create<AppState>((set, get) => {
         layers = mapNode(layers, target, (n) => ({ ...n, visible: value }) as LayerNode)
       }
       commit({ layers })
+    },
+    toggleLayerLocked: (id) => {
+      const node = findNodeIn(get().layers, id)
+      if (!node) return
+      const locked = !node.locked
+      // Like the eye: on a multiple selection it acts on all of it.
+      const ids = get().selectedLayerIds
+      let layers = get().layers
+      for (const target of ids.includes(id) && ids.length > 1 ? ids : [id]) {
+        layers = mapNode(layers, target, (n) => ({ ...n, locked }) as LayerNode)
+      }
+      commit({ layers })
+    },
+    toggleSolo: (id) => set({ soloId: get().soloId === id ? null : id }),
+    // A number field typed in a row is one history entry.
+    setGuides: (patch) => {
+      const [key, value] = Object.entries(patch)[0] ?? []
+      commit(
+        { guides: normalizeGuides({ ...get().guides, ...patch }) },
+        typeof value === 'number' ? `guides:${key}` : null,
+      )
     },
     toggleGroupCollapsed: (id) => {
       const node = findNodeIn(get().layers, id)
@@ -949,6 +973,8 @@ export const useStore = create<AppState>((set, get) => {
         // A project saved before the Balls had a font gets one when its
         // controls are completed: it is registered right here.
         fonts: withEffectFonts(normalizeFonts(doc.fonts), layers ?? get().layers),
+        guides: normalizeGuides(doc.guides),
+        soloId: null,
         past: [],
         future: [],
         selectedEffectIds: [],

@@ -1,6 +1,7 @@
 import { engineRef } from './VisualEngine'
 import { useStore } from '../store/useStore'
 import { topLevelIds } from '../store/tree'
+import { lockedIds, soloHiddenIds } from '../store/lockSolo'
 import { TRANSFORM_PARAM_MAP } from '../store/transform'
 
 /**
@@ -20,8 +21,12 @@ import { TRANSFORM_PARAM_MAP } from '../store/transform'
  * asked for a conversion that will be thrown away.
  */
 export const seleccionMovible = () => {
-  const { layers, selectedLayerIds } = useStore.getState()
-  return topLevelIds(layers, new Set(selectedLayerIds))
+  const { layers, selectedLayerIds, soloId } = useStore.getState()
+  const locked = lockedIds(layers)
+  const unseen = soloHiddenIds(layers, soloId)
+  return topLevelIds(layers, new Set(selectedLayerIds)).filter(
+    (id) => !locked.has(id) && !unseen.has(id),
+  )
 }
 
 /** Which way each arrow nudges, in step units. */

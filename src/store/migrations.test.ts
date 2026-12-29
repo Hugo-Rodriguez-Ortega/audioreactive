@@ -698,7 +698,7 @@ describe('el instrumento de una modulación (v23)', () => {
     }
     const out = migrateDoc<Record<string, unknown>>(doc)
     expect(out?.version).toBe(DOC_VERSION)
-    expect(DOC_VERSION).toBe(23)
+    expect(DOC_VERSION).toBeGreaterThanOrEqual(23)
   })
 })
 

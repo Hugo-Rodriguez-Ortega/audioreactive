@@ -490,6 +490,8 @@ interface NodeBase {
   id: string
   name: string
   visible: boolean
+  /** Cannot be grabbed or moved on the canvas. Absent = unlocked. */
+  locked?: boolean
   blend: BlendMode
   /** Where and how it is placed. It is never `undefined` after migrating. */
   transform: LayerTransform

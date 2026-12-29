@@ -43,9 +43,10 @@ import {
   isAudioStem,
   type VideoClip,
 } from './tree'
+import { normalizeGuides } from './guides'
 
 /** The version this build writes. ALWAYS raise it when the doc's shape changes. */
-export const DOC_VERSION = 23
+export const DOC_VERSION = 24
 
 /** A half-migrated document: it does not meet the `SavedDoc` contract yet. */
 type AnyDoc = Record<string, unknown>
@@ -602,6 +603,11 @@ const MIGRATIONS: Array<(doc: AnyDoc) => AnyDoc> = [
   // exactly what every v22 control listened to. `normalizeMod` is what keeps it
   // on load — it rebuilds the object, so without it the field would be wiped.
   (doc) => doc,
+
+  // 23 → 24: composition aids (`guides`) and locked nodes (`locked`). Nothing to
+  // convert: absent means aids off and unlocked. The bump keeps an older build
+  // from saving over them and dropping them.
+  (doc) => doc,
 ]
 
 /**
@@ -889,6 +895,7 @@ export function migrateDoc<T>(raw: unknown): T | null {
     tempo: normalizeTempo(doc.tempo),
     lfos: normalizeLfos(doc.lfos),
     fonts: normalizeFonts(doc.fonts),
+    guides: normalizeGuides(doc.guides),
     // A project older than v9 does not carry it: switched on, like the new ones.
     autoGain: doc.autoGain !== false,
     version: Math.max(version, DOC_VERSION),
