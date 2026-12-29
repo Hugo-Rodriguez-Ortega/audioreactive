@@ -30,8 +30,10 @@ Para continuar en otra sesión o cuenta: leer este archivo y seguir por «Siguie
 ## Segunda tanda (decidida por Hugo el 2026-12-29)
 
 - Guías, imán, margen, retícula, candado y «solo esta»: aceptadas y fusionadas en `main` (`dba837d`; `pnpm check` 640, e2e 77/77, dos golden idénticos). El documento pasa a la versión 24.
-- Esperan la aceptación de Hugo: ProRes (`sprint/prores`, `2ed6df5`) y texto sobre trazado (`sprint/texto-trazado`, `f25c92d`). En el texto, los controles de suavizado, trazo recto y centrado aún no los ha visto.
-- En cola, al acabar las anteriores: «Escucha al sonido» en cada mando; versiones con nombre (guardar solo el documento y compartir los archivos pesados; no borrar un archivo que use una versión); varios formatos en un proyecto (lo último, toca casi todo).
+- Remates fusionados en `main` (`4d52e6b`): «Superponer» y mezclas en capas con máscara, orbe de una copia, medida de stems de 10 minutos (ver `remates.md`).
+- Esperan la aceptación de Hugo: ProRes (`sprint/prores`, `2ed6df5`), texto sobre trazado (`sprint/texto-trazado`, `f25c92d`), «Escucha al sonido» (`sprint/escucha`, `9ce4299`) y versiones con nombre (`sprint/versiones`, `0669980`).
+- Varios formatos: diseñado y acordado (`../ar-sprint/formatos-plan.md`); se construye cuando lo anterior esté en `main`.
+- Los controles de texto (suavizado, trazo recto, centrado) y el texto y la flecha nuevos de «Escucha» aún no los ha visto.
 - Descartado por ahora: bucle por compases y GIF.
 
 ## Siguiente
