@@ -1,23 +1,20 @@
 /**
- * The packaged Mac app, driven like a person would: start, edit, quit, open
- * again, save the project and a video through the REAL save dialog, import.
+ * The packaged Mac app, from start to end: start, edit, quit, open again, save
+ * the project and a video, import, and quit half way through a save.
  *
- *   pnpm app:mac && pnpm test:app
+ *   pnpm app:mac --test && pnpm test:app
  *
- * Uses a throwaway profile, never the real projects. The dialog is pressed with
- * System Events, so the terminal needs the Accessibility permission.
+ * Nothing shows on screen (desktop/hidden.cjs) and the profile is a throwaway
+ * one. What it cannot cover: the real save dialog and opening with a double click.
  */
-import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron } from 'playwright'
 
-const bundle = resolve(process.argv[2] ?? 'release/Audio Reactive-darwin-arm64/Audio Reactive.app')
+const bundle = resolve(process.argv[2] ?? 'release/test/Audio Reactive-darwin-arm64/Audio Reactive.app')
 const shots = process.env.SHOTS
 const dir = mkdtempSync(join(tmpdir(), 'ar-app-test-'))
-const downloads = join(dir, 'downloads')
-mkdirSync(downloads)
 
 const failures = []
 const check = (name, ok, detail = '') => {
@@ -48,16 +45,17 @@ async function open() {
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   await page.locator('.project-name').waitFor()
-  await app.evaluate(({ app, session, BrowserWindow }, path) => {
-    // System Events cannot see a window that sits in another Space.
-    BrowserWindow.getAllWindows()[0].setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-    app.setPath('downloads', path)
+  await page.evaluate(() => {
+    window.showSaveFilePicker = async ({ suggestedName }) =>
+      (await navigator.storage.getDirectory()).getFileHandle(suggestedName, { create: true })
+  })
+  await app.evaluate(({ session }) => {
     globalThis.outside = []
     session.defaultSession.webRequest.onBeforeRequest((details, done) => {
       if (/^(https?|wss?):/.test(details.url)) globalThis.outside.push(details.url)
       done({})
     })
-  }, downloads)
+  })
 }
 
 /** Quits like ⌘Q and returns how long the process took to go away. */
@@ -71,18 +69,22 @@ async function quit() {
   return Date.now() - start
 }
 
-/** Presses the default button of the save sheet. */
-async function pressSave() {
-  const script = `tell application "System Events" to tell (first process whose unix id is ${app.process().pid})
-    click (value of attribute "AXDefaultButton" of sheet 1 of window 1)
-  end tell`
-  let why = ''
-  await until('the save dialog', () =>
-    new Promise((r) => execFile('osascript', ['-e', script], (error) => r(!(why = error?.message ?? ''))))
-  ).catch(async (error) => {
-    const text = await page.locator('.project-save').allTextContents()
-    throw new Error(`${error.message}. ${why} ${text}`)
-  })
+/**
+ * What the app wrote to the file it was given. The save dialog cannot be
+ * answered without showing it, so it is replaced from here (never in the app)
+ * by a real file handle in the page's private storage.
+ */
+async function savedFile(name) {
+  const base64 = await page.evaluate(async (name) => {
+    const root = await navigator.storage.getDirectory()
+    const handle = await root.getFileHandle(name).catch(() => null)
+    const file = await handle?.getFile()
+    if (!file?.size) return null
+    const reader = new FileReader()
+    await new Promise((r) => ((reader.onload = r), reader.readAsDataURL(file)))
+    return reader.result.split(',')[1]
+  }, name)
+  return base64 && Buffer.from(base64, 'base64')
 }
 
 function wav(seconds) {
@@ -110,6 +112,8 @@ const layers = () => page.locator('.layer-row').count()
 try {
   console.log('Start:')
   await open()
+  const shown = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w) => w.isVisible()))
+  if (shown) throw new Error('This is not the test build: run pnpm app:mac --test')
   const env = await page.evaluate(async () => {
     const status = (url) => fetch(url).then((r) => r.status, () => 0)
     return {
@@ -139,7 +143,10 @@ try {
   const before = await layers()
   await page.locator('select').filter({ has: page.locator('option[value="ellipse"]') }).first().selectOption('ellipse')
   await until('the new layer', async () => (await layers()) === before + 1)
-  // Straight away, inside the autosave's delay.
+  // Straight away, inside the autosave's delay, and with the page busy: that is
+  // how the last edit used to be lost.
+  await page.evaluate(() => void setTimeout(() => { for (const t = Date.now(); Date.now() - t < 3000; ); }))
+  await sleep(150)
   const first = await quit()
   check('it quits within 10 s', first < 10_000, `${first} ms`)
   await open()
@@ -151,10 +158,11 @@ try {
 
   console.log('Project file:')
   await page.getByRole('button', { name: '⤓ Export', exact: true }).click()
-  await pressSave()
-  const project = join(downloads, 'Mac test.arproj')
   await until('the project file', () => page.locator('.project-save', { hasText: 'Mac test.arproj (' }).count())
-  check('it is on disk, not empty', existsSync(project) && readFileSync(project).length > 1000)
+  const project = join(dir, 'Mac test.arproj')
+  const written = await savedFile('Mac test.arproj')
+  check('it is written, not empty', written?.length > 1000, `${written?.length} bytes`)
+  writeFileSync(project, written)
   await page.getByRole('button', { name: '✚ New', exact: true }).click()
   await until('the new project', async () => (await page.locator('.project-row').count()) === 2)
   await page.locator('input[accept=".arproj"]').setInputFiles(project)
@@ -166,11 +174,10 @@ try {
   const exportButton = page.getByRole('button', { name: /Export video/ })
   await until('the export button', () => exportButton.isEnabled())
   await exportButton.click()
-  await pressSave()
   if (shots) await sleep(400).then(() => page.screenshot({ path: join(shots, 'exporting.png') }))
-  const video = await until('the video', () => {
-    const file = join(downloads, 'audioreactive-1920x1080-30fps.mp4')
-    return existsSync(file) && readFileSync(file).includes('moov') && readFileSync(file)
+  const video = await until('the video', async () => {
+    const file = await savedFile('audioreactive-1920x1080-30fps.mp4')
+    return file?.includes('moov') && file
   }, 120_000)
   check('it is a finished MP4', video.subarray(4, 8).toString() === 'ftyp' && video.length > 10_000, `${video.length} bytes`)
   if (shots) await page.screenshot({ path: join(shots, 'app.png') })

@@ -74,6 +74,25 @@ function openWindow() {
     backgroundColor: '#111118',
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
   })
+  // Electron gives a closing page about half a second and then kills it. If it
+  // was busy, its `pagehide` never ran and the last edit was lost: run it first,
+  // with time, and close afterwards.
+  let saved = false
+  win.on('close', (event) => {
+    if (saved) {
+      saved = false // the page may still refuse to close
+      return
+    }
+    event.preventDefault()
+    const page = win.webContents
+    const save = page.isCrashed()
+      ? Promise.resolve()
+      : page.executeJavaScript("dispatchEvent(new Event('pagehide')), undefined").catch(() => {})
+    void Promise.race([save, new Promise((done) => setTimeout(done, 10_000))]).then(() => {
+      saved = true
+      if (!win.isDestroyed()) win.close()
+    })
+  })
   void win.loadURL(`${ORIGIN}/`)
 }
 
