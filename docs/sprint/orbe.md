@@ -28,5 +28,6 @@ Las tres figuras propuestas, cambiables desde la propia capa, y poder importar u
 
 - Hasta que la canción termina de decodificarse, la figura sale sin onda.
 - En directo se usa lo que suena, en mono: el Vectorscopio pierde la diferencia entre canales.
+- Con una sola copia de un SVG, la parte de atrás no baja del 70 % de opacidad (Hugo, 2026-12-29), aunque «Opacidad del fondo del orbe» esté más baja.
 - Un SVG solo aporta trazados: los textos hay que convertirlos antes a curvas.
 - Los textos de ayuda del cargador de SVG son ahora comunes con las Bolas («Sin SVG cargado.»).

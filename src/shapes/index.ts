@@ -378,6 +378,7 @@ export const SHAPES: ShapeDef[] = [
       const rad = Math.PI / 180
       const bars = SPIN_BARS[Math.round(v.spin)] ?? 0
       const figure = Math.round(v.figure)
+      const drawings = figure === 3 ? drawingsOf(ctx.text('svgs')) : []
       const lines = orbLines(
         {
           figure,
@@ -395,10 +396,14 @@ export const SHAPES: ShapeDef[] = [
           perspective: v.perspective / 100,
         },
         v.wave > 0 ? ctx.wave(v.window / 1000, v.smooth / 100) : null,
-        figure === 3 ? drawingsOf(ctx.text('svgs')) : [],
+        drawings,
       )
       const u = unidad(ctx)
-      strokeByDepth(g, lines, v, v.radius * u, v.stroke * u)
+      // A lone SVG has nothing on the front while it is at the back: at the usual
+      // 20 % it all but disappears (Hugo, 2026-12-29: never below 70 %).
+      const alone = drawings.length > 0 && Math.round(v.freqX) * Math.round(v.freqY) === 1
+      const seen = alone ? { ...v, backAlpha: Math.max(v.backAlpha, 0.7) } : v
+      strokeByDepth(g, lines, seen, v.radius * u, v.stroke * u)
     },
   },
 ]

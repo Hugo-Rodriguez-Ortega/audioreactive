@@ -122,6 +122,23 @@ try {
   const conSvg = await dibujar(1)
   check('el SVG importado se usa como base', conSvg !== sinSvg)
 
+  // With a single copy the back of the sphere is all there is to see (Hugo: 70 %).
+  await base('freqX', 1)
+  await base('freqY', 1)
+  await base('spin', 0)
+  await base('rotY', 180)
+  const sola = await dibujar(1)
+  await base('backAlpha', 0.7)
+  check('una sola copia por detrás se ve al 70 %', (await dibujar(1)) === sola)
+  await base('backAlpha', 1)
+  check('y subir la opacidad del fondo sigue mandando', (await dibujar(1)) !== sola)
+  await base('freqX', 2)
+  const dos = await dibujar(1)
+  await base('backAlpha', 0.2)
+  check('con dos copias la opacidad del fondo no se toca', (await dibujar(1)) !== dos)
+  await base('rotY', 0)
+  await base('spin', 2)
+
   await base('freqX', 5)
   await pagina.evaluate(() => window.__store.getState().setShapeAmount('wave', 60))
   const antes = await pagina.evaluate(() => JSON.stringify(window.__store.getState().layers[0].shape))
