@@ -48,6 +48,7 @@ export default function App() {
 
   const glLost = useStore((s) => s.glLost)
   const saveError = useProjects((s) => s.saveError)
+  const loadedId = useProjects((s) => s.loadedId)
   const openElsewhere = useProjects((s) => s.openElsewhere)
   const audioError = useStore((s) => s.audioError)
   const setAudioError = useStore((s) => s.setAudioError)
@@ -308,7 +309,8 @@ export default function App() {
               canción, y ahí es donde se va a buscar. */}
           <TempoPanel />
 
-          <LayersPanel />
+          {/* By project: its notices do not follow to the next one. */}
+          <LayersPanel key={loadedId} />
 
           <section className="group">
             <h2>{t('Formato de mesa')}</h2>

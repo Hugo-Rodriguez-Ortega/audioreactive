@@ -95,6 +95,31 @@ try {
   })
   check('the shader warm-up leaves no trail in the first frame', Math.abs(warm - 51) < 8, `${warm}, expected ~51`)
 
+  const paused = await page.evaluate(async () => {
+    T.reset()
+    const s = window.__store.getState()
+    const e = window.__engine
+    const id = s.addLayer(T.image(1), 'a.png', 'image')
+    s.selectLayer(id)
+    await T.wait(300)
+    const quad = () => JSON.stringify(e.selectionQuads([id])[0]?.points.map((p) => [Math.round(p.x), Math.round(p.y)]))
+    const frame = quad()
+    T.fx('trail', { seconds: 4 })
+    await T.wait(300)
+    const added = await T.red(await e.snapshot('image/png', 1, 1))
+    const sameFrame = quad() === frame
+    await T.sequence()
+    await T.wait(300)
+    const exported = await T.red(await e.snapshot('image/png', 1, 1))
+    await T.wait(300)
+    return { added, sameFrame, exported }
+  })
+  check(
+    'a layer with a trail shows while paused, also after an export',
+    paused.added > 250 && paused.sameFrame && paused.exported > 250,
+    JSON.stringify(paused),
+  )
+
   const above = await page.evaluate(async () => {
     T.reset()
     const s = window.__store.getState()

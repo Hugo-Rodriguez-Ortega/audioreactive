@@ -34,8 +34,10 @@ INSTALL AND START (in the Terminal)
 
      bash audioreactive/ARRANCAR.command
 
-   Chrome opens on http://localhost:5173 (or the next free port). Keep the
-   Terminal window open while you use it. To close: Ctrl+C in the Terminal.
+   Chrome opens on http://localhost:5173. Keep the Terminal window open while
+   you use it. To close: Ctrl+C in the Terminal. If another program is using
+   that port, the Terminal says so and nothing opens: your projects belong to
+   that address.
 
    Next time step 2 is enough (or double-click ARRANCAR.command).
 

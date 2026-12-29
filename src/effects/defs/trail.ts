@@ -117,7 +117,7 @@ export const ECHO_EFFECTS: EffectDef[] = [
       // In front or behind. Behind is the natural one (the past sits
       // underneath); but in front, with a short fade, it gives the drag
       // "towards where it is going".
-      optionParam('order', t('Las copias van'), [t('Detrás'), 'Delante'], 0),
+      optionParam('order', t('Las copias van'), [t('Detrás'), t('Delante')], 0),
     ],
     applyEcho: (v, d) => {
       d.steps = Math.round(v.steps)

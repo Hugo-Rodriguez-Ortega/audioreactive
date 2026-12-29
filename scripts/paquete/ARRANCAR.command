@@ -21,10 +21,11 @@ trap 'kill $PID 2>/dev/null; rm -f "$SALIDA"' EXIT INT TERM
 for _ in $(seq 1 50); do
   URL="$(grep -m1 '^http' "$SALIDA" 2>/dev/null)"
   [ -n "$URL" ] && break
+  kill -0 $PID 2>/dev/null || break
   sleep 0.1
 done
 if [ -z "$URL" ]; then
-  echo "The server did not start:"; cat "$SALIDA"; exit 1
+  echo ""; echo "Audio Reactive did not start."; cat "$SALIDA"; exit 1
 fi
 
 echo ""

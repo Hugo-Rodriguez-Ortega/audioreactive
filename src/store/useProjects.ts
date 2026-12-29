@@ -477,7 +477,7 @@ export const useProjects = create<ProjectsState>((set, get) => {
         // What is there is saved first: the copy must take the latest.
         await flush()
         const source = get().list.find((r) => r.id === id)
-        const copy = await duplicateProject(id, `${source?.name ?? 'Proyecto'} (copia)`)
+        const copy = await duplicateProject(id, t('{0} (copia)', source?.name ?? t('Proyecto')))
         if (copy) {
           setActiveProjectId(copy.id)
           set({ activeId: copy.id })

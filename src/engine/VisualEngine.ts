@@ -209,6 +209,7 @@ interface TrailState {
   sprite: Sprite // what PixiJS's tree sees instead of the container
   fade: Sprite // the previous accumulator, drawn with alpha < 1
   holder: Container // wraps `fade`: the root node's alpha does not apply
+  empty: boolean // nothing accumulated yet: it was created while paused
   width: number
   height: number
 }
@@ -1009,6 +1010,7 @@ export class VisualEngine {
         sprite: new Sprite(),
         fade,
         holder,
+        empty: true,
         width: format.width,
         height: format.height,
       }
@@ -1545,7 +1547,7 @@ export class VisualEngine {
     t.a = t.b
     t.b = previous
     t.sprite.texture = t.a
-
+    t.empty = false
   }
 
   /** Rebuilds the trail textures when the stage format or the scale changes. */
@@ -1639,15 +1641,29 @@ export class VisualEngine {
       values[p.key] = modulate(baseAt(state, this.songTime), signal, state.mod.amount, p.min, p.max)
     }
 
+    const text = (k: string) => {
+      const state = estado.params[k]
+      return state?.kind === 'text' ? state.value : ''
+    }
     const key = `${estado.kind}|${format.width}x${format.height}|${def.params
       .map((p) => values[p.key].toFixed(3))
-      .join(',')}`
+      .join(',')}${
+      def.live ? `|${this.songTime}|${audioEngine.waveSource}|${text('svgs')}` : ''
+    }`
     if (key === view.shapeKey && estado.points === view.shapePoints) return
     view.shapeKey = key
     view.shapePoints = estado.points
 
     g.clear()
-    def.draw(g, values, { width: format.width, height: format.height, points: estado.points })
+    const { bpm, offset, beatsPerBar } = this.tempo
+    def.draw(g, values, {
+      width: format.width,
+      height: format.height,
+      points: estado.points,
+      bars: ((this.songTime - offset) * bpm) / 60 / Math.max(1, beatsPerBar),
+      wave: (seconds, smooth) => audioEngine.waveform(this.songTime, seconds, smooth),
+      text,
+    })
   }
 
   /** Releases a shape's drawing (the layer has stopped being one). */
@@ -3134,8 +3150,12 @@ export class VisualEngine {
       // the children, so a group accumulates its already animated children.
       // While paused it is NOT composed: the accumulation stays as it is (if it
       // kept fading, the trail would disappear while you choose the frame).
+      // With nothing accumulated yet, the layer itself is shown: otherwise a
+      // project opened while paused would come out without it.
       if (trail.seconds !== null && !frozen) {
         this.drawTrail(view, trail.seconds, dt, trail.zoom, trail.spin)
+      } else if (trail.seconds !== null && view.trail?.empty) {
+        this.app.renderer.render({ container: view.container, target: view.trail.a, clear: true })
       }
 
       // Rendering into the stable texture of whoever acts as a mask or is

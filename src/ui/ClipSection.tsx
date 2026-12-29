@@ -115,8 +115,8 @@ export function ClipSection({ node }: { node: Layer }) {
           <div className="mode-selector">
             {(
               [
-                ['bars', 'Compases', t('La longitud va al BPM: el bucle cuadra con la música')],
-                ['seconds', 'Segundos', t('Longitud fija, elegida a ojo sobre la barra')],
+                ['bars', t('Compases'), t('La longitud va al BPM: el bucle cuadra con la música')],
+                ['seconds', t('Segundos'), t('Longitud fija, elegida a ojo sobre la barra')],
               ] as const
             ).map(([unit, label, help]) => (
               <button

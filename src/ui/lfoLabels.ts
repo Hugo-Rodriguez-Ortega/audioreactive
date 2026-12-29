@@ -14,14 +14,14 @@ import type { LfoWave } from '../store/useStore'
 export { DIVISIONS } from '../engine/lfo'
 
 export const WAVE_LABELS: Record<LfoWave, string> = {
-  sine: 'Onda suave',
-  triangle: 'Sube y baja',
-  ramp: 'Sube y corta',
-  saw: 'Baja y salta',
-  square: 'Encendido / apagado',
+  sine: t('Onda suave'),
+  triangle: t('Sube y baja'),
+  ramp: t('Sube y corta'),
+  saw: t('Baja y salta'),
+  square: t('Encendido / apagado'),
   random: t('Al azar'),
   drift: t('Deriva al azar'),
-  custom: 'Dibujada a mano',
+  custom: t('Dibujada a mano'),
 }
 
 /**

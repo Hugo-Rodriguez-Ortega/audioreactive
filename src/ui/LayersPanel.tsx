@@ -21,6 +21,7 @@ import { rememberLayerImage } from '../store/useSession'
 import { adoptObjectUrl, layerUrlKey } from '../store/objectUrls'
 import { activateCamera } from '../engine/cameras'
 import { explainMediaError } from '../engine/mediaErrors'
+import { loadTextureFromUrl, loadVideoElement } from '../engine/mediaElements'
 
 const MASK_LABELS: Record<MaskMode, string> = {
   alpha: t('Por alfa'),
@@ -335,6 +336,7 @@ export function LayersPanel() {
   }
 
   function onFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    setAvisoImportar(null)
     // Several files at once = several layers, in the chosen order.
     for (const file of Array.from(e.target.files ?? [])) {
       // An SVG, a PSD or an .ai each have their own way in, and nobody should
@@ -353,6 +355,14 @@ export function LayersPanel() {
       // project is closed it is released, and the browser can free the file.
       adoptObjectUrl(layerUrlKey(id), url)
       rememberLayerImage(id, file)
+      // The same reading the engine does, only to say it when it fails.
+      const reading: Promise<unknown> =
+        tipo === 'video'
+          ? loadVideoElement(url).then((v) => v.removeAttribute('src'))
+          : loadTextureFromUrl(url).then((texture) => texture.destroy(true))
+      reading.catch(() =>
+        setAvisoImportar(t('No se ha podido leer «{0}»: puede estar dañado o en un formato que el navegador no abre. Su capa se queda vacía.', file.name)),
+      )
     }
     e.target.value = ''
   }

@@ -102,15 +102,15 @@ void main(void) {
         'delayDir',
         t('El retardo va'),
         [
-          'Izquierda → derecha',
-          'Derecha → izquierda',
-          'Arriba → abajo',
-          'Abajo → arriba',
+          t('Izquierda → derecha'),
+          t('Derecha → izquierda'),
+          t('Arriba → abajo'),
+          t('Abajo → arriba'),
           // Asked for by Hugo on 2026-09-19: with the four above, every copy in
           // the same column (or row) shows the SAME moment. This one hands out
           // one step per copy, in reading order, which is the cascade you expect
           // on seeing the grid.
-          'Copia a copia',
+          t('Copia a copia'),
         ],
         0,
       ),

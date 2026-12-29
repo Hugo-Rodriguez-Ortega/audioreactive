@@ -29,7 +29,7 @@ export function cameraPlaceholder(status: CameraStatus): Texture {
   ctx.font = '40px sans-serif'
   ctx.fillStyle = 'rgba(255,255,255,0.6)'
   const motivo: Record<CameraStatus, string> = {
-    connecting: 'Conectando…',
+    connecting: t('Conectando…'),
     on: '',
     'needs-permission': t('Pulsa «Activar» en el panel de la capa'),
     denied: t('El permiso de la cámara está bloqueado'),
@@ -88,7 +88,10 @@ export function loadVideoElement(url: string): Promise<HTMLVideoElement> {
   })
 }
 
-/** The video's live texture. `updateFPS: 0` refreshes it on every render. */
+/**
+ * The video's live texture. `updateFPS: 0` refreshes it on every render.
+ * `dynamic` lets its sprite follow a camera that changes resolution.
+ */
 export function videoTexture(video: HTMLVideoElement): Texture {
   return new Texture({
     source: new VideoSource({
@@ -98,6 +101,7 @@ export function videoTexture(video: HTMLVideoElement): Texture {
       muted: true,
       updateFPS: 0,
     }),
+    dynamic: true,
   })
 }
 

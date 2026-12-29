@@ -49,6 +49,19 @@ try {
     (await page.evaluate(() => window.__store.getState().format.width)) === 1280,
     'the stage width can be typed',
   )
+
+  // An unreadable image is announced, and the notice belongs to its project.
+  const notice = page.locator('.warn-hint', { hasText: 'broken.png' })
+  await page.locator('#layer-files').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not an image') })
+  check(await notice.waitFor({ timeout: 3000 }).then(() => true, () => false), 'an image that cannot be read is announced')
+  await page.getByRole('button', { name: '📷 Cámara' }).click()
+  const camera = page.locator('.warn-hint', { hasText: /cámara/i })
+  check(await camera.waitFor({ timeout: 5000 }).then(() => true, () => false), 'a camera without permission is announced')
+  const project = await page.evaluate(() => window.__projects.getState().loadedId)
+  await page.getByRole('button', { name: '✚ Nuevo' }).click()
+  await page.waitForFunction((id) => window.__projects.getState().loadedId !== id, project)
+  await page.waitForTimeout(300)
+  check((await camera.count()) + (await notice.count()) === 0, 'the notices of one project do not follow to the next')
   await page.locator('.size-row').screenshot({ path: '/tmp/udit_size_row.png' })
 } finally {
   await browser.close()

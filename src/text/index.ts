@@ -39,11 +39,11 @@ export interface TextContext {
  */
 const unidad = (ctx: TextContext) => Math.min(ctx.width, ctx.height) / 100
 
-export const TEXT_ALIGNS = ['Izquierda', 'Centro', 'Derecha'] as const
+export const TEXT_ALIGNS = [t('Izquierda'), t('Centro'), t('Derecha')] as const
 const ALIGN_CSS = ['left', 'center', 'right'] as const
 
 export const TEXT_PARAMS: ParamDef[] = [
-  textParam('content', t('Texto'), 'TEXTO', true),
+  textParam('content', t('Texto'), t('TEXTO'), true),
   param('size', t('Tamaño'), { min: 1, max: 120, step: 0.5, default: 14, amount: 40 }),
   /*
     The weight is the control that justifies four of the five factory fonts

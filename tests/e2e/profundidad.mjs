@@ -420,6 +420,39 @@ try {
     return suma / (d.length / 4)
   })
   check('en la vista previa el mapa del vídeo también llega', previa > 40, previa.toFixed(1))
+
+  // The preview's map is smaller than the export's: going from one to the other
+  // and back, the map still has to cover the whole video.
+  await efecto('depthView', { mix: 1 })
+  const corners = await pagina.evaluate(async () => {
+    window.__depth.stub((input, size) => ({ width: size, height: Math.round((size * 9) / 16), data: new Uint8Array(size * Math.round((size * 9) / 16)).fill(255) }))
+    const e = window.__engine
+    const corner = () => {
+      const c = document.createElement('canvas')
+      c.width = 160
+      c.height = 90
+      const g = c.getContext('2d')
+      g.drawImage(e.app.canvas, 0, 0, 160, 90)
+      return g.getImageData(8, 8, 1, 1).data[0]
+    }
+    const preview = async (t) => {
+      await e.seekVideos(t)
+      for (let i = 0; i < 10; i++) {
+        e.renderFrame(1 / 30, t)
+        await new Promise((r) => setTimeout(r, 30))
+      }
+      return corner()
+    }
+    const before = await preview(0.5)
+    e.beginOffline(2, 1)
+    await e.seekVideos(1)
+    await e.depthFramesReady()
+    e.renderFrame(1 / 30, 1)
+    const exported = corner()
+    e.endOffline()
+    return { before, exported, after: await preview(1.5) }
+  })
+  check('al exportar, el mapa del vídeo cubre la imagen entera', Object.values(corners).every((v) => v > 240), JSON.stringify(corners))
   await pagina.evaluate(() => window.__depth.stub(null))
 
   // --- En una capa que no es foto -----------------------------------------------------

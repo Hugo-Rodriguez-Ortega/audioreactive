@@ -31,7 +31,7 @@ export class LiveInputError extends Error {
 
 const QUE: Record<MediaKind, string> = {
   display: t('la pestaña o la pantalla'),
-  microphone: 'la entrada de audio',
+  microphone: t('la entrada de audio'),
   camera: t('la cámara'),
 }
 
@@ -100,7 +100,7 @@ export function explainMediaError(err: unknown, kind: MediaKind): string {
     case 'OverconstrainedError':
       return t('Ese dispositivo ya no está conectado. Elige otro en la lista.')
     case 'AbortError':
-      return `Chrome ha interrumpido ${QUE[kind]}. Vuelve a probar.`
+      return t('Chrome ha interrumpido {0}. Vuelve a probar.', QUE[kind])
     case 'InvalidStateError':
       return t('Chrome solo deja compartir justo después de un clic. Pulsa Activar de nuevo.')
     case 'TypeError':

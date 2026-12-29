@@ -41,7 +41,7 @@ function PasteLayerAnimation({ node }: { node: LayerNode }) {
         ? t('Nada que pegar: esta capa no tiene ninguno de esos mandos.')
         : sinSitio.length
           ? t('Pegados {0}. Sin sitio en esta capa: {1}.', escrituras.length, sinSitio.join(', '))
-          : `Pegados ${escrituras.length} ${escrituras.length === 1 ? 'mando' : 'mandos'}.`,
+          : `${t('Pegados')} ${escrituras.length} ${escrituras.length === 1 ? t('mando') : t('mandos')}.`,
     )
   }
   return (

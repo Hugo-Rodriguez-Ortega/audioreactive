@@ -107,8 +107,8 @@ export function ProjectsPanel() {
       setSaveState({
         kind: 'ok',
         text: destino.chosen
-          ? `Guardado ${destino.fileName} (${formatBytes(out.blob.size)}).`
-          : `${destino.fileName} (${formatBytes(out.blob.size)}) va a Descargas.`,
+          ? t('Guardado {0} ({1}).', destino.fileName, formatBytes(out.blob.size))
+          : t('{0} ({1}) va a Descargas.', destino.fileName, formatBytes(out.blob.size)),
       })
     } catch (e) {
       console.error(e)
