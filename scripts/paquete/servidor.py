@@ -3,7 +3,7 @@
 
 Sirve la carpeta `app/` en 127.0.0.1 con las dos cabeceras de aislamiento
 (COOP + COEP) que necesita WebAssembly para usar hilos. Sin dependencias.
-Uso: python3 servidor.py <carpeta-app> [puerto-inicial]
+Uso: python3 servidor.py <carpeta-app> [puerto]
 """
 import http.server
 import socket
@@ -40,20 +40,28 @@ class Manejador(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def libre(p):
-    with socket.socket() as s:
-        try:
-            s.bind(('127.0.0.1', p))
-            return True
-        except OSError:
-            return False
+def ocupado(p):
+    """Someone answers on either address Chrome may use for `localhost`."""
+    for familia, direccion in ((socket.AF_INET, '127.0.0.1'), (socket.AF_INET6, '::1')):
+        with socket.socket(familia) as s:
+            s.settimeout(1)
+            if s.connect_ex((direccion, p)) == 0:
+                return True
+    return False
 
 
-p = PUERTO
-while not libre(p):
-    p += 1
-srv = http.server.ThreadingHTTPServer(('127.0.0.1', p), Manejador)
-print(f'http://localhost:{p}', flush=True)
+# Never another port: Chrome keeps the projects per address, port included, so
+# the app would open empty.
+try:
+    if ocupado(PUERTO):
+        raise OSError
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', PUERTO), Manejador)
+except OSError:
+    sys.exit(f"""Audio Reactive needs port {PUERTO}, and another program is using it.
+Your projects are safe: they are stored under that address.
+- If Audio Reactive is already open in another Terminal window, use that one.
+- If not, close the program using the port (or restart the Mac) and start again.""")
+print(f'http://localhost:{PUERTO}', flush=True)
 try:
     srv.serve_forever()
 except KeyboardInterrupt:
