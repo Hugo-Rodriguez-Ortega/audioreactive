@@ -29,7 +29,8 @@ Para continuar en otra sesión o cuenta: leer este archivo y seguir por «Siguie
 
 ## Segunda tanda (decidida por Hugo el 2026-12-29)
 
-- En marcha: ProRes (`sprint/prores`), guías con imán, margen y retícula más candado y aislar (`sprint/guias`), texto sobre trazado y SVG (`sprint/texto-trazado`). Todas esperan la aceptación de Hugo.
+- Guías, imán, margen, retícula, candado y «solo esta»: aceptadas y fusionadas en `main` (`dba837d`; `pnpm check` 640, e2e 77/77, dos golden idénticos). El documento pasa a la versión 24.
+- Esperan la aceptación de Hugo: ProRes (`sprint/prores`, `2ed6df5`) y texto sobre trazado (`sprint/texto-trazado`, `f25c92d`). En el texto, los controles de suavizado, trazo recto y centrado aún no los ha visto.
 - En cola, al acabar las anteriores: «Escucha al sonido» en cada mando; versiones con nombre (guardar solo el documento y compartir los archivos pesados; no borrar un archivo que use una versión); varios formatos en un proyecto (lo último, toca casi todo).
 - Descartado por ahora: bucle por compases y GIF.
 
