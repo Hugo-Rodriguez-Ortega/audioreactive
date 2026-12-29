@@ -15,7 +15,7 @@ Tauri es viable y pesa mucho menos. El motivo para no elegirlo no es WebCodecs n
 
 ## Estado de la app (2026-12-29, rama `sprint/app-mac`)
 
-**Fase 1 construida y probada con la ventana oculta. Fase 0 sin medir**: el Mac no bajó de carga 6. Sin tocar `src/`.
+**Fase 1 construida, probada con la ventana oculta y aceptada por Hugo el 2026-12-29. Fase 0 medida.** Sin tocar `src/`.
 
 ```bash
 pnpm app:mac                          # release/Audio Reactive-darwin-arm64/Audio Reactive.app
@@ -39,14 +39,17 @@ pnpm app:mac --test --dev && node scripts/bench-app-mac.mjs --wait 60   # fase 0
 
 ### Medidas de la fase 0
 
-Una pasada de comprobación del script, con el Mac cargado (12,9 y 24,5). **No sirve para comparar.**
+Tres pasadas por navegador, alternando, con la carga entre 5,6 y 6,0 antes de cada una. Mediana y, entre paréntesis, las tres:
 
 | | Electron (Chromium 156) | Chrome 159 |
 |---|---:|---:|
-| H.264, 8 s a 1080p30 | 32 fps | 52 fps |
-| Stems de 8 s | 49,0 s | 37,1 s |
+| H.264, 8 s a 1080p30 | 202 fps (202, 201, 205) | 83 fps (83, 79, 85) |
+| Stems de 8 s | 14,1 s (14,1 · 14,9 · 12,8) | 13,8 s (13,8 · 14,4 · 12,8) |
 
-Va en la misma dirección que el spike: Electron por detrás. Si se confirma con el Mac tranquilo, puede cambiar la decisión. Los dos tienen hilos, GPU por Metal y H.264 por hardware disponible. El Chrome del script va sin ventana y con la GPU real, y la versión de Chromium es distinta.
+- **No se confirma que Electron sea más lento.** En stems empatan y en H.264 va por delante. La decisión de usar Electron se mantiene.
+- **La ventaja en H.264 no se puede dar por buena.** Chrome se midió sin ventana (`headless`) y Electron con la ventana oculta: ese modo puede frenar a Chrome. Falta comparar los dos con ventana.
+- La escena es sintética (elipse, desenfoque y Bolas), no un proyecto real. El límite de carga era 6, así que el Mac no estaba del todo en reposo.
+- Con el Mac cargado, una pasada suelta dio lo contrario (32 frente a 52 fps): esas cifras no sirven.
 
 ### Sin probar
 
