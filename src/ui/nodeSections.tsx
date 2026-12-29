@@ -34,6 +34,7 @@ export function ShapeSection({ node }: { node: Layer }) {
   const setShapeBand = useStore((s) => s.setShapeBand)
   const setShapeShape = useStore((s) => s.setShapeShape)
   const setShapeSource = useStore((s) => s.setShapeSource)
+  const setShapeText = useStore((s) => s.setShapeText)
   const [open, setOpen] = useState(true)
 
   const def = node.shape ? SHAPE_MAP[node.shape.kind] : undefined
@@ -73,6 +74,7 @@ export function ShapeSection({ node }: { node: Layer }) {
                 onBand={(b, c) => setShapeBand(d.key, b, c)}
                 onShape={(p, c) => setShapeShape(d.key, p, c)}
                 onSource={(src) => setShapeSource(d.key, src)}
+                onText={(v) => setShapeText(d.key, v)}
               />
             )
           })}

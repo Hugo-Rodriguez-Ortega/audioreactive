@@ -50,7 +50,7 @@ export function SvgStampControl({
         <button
           className="add-effect-btn"
           onClick={() => input.current?.click()}
-          title={t('Importar uno o varios SVG para sellar las bolas')}
+          title={t('Importar uno o varios SVG')}
         >
           {t('⬡ Cargar SVG')}
         </button>
@@ -73,7 +73,7 @@ export function SvgStampControl({
         </div>
       )}
       {lista.length === 0 && (
-        <p className="hint no-margin">{t('Sin SVG: con la forma «SVG» no se sella nada.')}</p>
+        <p className="hint no-margin">{t('Sin SVG cargado.')}</p>
       )}
       {aviso && <p className="hint no-margin warn-hint">{aviso}</p>}
       <input

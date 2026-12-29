@@ -552,7 +552,7 @@ export interface VideoClip {
 export const DEFAULT_CLIP = (): VideoClip => ({ start: 0, length: 2, unit: 'bars' })
 
 /** The primitives a shape layer knows how to draw. */
-export const SHAPE_KINDS = ['rect', 'ellipse', 'polygon', 'star', 'path'] as const
+export const SHAPE_KINDS = ['rect', 'ellipse', 'polygon', 'star', 'path', 'orb'] as const
 export type ShapeKind = (typeof SHAPE_KINDS)[number]
 
 /**
