@@ -113,5 +113,5 @@ export async function aiACapas(
     return { capas, porCapas: true }
   }
 
-  return { capas: [{ nombre: 'Dibujo', lienzo: await pintar() }], porCapas: false }
+  return { capas: [{ nombre: t('Dibujo'), lienzo: await pintar() }], porCapas: false }
 }

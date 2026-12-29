@@ -203,7 +203,7 @@ export const SHAPES: ShapeDef[] = [
       */
       param('distort', t('Distorsión'), { min: 0, max: 100, step: 0.5, default: 0, amount: 60 }),
       param('distortDetail', t('Detalle'), { min: 1, max: 24, step: 0.5, default: 4, amount: 40 }),
-      optionParam('distortType', t('Tipo de distorsión'), ['Suave', 'Angular'], 0),
+      optionParam('distortType', t('Tipo de distorsión'), [t('Suave'), t('Angular')], 0),
       // A whole loop of the noise goes from 0 to 100: hooked to an LFO, the
       // wobble travels along the path and comes back without a jump.
       param('distortPhase', t('Fase'), { min: 0, max: 100, step: 0.5, default: 0, amount: 50 }),

@@ -74,17 +74,17 @@ export const BALL_EFFECTS: EffectDef[] = [
       param('scatter', t('Dispersión'), { min: 0, max: 1, step: 0.01, default: 0, amount: 40 }),
       param('spin', t('Giro de rejilla'), { min: -180, max: 180, step: 1, default: 0, amount: 30 }),
       // «Imagen» keeps what it always did, so an old project looks the same.
-      optionParam('colorMode', 'Color', ['Imagen', 'A elegir'], 0),
+      optionParam('colorMode', t('Color'), [t('Imagen'), t('A elegir')], 0),
       colorParam('tint', t('Color elegido'), 0xffffff),
       // What follows only counts with the shape set to «Carácter».
-      textParam('chars', 'Caracteres', 'AUDIO'),
-      fontParam('font', 'Fuente', bundledProjectFont(DEFAULT_BUNDLED_ID).id),
+      textParam('chars', t('Caracteres'), 'AUDIO'),
+      fontParam('font', t('Fuente'), bundledProjectFont(DEFAULT_BUNDLED_ID).id),
       // Only with the shape set to «SVG». Imported from the panel.
       svgListParam('svgs', 'SVG'),
       // «En orden» reads the string left to right and top to bottom across the
       // grid; «Al azar» gives each cell a fixed character, which does not
       // jitter for the same reason as the scatter.
-      optionParam('order', 'Reparto', [t('En orden'), t('Al azar')], 0),
+      optionParam('order', t('Reparto'), [t('En orden'), t('Al azar')], 0),
       // The same range as a text layer's weight. It can be modulated: with a
       // variable font the letters fatten with the kick. The strip is redrawn in
       // steps of 10 (see `quantizeWeight`), not on every frame.

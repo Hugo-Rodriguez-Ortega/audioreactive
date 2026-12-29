@@ -29,7 +29,7 @@ export function cameraPlaceholder(status: CameraStatus): Texture {
   ctx.font = '40px sans-serif'
   ctx.fillStyle = 'rgba(255,255,255,0.6)'
   const motivo: Record<CameraStatus, string> = {
-    connecting: 'Conectando…',
+    connecting: t('Conectando…'),
     on: '',
     'needs-permission': t('Pulsa «Activar» en el panel de la capa'),
     denied: t('El permiso de la cámara está bloqueado'),

@@ -233,7 +233,7 @@ void main(void) {
     params: [
       param('cut', t('Corte'), { min: 0, max: 1, step: 0.01, default: 0.5, amount: 40 }),
       param('softness', t('Suavidad'), { min: 0, max: 0.5, step: 0.005, default: 0.05, amount: 20 }),
-      optionParam('keep', 'Deja', ['Lo cercano', t('El fondo')], 0),
+      optionParam('keep', t('Deja'), [t('Lo cercano'), t('El fondo')], 0),
     ],
     create: () =>
       depthShader(

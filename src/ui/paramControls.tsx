@@ -69,7 +69,7 @@ export function DepthHint() {
         ? null
         : estado === 'error'
           ? t('No se pudo calcular la profundidad de {0}.', url ? 'esta foto' : 'este vídeo')
-          : t('Calculando la profundidad… La primera vez se descarga el modelo (~50 MB).')
+          : t('Calculando la profundidad… La primera vez tarda más: hay que cargar el modelo.')
   return texto ? <p className="hint no-margin warn-hint">{texto}</p> : null
 }
 
@@ -731,8 +731,8 @@ function LfoSummary({ lfoId }: { lfoId: string }) {
   }
   const velocidad = lfo.sync
     ? (DIVISIONS.find((d) => Math.abs(d.value - lfo.division) < 1e-6)?.label ??
-      `${lfo.division} compases`)
-    : `${lfo.hz} Hz (libre)`
+      `${lfo.division} ${t('compases')}`)
+    : `${lfo.hz} Hz (${t('libre')})`
   return (
     <p className="hint no-margin">
       {t('Va con')} <strong>{lfo.name}</strong>: {WAVE_LABELS[lfo.wave]} · {velocidad}
@@ -780,8 +780,8 @@ function AudioControls({
           <div className="mode-selector">
             {(
               [
-                ['follow', 'Sigue', t('El efecto sigue el volumen de su banda: ondula')],
-                ['trigger', 'Golpe', t('Salta a tope en cada golpe y cae: pega')],
+                ['follow', t('Sigue'), t('El efecto sigue el volumen de su banda: ondula')],
+                ['trigger', t('Golpe'), t('Salta a tope en cada golpe y cae: pega')],
               ] as [ShapeMode, string, string][]
             ).map(([id, label, help]) => (
               <button

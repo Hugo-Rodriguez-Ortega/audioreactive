@@ -352,15 +352,14 @@ export function ExportPanel() {
         <span>{isVideo || esSecuencia ? t('Fragmento') : t('Captura')}</span>
         <span className="export-value">
           {isVideo || esSecuencia
-            ? `${loopEnabled ? `${fmtSecs(range.start)} – ${fmtSecs(range.end)}` : 'Audio completo'} · ${fmtSecs(secs)}`
+            ? `${loopEnabled ? `${fmtSecs(range.start)} – ${fmtSecs(range.end)}` : t('Audio completo')} · ${fmtSecs(secs)}`
             : t('Fotograma actual')}
         </span>
       </div>
       {esSecuencia && (
         <p className="hint no-margin">
           {Math.max(1, Math.round(secs * fps)).toLocaleString('es')} {t('archivo')}
-          {Math.round(secs * fps) === 1 ? '' : 's'} {t('numerado')}
-          {Math.round(secs * fps) === 1 ? '' : 's'} {t('en la carpeta que elijas, sin audio. Se escriben según salen, así que una secuencia larga no llena la memoria.')}
+          {Math.round(secs * fps) === 1 ? ` ${t('numerado')}` : `s ${t('numerados')}`} {t('en la carpeta que elijas, sin audio. Se escriben según salen, así que una secuencia larga no llena la memoria.')}
         </p>
       )}
       <div className="export-summary">

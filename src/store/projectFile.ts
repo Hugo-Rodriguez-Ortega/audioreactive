@@ -139,7 +139,7 @@ export async function importProjectFile(file: File | Blob): Promise<ProjectRecor
     throw new Error(t('El fichero de proyecto está dañado'))
   }
 
-  const record = await createProject(manifest.name || 'Proyecto importado')
+  const record = await createProject(manifest.name || t('Proyecto importado'))
   try {
     if (doc) await saveProjectDoc(record.id, doc)
 

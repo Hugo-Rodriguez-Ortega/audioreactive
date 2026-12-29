@@ -70,13 +70,13 @@ function carriles(node: LayerNode): Carril[] {
     if (node.text) {
       for (const [key, p] of Object.entries(node.text.params)) {
         const nombre = TEXT_PARAMS.find((d) => d.key === key)?.label ?? key
-        mirar(`Texto · ${nombre}`, { kind: 'tx', key }, p)
+        mirar(`${t('Texto')} · ${nombre}`, { kind: 'tx', key }, p)
       }
     }
     if (node.gradient) {
       for (const [key, p] of Object.entries(node.gradient.params)) {
         const nombre = GRADIENT_PARAMS.find((d) => d.key === key)?.label ?? key
-        mirar(`Degradado · ${nombre}`, { kind: 'gr', key }, p)
+        mirar(`${t('Degradado')} · ${nombre}`, { kind: 'gr', key }, p)
       }
     }
   }

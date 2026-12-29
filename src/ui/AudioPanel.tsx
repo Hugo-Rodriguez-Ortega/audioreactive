@@ -153,7 +153,7 @@ function LiveSource() {
         : t('Abriendo la entrada…')
       : live.kind === 'display'
         ? t('Parado. Al activar, Chrome te deja elegir una pestaña (YouTube, por ejemplo), una ventana o la pantalla entera con el sonido del sistema.')
-        : 'Parado.'
+        : t('Parado.')
 
   return (
     <>

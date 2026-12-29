@@ -30,8 +30,8 @@ export const TIME_DISPLACE_EFFECTS: EffectDef[] = [
     params: [
       optionParam(
         'map',
-        'Mapa',
-        ['Degradado lineal', 'Radial', 'Diagonal', 'Ruido', t('La propia imagen')],
+        t('Mapa'),
+        [t('Degradado lineal'), t('Radial'), t('Diagonal'), t('Ruido'), t('La propia imagen')],
         0,
       ),
       // Seconds of delay at the whitest part of the map. The ring stores one

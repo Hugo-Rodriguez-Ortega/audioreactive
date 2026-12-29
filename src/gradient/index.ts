@@ -25,10 +25,10 @@ import type { RampStop } from '../store/tree'
  */
 
 /** Photoshop's five styles, in the order of its toolbar. */
-export const GRADIENT_TYPES = ['Lineal', 'Radial', 'Angular', 'Reflejado', 'Rombo'] as const
+export const GRADIENT_TYPES = [t('Lineal'), t('Radial'), t('Angular'), t('Reflejado'), t('Rombo')] as const
 
 /** What happens past the ramp's ends. */
-export const GRADIENT_REPEAT = ['Ninguna', 'Repetir', 'Espejo'] as const
+export const GRADIENT_REPEAT = [t('Ninguna'), t('Repetir'), t('Espejo')] as const
 
 /**
  * The factory gradients. The first one is what a new layer is born with.
@@ -101,11 +101,11 @@ export const GRADIENT_PRESETS: GradientPreset[] = [
 ]
 
 export const GRADIENT_PARAMS: ParamDef[] = [
-  rampParam('colors', 'Colores', GRADIENT_PRESETS[0].stops),
+  rampParam('colors', t('Colores'), GRADIENT_PRESETS[0].stops),
   // Modulating the type makes the gradient jump between styles with the beat.
   // It is a legitimate effect, like the polygon's sides, so it is left
   // modulatable, but born with no sensitivity.
-  optionParam('type', 'Tipo', [...GRADIENT_TYPES], 0),
+  optionParam('type', t('Tipo'), [...GRADIENT_TYPES], 0),
   // Degrees. In a linear gradient, 0 runs left → right; the rest turn clockwise,
   // as the stage's Y axis grows downwards.
   param('angle', t('Ángulo'), { min: -180, max: 180, step: 1, default: 0, amount: 90 }),
@@ -127,7 +127,7 @@ export const GRADIENT_PARAMS: ParamDef[] = [
   // scrolls endlessly.
   param('offset', t('Desplazamiento'), { min: -100, max: 100, step: 0.5, default: 0, amount: 50 }),
   optionParam('repeat', t('Repetición'), [...GRADIENT_REPEAT], 0),
-  optionParam('reverse', 'Invertir', [t('No'), t('Sí')], 0),
+  optionParam('reverse', t('Invertir'), [t('No'), t('Sí')], 0),
   /*
     How the colours meet between two stops. 100 is the usual linear blend; lower
     tightens each transition towards the middle of its stretch, and at 0 the
